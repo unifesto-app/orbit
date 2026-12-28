@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { barHeights, clearOf, gaugeTicks, pairHeights, plot } from './chartPath.ts';
+import { barHeights, gaugeTicks, isToday, pairHeights, plot, tagAt } from './chartPath.ts';
 
 const W = 100;
 const H = 50;
@@ -75,15 +75,25 @@ test('bars scale to the highest day; zeros are 2-tall stubs', () => {
   assert.deepEqual(barHeights([], 120), []);
 });
 
-test('the tag clears the highest bar it could cover, and no other', () => {
-  assert.equal(clearOf([120, 10, 10, 10, 10, 10, 10, 20], 7), 28); // last bar: only those near the end
-  assert.equal(clearOf([10, 10, 10, 10, 10, 10, 90, 20], 7), 98); // its neighbour is taller
-  assert.equal(clearOf([20, 90, 10, 10, 10, 10, 10, 120], 0), 98); // first bar: reaches right
-  assert.equal(clearOf([120, 10, 10, 30, 10, 10, 10, 120], 3), 38); // the middle
-  assert.equal(clearOf([10, 10, 10, 10, 90, 10, 10, 20], 7), 28);
-  assert.equal(clearOf([10, 10, 10, 10, 90, 10, 10, 20], 7, 0.4), 98); // a wider tag covers more
-  assert.equal(clearOf([120], 0), 128);
-  assert.equal(clearOf([2, 120], 1), 128);
+test('the tag sits over its bar, or against the edge, clear of the highest bar it could cover', () => {
+  const up = (hs: number[], i: number, wide?: number) => tagAt(hs, i, wide).up;
+  assert.equal(up([120, 10, 10, 10, 10, 10, 10, 20], 7), 28); // last bar: only those near the end
+  assert.equal(up([10, 10, 10, 10, 10, 10, 90, 20], 7), 98); // its neighbour is taller
+  assert.equal(up([20, 90, 10, 10, 10, 10, 10, 120], 0), 98); // first bar: reaches right
+  assert.equal(up([120, 10, 10, 30, 10, 10, 10, 120], 3), 38); // the middle
+  assert.equal(up([10, 10, 10, 10, 90, 10, 10, 20], 7), 28);
+  assert.equal(up([10, 10, 10, 10, 90, 10, 10, 20], 7, 0.4), 98); // a wider tag covers more
+  assert.equal(up([2, 120], 1), 128);
+  assert.deepEqual(tagAt([120], 0), { mid: 0.5, edge: null, up: 128 });
+  const row = Array<number>(12).fill(10);
+  assert.deepEqual([0, 1, 5, 10, 11].map((i) => tagAt(row, i).edge), ['left', null, null, null, 'right']);
+});
+
+test("today is India's day: it turns at 18:30 UTC", () => {
+  assert.ok(isToday('2026-12-29', Date.parse('2026-12-29T18:29:59Z')));
+  assert.ok(!isToday('2026-12-29', Date.parse('2026-12-29T18:30:00Z')));
+  assert.ok(isToday('2026-12-30', Date.parse('2026-12-29T18:30:00Z')));
+  assert.ok(!isToday(undefined, 0));
 });
 
 test('gauge lights round(share × 19) ticks, left to right', () => {

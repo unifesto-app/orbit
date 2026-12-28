@@ -2,6 +2,8 @@
 // Scaled lowest to highest, as the mockup (Home.dc.html) draws them. All zeros lie along the floor, a flat nonzero series
 // at mid-height, and one point is a level line across the whole width. The line runs edge to edge, x 0 to width.
 
+import { toBox } from '@orbit/contract';
+
 export type Plot = {
   line: string; // the series, left to right
   area: string; // the line closed down to the bottom edge, for the wash under it
@@ -42,14 +44,18 @@ export function pairHeights(a: readonly number[], b: readonly number[], height: 
   return [hs.slice(0, a.length), hs.slice(a.length)];
 }
 
-/** How high the lit bar's tag sits (charts.tsx BarTag): 8 clear of the highest bar it could cover. The tag, `wide` as a
- * share of the chart, sits over bar `i` with the space left shared (i + 0.5) to (n - i - 0.5), so it never leaves the
- * chart: a bar near an edge has it reaching inward. */
-export function clearOf(heights: readonly number[], i: number, wide = 0.25): number {
+/** Where the lit bar's tag sits (charts.tsx BarTag), `wide` its share of the chart: over the middle of bar `i`, or against
+ * the edge it would cross. `up`: 8 clear of the highest bar it could cover. */
+export function tagAt(heights: readonly number[], i: number, wide = 0.25): { mid: number; edge: 'left' | 'right' | null; up: number } {
   const n = heights.length;
-  const from = ((i + 0.5) / n) * (1 - wide);
-  return Math.max(0, ...heights.filter((_, j) => (j + 1) / n > from && j / n < from + wide)) + 8;
+  const mid = (i + 0.5) / n;
+  const edge = 1 - mid < wide / 2 ? 'right' : mid < wide / 2 ? 'left' : null;
+  const from = edge === 'right' ? 1 - wide : edge === 'left' ? 0 : mid - wide / 2;
+  return { mid, edge, up: Math.max(0, ...heights.filter((_, j) => (j + 1) / n > from && j / n < from + wide)) + 8 };
 }
+
+/** Whether `day` ("2026-12-29", India's) is today in India, wherever the phone is. */
+export const isToday = (day: string | undefined, now: number) => day === toBox(new Date(now).toISOString()).slice(0, 10);
 
 export type Tick = { x1: number; y1: number; x2: number; y2: number; lit: boolean };
 

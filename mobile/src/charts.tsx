@@ -1,13 +1,13 @@
 // Home's graphs (hq-canvas/Home.dc.html): 30-day charts in a carousel with page dots, and the sections' sparklines; and
 // the section screens' bars, dials and heat grid (Community, Hosts, Money, Insights .dc.html). The maths is in
 // chartPath.ts and hq's sections/insights.ts.
-import { type DayCount, toBox } from '@orbit/contract';
+import type { DayCount } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
-import { barHeights, clearOf, gaugeTicks, pairHeights, plot } from './chartPath';
+import { barHeights, gaugeTicks, isToday, pairHeights, plot, tagAt } from './chartPath';
 import { dayLabel, whole } from './format';
 import { Glass } from './glass';
 import { GraphCard, MEDIUM, layout } from './parts';
@@ -142,20 +142,22 @@ const BAR_H = 120;
 export const TAG_ROOM = 32;
 
 /** The lit bar's figure on a small glass tag over bar `i`, as the Console's (owner, 29 Dec 2026: "Match the Console"). It
- * goes last inside the bars' row, which leaves TAG_ROOM over them. Nothing is measured: spacers either side share the
- * space left, and its width, for the bars it must clear, is guessed from its letters on a 300-wide chart. Touches pass
- * through it, and screen readers skip it: the chart's own label says the figure. */
+ * goes last inside the bars' row, which leaves TAG_ROOM over them. Its width is guessed from its letters on a 300-wide
+ * chart, only to know the edge it would cross and the bars it must clear. Touches pass through it, and screen readers
+ * skip it: the chart's own label says the figure. */
 export function BarTag({ heights, i, text }: { heights: readonly number[]; i: number; text: string }) {
-  const bottom = clearOf(heights, i, Math.max(0.25, (text.length * 8 + 18) / 300));
+  const { mid, edge, up } = tagAt(heights, i, Math.max(0.25, (text.length * 8 + 18) / 300));
   return (
-    <View style={[s.tagRow, { bottom }]} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-      <View style={{ flexGrow: i + 0.5, flexBasis: 0 }} />
+    <View
+      style={[s.tagAt, { bottom: up }, edge ? { [edge]: 0 } : { left: `${mid * 100}%`, transform: [{ translateX: '-50%' }] }]}
+      importantForAccessibility="no-hide-descendants"
+      accessibilityElementsHidden
+    >
       <Glass style={s.tag}>
-        <Text style={s.tagText} numberOfLines={1}>
+        <Text style={s.tagText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
           {text}
         </Text>
       </Glass>
-      <View style={{ flexGrow: heights.length - i - 0.5, flexBasis: 0 }} />
     </View>
   );
 }
@@ -167,7 +169,7 @@ export function BarTag({ heights, i, text }: { heights: readonly number[]; i: nu
  * accent and `pair` in faint Stone, scaled to one shared highest, with no tag and a legend naming them under the axis. */
 export function Bars({ days, pair, label, show = whole }: { days: DayCount[]; pair?: DayCount[]; label: string; show?: (n: number) => string }) {
   const last = days[days.length - 1];
-  const today = last?.day === toBox(new Date().toISOString()).slice(0, 10); // the days are India's
+  const today = isToday(last?.day, Date.now());
   const lit = today && !pair;
   const counts = days.map((d) => d.count);
   const [hs, ps] = pair
@@ -283,7 +285,7 @@ const s = StyleSheet.create({
   bar: { flex: 1, maxWidth: 40, borderRadius: 3, backgroundColor: color.accent },
   grey: { backgroundColor: stoneAt(0.24) },
   lit: { backgroundColor: color.accent },
-  tagRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', pointerEvents: 'none' },
+  tagAt: { position: 'absolute', pointerEvents: 'none' },
   tag: { height: 24, paddingHorizontal: 9, borderRadius: 12, justifyContent: 'center' },
   tagText: { ...figures, fontSize: 12, lineHeight: 16, color: color.text },
   heat: { gap: 4 },
