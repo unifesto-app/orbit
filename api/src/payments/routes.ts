@@ -13,7 +13,7 @@ import { nameTaken, paidName, TAKEN } from "../teams.ts";
 import { notAllowed, objectionable } from "../words.ts";
 import { type Env, fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Tx } from "../http.ts";
 import { mine } from "../saves.ts";
-import { confirmHold, lockHold } from "../slots/hold.ts";
+import { cancelBack, cancelCut, confirmHold, lockHold } from "../slots/hold.ts";
 import { holdOut, stationRow, tellCancelled, tellTeam } from "../slots/routes.ts";
 import { indiaMidnight, timeLabel } from "../slots/rules.ts";
 import { tellQueue } from "../roles/access.ts";
@@ -93,12 +93,6 @@ export async function refundPaid(tx: Tx, where: SQL, reason: string, at: Date) {
   }
   return ids;
 }
-
-// A player's cancel of their paid slot, one rule for the cancel route and the read that says what it would do: it works
-// before this instant (never at it), and gives back this much, the price without Orbit's fee, or what's left of the
-// payment when staff gave more than the fee back already.
-const cancelCut = (start: Date, venue: { cutoffMinutes: number }) => start.getTime() - venue.cutoffMinutes * MIN;
-const cancelBack = (p: Pay, asked: number) => Math.min(p.amountPaise - p.buyerFeePaise, p.amountPaise - asked);
 
 // Money landed on `orderId` (Razorpay payment `paid`): one transaction, the payment row locked first, then book()'s
 // locks (the person, the event, the ticket type) and its checks again. Null for an order that isn't ours.
