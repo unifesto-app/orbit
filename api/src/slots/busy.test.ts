@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { VenueBusy, type Week } from "@orbit/contract";
-import { stationClaims, stations } from "../db/schema.ts";
+import { stationClaims, stations, venues } from "../db/schema.ts";
 import { testApp } from "../testkit.ts";
 import { busyOf } from "./busy.ts";
 import { HOUR, MIN, indiaMidnight, mondayOf } from "./rules.ts";
@@ -13,7 +13,7 @@ const every = (h: [number, number] | null) => Array(7).fill(h) as Week;
 const cafe = every([11, 26]); // 11 AM to 2 AM
 const mon = Date.parse("2026-11-23T00:00:00+05:30"); // today, a Monday
 const now = mon + 18 * HOUR;
-const claim = (start: number, hrs: number, count = 1) => ({ start, end: start + hrs * HOUR, count });
+const claim = (start: number, hrs: number, count = 1) => ({ start, end: start + hrs * HOUR, count, made: start - DAY });
 /** The cells that aren't 0, as "row:hour": n. */
 const cells = (b: VenueBusy) => Object.fromEntries(b.minutes.flatMap((r, i) => r.flatMap((n, h) => (n ? [[`${i}:${h}`, n]] : []))));
 const busy = (claims: ReturnType<typeof claim>[], week = cafe, at = now) => {
@@ -35,11 +35,13 @@ test("the minutes played in each clock hour, times the count; claims add up", ()
   assert.deepEqual(busy([a]), [{ "6:18": 60, "6:19": 120, "6:20": 60 }, 1]);
   assert.deepEqual(busy([a, claim(sun + 20 * HOUR, 1, 3)]), [{ "6:18": 60, "6:19": 120, "6:20": 240 }, 2]);
   // A walk-in freed 10 minutes in.
-  assert.deepEqual(busy([{ start: sun + 18 * HOUR, end: sun + 18 * HOUR + 10 * MIN, count: 1 }]), [{ "6:18": 10 }, 1]);
+  assert.deepEqual(busy([{ start: sun + 18 * HOUR, end: sun + 18 * HOUR + 10 * MIN, count: 1, made: sun + 18 * HOUR }]), [{ "6:18": 10 }, 1]);
   // One PC, played back to back from half past: never more than the hour has.
   assert.deepEqual(busy([claim(sun + 18.5 * HOUR, 1), claim(sun + 19.5 * HOUR, 1)]), [{ "6:18": 30, "6:19": 60, "6:20": 30 }, 2]);
-  // A walk-in tapped by mistake and undone within the minute.
-  assert.deepEqual(busy([{ start: sun + 18 * HOUR, end: sun + 18 * HOUR + 5000, count: 1 }]), [{}, 0]);
+  // A walk-in tapped at 6:45 is recorded from 6: undone 5 seconds later it was a mistake, freed at 7 it was played.
+  const tapped = { start: sun + 18 * HOUR, count: 1, made: sun + 18.75 * HOUR };
+  assert.deepEqual(busy([{ ...tapped, end: tapped.made + 5000 }]), [{}, 0]);
+  assert.deepEqual(busy([{ ...tapped, end: sun + 19 * HOUR }]), [{ "6:18": 60 }, 1]);
 });
 
 test("past midnight stays on the opening's own weekday", () => {
@@ -116,7 +118,7 @@ test("GET /venues/:hostId/busy: the Admin's alone, and only what was sold there"
     type New = typeof stationClaims.$inferInsert;
     const put = (h: number, kind: New["kind"], status: New["status"], more: Partial<New> = {}, on = day): New => ({
       stationId: a, kind, status, count: 1, startsAt: new Date(on + h * HOUR), endsAt: new Date(on + (h + 1) * HOUR),
-      holdEndsAt: status === "held" ? new Date(now + HOUR) : null, ...more,
+      createdAt: new Date(on + h * HOUR), holdEndsAt: status === "held" ? new Date(now + HOUR) : null, ...more,
     });
     await t.db.insert(stationClaims).values([
       put(11, "booking", "paid", { count: 2 }), put(12, "booking", "checked_in"), put(13, "walkin", "checked_in"), put(14, "walkin", "freed"),
@@ -128,11 +130,16 @@ test("GET /venues/:hostId/busy: the Admin's alone, and only what was sold there"
       put(1, "booking", "paid", {}, today), put(11, "booking", "paid", {}, today), put(11, "booking", "paid", {}, today - 29 * DAY),
     ]);
 
+    // Set up less than 4 weeks ago: too little to read, however busy.
+    const young = await get(A);
+    assert.deepEqual([young.status, cells(young.body), young.body.claims], [200, {}, 0]);
+    await t.db.update(venues).set({ createdAt: new Date(today - 28 * DAY) });
+
     const r = await get(A);
     assert.equal(r.status, 200, JSON.stringify(r.body));
     VenueBusy.strict().parse(r.body); // the grid and the count, nothing else
-    assert.equal(r.body.claims, 6);
-    assert.deepEqual(cells(r.body), { [`${row}:11`]: 120, [`${row}:12`]: 60, [`${row}:13`]: 60, [`${row}:14`]: 60, [`${row}:15`]: 60, [`${(row + 6) % 7}:1`]: 60 });
+    assert.equal(r.body.claims, 5); // not the archived station's
+    assert.deepEqual(cells(r.body), { [`${row}:11`]: 120, [`${row}:12`]: 60, [`${row}:13`]: 60, [`${row}:14`]: 60, [`${(row + 6) % 7}:1`]: 60 });
     const other = (await get(B)).body;
     assert.deepEqual([cells(other), other.claims], [{ [`${row}:21`]: 60 }, 1]);
 
