@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { PublicSlots, SlotHold, SlotTicket } from '@orbit/contract';
 
 import { bookable, publicStarts } from '../../api/src/slots/rules.ts';
-import { afterCancel, cancelLine, cancelSum, cantCancel, confirmed, goingTo, holdLapsed, holdMsLeft, holdSheet, keptSlots, latestSlot, listState, NO_HOLD, type Opened, payForHold, PAYS, payWord, slotCan, slotDays, slotLabel, slotMessage, slotOf, slotsApi, slotStatus, startsFor, unpackSlot, venueBar } from './slots.ts';
+import { afterCancel, cancelLine, cancelSum, cantCancel, confirmed, goingTo, holdLapsed, holdMsLeft, holdSheet, keepsHold, keptSlots, latestSlot, listState, NO_HOLD, type Opened, type Paid, payForHold, PAYS, payWord, slotCan, slotDays, slotLabel, slotMessage, slotOf, slotsApi, slotStatus, startsFor, unpackSlot, venueBar } from './slots.ts';
 import { type Booked, pack } from './ticketStore.ts';
 
 const H = '0b9d6a3e-1c2f-4f7a-9d1e-2a3b4c5d6e7f';
@@ -79,7 +79,7 @@ test('payForHold: order, checkout, the API’s word; booked, refunded, closed, o
   assert.ok('no' in b.r && /filled up/.test(b.r.no));
   // Checkout closed: the order's status, nothing taken.
   const c = await run({ ...base, 'GET /payments/order_1': ok({ status: 'created', bookingId: null }) }, { closed: 'dismissed' });
-  assert.deepEqual(c.r, { no: 'Payment not completed. Nothing was charged.' });
+  assert.deepEqual(c.r, { no: 'Payment not completed. Nothing was charged.', unsure: false });
   // Verified but not settled yet: confirming, never a reopen.
   const d = await run({ ...base, 'POST /payments/order_1/verify': ok({ status: 'confirming', bookingId: null }) }, paid);
   assert.ok('confirming' in d.r && d.r.orderId === 'order_1');
@@ -93,11 +93,23 @@ test('payForHold: order, checkout, the API’s word; booked, refunded, closed, o
   const api = (confirm: unknown) => ({ authed: async () => confirm }) as never;
   assert.deepEqual(await payWord(api(ok(hold)), H, 'c1', 'o', ok({ status: 'paid', bookingId: null }) as never), { booked: hold });
   assert.ok('confirming' in (await payWord(api(null), H, 'c1', 'o', ok({ status: 'created', bookingId: null }) as never)));
-  assert.deepEqual(await payWord(api(null), H, 'c1', 'o', ok({ status: 'expired', bookingId: null }) as never, 'dismissed'), { no: 'Payment not completed. Nothing was charged.' });
+  assert.deepEqual(await payWord(api(null), H, 'c1', 'o', ok({ status: 'expired', bookingId: null }) as never, 'dismissed'), { no: 'Payment not completed. Nothing was charged.', unsure: false });
   // Payments off: checkout never opens.
   const e = await run({ [`POST /venues/${H}/holds/c1/pay`]: { ok: false, status: 503, error: { error: 'paymentsOff', message: 'x' } } }, paid);
   assert.ok('no' in e.r && /isn’t taking payments/.test(e.r.no));
   assert.equal(e.calls.length, 1);
+
+  // Leaving the sheet lets the hold go only once the API says nothing was taken, or it went back (APP43).
+  const closed = (status: unknown) => run({ ...base, 'GET /payments/order_1': status }, { closed: 'failed' });
+  const stays = async (x: Promise<{ r: Paid }> | { r: Paid }) => [keepsHold((await x).r, false), keepsHold((await x).r, true)];
+  for (const s of ['created', 'failed', 'expired']) assert.deepEqual(await stays(closed(ok({ status: s, bookingId: null }))), [false, false], s);
+  assert.deepEqual(await stays(b), [false, false]); // refunded
+  assert.deepEqual(await stays(closed(ok({ status: 'pending', bookingId: null }))), [true, true]); // a UPI request still open
+  assert.deepEqual(await stays(closed({ ok: false, status: 0, error: { error: 'offline', message: 'x' } })), [true, true]);
+  const bad = run({ ...base, 'POST /payments/order_1/verify': { ok: false, status: 400, error: { error: 'badSignature', message: 'x' } } }, paid);
+  assert.deepEqual(await stays(bad), [true, true]);
+  for (const x of [a, d, v]) assert.deepEqual(await stays(x), [true, true]); // booked, or confirming
+  assert.deepEqual(await stays(e), [false, true]); // checkout never opened: whatever the last try left
 });
 
 test('slotDays: 14 India days from the API first, Today and Tomorrow by the phone’s India date; across a month', () => {

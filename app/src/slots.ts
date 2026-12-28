@@ -38,9 +38,14 @@ export const slotsApi = (api: Api) => ({
 // server already; the free confirm route hands back its code.
 export const PAYS = true;
 export type Opened = { paid: { id: string; signature: string } } | { closed: 'dismissed' | 'failed' };
-/** Booked; nothing taken (`no`: Pay again is safe); or money may have gone (`confirming`: never reopen checkout, keep
- * the hold, ask the order's status until it settles). */
-export type Paid = { booked: SlotHold } | { no: string } | { confirming: string; orderId: string };
+/** Booked; not booked (`no`: Pay again is safe); or money may have gone (`confirming`: never reopen checkout, keep the
+ * hold, ask the order's status until it settles). `unsure`, on a `no`: false once the API says nothing was taken (or it
+ * went back), true while money could still land (a UPI request unanswered, a status we couldn't get); unset when checkout
+ * never opened, which says nothing about an earlier try. */
+export type Paid = { booked: SlotHold } | { no: string; unsure?: boolean } | { confirming: string; orderId: string };
+/** Whether money may still land on a hold after this try (`before`: whether it might have already), so leaving the sheet
+ * must not let it go. */
+export const keepsHold = (c: Paid, before: boolean) => ('no' in c ? (c.unsure ?? before) : true);
 export async function payForHold(
   api: Api,
   hostId: string,
@@ -63,9 +68,9 @@ export async function payForHold(
 export async function payWord(api: Api, hostId: string, claimId: string, orderId: string, v: Result<Verified>, closed?: 'dismissed' | 'failed'): Promise<Paid> {
   const wait: Paid = { confirming: SLOT_PAID, orderId };
   if (v.ok && v.data.status === 'paid') return codeOf(api, hostId, claimId, wait);
-  if (v.ok && (v.data.status === 'refundPending' || v.data.status === 'refunded')) return { no: slotRefund(v.data.reason) };
+  if (v.ok && (v.data.status === 'refundPending' || v.data.status === 'refunded')) return { no: slotRefund(v.data.reason), unsure: false };
   const n = paidNext(v, closed);
-  return n.next === 'again' ? { no: n.say } : wait;
+  return n.next === 'again' ? { no: n.say, unsure: !v.ok || v.data.status === 'pending' } : wait;
 }
 async function codeOf(api: Api, hostId: string, claimId: string, wait: Paid | null): Promise<Paid> {
   const c = await slotsApi(api).confirm(hostId, claimId);
