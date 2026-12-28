@@ -58,7 +58,7 @@ export async function Venue({ h: host, upcoming }: { h: PublicHost; upcoming: Ev
       </Band>
 
       <div className={s.top}>
-        <section aria-label={facts.length ? "Price and hours" : undefined} className={s.left}>
+        <section aria-label={!shut && facts.length ? "Price and hours" : undefined} className={s.left}>
           <Tile name={host.name} banner={host.banner} className={s.poster} />
           {!shut && factRow}
         </section>

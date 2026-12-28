@@ -64,8 +64,9 @@ export function Booker({ hostId, first, now: drawnAt, share }: { hostId: string;
 
   const st = slots.stations.find((x) => x.id === picks.station) ?? slots.stations[0]!;
   const { hours, count } = picks;
-  const says = failed ? { title: "Couldn’t load the times", line: "Try again in a minute." } : noStarts(slots, st, hours, now);
-  const picked = says ? null : pickedStart(picks, slots, now);
+  const late = slots.day !== day; // still the last day's: no reason, pick or price of it stands under the new one
+  const says = failed ? { title: "Couldn’t load the times", line: "Try again in a minute." } : late ? null : noStarts(slots, st, hours, now);
+  const picked = says || late ? null : pickedStart(picks, slots, now);
   const paise = picked && slotPrice(st, picked.at, hours, count);
   const total = paise === null ? "₹0" : formatPrice(paise);
   const when = picked ? whenLine(picked.at, hours, now, st.whole ? undefined : units(st.unit, count)) : "Pick a start";
@@ -115,8 +116,9 @@ export function Booker({ hostId, first, now: drawnAt, share }: { hostId: string;
             </>
           )}
         </div>
+        {/* The whole page again: past midnight, or once the venue pauses, this day alone can never be read */}
         {failed && (
-          <button type="button" disabled={busy} className={`button ${s.again}`} onClick={() => read(day)}>
+          <button type="button" className={`button ${s.again}`} onClick={() => location.reload()}>
             Try again
           </button>
         )}
@@ -184,7 +186,7 @@ export function Booker({ hostId, first, now: drawnAt, share }: { hostId: string;
           <span className={h.rounds}>{share}</span>
         </div>
       </div>
-      {!says && <BuyBar price={<span className={picked ? undefined : s.mute}>{total}</span>} when={<Figures text={when} />} act={go("Book", barGo!)} />}
+      {!says && <BuyBar price={<span className={picked ? s.fig : `${s.fig} ${s.mute}`}>{total}</span>} when={<Figures text={when} />} act={go("Book", barGo!)} />}
     </>
   );
 }

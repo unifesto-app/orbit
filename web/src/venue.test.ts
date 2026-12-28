@@ -44,6 +44,8 @@ test("openLine: openings that touch are one", () => {
 test("hoursFact: every day only when all seven match, else the running opening's or today's", () => {
   assert.deepEqual(hoursFact(all([6, 24]), thu("12:00")), { value: "6 AM", label: "to 12 AM, every day" });
   assert.deepEqual(hoursFact(all([0, 24]), thu("12:00")), { value: "24 hours", label: "every day" });
+  // Six days the same and one closed isn't every day
+  assert.deepEqual(hoursFact(week([6, 24], null, [6, 24], [6, 24], [6, 24], [6, 24], [6, 24]), thu("12:00")), { value: "6 AM", label: "to 12 AM, today" });
   const mixed = week([10, 26], null, [11, 23], [11, 26], [12, 24], [0, 24], [10, 26]);
   assert.deepEqual(hoursFact(mixed, thu("12:00")), { value: "12 PM", label: "to 12 AM, today" });
   assert.deepEqual(hoursFact(mixed, thu("01:00")), { value: "11 AM", label: "to 2 AM, today" }); // Wednesday's, till 2
