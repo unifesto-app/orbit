@@ -1,10 +1,10 @@
 "use client";
 
-import type { HostPage } from "@orbit/contract";
+import { CLIP_WHY, hasClip, type HostPage } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, useEffect, useId, useRef, useState, useTransition } from "react";
 import {
-  canSave, changesOf, CITY_NAMES, confirmRename, type Draft, draftOf, editable, EVENT_KINDS, nameLine, RENAME, SEEN, slugLine, viewable, WEBSITE, websiteOk,
+  canSave, changesOf, CITY_NAMES, clipOk, confirmRename, type Draft, draftOf, editable, EVENT_KINDS, nameLine, RENAME, SEEN, slugLine, viewable, WEBSITE, websiteOk,
 } from "../../../../hostpage";
 import ui from "../../../ui.module.css";
 import { Figs } from "../figs";
@@ -59,7 +59,7 @@ export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPa
     setConfirming(false);
     setD((x) => ({ ...x, [k]: v }));
   };
-  const field = (k: "name" | "website") => (e: React.ChangeEvent<HTMLInputElement>) => set(k, e.target.value);
+  const field = (k: "name" | "website" | "clip") => (e: React.ChangeEvent<HTMLInputElement>) => set(k, e.target.value);
 
   const commit = () => {
     start(async () => {
@@ -85,6 +85,7 @@ export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPa
 
   const slug = slugLine(h, d.slug);
   const webOk = websiteOk(d.website);
+  const clipFine = clipOk(d.clip);
   const cityOk = d.city === h.city || CITY_NAMES.includes(d.city);
   const named = nameLine(h);
 
@@ -257,6 +258,31 @@ export function HostForm({ host, h, pictures, aside }: { host: string; h: HostPa
                   </span>
                 )}
               </div>
+
+              {hasClip(d.kind) && (
+                <div className={styles.field}>
+                  <label htmlFor={`${id}-clip`} className={styles.label}>
+                    Clip
+                  </label>
+                  <input
+                    id={`${id}-clip`}
+                    type="url"
+                    inputMode="url"
+                    className={styles.input}
+                    value={d.clip}
+                    onChange={field("clip")}
+                    maxLength={500}
+                    placeholder="Spotify, YouTube or Instagram link"
+                    aria-invalid={!clipFine}
+                    aria-describedby={clipFine ? undefined : `${id}-clipline`}
+                  />
+                  {!clipFine && (
+                    <span id={`${id}-clipline`} className={styles.warn}>
+                      {CLIP_WHY}
+                    </span>
+                  )}
+                </div>
+              )}
             </section>
 
             <section className={styles.seen}>

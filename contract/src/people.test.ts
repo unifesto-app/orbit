@@ -4,8 +4,8 @@ import { EditFestItem, EditPerson, NewFestItem, NewPerson, OrderFestItems, SetEv
 
 const id = "00000000-0000-4000-8000-000000000001", id2 = "00000000-0000-4000-8000-000000000002";
 
-test("a new person needs a name and a line; bio and links default", () => {
-  assert.deepEqual(NewPerson.parse({ name: " Asha ", headline: "Poet" }), { name: "Asha", headline: "Poet", bio: null, links: [] });
+test("a new person needs a name and a line; bio, links and clip default", () => {
+  assert.deepEqual(NewPerson.parse({ name: " Asha ", headline: "Poet" }), { name: "Asha", headline: "Poet", bio: null, links: [], clip: null });
   assert.ok(!NewPerson.safeParse({ name: "", headline: "Poet" }).success);
   assert.ok(!NewPerson.safeParse({ name: "A", headline: "P", links: [{ label: "Site", url: "http://a.in" }] }).success); // https only
   assert.ok(NewPerson.safeParse({ name: "A", headline: "P", links: [{ label: "Site", url: "https://a.in" }] }).success);

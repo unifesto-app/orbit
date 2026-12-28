@@ -27,6 +27,7 @@ import {
   MAX_EVENT_PEOPLE,
   type StaffPerson,
   type TeamEvent,
+  typedClip,
 } from '@orbit/contract';
 
 import { initials } from './account.ts';
@@ -214,14 +215,18 @@ export const linksOf = (text: string) =>
       return { label: l.slice(0, Math.max(at, 0)).trim(), url: l.slice(at + 1) };
     });
 
-export type PersonDraft = { role: string; name: string; headline: string; bio: string; links: string };
-export const personDraft = (p: OnEvent): PersonDraft => ({ role: p.role, name: p.name, headline: p.headline, bio: p.bio ?? '', links: linksText(p.links) });
+export type PersonDraft = { role: string; name: string; headline: string; bio: string; links: string; clip: string };
+export const personDraft = (p: OnEvent): PersonDraft => ({ role: p.role, name: p.name, headline: p.headline, bio: p.bio ?? '', links: linksText(p.links), clip: p.clip ?? '' });
 
-/** PATCH /galaxy/persons/:id, as Galaxy's editPerson; null when only the role (the list's, saved with it) changed. */
+/** PATCH /galaxy/persons/:id, as Galaxy's editPerson; null when only the role (the list's, saved with it) changed.
+ * The sheet refuses a clip that isn't one before this. */
 export function personWrite(p: OnEvent, d: PersonDraft) {
   const body = { name: d.name.trim(), headline: d.headline.trim(), bio: d.bio.trim() || null, links: linksOf(d.links) };
+  const clip = typedClip(d.clip);
   const was = { name: p.name, headline: p.headline, bio: p.bio, links: p.links.map(({ label, url }) => ({ label, url })) };
-  return same(body, was) ? null : { path: `/galaxy/persons/${enc(p.id)}`, body };
+  // Sent only when it's changed here, so saving a name never clears a clip someone else has just added.
+  const newClip = clip !== (p.clip ?? null);
+  return same(body, was) && !newClip ? null : { path: `/galaxy/persons/${enc(p.id)}`, body: { ...body, ...(newClip && { clip }) } };
 }
 
 // ---------- Acts ----------

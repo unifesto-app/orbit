@@ -19,6 +19,7 @@ import s from "./event.module.css";
 import { Save, Saves } from "./save";
 import { Share } from "./share";
 import { statusOf } from "./status";
+import { teamLine } from "../../../(flow)/event/[slug]/book/tiers";
 import { Join, Waited, Waits } from "./waitlist";
 
 // An event's page (plan F51 W24; the Event boards, Take 1, 16 Dec 2026): Home's band with the title, host and status,
@@ -73,11 +74,13 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
   const more = await weekend(e);
   const paid = e.tiers.some((t) => t.pricePaise > 0);
   // Book while it's open, or Join waitlist once it's sold out (waitlist.tsx): beside Save and Share, and along the bottom
-  // on a phone. How many one person can wait for, as the API has it: 1 on an 18+ or 21+ event, else the largest limit.
+  // on a phone. How many one person can wait for, as the API has it: the largest limit (it sends
+  // 1 on an 18+ or 21+ event, a team's size on a team ticket); from 1, or the smallest team where only teams book.
   const book = bookAction(status, !paid);
   const canBook = book.can && !waitlist && e.tiers.length > 0;
   const selling = e.tiers.filter((t) => !t.salesEndAt || Date.parse(t.salesEndAt) > now());
-  const most = e.minAge ? 1 : Math.max(1, ...selling.map((t) => t.perPersonLimit));
+  const most = Math.max(1, ...selling.map((t) => t.perPersonLimit));
+  const least = selling.length ? Math.min(...selling.map((t) => t.team?.min ?? 1)) : 1;
   const prices = e.tiers.map((t) => t.pricePaise);
   const [lo, hi] = prices.length ? [Math.min(...prices), Math.max(...prices)] : [0, 0];
   const rounds = (
@@ -88,7 +91,7 @@ async function EventPage({ params }: { params: PageProps<"/event/[slug]">["param
   );
   return (
     <Saves eventId={e.id}>
-    <Waits eventId={e.id} open={waitlist} most={most}>
+    <Waits eventId={e.id} open={waitlist} least={least} most={most}>
       {e.visibility === "public" && <JsonLd e={e} open={bookAction(status, false).can} />}
       <Band title={e.title} className={s.band}>
         <p className={s.by}>
@@ -265,20 +268,24 @@ function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boole
             {e.tiers.map((t) => {
               const gone = t.left !== null && t.left <= 0 && (open || status.kind === "soldOut");
               const left = gone ? "Sold out" : open && t.left !== null && t.left <= 10 ? `${t.left} left` : null;
-              const line = [t.note, left].filter(Boolean).join(" · ");
+              const words = [t.team && teamLine(t.team), t.note].filter(Boolean).join(" · "); // a hackathon team's size (APP23)
+              const line = [words, left].filter(Boolean).join(" · ");
               return (
                 <li key={t.id}>
                   <span className={s.tier}>
                     <span className={s.name}>{t.name}</span>
                     {line && (
                       <span className={s.muted}>
-                        {t.note}
-                        {t.note && left ? " · " : ""}
+                        {t.team ? <Figures text={words} /> : words}
+                        {words && left ? " · " : ""}
                         {left && <Figures text={left} />}
                       </span>
                     )}
                   </span>
-                  <span className={gone ? `num ${s.price} ${s.muted}` : `num ${s.price}`}>{formatPrice(t.pricePaise)}</span>
+                  <span className={gone ? `num ${s.price} ${s.muted}` : `num ${s.price}`}>
+                    {formatPrice(t.pricePaise)}
+                    {t.team && t.pricePaise > 0 && <span className={s.per}> a person</span>}
+                  </span>
                 </li>
               );
             })}

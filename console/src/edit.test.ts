@@ -1,10 +1,10 @@
-import { type EventRow, type EventStats, type HostCard, type PublicSlots, Repeat, type RestPreview, type Series, type TeamAct, type TeamEvent, type VenueAsk } from "@orbit/contract";
+import { type EventRow, type EventStats, type HostCard, Repeat, type RestPreview, type Series, type TeamAct, type TeamEvent, type VenueAsk } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  actsBody, addedLine, askView, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, detailsOf, editKeys,
-  formOf, freeLine, laterDates, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
-  repeatPreview, restBefore, restMoveStep, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow, unitsLine, venueMatch,
+  actsBody, addedLine, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, detailsOf, editKeys,
+  formOf, laterDates, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
+  repeatPreview, restBefore, restMoveStep, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow,
 } from "./edit.ts";
 import { paiseOf, ticketBody, ticketDraft } from "./event.ts";
 
@@ -151,6 +151,9 @@ test("Tickets reuse event.ts: paiseOf, ticketBody; the row's words", () => {
   assert.deepEqual(ticketBody({ ...ticketDraft(), name: "General", price: "", per: "10" }), { why: "Say a price, or 0 for free." });
   assert.deepEqual(ticketRow({ name: "General", pricePaise: 19_900, quantity: 60, perPersonLimit: 10 }), { title: "General · ₹199", line: "60 tickets · up to 10 a booking" });
   assert.equal(ticketRow({ name: "Free", pricePaise: 0, quantity: null, perPersonLimit: 4 }).line, "No limit · up to 4 a booking");
+  const team = { name: "Team", pricePaise: 20_000, quantity: 40, perPersonLimit: 10, team: true };
+  assert.equal(ticketRow(team, { min: 2, max: 4 }).line, "40 tickets · Team of 2 to 4");
+  assert.equal(ticketRow(team, null).line, "40 tickets · up to 10 a booking"); // no longer a hackathon
 });
 
 // 18 General tickets at ₹199 on 5% + 0%: ₹9.95 fee each, ₹208.95 a ticket; earned 18 × ₹199.
@@ -282,34 +285,6 @@ test("acts: shown is the loaded list, lowercase; pickable drops the own host and
 test("Edit's keys: only this page's", () => {
   assert.deepEqual(editKeys({ title: "A", slug: "x", onlineLink: "https://x", minAge: 18, languages: ["urdu"] }), { title: "A", minAge: 18, languages: ["urdu"] });
   assert.equal(editKeys("nope"), null);
-});
-
-test("the venue: match, ask view, units and the free line", () => {
-  const place = { id: "v1", slug: "k", name: "Kickoff Arena", kind: "venue", city: "Hyderabad", verified: true, logo: null, tile: "sports" as const, area: "Gachibowli", stations: "", banner: null, distanceKm: null };
-  assert.equal(venueMatch([place], " kickoff arena ")?.id, "v1");
-  assert.equal(venueMatch([place], ""), null);
-  assert.equal(venueMatch([place, { ...place, id: "v2" }], "Kickoff Arena"), null); // two of one name: neither
-  assert.equal(askView(ev()), "form");
-  for (const s of ["asked", "held", "declined"] as const) assert.equal(askView(ev({ venueAsk: ask({ status: s }) })), s);
-  assert.equal(askView(ev({ venueAsk: ask({ status: "withdrawn" }) })), "form");
-  assert.equal(askView(ev({ venueAsk: ask({ status: "ended" }) })), "form");
-
-  const st = (id: string, name: string, unit: string, n: number, free: number[]) => ({
-    id, name, unit, count: n, tile: "sports" as const, whole: false, step: 60 as const, archived: false, charges: true, pricePaise: 100, coopPaise: null, offPeak: null, games: null,
-    free: free.map((f, i) => ({ at: iso(`2026-12-27T0${6 + i}:00`), free: f })),
-  });
-  const slots: PublicSlots = { day: "2026-12-27", opening: { opens: iso("2026-12-27T06:00"), closes: iso("2026-12-28T00:00") }, stations: [st("s1", "5-a-side", "pitch", 2, [2, 2, 2]), st("s2", "Box cricket", "box", 1, [1, 0, 1])] };
-  const all = slots.stations.flatMap((s) => (s.count === 1 ? [{ id: `${s.id}:1`, name: s.name }] : [{ id: `${s.id}:1`, name: "Pitch 1" }, { id: `${s.id}:2`, name: "Pitch 2" }]));
-  assert.equal(unitsLine([all[0]], all), "pitch 1");
-  assert.equal(unitsLine([all[0], all[1]], all), "both pitches");
-  assert.equal(unitsLine([all[0], all[2]], all), "pitch 1 and box cricket");
-  assert.equal(unitsLine([all[0], all[1]]), "pitch 1 and pitch 2");
-  const [s, e] = [iso("2026-12-27T06:00"), iso("2026-12-27T08:00")];
-  assert.deepEqual(freeLine(slots, ["s1:1", "s1:2"], s, e), { text: "Both pitches are free then.", warn: false });
-  assert.deepEqual(freeLine(slots, ["s2:1"], s, e), { text: "Box cricket is booked from 7 AM then.", warn: true });
-  assert.deepEqual(freeLine(slots, [], s, e), { text: "Pick what you need.", warn: false });
-  // A day past the next 14: the slots read says nothing (null), so no free line.
-  assert.equal(freeLine(null, ["s1:1"], s, e), null);
 });
 
 test("published line and Or copy one's day", () => {

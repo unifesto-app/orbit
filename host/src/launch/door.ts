@@ -4,7 +4,8 @@
 // - `ask`: a group ticket: "How many are here?", from 1 to the seats still out; nobody is in until the tap.
 // - `already`: everyone on it is in, first at a time and by whom.
 // - At an 18+ or 21+ event, In and How many are here? also say to check ID (APP17); a fest booking's cards and its Find row
-//   name who the booker is bringing (APP18).
+//   name who the booker is bringing (APP18). A hackathon team's say the team, and on its lead's how many seats nobody
+//   has claimed, as those let nobody in (APP23).
 // - A refusal is its word and the API's message. A 409 `changed` (another door moved the count) shows the fresh guest:
 //   asked again, or Already in if they're all in now.
 import type { DoorGuest, ScanRefusal, ScanResult } from '@orbit/contract';
@@ -81,8 +82,11 @@ export function cardText(s: Shown, at: (iso: string) => string): { word: string;
 
 /** Under In and How many are here?, at an event with an age: the door is where it's checked. */
 export const idLine = (s: Shown, minAge?: number | null) => (minAge && (s.kind === 'in' || s.kind === 'ask') ? `${minAge}+ · check ID` : undefined);
-/** Who the booker is bringing, under How many are here? and Already in. */
-export const withLine = (s: Shown) => (s.kind !== 'no' && s.kind !== 'in' && s.guest.names?.length ? `With ${s.guest.names.join(', ')}` : undefined);
+/** "Bit Happens", and on its lead's ticket "2 seats not claimed: each teammate needs their own ticket". */
+const teamLine = ({ team }: DoorGuest) =>
+  team && [team.name, team.lead && team.open > 0 && `${team.open} ${team.open === 1 ? 'seat' : 'seats'} not claimed: each teammate needs their own ticket`].filter(Boolean).join(' · ');
+/** Their team; or who the booker is bringing, under How many are here? and Already in. */
+export const withLine = (s: Shown) => (s.kind !== 'no' && s.guest.team ? teamLine(s.guest) : s.kind !== 'no' && s.kind !== 'in' && s.guest.names?.length ? `With ${s.guest.names.join(', ')}` : undefined);
 
 /** The scanner's head: "20 of 33 in", with " · No signal" while the last request couldn't reach Orbit. */
 export const countLine = (n: { booked: number; in: number } | null, noSignal: boolean) =>
@@ -102,8 +106,8 @@ export function inLine(g: DoorGuest) {
 }
 /** A Find row's state: "Not in yet", "2 of 4 in", "In". */
 export const stateLine = (g: DoorGuest) => (g.admitted === 0 ? 'Not in yet' : g.admitted < g.quantity ? `${g.admitted} of ${g.quantity} in` : 'In');
-/** A Find row's line: "4 tickets · 2 of 4 in", and who they're bringing, as Find matches those names too. */
-export const rowLine = (g: DoorGuest) => [tickets(g.quantity), stateLine(g), g.names?.length && `with ${g.names.join(', ')}`].filter(Boolean).join(' · ');
+/** A Find row's line: "4 tickets · 2 of 4 in", and their team or who they're bringing, as Find matches those names too. */
+export const rowLine = (g: DoorGuest) => [tickets(g.quantity), stateLine(g), teamLine(g), g.names?.length && `with ${g.names.join(', ')}`].filter(Boolean).join(' · ');
 
 /** The event's counts after one ticket went from `from` to `to`, until the next read from the API. */
 export const bump = <C extends { booked: number; in: number }>(n: C, from: number, to: number): C => ({ ...n, in: Math.max(n.in + to - from, 0) });

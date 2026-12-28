@@ -20,7 +20,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BookBar } from '../../bookBar';
-import { followersLine, lovesLine } from '../../detail';
+import { clipPill, followersLine, lovesLine } from '../../detail';
 import { Columns } from '../../columns';
 import { DARK_TINT, Glass } from '../../glass';
 import { eventsApi, type Host, toEvent, toHost } from '../../events';
@@ -32,6 +32,7 @@ import { timeLabel } from '../../booking';
 import { slotsApi, venueBar } from '../../slots';
 import { Band, PAGE_TOP, PagePoster } from '../../page';
 import { showNote } from '../../note';
+import { openLink } from '../../openLink';
 import { offerPush, PushAsk } from '../../push';
 import { BackBar, Block, copyLink, EventRow, Failed, Figures, Glow, type MenuAction, MenuButton, Monogram, NotFound, OfflineNote, reportIt, SECTION, shareLink, SheetSays, Tag, TOP, Verified, Waiting } from '../../rows';
 import { api, followedHere, hidePick, needsAccount, setHostOff, showHostAgain, useHostOff, useMe, useMyPicks, useShown, useSignedIn } from '../../session';
@@ -60,6 +61,7 @@ function HostView({
   following,
   onFollow,
   about,
+  clip,
   book,
   menu,
   offline,
@@ -77,6 +79,7 @@ function HostView({
   following: boolean;
   onFollow: () => void;
   about?: string | null;
+  clip: ReturnType<typeof clipPill>; // Hear them first (APP24), an act's
   book?: Pick<ComponentProps<typeof BookBar>, 'price' | 'note' | 'onAction'>;
   menu: MenuAction[];
   offline: Date | null;
@@ -124,6 +127,13 @@ function HostView({
           </Glass>
         </Pressable>
         {following && <NewEvents hostId={id} name={name} />}
+        {clip && (
+          <Pressable onPress={() => openLink(clip.url)} accessibilityRole="link">
+            <Glass style={styles.follow} tint={DARK_TINT}>
+              <Text style={styles.followText}>{clip.label}</Text>
+            </Glass>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -247,6 +257,7 @@ function LiveHost({ slug }: { slug: string }) {
       following={following}
       onFollow={follow}
       about={h.about}
+      clip={clipPill(h.clip)}
       book={
         book
           ? {
@@ -333,7 +344,7 @@ const styles = StyleSheet.create({
   follow: { minHeight: 44, paddingHorizontal: 18, borderCurve: 'continuous', borderRadius: 22, justifyContent: 'center' },
   followText: { fontFamily: font.title, fontSize: 15, color: color.text },
   followingText: { color: color.secondary },
-  followRow: { marginTop: 16, flexDirection: 'row', gap: space.small },
+  followRow: { marginTop: 16, flexDirection: 'row', flexWrap: 'wrap', gap: space.small },
   newEvents: { width: 44, height: 44, borderCurve: 'continuous', borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   prose: { fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.secondary },
   proseWide: { maxWidth: 640, fontSize: 16, lineHeight: 24 },

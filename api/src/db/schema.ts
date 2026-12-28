@@ -71,6 +71,7 @@ export const hosts = pgTable("hosts", {
     .references(() => users.id),
   about: text("about"), // plain text
   website: text("website"), // https only
+  clip: text("clip"), // APP24: one Spotify, YouTube or Instagram link, as contract/src/clip.ts writes it
   // Uploaded by PUT /hosts/:id/logo (square) and /banner (4:3); whole links to /media/hosts/...
   logo: text("logo"),
   banner: text("banner"),
@@ -438,6 +439,7 @@ export const ticketTypes = pgTable(
     salesEndAt: at("sales_end_at"),
     note: text("note"), // "One ticket covers four people"
     perPersonLimit: integer("per_person_limit").notNull().default(10), // most one person can book in a go (Booking flow)
+    team: boolean("team").notNull().default(false), // a hackathon's team ticket (APP23): one booking is one team, sized by the event's teamMin and teamMax
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: at("created_at").notNull().defaultNow(),
     updatedAt: at("updated_at").notNull().defaultNow(),
@@ -461,6 +463,7 @@ export const persons = pgTable("persons", {
   headline: text("headline").notNull(),
   bio: text("bio"),
   links: jsonb("links").$type<PersonLink[]>().notNull().default([]), // up to 5, https (contract)
+  clip: text("clip"), // as hosts.clip
   createdAt: at("created_at").notNull().defaultNow(),
   updatedAt: at("updated_at").notNull().defaultNow(),
 });
@@ -545,6 +548,9 @@ export const bookings = pgTable(
     // Who a fest's booker is bringing, themselves left out (APP18; seats.ts askNames): people with no account. Emptied 30
     // days after the event, or once it's cancelled (sweepNames).
     names: jsonb("names").$type<string[]>().notNull().default([]),
+    // A hackathon team's name (teams.ts, APP23), on its lead's booking and on every seat claimed off it. The lead's booking
+    // is the team: it admits the lead alone, and its other seats are for teammates to claim.
+    teamName: text("team_name"),
     createdAt: at("created_at").notNull().defaultNow(),
     cancelledAt: at("cancelled_at"),
     // Check-in (checkin.ts): how many of `quantity` are in, and the first admit's when and who. Attended is admitted > 0.
@@ -561,6 +567,9 @@ export const bookings = pgTable(
     index().on(t.parentId),
     // One live booking per person per ticket type (another type of the same event is a second booking, d12).
     uniqueIndex("bookings_one_live_per_type").on(t.userId, t.ticketTypeId).where(sql`${t.status} = 'confirmed'`),
+    // One team a person at an event, and one team of a name (its lead's booking; teammates' seats carry it too).
+    uniqueIndex("bookings_one_team").on(t.userId, t.eventId).where(sql`${t.status} = 'confirmed' and ${t.teamName} is not null`),
+    uniqueIndex("bookings_team_name").on(t.eventId, sql`lower(${t.teamName})`).where(sql`${t.status} = 'confirmed' and ${t.teamName} is not null and ${t.parentId} is null`),
   ],
 );
 
@@ -1366,6 +1375,7 @@ export const payments = pgTable(
     status: text("status", { enum: ["created", "paid", "refundPending", "refunded", "expired", "failed"] }).notNull().default("created"),
     bookingId: uuid("booking_id").references(() => bookings.id),
     names: jsonb("names").$type<string[]>().notNull().default([]), // bookings.names, until the money lands and they move there
+    teamName: text("team_name"), // bookings.teamName, likewise
     // A slot payment that booked its claim (settle's success): the venue's sale. Paid twice or too late, it stays false.
     slotBooked: boolean("slot_booked").notNull().default(false),
     createdAt: at("created_at").notNull(),

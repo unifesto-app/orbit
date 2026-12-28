@@ -56,8 +56,11 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 const stale = (b: Row, from: number, total: number) => b.admitted !== total && b.admitted !== from;
 const CHANGED = "Someone else changed this ticket's count. Check how many are here and try again.";
 
+// How many a ticket lets in: its holder alone on a hackathon team's (APP23), as each teammate has their own.
+const seatsOf = (b: Row) => (b.teamName ? 1 : b.quantity);
 const guestOf = (b: Row, name: string | null): DoorGuest => ({
-  id: b.id, name, quantity: b.quantity, admitted: b.admitted, checkedInAt: b.checkedInAt?.toISOString() ?? null,
+  id: b.id, name, quantity: seatsOf(b), admitted: b.admitted, checkedInAt: b.checkedInAt?.toISOString() ?? null,
+  ...(b.teamName && { team: { name: b.teamName, lead: !b.parentId, open: b.quantity - 1 } }),
 });
 // The same with who a fest's booker is bringing (APP18): the host's door only. Galaxy's reads never carry them.
 const atDoor = (b: Row, name: string | null): DoorGuest => ({ ...guestOf(b, name), ...(b.names.length && { names: b.names }) });
@@ -76,7 +79,7 @@ const locked = async (tx: Tx, where: SQL) =>
 
 // Up to `total` (never down, never past the ticket). The first time anyone is in sets when and who.
 const raise = async (tx: Tx, b: Row, total: number, by: string, at: Date) => {
-  const next = Math.min(Math.max(b.admitted, total), b.quantity);
+  const next = Math.min(Math.max(b.admitted, total), seatsOf(b));
   if (next === b.admitted) return b;
   const [row] = await tx
     .update(bookings)
@@ -146,8 +149,8 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
           const why = refusal(r.b, r, now());
           if (why) return no(why);
           const name = await nameOf(tx, r.b.userId);
-          if (r.b.admitted >= r.b.quantity) return { result: "already", guest: atDoor(r.b, name), by: firstName(await nameOf(tx, r.b.checkedInBy)) };
-          if (r.b.quantity > 1) return { result: "ask", guest: atDoor(r.b, name) };
+          if (r.b.admitted >= seatsOf(r.b)) return { result: "already", guest: atDoor(r.b, name), by: firstName(await nameOf(tx, r.b.checkedInBy)) };
+          if (seatsOf(r.b) > 1) return { result: "ask", guest: atDoor(r.b, name) };
           return { result: "in", guest: guestOf(await raise(tx, r.b, 1, userId, at()), name) };
         });
     return c.json(out);
@@ -181,7 +184,7 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
   change("admit");
   change("undo");
 
-  // GET /hosts/:hostId/events/:eventId/guests?q=: by part of a name (the booker's, or someone they're bringing), or by a whole phone number, email or code (2
+  // GET /hosts/:hostId/events/:eventId/guests?q=: by part of a name (the booker's, someone they're bringing, or their team's), or by a whole phone number, email or code (2
 // characters at least), or everyone. Contacts match only in full, so the list can't be searched for them a digit at a time.
   app.get("/hosts/:hostId/events/:eventId/guests", auth, async (c) => {
     const t = await door(c, c.req.param("eventId"), false);
@@ -198,7 +201,7 @@ export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
         : /^[\d\s+-]+$/.test(q) ? eq(users.phone, to.e164) : undefined;
       const k = ticketIn(q);
       const part = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
-      match = or(ilike(users.name, part), sql`exists (select 1 from jsonb_array_elements_text(${bookings.names}) n where n ilike ${part})`, contact, k && "code" in k ? eq(bookings.code, k.code) : undefined);
+      match = or(ilike(users.name, part), sql`exists (select 1 from jsonb_array_elements_text(${bookings.names}) n where n ilike ${part})`, ilike(bookings.teamName, part), contact, k && "code" in k ? eq(bookings.code, k.code) : undefined);
     }
     const rows = await db
       .select({ b: bookings, name: users.name })

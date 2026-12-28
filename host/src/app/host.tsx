@@ -1,5 +1,5 @@
 // Edit host, from Event Partner's Host tab (Edit host, and Finish your page's Say what you do), for the host's Admins:
-// its name, what it does, its website, its city and whether it has a public page, as PATCH /hosts/:id (EditHost) takes
+// its name, what it does, its website, its clip on a performing kind (hasClip), its city and whether it has a public page, as PATCH /hosts/:id (EditHost) takes
 // them. Only what changed is sent (launch/hostEdit.ts: a website without https:// gets it, an http:// one is refused
 // under the field); a new name loses the verified tick (Hosts flow), so Save says so first. The API's word shows under
 // the fields. EVENT8b (plan NB31, NewPage's rows, no board of its own): Logo (square) and Banner (4:3) rows up top,
@@ -10,7 +10,7 @@
 // ponytail: the fee plan isn't here; it's picked on Earnings.
 // Play Partner's venue page (VenuePage, below) is a sheet from Venue instead (setup.tsx `page`; NewPage, approved 23 Dec
 // 2026, plan NB28 PLAY11): the square logo with Change (PUT /hosts/:id/logo), then Name, About and Website, in rows.
-import { HOST_KINDS, type HostPage, PHOTO_MAX_BYTES } from '@orbit/contract';
+import { hasClip, HOST_KINDS, type HostPage, PHOTO_MAX_BYTES } from '@orbit/contract';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { color, font } from '@orbit/mobile/theme';
@@ -33,7 +33,7 @@ import { close, Pill as GlassPill, Sheet, SheetSays } from '../station/ui';
 import { Chip, CitySheet, Frame, Label, Line, LineInput, Lines, Opens, s } from './request';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
-const formOf = (p: HostPage): HostForm => ({ name: p.name, about: p.about ?? '', website: p.website ?? '', city: p.city, visibility: p.visibility, slug: p.slug, kind: p.kind });
+const formOf = (p: HostPage): HostForm => ({ name: p.name, about: p.about ?? '', website: p.website ?? '', city: p.city, visibility: p.visibility, slug: p.slug, kind: p.kind, clip: p.clip ?? '' });
 
 type Shape = 'logo' | 'banner';
 type Armed = Shape | 'leave';
@@ -108,9 +108,9 @@ function Edit({ host, page }: { host: Host; page: HostPage }) {
   const [leaveWhy, setLeaveWhy] = useState<string | null>(null);
   const put = (p: Partial<HostForm>) => setF((x) => ({ ...x, ...p }));
 
-  const { changes, why, linkWhy } = hostChanges(was, f);
+  const { changes, why, linkWhy, clipWhy } = hostChanges(was, f);
   const some = Object.keys(changes).length > 0;
-  const ok = some && !why && !linkWhy && !!f.name.trim() && !busy && !imageBusy && !leaving;
+  const ok = some && !why && !linkWhy && !clipWhy && !!f.name.trim() && !busy && !imageBusy && !leaving;
   const off = busy || leaving || !!imageBusy; // the image pills and Leave while something else is writing
 
   // Disarm after ARM_FOR, as the Cancel sheet does.
@@ -244,6 +244,10 @@ function Edit({ host, page }: { host: Host; page: HostPage }) {
         </Label>
         <Field label="Website · optional" value={f.website} onChangeText={(website) => put({ website })} placeholder="https://" autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={200} />
         {why && <Note live>{why}</Note>}
+        {hasClip(f.kind) && (
+          <Field label="Clip · optional" value={f.clip} onChangeText={(clip) => put({ clip })} placeholder="Spotify, YouTube or Instagram link" autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={500} />
+        )}
+        {clipWhy && <Note live>{clipWhy}</Note>}
         <Label text="City">
           <Opens label="City" value={f.city} placeholder="Pick your city" onPress={() => setCity(true)} />
         </Label>

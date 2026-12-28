@@ -1,18 +1,20 @@
 // A name for each person on a fest booking but the booker (APP18): at checkout (src/app/book/[slug].tsx) and on the ticket's
 // Edit sheet (src/app/names/[id].tsx), which can also remove one. Next goes to the next field, and the focused one is
 // scrolled to the top, clear of the keyboard and of a bar floating over it. It sits straight in the page's scroll view.
-import { MAX_NAME } from '@orbit/contract';
+// `team`: the one field is a hackathon team's name instead (APP23).
+import { MAX_NAME, TEAM_NAME_MAX } from '@orbit/contract';
 import { type ComponentRef, type RefObject, useCallback, useEffect, useRef } from 'react';
 import { Keyboard, type ScrollView, StyleSheet, type TextInput, View } from 'react-native';
 
 import { Field, Pill } from './account/kit';
 import { space } from './theme';
 
-export function NameFields({ names, onChange, onRemove, scroll }: {
+export function NameFields({ names, onChange, onRemove, scroll, team = false }: {
   names: readonly string[];
   onChange: (i: number, name: string) => void;
   onRemove?: (i: number) => void;
   scroll: RefObject<ComponentRef<typeof ScrollView> | null>;
+  team?: boolean;
 }) {
   const inputs = useRef<(ComponentRef<typeof TextInput> | null)[]>([]);
   const top = useRef(0); // this block's, in the page
@@ -37,11 +39,11 @@ export function NameFields({ names, onChange, onRemove, scroll }: {
                 ref={(el) => {
                   inputs.current[i] = el;
                 }}
-                label={`Person ${i + 2}`}
-                accessibilityLabel={`Name of person ${i + 2}`}
+                label={team ? 'Team name' : `Person ${i + 2}`}
+                accessibilityLabel={team ? 'Team name' : `Name of person ${i + 2}`}
                 value={name}
                 onChangeText={(text) => onChange(i, text)}
-                maxLength={MAX_NAME}
+                maxLength={team ? TEAM_NAME_MAX : MAX_NAME}
                 autoCapitalize="words"
                 autoCorrect={false}
                 autoComplete="off"

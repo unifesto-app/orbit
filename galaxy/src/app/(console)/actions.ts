@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPerson } from "@orbit/contract";
+import { CLIP_WHY, type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPerson, typedClip } from "@orbit/contract";
 import { galaxy } from "../../api";
 import { languagesBody } from "./events/languages";
 
@@ -209,7 +209,12 @@ export async function editPerson(_: Done, f: FormData) {
       const at = l.lastIndexOf(" ");
       return { label: l.slice(0, Math.max(at, 0)).trim(), url: l.slice(at + 1) };
     });
-  return run("PATCH", `/galaxy/persons/${path(f, "personId")}`, { name: text(f, "name"), headline: text(f, "headline"), bio: text(f, "bio") || null, links });
+  const clip = typedClip(text(f, "clip"));
+  if (clip === undefined) return { error: CLIP_WHY };
+  return run("PATCH", `/galaxy/persons/${path(f, "personId")}`, { name: text(f, "name"), headline: text(f, "headline"), bio: text(f, "bio") || null, links,
+    // Only when it's changed here, so saving a name never clears a clip someone else has just added.
+    ...(clip !== typedClip(text(f, "clipWas")) && { clip }),
+  });
 }
 const festItem = (f: FormData) => ({
   title: text(f, "title"), kind: text(f, "kind"), when: text(f, "when"), where: text(f, "where"), about: text(f, "about"),

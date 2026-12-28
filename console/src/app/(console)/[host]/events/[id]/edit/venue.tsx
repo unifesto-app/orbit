@@ -1,10 +1,11 @@
 "use client";
 
-import { type PlaceCard, type PublicSlots, type TeamEvent, toBox } from "@orbit/contract";
+import { askView, freeLine, type PlaceCard, type PublicSlots, type TeamEvent, toBox, unitsLine, unitsOf, venueMatch } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { ASK_REPEAT, askView, atLine, freeLine, unitsLine, unitsOf, venueMatch } from "../../../../../../edit";
+import { ASK_REPEAT, atLine } from "../../../../../../edit";
 import { whenLine } from "../../../../../../event";
+import { clock } from "../../../../../../home";
 import { initials } from "../../../../../../nav";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
@@ -252,7 +253,7 @@ function AskForm({
 
   const all = slots?.slots ? unitsOf(slots.slots) : [];
   const timed = !!(e.startsAt && e.endsAt);
-  const free = timed ? freeLine(slots?.dated ? slots.slots : null, picked, e.startsAt!, e.endsAt!) : null;
+  const free = timed ? freeLine(slots?.dated ? slots.slots : null, picked, e.startsAt!, e.endsAt!, clock) : null;
   const why = dirty ? "Save your changes first." : !timed ? NO_TIME : null;
   const ok = !why && picked.length > 0 && !busy;
   const toggle = (id: string) => {

@@ -6,9 +6,10 @@ import { feeTerms, type MyPayment, type MyRefund, type PayOrder, PayRequest, slo
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { bookings, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, users } from "../db/schema.ts";
-import { seatCheck, tokens } from "../bookings.ts";
+import { NAME_IT, seatCheck, tokens } from "../bookings.ts";
 import { scrub } from "../instrument.ts";
 import { namesFor } from "../seats.ts";
+import { nameTaken, paidName, TAKEN } from "../teams.ts";
 import { notAllowed, objectionable } from "../words.ts";
 import { type Env, fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Tx } from "../http.ts";
 import { mine } from "../saves.ts";
@@ -150,9 +151,9 @@ export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick
     }
     const [b] = await tx
       .insert(bookings)
-      .values({ userId: p.userId, eventId: p.eventId!, ticketTypeId: p.ticketTypeId!, quantity: p.quantity, source: "orbit", ...tokens(), names: p.names, createdAt: at })
+      .values({ userId: p.userId, eventId: p.eventId!, ticketTypeId: p.ticketTypeId!, quantity: p.quantity, source: "orbit", ...tokens(), names: p.names, teamName: ok.team ? await paidName(tx, p.eventId!, p.teamName) : null, createdAt: at })
       .returning({ id: bookings.id });
-    await tx.update(payments).set({ status: "paid", razorpayPaymentId: paid.id, bookingId: b!.id, names: [], ...costs, updatedAt: at }).where(eq(payments.id, p.id));
+    await tx.update(payments).set({ status: "paid", razorpayPaymentId: paid.id, bookingId: b!.id, names: [], teamName: null, ...costs, updatedAt: at }).where(eq(payments.id, p.id));
     return { status: "paid", bookingId: b!.id, refundIds: [] };
   });
 }
@@ -322,7 +323,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     if (!isUuid(id)) return nothing(c);
     const b = await parse(c, PayRequest);
     if (!b) return invalid(c);
-    if (b.names?.some(objectionable)) return notAllowed(c);
+    if (b.names?.some(objectionable) || (b.teamName && objectionable(b.teamName))) return notAllowed(c);
     const userId = c.var.user.id;
     const openOf = async (q: Db | Tx, tierId: string) =>
       (await q.select().from(payments).where(and(eq(payments.userId, userId), eq(payments.ticketTypeId, tierId), eq(payments.status, "created"))))[0];
@@ -332,6 +333,9 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     const checked = await mine(db, c, userId, async (tx) => {
       const ok = await seatCheck(tx, { userId, eventId: id, ticketTypeId: b.ticketTypeId, quantity: b.quantity, paid: true }, now());
       if ("error" in ok) return fail(c, ok.status, ok.error, ok.message, ok.extra);
+      if (ok.team && !b.teamName) return fail(c, 409, "teamName", NAME_IT);
+      if (ok.team && (await nameTaken(tx, id, b.teamName!))) return fail(c, 409, "teamTaken", TAKEN); // and again as the money lands (paidName)
+      const teamName = ok.team ? b.teamName! : null;
       at = new Date(now());
       const [h] = await tx.select({ plan: hosts.feePlan, included: hosts.feeIncluded }).from(hosts).where(eq(hosts.id, ok.e.hostId));
       const terms = feeTerms(ok.tier.pricePaise, b.quantity, h!.plan, h!.included);
@@ -341,15 +345,15 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       const [ev] = await tx.select({ movedAt: events.movedAt }).from(events).where(eq(events.id, ok.e.id));
       const fresh = !ev?.movedAt || (open && open.createdAt.getTime() >= ev.movedAt.getTime());
       if (open && fresh && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded)
-        return { open, names };
-      return { hostId: ok.e.hostId, tierId: ok.tier.id, terms, names, stale: open?.id };
+        return { open, names, teamName };
+      return { hostId: ok.e.hostId, tierId: ok.tier.id, terms, names, teamName, stale: open?.id };
     });
     if (checked instanceof Response) return checked;
     if ("open" in checked) {
-      // The same order, with the names as they are now. Out of the person's lock, as the stale one below.
+      // The same order, with the names, and the team's, as they are now. Out of the person's lock, as the stale one below.
       const was = checked.open!;
-      if (JSON.stringify(was.names) !== JSON.stringify(checked.names))
-        await db.update(payments).set({ names: checked.names, updatedAt: new Date(now()) }).where(and(eq(payments.id, was.id), eq(payments.status, "created")));
+      if (JSON.stringify(was.names) !== JSON.stringify(checked.names) || was.teamName !== checked.teamName)
+        await db.update(payments).set({ names: checked.names, teamName: checked.teamName, updatedAt: new Date(now()) }).where(and(eq(payments.id, was.id), eq(payments.status, "created")));
       return c.json(orderOf(was, rz.keyId, true));
     }
     // The old order on other terms goes, in a statement of its own once the person's lock is released (settle locks a
@@ -373,7 +377,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
           id: paymentId, kind: "ticket", userId, hostId: checked.hostId, eventId: id, ticketTypeId: checked.tierId,
           quantity: terms.quantity, unitPricePaise: terms.unitPricePaise, plan: terms.plan, buyerFeeBps: terms.buyerFeeBps,
           buyerFeePaise: terms.buyerFeePaise, commissionBps: terms.commissionBps, commissionPaise: terms.commissionPaise,
-          feeIncluded: terms.feeIncluded, amountPaise: terms.amountPaise, razorpayOrderId: order.id, names: checked.names, createdAt: at, updatedAt: at,
+          feeIncluded: terms.feeIncluded, amountPaise: terms.amountPaise, razorpayOrderId: order.id, names: checked.names, teamName: checked.teamName, createdAt: at, updatedAt: at,
         })
         .returning();
       return c.json(orderOf(row!, rz.keyId, false), 201);

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Clip } from "./clip.ts";
 import type { EventCard, HostCard } from "./events.ts";
 import { Text } from "./text.ts";
 
@@ -21,9 +22,10 @@ const PersonFields = z.object({
   headline: Text(1, 120), // the one line under the name
   bio: Text(1, 2000).nullable(),
   links: z.array(PersonLink).max(5),
+  clip: Clip.nullable(), // Hear them first (clip.ts)
 });
-// POST /galaxy/persons (Galaxy's /galaxy/people are accounts): a name and a line; no bio and no links unless given.
-export const NewPerson = PersonFields.extend({ bio: PersonFields.shape.bio.default(null), links: PersonFields.shape.links.default([]) });
+// POST /galaxy/persons (Galaxy's /galaxy/people are accounts): a name and a line; no bio, links or clip unless given.
+export const NewPerson = PersonFields.extend({ bio: PersonFields.shape.bio.default(null), links: PersonFields.shape.links.default([]), clip: PersonFields.shape.clip.default(null) });
 export type NewPerson = z.input<typeof NewPerson>;
 // PATCH /galaxy/persons/:id
 export const EditPerson = PersonFields.partial().refine((b) => Object.keys(b).length > 0, "Change at least one thing");
@@ -101,15 +103,15 @@ export type PublicFestItem = {
   team: string | null; prize: string | null; act: HostCard | null;
 };
 // GET /public/people/:id: upcoming soonest first, then past latest first. `loves`: the all-time Loved its on the events
-// they're on (APP13), null under 10; optional, as older APIs don't send it.
+// they're on (APP13), null under 10; `clip`: Hear them first (APP24). Both optional, as older APIs don't send them.
 export type PublicPerson = {
   id: string; name: string; headline: string; bio: string | null; links: PersonLink[];
-  appearances: { role: string; event: EventCard }[]; loves?: number | null;
+  appearances: { role: string; event: EventCard }[]; loves?: number | null; clip?: string | null;
 };
 // A person GET /public/search finds (APP14).
 export type PersonCard = { id: string; name: string; headline: string };
 // Galaxy
-export type StaffPerson = { id: string; name: string; headline: string; bio: string | null; links: PersonLink[]; createdAt: string; updatedAt: string };
+export type StaffPerson = { id: string; name: string; headline: string; bio: string | null; links: PersonLink[]; clip: string | null; createdAt: string; updatedAt: string };
 export type StaffFestItem = Omit<PublicFestItem, "act"> & { actHostId: string | null };
 // An act as staff see it: `shown` is false while its host isn't public and live (the page drops it); who added it and when.
 export type EventAct = { hostId: string; name: string; slug: string; shown: boolean; addedBy: { id: string; name: string | null } | null; addedAt: string };

@@ -4,10 +4,10 @@
 // event.ts's ticketBody (WEB17), never a second copy. Times are India time; money is paise.
 import {
   categories, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
-  indiaDay, parseLines, type PlaceCard, type PublicSlots, type PublishMissing, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
-  type TeamAct, type TeamEvent, type TicketType, toBox, venueUnits,
+  indiaDay, parseLines, type PublishMissing, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
+  type TeamAct, type TeamEvent, type TeamSize, type TicketType, toBox, unitsLine,
 } from "@orbit/contract";
-import { capacityOf, hoursLine, repeatsOf, whenLine } from "./event.ts";
+import { capacityOf, hoursLine, repeatsOf, teamLine, whenLine } from "./event.ts";
 import { clock, count, istDay, rupees, when } from "./home.ts";
 
 const MIN = 60_000;
@@ -289,19 +289,6 @@ export const ticketCount = (n: number) => `${count(n)} ${n === 1 ? "ticket" : "t
 const priceWord = (p: number) => (p === 0 ? "Free" : rupees(p));
 export const datePassed = (e: Pick<TeamEvent, "startsAt" | "endsAt">, now: number) => !!e.startsAt && Date.parse(e.endsAt ?? e.startsAt) <= now;
 
-/** "both pitches", "pitch 1 and box cricket". "Both" only when the two are all of one kind (`all`: the venue's units). */
-export function unitsLine(units: readonly { id: string; name: string }[], all?: readonly { id: string; name: string }[]) {
-  const lower = (n: string) => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
-  const kind = (id: string) => id.split(":")[0];
-  if (units.length === 2 && all && kind(units[0].id) === kind(units[1].id) && all.filter((u) => kind(u.id) === kind(units[0].id)).length === 2) {
-    const word = lower(units[0].name.replace(/\s+\d+$/, ""));
-    return `both ${/(s|sh|ch|x|z)$/.test(word) ? `${word}es` : `${word}s`}`;
-  }
-  const names = units.map((u) => lower(u.name));
-  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-}
-const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
-
 /** The aside's five rows, each done unless `missing` names it; `venue` turns Where. The h2 says whether any is left. */
 export function checklist(e: TeamEvent, missing: readonly PublishMissing[], tickets: readonly Pick<TicketType, "name" | "pricePaise">[], now: number) {
   const ask = e.venueAsk;
@@ -351,10 +338,10 @@ export function publishedLine(types: EventStats["types"]) {
 }
 
 // ---------- Tickets ----------
-/** A ticket type's row: "General · ₹199" over "60 tickets · up to 10 a booking". */
-export const ticketRow = (t: Pick<TicketType, "name" | "pricePaise" | "quantity" | "perPersonLimit">) => ({
+/** A ticket type's row: "General · ₹199" over "60 tickets · up to 10 a booking", or a hackathon's "Team of 2 to 4". */
+export const ticketRow = (t: Pick<TicketType, "name" | "pricePaise" | "quantity" | "perPersonLimit"> & { team?: boolean }, team?: TeamSize | null) => ({
   title: `${t.name} · ${priceWord(t.pricePaise)}`,
-  line: `${t.quantity === null ? "No limit" : ticketCount(t.quantity)} · up to ${t.perPersonLimit} a booking`,
+  line: `${t.quantity === null ? "No limit" : ticketCount(t.quantity)} · ${t.team && team ? teamLine(team) : `up to ${t.perPersonLimit} a booking`}`,
 });
 export const MAX_TICKETS = 20; // the API's
 
@@ -380,47 +367,8 @@ export const actsBody = (loaded: readonly TeamAct[], next: readonly { hostId: st
 });
 export const actName = (a: TeamAct) => (a.shown ? a.name : "Hidden");
 
-// ---------- An Orbit venue (B51) ----------
-/** The Orbit venue the typed Venue names, by name (case aside); null for none, or when two venues share the name. */
-export function venueMatch(places: readonly PlaceCard[], venueName: string) {
-  const n = venueName.trim().toLowerCase();
-  const hits = n ? places.filter((p) => p.name.trim().toLowerCase() === n) : [];
-  return hits.length === 1 ? hits[0] : null;
-}
-/** Which ask block shows: the form (no ask, or one withdrawn or ended), or the ask's state. */
-export const askView = (e: Pick<TeamEvent, "venueAsk">): "form" | "asked" | "held" | "declined" => {
-  const s = e.venueAsk?.status;
-  return s === "asked" || s === "held" || s === "declined" ? s : "form";
-};
-/** A venue's units, in order, from its slots read. */
-export const unitsOf = (slots: Pick<PublicSlots, "stations">) => slots.stations.flatMap((s) => venueUnits(s));
-
 /** "today, 4:20 PM" or "Sun 13 Dec, 4:20 PM". */
 export const atLine = (at: string, now: number) => (istDay(Date.parse(at)) === istDay(now) ? `today, ${clock(at)}` : when(at));
-
-/**
- * The line under the hours: free, or booked from a step, for the picked units over the event's hours. Null when the
- * slots say nothing about that day (a day past the next 14, or a closed one): the ask itself still checks.
- */
-export function freeLine(slots: Pick<PublicSlots, "stations"> | null, unitIds: readonly string[], startsAt: string, endsAt: string): { text: string; warn: boolean } | null {
-  if (!unitIds.length) return { text: "Pick what you need.", warn: false };
-  if (!slots) return null;
-  const s0 = Date.parse(startsAt);
-  const s1 = Date.parse(endsAt);
-  const all = unitsOf(slots);
-  let seen = false;
-  for (const st of slots.stations) {
-    const need = unitIds.filter((u) => u.split(":")[0] === st.id).length;
-    if (!need) continue;
-    const steps = st.free.filter((f) => Date.parse(f.at) < s1 && Date.parse(f.at) + st.step * MIN > s0).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-    if (steps.length) seen = true;
-    const short = steps.find((f) => f.free < need);
-    if (short) return { text: `${st.name} is booked from ${clock(short.at)} then.`, warn: true };
-  }
-  if (!seen) return null;
-  const picked = all.filter((u) => unitIds.includes(u.id));
-  return { text: `${cap(unitsLine(picked, all))} ${picked.length > 1 ? "are" : "is"} free then.`, warn: false };
-}
 
 // ---------- Cancel ----------
 /** Cancel event shows on a published event that hasn't ended (the API: 409 notNow, ended). */

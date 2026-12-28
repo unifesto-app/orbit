@@ -12,7 +12,7 @@ export type Said = string | readonly [bold: string, quiet: string];
 export type Next =
   | { link: string } // the ticket: go to heyorbit.in/t/<link>
   | { order: PayOrder } // Review's lines, and what Pay opens
-  | { say: Said; link?: string; restart?: true } // a line; `link`: a ticket they hold; `restart`: that order is done, pick again
+  | { say: Said; link?: string; restart?: true; back?: true } // a line; `link`: a ticket they hold; `restart`: that order is done, pick again; `back`: to Tickets, the pick and what's typed kept
   | { wait: Said; orderId?: string; amountPaise?: number } // paid, still being confirmed: never pay again, Check again (on `orderId` and its amount if Book doesn't hold that order)
   | { out: true }; // signed out: sign in and come back
 export type Step = Next | { ticket: string }; // a booking whose link actions.ts reads
