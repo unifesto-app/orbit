@@ -588,7 +588,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (r.error === "endInPast") return no(400, "endInPast", "A live event can't be moved into the past. To finish early, use End now.");
     if (r.error === "cancelled") return no(409, "cancelled", "A cancelled event can't be edited.");
     if (r.error === "ended") return no(409, "ended", "This event has ended, so its date and place are locked.");
-    if (r.error === "endLocked") return no(409, "endLocked", "People have bought tickets for this event, so it can't end earlier. You can move the end later.");
+    if (r.error === "endLocked") return no(409, "endLocked", "Someone has paid or is paying, so it can't end earlier. You can move the end later.");
     if (r.error === "cutoffOff") return no(409, "cutoffOff", "The refund cut-off can't be changed yet.");
     if (r.error === "cutoffLocked") return no(409, "cutoffLocked", "Someone has paid or is paying, so the refund cut-off stays as they saw it.");
     if (r.error === "started") return no(409, "started", "This event has started, so whether guests can meet in the app is locked.");
