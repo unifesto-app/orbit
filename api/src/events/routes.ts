@@ -64,7 +64,7 @@ export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), movedFrom: iso(e.movedFrom), timezone: e.timezone,
   place: e.venue === null ? null : { venue: e.venue, address: e.address!, area: e.area!, city: e.city!, lat: e.lat, lng: e.lng, placeId: e.placeId },
   online: e.online, onlineLink: e.onlineLink, about: e.about, agenda: e.agenda, faq: e.faq, terms: e.terms, vibes: e.vibes,
-  details: e.details, inRoom: e.inRoom, minAge: e.minAge,
+  details: e.details, inRoom: e.inRoom, minAge: e.minAge, languages: e.languages,
   poster: e.poster, wide: e.wide, wideEdge: e.wideEdge, tone: toneOf(e),
   publishedAt: iso(e.publishedAt), cancelledAt: iso(e.cancelledAt), cancelReason: e.cancelReason, saved, venueAsk, series,
   createdAt: e.createdAt.toISOString(), updatedAt: e.updatedAt.toISOString(),
@@ -667,10 +667,11 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
           const [ser] = cur.seriesId ? await tx.select().from(eventSeries).where(eq(eventSeries.id, cur.seriesId)) : [];
           if (ser && datesOf(cur.startsAt!, cur.endsAt!, ser, 0, 2).length < 2) return oneDate(c);
           if (!samePlan({ src: got.event, dates: plan }, { src: cur, dates: await publishPlan(tx, cur) })) throw new Stale();
-          await addDates(tx, cur, plan, pics, c.var.user.id, at());
+          const when = at(); // one for every date: a later one says "added since" (event-pushes.ts)
+          await addDates(tx, cur, plan, pics, c.var.user.id, when);
           // "Add dates" counts from date 0 as published.
           if (ser) await tx.update(eventSeries).set({ ...anchorOf(cur), shiftMs: 0, updatedAt: at() }).where(eq(eventSeries.id, ser.id));
-          return { status: "published", publishedAt: cur.publishedAt ?? at() };
+          return { status: "published", publishedAt: cur.publishedAt ?? when };
         });
       } catch (e) {
         // Only a throw before the commit gets here: the dates' pictures go.

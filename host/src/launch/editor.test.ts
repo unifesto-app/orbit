@@ -156,8 +156,8 @@ const dw = formOf(d);
 test('details: unchanged sends nothing; a comedy edit sends the comedy keys only; a cleared field drops its key', () => {
   assert.deepEqual(bodyOf(dw, dw), {});
   assert.equal(detailsProblem(dw), null);
-  assert.deepEqual(bodyOf({ ...dw, language: ' English ' }, dw), { details: { language: 'English', seating: 'Floor' } });
-  assert.deepEqual(bodyOf({ ...dw, seating: '  ' }, dw), { details: { language: 'Hindi' } });
+  assert.deepEqual(bodyOf({ ...dw, seating: ' Chairs ' }, dw), { details: { seating: 'Chairs' } });
+  assert.deepEqual(bodyOf({ ...dw, seating: '  ' }, dw), { details: {} });
   assert.ok(saveable({ ...dw, seating: '' }, dw));
 });
 
@@ -166,7 +166,7 @@ test('details: a category switch alone sends no details; the kept key shows for 
   assert.deepEqual(detailsOf({ ...dw, category: 'hackathons' }), { teamMin: 2 });
   assert.deepEqual(detailsOf({ ...dw, category: null }), {});
   assert.deepEqual(bodyOf({ ...dw, category: 'jams', style: 'Blues' }, dw), { category: 'jams', details: { style: 'Blues' } });
-  assert.deepEqual(bodyOf({ ...dw, language: '', seating: '' }, dw), { details: {} });
+  assert.deepEqual(bodyOf({ ...dw, seating: '' }, dw), { details: {} });
 });
 
 test('details: hackathon lines parse; weights not adding to 100, or min over max, are refused in words', () => {
@@ -199,6 +199,16 @@ test('inRoom goes only for meetups; minAge 18 to none is sent', () => {
   assert.deepEqual(bodyOf({ ...dw, category: 'meetups', inRoom: true }, dw), { category: 'meetups', inRoom: true });
   assert.deepEqual(bodyOf({ ...dw, minAge: null }, dw), { minAge: null });
   assert.ok(saveable({ ...dw, minAge: 21 }, dw));
+});
+
+test('languages: added, No words and cleared are sent on any category; unchanged, or an older API without them, sends nothing', () => {
+  assert.deepEqual(dw.languages, []); // `d` has none, as an older API answers
+  const two = formOf({ ...d, category: 'jams', languages: ['telugu', 'english'] } as TeamEvent);
+  assert.deepEqual(bodyOf({ ...two, languages: ['telugu', 'english'] }, two), {});
+  assert.deepEqual(bodyOf({ ...dw, languages: ['urdu'] }, dw), { languages: ['urdu'] });
+  assert.deepEqual(bodyOf({ ...two, languages: ['none'] }, two), { languages: ['none'] });
+  assert.deepEqual(bodyOf({ ...two, languages: [] }, two), { languages: [] });
+  assert.ok(saveable({ ...two, languages: [] }, two));
 });
 
 test('re-picking the same start, written +05:30, sends nothing; with a new length only the end moves', () => {

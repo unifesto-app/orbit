@@ -13,7 +13,7 @@ export async function suggest(raw: unknown) {
   const r = raw as Record<string, unknown>;
   // Cut long before readParams' own MAX_QUERY cut, so a huge string costs nothing more
   const str = (k: string) => (typeof r[k] === "string" ? r[k].slice(0, 400) : undefined);
-  const p = readParams({ q: str("q"), in: str("in"), when: str("when"), free: str("free"), category: str("category") });
+  const p = readParams({ q: str("q"), in: str("in"), when: str("when"), free: str("free"), category: str("category"), language: str("language") });
   if (!p.q || p.q.length < 2) return { events: [], hosts: [] };
   const found = await search(p);
   if (!found) return null;

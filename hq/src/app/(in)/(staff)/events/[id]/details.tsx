@@ -1,9 +1,9 @@
 // An event's kind details (EventDetails3; Galaxy edits them on its event page, events/details.tsx): the age, the
-// meetup's "Guests meet in the app", then the category's own boxes, saved whole with the pill. PATCH
+// languages, the meetup's "Guests meet in the app", then the category's own boxes, saved whole with the pill. PATCH
 // /galaxy/events/:id/details, as Galaxy's setEventDetails (eventEdit.ts detailsWrite). What's typed stays through a
 // failed save, a refusal and a lock (the draft is never replaced by a read: keepDraft). Opens on the event the event
 // screen showed; on its own it reads GET /galaxy/events/:id (not audited) once.
-import type { ApiError, StaffEvent, TeamEvent } from '@orbit/contract';
+import { type ApiError, type EventLanguage, LANGUAGES, languagesLine, NO_WORDS, type StaffEvent, type TeamEvent, toggleLanguage } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Section } from '@orbit/mobile/parts';
 import { useLocalSearchParams } from 'expo-router';
@@ -32,6 +32,8 @@ import { api } from '../../../../../session';
 import { type Option, PickLine } from '../../../../../sheet';
 import { Refused } from '../../../../../states';
 
+const SPOKEN = [...LANGUAGES, NO_WORDS].map((l) => ({ key: l.slug, label: l.label }));
+
 export default function DetailsScreen() {
   return (
     <Page web="/events/[id]" title="Details">
@@ -59,6 +61,7 @@ function Details() {
   const set = (part: Partial<DetailsDraft>) => setDraft({ ...d, ...part });
   const box = (k: keyof DetailsDraft['boxes'], v: string) => set({ boxes: { ...d.boxes, [k]: v } });
   const fields = detailFields(e.category);
+  const typed = e.category === 'comedy' ? e.details.language : undefined; // before languages were picked, and still on its page
   // A choice opens its picker; while saving, it's a plain line (what's shown is what's sent).
   const pick = (label: string, options: readonly Option[], value: string, onPick: (v: string) => void, empty: string) =>
     saving ? (
@@ -73,7 +76,7 @@ function Details() {
     setDraft(d); // pinned: what's sent is what stays if it fails
     setSaving(true);
     setError(null);
-    const w = detailsWrite(e.id, e.category, d);
+    const w = detailsWrite(e.id, e.category, d, e.languages);
     const r = await api.authed<TeamEvent>('PATCH', w.path, w.body);
     flying.current = false;
     setSaving(false);
@@ -92,6 +95,18 @@ function Details() {
       {error && <Refused error={error} />}
       <Group style={{ marginTop: 24 }}>
         {pick('Minimum age', AGE_OPTIONS, d.minAge, (v) => set({ minAge: v }), 'Any')}
+        {saving ? (
+          <Line label="Language" value={languagesLine(d.languages) || typed || 'Not set'} />
+        ) : (
+          <PickLine
+            label="Language"
+            options={SPOKEN}
+            value={d.languages}
+            words={languagesLine(d.languages) || typed}
+            onPick={(k) => set({ languages: toggleLanguage(d.languages, k as EventLanguage) })}
+            empty="Not set"
+          />
+        )}
         {e.category === 'meetups' && <SwitchLine label="Guests meet in the app" value={d.inRoom} onValueChange={(v) => set({ inRoom: v })} disabled={saving} />}
         {fields.flatMap((f) =>
           f.kind === 'pick' ? [pick(f.label, FEST_TYPE_OPTIONS, d.boxes[f.key] ?? '', (v) => box(f.key, v), 'None')] : [],

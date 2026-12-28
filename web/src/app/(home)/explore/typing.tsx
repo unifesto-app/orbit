@@ -84,7 +84,7 @@ export function Typing({ p }: { p: Params }) {
       // The kinds are worked out here, so they show at once (the rows shown stay till the answer replaces them)
       const kinds = kindsIn(w);
       setShown((prev) => (kinds.length || prev ? { kinds, events: prev?.events ?? [], hosts: prev?.hosts ?? [] } : null));
-      ask.run(w, { in: p.in, when: p.when, free: p.free ? "1" : undefined, category: p.category });
+      ask.run(w, { in: p.in, when: p.when, free: p.free ? "1" : undefined, category: p.category, language: p.language });
     }, 250);
   };
 
@@ -178,6 +178,7 @@ export function Typing({ p }: { p: Params }) {
         {p.when && <input type="hidden" name="when" value={p.when} />}
         {p.free && <input type="hidden" name="free" value="1" />}
         {p.category && <input type="hidden" name="category" value={p.category} />}
+        {p.language && <input type="hidden" name="language" value={p.language} />}
         {p.in && <input type="hidden" name="in" value={p.in} />}
       </form>
       <div ref={panel} id={PANEL} role="region" aria-label={`Suggestions for “${words.trim()}”`} hidden={!shown} className={t.panel} onClick={follow}>

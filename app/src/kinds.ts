@@ -8,10 +8,10 @@
 // - Meetups: one line about the inRoom (inRoom 15); Join is on the ticket after check-in.
 // - Fests: one-click booking for the group (Booking 13); events inside a fest are Later (Discover 14, 27).
 // - Turfs, courts and gaming cafés: a Venue host with stations, prices and hours, booked by the hour (Play 7, 8, 19).
-// Outside the docs, and the owner's to change: comedy's runtime, language and seating, a jam's style and what to bring,
+// Outside the docs, and the owner's to change: comedy's runtime and seating, a jam's style and what to bring,
 // and a fest's type.
 // The host fills them in on the event; these are the rules for drawing them.
-import { type EventDetails, formatPrice } from '@orbit/contract';
+import { type EventDetails, type EventLanguage, formatPrice, languagesLine } from '@orbit/contract';
 
 import { indiaDay, indiaWhen } from './status.ts';
 
@@ -19,6 +19,9 @@ import { indiaDay, indiaWhen } from './status.ts';
 export function withActs<T>(list: readonly T[], shown = 3): { names: T[]; more: number } {
   return { names: list.slice(0, shown), more: Math.max(list.length - shown, 0) };
 }
+
+/** What's spoken or sung, on any event: "Telugu and English", "No words", or what an older app typed for comedy; '' for none. */
+export const languageOf = (e: { languages?: readonly EventLanguage[]; details?: EventDetails }) => languagesLine(e.languages) || (e.details?.language ?? '');
 
 /** How long it runs, from an event's start and end, to the half hour: "About 2 hours", "About 45 minutes". */
 export function runtime(startsAt: string, endsAt: string): string {

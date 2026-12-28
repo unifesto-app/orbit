@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgendaItem, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, FaqItem, LoveTag, PersonLink, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
+import type { AgendaItem, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, EventLanguage, FaqItem, LoveTag, PersonLink, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
 
 // The User flow's tables (Orbit flows: User). Migrated people keep their Unifesto ids, so `id` takes any UUID.
 // Phone and email are the ways in by code; Google and Apple live in `identities`, passkeys in `passkeys`.
@@ -135,8 +135,10 @@ export const saves = pgTable(
     userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
     eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
     savedAt: at("saved_at").notNull().defaultNow(),
+    // Saved before booking opened, and not told yet (APP21; event-pushes.ts).
+    waits: boolean("waits").notNull().default(false),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.eventId] }), index().on(t.eventId)],
+  (t) => [primaryKey({ columns: [t.userId, t.eventId] }), index().on(t.eventId), index("saves_waiting").on(t.eventId).where(sql`${t.waits}`)],
 );
 
 // I'm interested on an event's page (orbit-pm X13), apart from Save: its count is public, who never is.
@@ -353,6 +355,8 @@ export const events = pgTable(
     details: jsonb("details").$type<EventDetails>().notNull().default({}),
     inRoom: boolean("in_room").notNull().default(false),
     minAge: integer("min_age").$type<18 | 21>(),
+    // What's spoken or sung (APP22), in Orbit's order; "none" (No words) alone; {} when the host hasn't said.
+    languages: text("languages").array().$type<EventLanguage[]>().notNull().default([]),
     // EVENT16: the series the event is a date of, and which date (0 is the draft it came from). Null on a lone event.
     seriesId: uuid("series_id").references((): AnyPgColumn => eventSeries.id),
     seriesIndex: integer("series_index"),
@@ -369,6 +373,7 @@ export const events = pgTable(
     check("events_point_both_or_neither", sql`(${t.lat} is null) = (${t.lng} is null)`),
     check("events_point_needs_venue", sql`${t.lat} is null or ${t.venue} is not null`),
     check("events_min_age", sql`${t.minAge} in (18, 21)`),
+    check("events_languages", sql`${t.languages} <@ array['telugu', 'hindi', 'english', 'urdu', 'none']::text[] and (not 'none' = any(${t.languages}) or cardinality(${t.languages}) = 1)`),
     check("events_point_in_india", sql`${t.lat} is null or (${t.lat} between 6 and 37.5 and ${t.lng} between 68 and 97.5)`),
     check("events_cancelled_as", sql`${t.cancelledAs} in ('host', 'orbit')`),
     check("events_cancel_charge", sql`${t.cancelChargePaise} >= 0`),

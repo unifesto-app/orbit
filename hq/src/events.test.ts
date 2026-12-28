@@ -29,6 +29,7 @@ const event = (over: Partial<StaffEvent['event']> = {}): StaffEvent['event'] => 
   details: {},
   inRoom: false,
   minAge: 18,
+  languages: [],
   poster: null,
   wide: null,
   wideEdge: null,
@@ -93,6 +94,7 @@ test('Event3: tags, sold of seats with their worth, lines in India time', () => 
   }
   assert.deepEqual(f.tickets.map((t) => t.value), ['₹299 · 86 of 100', '₹499 · 0 of 20']);
   assert.equal(f.onPage, '18+');
+  assert.equal(eventFile(page({ languages: ['telugu', 'english'] }), null).onPage, 'Telugu and English, 18+');
   const free = page();
   free.tickets = [tier('t1', 'Free', 0, 12, null)];
   assert.deepEqual(eventFile(free, null).big, { value: '12', label: 'sold' });

@@ -1,4 +1,4 @@
-import { type CategorySlug, DETAIL_KEYS, detailsFor, type EditEvent, type EventDetails, type EventStatus, type EventVisibility, type Place } from "@orbit/contract";
+import { type CategorySlug, DETAIL_KEYS, detailsFor, type EditEvent, type EventDetails, type EventLanguage, type EventStatus, type EventVisibility, type Place, readLanguages } from "@orbit/contract";
 
 // The Hosts and Discover flows' rules for events as pure functions: routes load the rows and apply the answer.
 
@@ -87,14 +87,20 @@ const roomAfter = (e: Kind, p: Kind) => categoryAfter(e, p) === "meetups" && (p.
 // The details and inRoom an edit writes (PATCH /events/:id and Galaxy's alike), from the category the event ends up in,
 // never one a form sent: that category's keys are replaced by the sent ones, every other category's are kept; with no
 // category yet nothing changes. inRoom is stored true only on a meetup.
-export function kindColumns(e: Kind & { details: EventDetails; inRoom: boolean }, p: Kind & { details?: EventDetails }) {
+// `languages` (APP22), when they change: the ones sent, [] too, which drop the typed `details.language`, stored or sent, so
+// "Tamil" never outlives a choice; else what a comedy event's typed line names, from an app from before them. That line is
+// stored too, for those apps. They send it back with every other edit, so only a new one is read. Left out, it stays.
+export function kindColumns(e: Kind & { details: EventDetails; inRoom: boolean }, p: Kind & { details?: EventDetails; languages?: EventLanguage[] }) {
   const category = categoryAfter(e, p);
   const keys: readonly string[] = DETAIL_KEYS[category as CategorySlug] ?? [];
+  const typed = category === "comedy" && !p.languages ? p.details?.language : undefined;
   const details =
     p.details === undefined || !category
       ? e.details
-      : { ...Object.fromEntries(Object.entries(e.details).filter(([k]) => !keys.includes(k))), ...detailsFor(category, p.details) };
-  return { details, inRoom: roomAfter(e, p) };
+      : { ...Object.fromEntries(Object.entries(e.details).filter(([k]) => !keys.includes(k))), ...detailsFor(category, p.details), ...(typed !== undefined && { language: typed }) };
+  const languages = p.languages ?? (typed !== undefined && typed !== e.details.language ? readLanguages(typed) : undefined);
+  const { language: _typed, ...rest } = details;
+  return { details: p.languages ? rest : details, inRoom: roomAfter(e, p), ...(languages && { languages }) };
 }
 
 // The contract checks start and end only when both come in one request; this checks them as they'd be stored.

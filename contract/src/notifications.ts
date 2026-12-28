@@ -182,8 +182,8 @@ export const KINDS = {
 
   // Following, discovering, from Orbit
   followedHostEvent: k("following", "normal", "PIe", "orbit", "follow", ["hostId", "hostName", "eventId", "title"]), // hostId: the per-host cap
-  savedEventOpens: k("following", "normal", "PIe", "orbit", "reminder"),
-  nearYou: k("following", "low", "PI", "orbit", "near"),
+  savedEventOpens: k("following", "normal", "PIe", "orbit", "reminder", ["eventId", "title", "hostName"]), // APP21, once ever
+  nearYou: k("following", "low", "PI", "orbit", "near", ["eventId", "title", "area", "startsAt"]), // APP21, one a day; never says why
   orbitNews: k("following", "low", "PIE", "orbit", "announcement"),
   orbitNotice: k("following", "must", "PIE", "orbit", "announcement"),
 

@@ -3,7 +3,7 @@
 // overwritten), prices typed in whole rupees, and publish's 409 `missing` list in plain words. Pure, so it's tested
 // under node; the screens are app/edit.tsx, launch/editSheets.tsx and app/new.tsx. The rules are the contract's own
 // schemas, never copied here.
-import { categories, DETAIL_KEYS, EditEvent, EventDetails, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, PUBLISH_MISSING, type PublishMissing, type TeamEvent } from '@orbit/contract';
+import { categories, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type FeePlan, feeTerms, FEST_TYPES, formatLines, formatPrice, mediaRatio, parseLines, PUBLISH_MISSING, type PublishMissing, type TeamEvent } from '@orbit/contract';
 
 import { dayLabel, istDate } from './money.ts';
 import { atIst, partsOf, timeLabel } from './request.ts';
@@ -23,7 +23,6 @@ export type Form = {
   onlineLink: string;
   about: string;
   // Details, as typed: every stored key, so switching category shows what's kept for that one. Lists are "A | B" lines.
-  language: string;
   seating: string;
   style: string;
   bring: string;
@@ -38,6 +37,7 @@ export type Form = {
   highlights: string; // one per line
   inRoom: boolean;
   minAge: 18 | 21 | null;
+  languages: EventLanguage[];
 };
 
 export const LASTS = [1, 2, 3, 4, 6, 8].map((h) => h * 60); // the chips, in minutes
@@ -58,10 +58,10 @@ export const formOf = (e: TeamEvent): Form => ({
   ...detailsForm(e.details ?? {}),
   inRoom: !!e.inRoom,
   minAge: e.minAge ?? null,
+  languages: e.languages ?? [], // an older API doesn't send it
 });
 
 const detailsForm = (d: EventDetails) => ({
-  language: d.language ?? '',
   seating: d.seating ?? '',
   style: d.style ?? '',
   bring: d.bring ?? '',
@@ -86,7 +86,6 @@ export function detailsOf(f: Form): Record<string, unknown> {
   };
   const highlights = f.highlights.split('\n').map((l) => l.trim()).filter(Boolean);
   const all: Record<string, unknown> = {
-    language: f.language.trim() || undefined,
     seating: f.seating.trim() || undefined,
     style: f.style.trim() || undefined,
     bring: f.bring.trim() || undefined,
@@ -106,7 +105,7 @@ export function detailsOf(f: Form): Record<string, unknown> {
 // Why the details can't be saved, in the schema's words (weights not adding to 100), or null.
 // The contract's own words for its checks (weights, team sizes); Zod's type and length wording reads as "Check <field>".
 const NAMES: Record<string, string> = {
-  language: 'the language', seating: 'the seating', style: 'what’s played', bring: 'what to bring', onSite: 'what’s there already',
+  seating: 'the seating', style: 'what’s played', bring: 'what to bring', onSite: 'what’s there already',
   teamMin: 'the smallest team (1 to 10)', teamMax: 'the biggest team (1 to 10)', tracks: 'the tracks (8 at most, each “Name | brief”)',
   prizes: 'the prizes (10 at most, each “Place | prize”)', rounds: 'the rounds (3 at most, each “Name | when”)',
   criteria: 'Judged on (8 at most, each “Name | weight”)', festType: 'the kind of fest', highlights: 'What’s on (6 at most)',
@@ -144,6 +143,7 @@ export function bodyOf(f: Form, was: Form) {
   if (JSON.stringify(details) !== JSON.stringify(detailsOf({ ...was, category: f.category }))) b.details = details;
   if (f.inRoom !== was.inRoom && f.category === 'meetups') b.inRoom = f.inRoom;
   if (f.minAge !== was.minAge) b.minAge = f.minAge;
+  if (f.languages.join() !== was.languages.join()) b.languages = f.languages;
   return b;
 }
 // Why a sheet's Done can't save this, in words, or null (nothing changed is fine: Done just closes).

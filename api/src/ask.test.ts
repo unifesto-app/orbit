@@ -477,3 +477,13 @@ test("a 21+ event is said to be one, and never told to someone under 21", async 
     assert.equal(/Wine Tasting \(comedy, 21\+ only\)/.test(listsOf(sent.at(-1)!)), told);
   }
 });
+
+test("an event's languages are said once its host has", async () => {
+  const e = await publish("Story Circle"), u = await join();
+  await t.db.update(events).set({ languages: ["telugu", "english"] }).where(eq(events.id, e.id));
+  assert.equal((await as(u)("POST", "/ask", q())).status, 200);
+  assert.match(listsOf(sent.at(-1)!), /Story Circle \(comedy, Telugu and English\)/);
+  await t.db.update(events).set({ languages: [] }).where(eq(events.id, e.id));
+  await as(u)("POST", "/ask", q());
+  assert.match(listsOf(sent.at(-1)!), /Story Circle \(comedy\)/);
+});

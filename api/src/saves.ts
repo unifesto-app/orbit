@@ -4,6 +4,7 @@ import { LIST_GONE, ListBody, ListId, listName, LISTS_FULL, MAX_LISTS, MAX_SAVED
 import type { Db } from "./db/index.ts";
 import { events, hosts, listEvents, lists, saves, users } from "./db/schema.ts";
 import { cards, openable } from "./events/public.ts";
+import { salesNow } from "./events/rules.ts";
 import { fail, invalid, isUuid, parse, signedIn, type Env } from "./http.ts";
 
 // Saved events and lists on the account (Saved events and lists doc). Private: only the signed-in person reads or
@@ -35,6 +36,10 @@ const openIn = async (tx: Tx | Db, ids: string[]) =>
     ? new Set((await tx.select({ id: events.id }).from(events).innerJoin(hosts, eq(hosts.id, events.hostId)).where(and(inArray(events.id, ids), openable))).map((r) => r.id))
     : new Set<string>();
 
+// Of these, the ones with seats to come and none on sale yet: a save now waits for "Booking is open" (event-pushes.ts).
+const notOpenYet = async (tx: Tx, ids: string[], now: number) =>
+  new Set(ids.length ? (await cards(tx, { where: inArray(events.id, ids), order: [] })).filter((e) => salesNow(e.tiers, now) === "later").map((e) => e.id) : []);
+
 // The person's row held for the rest of the transaction, so two saves at 999 (or two lists at 49) can't both pass the
 // cap check: the second waits here and then counts the first. Every write goes through it, so a remove can't leave a
 // listed-but-unsaved event and a delete during a tick can't fail. A deleted account has no row to hold and is told
@@ -53,7 +58,7 @@ async function saveOne(tx: Tx, userId: string, eventId: string, at: Date): Promi
   const [have] = await tx.select().from(saves).where(and(eq(saves.userId, userId), eq(saves.eventId, eventId)));
   if (have) return "ok";
   if ((await countOf(tx, userId)) >= MAX_SAVED) return "full";
-  await tx.insert(saves).values({ userId, eventId, savedAt: at });
+  await tx.insert(saves).values({ userId, eventId, savedAt: at, waits: (await notOpenYet(tx, [eventId], at.getTime())).has(eventId) });
   return "ok";
 }
 
@@ -125,12 +130,13 @@ export function savesRoutes({ db, secret, now = Date.now }: Deps) {
     const u = c.var.user.id;
     const done = await tx(c, async (t) => {
       const ok = await openIn(t, [...new Set([...b.saves.map((s) => s.eventId), ...Object.values(b.lists).flat()])]);
+      const waits = await notOpenYet(t, b.saves.map((s) => s.eventId), now());
       let room = MAX_SAVED - (await countOf(t, u));
       for (const s of b.saves) {
         if (!ok.has(s.eventId) || room <= 0) continue;
         // A time before Orbit or in the future is clamped, so a made-up one can't break the insert or the order.
         const when = new Date(Math.min(Math.max(Date.parse(s.at), SINCE), now()));
-        const [added] = await t.insert(saves).values({ userId: u, eventId: s.eventId, savedAt: when }).onConflictDoNothing().returning();
+        const [added] = await t.insert(saves).values({ userId: u, eventId: s.eventId, savedAt: when, waits: waits.has(s.eventId) }).onConflictDoNothing().returning();
         if (added) room--;
       }
       const have = new Set((await t.select({ id: lists.id }).from(lists).where(eq(lists.userId, u))).map((l) => l.id));

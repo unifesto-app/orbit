@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { and, asc, desc, eq, gt, gte, lt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { type AskAdmin, type AskReply, AskRequest, AskSwitch, type AskStatus, AssistantRequest, type AssistantReply, type DashboardStats, featuresOf, hiddenFrom, navFor, readContent, ROLE_PAGES, type Staff, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
+import { type AskAdmin, type AskReply, AskRequest, AskSwitch, type AskStatus, AssistantRequest, type AssistantReply, type DashboardStats, featuresOf, hiddenFrom, languagesLine, navFor, readContent, ROLE_PAGES, type Staff, STAFF_FEATURES, STAFF_PAGES } from "@orbit/contract";
 import { dashboardSample } from "./auth/review-demo.ts";
 import type { Deps } from "./auth/routes.ts";
 import { dashboardOf } from "./dashboard.ts";
@@ -175,7 +175,7 @@ export function askRoutes({ db, secret, ask, now = Date.now, store }: Deps) {
     });
     const coming = soon.map((e) => {
       const where = e.place ? flat([e.place.venue, e.place.area, e.place.city].filter(Boolean).join(", ")) : e.online ? "online" : "place to be announced";
-      return `- ${flat(e.title)} (${e.category}${e.minAge ? `, ${e.minAge}+ only` : ""}) by ${flat(e.host.name)}, ${e.startsAt ? india(new Date(e.startsAt)) : "date to be set"}, ${where}, ${rupees(e.pricePaise)}: /event/${e.slug}`;
+      return `- ${flat(e.title)} (${e.category}${e.minAge ? `, ${e.minAge}+ only` : ""}${e.languages?.length ? `, ${languagesLine(e.languages)}` : ""}) by ${flat(e.host.name)}, ${e.startsAt ? india(new Date(e.startsAt)) : "date to be set"}, ${where}, ${rupees(e.pricePaise)}: /event/${e.slug}`;
     });
     return `<bookings>\n${booked.join("\n") || "(none)"}\n</bookings>\n\n<events>\nThe soonest ${EVENTS_SHOWN} public events on Orbit:\n${coming.join("\n") || "(none listed)"}\n</events>`;
   };

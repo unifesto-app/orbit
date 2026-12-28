@@ -16,6 +16,7 @@ import {
   indiaWhen,
   keysOf,
   DETAIL_LABELS,
+  languagesLine,
   type StaffEvent,
   type StaffEventRow,
   type TeamEvent,
@@ -166,8 +167,8 @@ export function eventFile(s: StaffEvent, promoted: boolean | null) {
     cancelled: e.cancelledAt && { day: indiaDay(e.cancelledAt), reason: e.cancelReason },
   };
   const tickets = s.tickets.map((x) => ({ key: x.id, name: x.name, value: `${price(x.pricePaise)} · ${whole(x.sold)}${x.quantity === null ? ' sold' : ` of ${whole(x.quantity)}`}` }));
-  // Details' value: the category's boxes that are filled, and the age.
+  // Details' value: the category's boxes that are filled, the languages and the age.
   const filled = keysOf(e.category).filter((k) => !!boxOf(k, e.details)).map((k) => DETAIL_LABELS[k]);
-  const onPage = [...filled, ...(e.minAge ? [`${e.minAge}+`] : [])].join(', ');
+  const onPage = [...filled, languagesLine(e.languages), e.minAge && `${e.minAge}+`].filter(Boolean).join(', ');
   return { tags, big, details, tickets, onPage, fest: e.category === 'fests' };
 }

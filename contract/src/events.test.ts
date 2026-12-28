@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { categories } from "./categories.ts";
-import { AskVenue, detailsFor, venueUnits, EditEvent, EditEventDetails, EditTicketType, EventDetails, formatLines, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, span, TeamEvent, TicketTypeFields } from "./events.ts";
+import { AskVenue, detailsFor, venueUnits, EditEvent, EditEventDetails, EditTicketType, EventDetails, EventLanguages, formatLines, languagesLine, readLanguages, toggleLanguage, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, span, TeamEvent, TicketTypeFields } from "./events.ts";
 
 type S = { safeParse: (v: unknown) => { success: boolean } };
 const ok = (s: S, v: unknown) => assert.equal(s.safeParse(v).success, true, JSON.stringify(v));
@@ -219,7 +219,7 @@ test("EventDetails: team sizes in order, weights adding to 100, lists capped", (
 
 test("detailsFor keeps only the category's keys", () => {
   const all: EventDetails = { language: "Hindi", style: "Blues", teamMin: 1, festType: "Food festival", highlights: ["Food"] };
-  assert.deepEqual(detailsFor("comedy", all), { language: "Hindi" });
+  assert.deepEqual(detailsFor("comedy", { ...all, seating: "Floor" }), { seating: "Floor" });
   assert.deepEqual(detailsFor("fests", all), { festType: "Food festival", highlights: ["Food"] });
   assert.deepEqual(detailsFor("meetups", all), {});
   assert.deepEqual(detailsFor(null, all), {});
@@ -239,4 +239,13 @@ test("a venue ask names units as `<stationId>:<n>`", () => {
   bad(AskVenue, { venueHostId: sid, unitIds: [] });
   bad(AskVenue, { venueHostId: sid, unitIds: [`${sid}:0`] });
   bad(AskVenue, { venueHostId: sid, unitIds: [sid] });
+});
+
+test("languages: each once and in order, No words alone, a line, a tap, and what an older app typed", () => {
+  assert.deepEqual(EventLanguages.parse(["english", "telugu", "telugu"]), ["telugu", "english"]);
+  assert.deepEqual(EventLanguages.parse([]), []);
+  for (const b of [["none", "hindi"], ["tamil"], "hindi"]) assert.equal(EventLanguages.safeParse(b).success, false);
+  assert.deepEqual([["telugu"], ["telugu", "english"], ["telugu", "hindi", "english"], ["none"], []].map((l) => languagesLine(l as never)), ["Telugu", "Telugu and English", "Telugu, Hindi and English", "No words", ""]);
+  assert.deepEqual([toggleLanguage(["hindi"], "telugu"), toggleLanguage(["hindi"], "none"), toggleLanguage(["none"], "urdu"), toggleLanguage(["urdu"], "urdu")], [["telugu", "hindi"], ["none"], ["urdu"], []]);
+  assert.deepEqual([readLanguages("Hindi and english"), readLanguages("Tamil"), readLanguages("Hinglish")], [["hindi", "english"], [], []]);
 });

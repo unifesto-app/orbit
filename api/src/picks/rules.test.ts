@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { categories, MAX_PICKS } from "@orbit/contract";
-import { bucketOf, budgetOf, type Candidate, fade, type Profile, rank, scorer } from "./rules.ts";
+import { bucketOf, budgetOf, type Candidate, fade, forPush, type Profile, rank, scorer } from "./rules.ts";
 
 const DAY = 86_400_000, HOUR = 3_600_000;
 const NOW = Date.parse("2026-12-28T06:30:00Z"); // Monday noon in India
@@ -157,4 +157,36 @@ test("sold out goes under everything with seats, and 20 is the most", () => {
   const some = Array.from({ length: 4 }, () => ev());
   assert.equal(order([gone, ...some], { follows: ["f"] }).at(-1)!.id, gone.id);
   assert.equal(order(Array.from({ length: 30 }, () => ev())).length, MAX_PICKS);
+});
+
+test("the near-you push: in their top 5, something they like, and one that may be sent", () => {
+  const push = (list: Candidate[], p: Partial<Profile>, may = list) => forPush(list, { ...none, ...p }, NOW, new Set(may.map((c) => c.id)))?.id ?? null;
+  const bookedA = { bookings: [bk({ hostId: "a", category: "fests" })] };
+  const hit = ev({ hostId: "a" }), near = ev({ km: 0, startsAt: NOW });
+  assert.equal(push([near, hit], bookedA), hit.id); // near and soon alone never qualify, whatever they score
+  assert.equal(push([near], bookedA), null);
+  // Three bookings on Friday evenings, all free: time and budget count, and still don't qualify.
+  const fridays = [1, 2, 3].map(() => bk({ category: "fests", startsAt: FRIDAY - 14 * DAY, pricePaise: 0 }));
+  const friday = ev({ startsAt: FRIDAY, pricePaise: 0 });
+  assert.ok(scorer({ ...none, bookings: fridays }, NOW)(friday).points > 20);
+  assert.equal(push([friday], { bookings: fridays }), null);
+  // Each that does.
+  const love = { hostId: "a", category: "fests", at: NOW, acts: ["b"], people: ["p"] };
+  assert.equal(push([hit], { loves: [love] }), hit.id);
+  for (const c of [ev({ acts: [{ id: "b", name: "Bo" }] }), ev({ people: [{ id: "p", name: "Pia" }] })]) assert.equal(push([c], { loves: [love] }), c.id);
+  const jam = ev();
+  assert.equal(push([jam], { interests: ["jams"] }), jam.id);
+  assert.equal(push([jam], { bookings: [bk()], co: [{ from: "c:comedy", to: "c:jams", share: 0.3 }] }), jam.id);
+  // A follow has its own push; a love that has faded away is none.
+  assert.equal(push([hit], { follows: ["a"] }), null);
+  assert.equal(push([hit], { loves: [{ ...love, at: NOW - 366 * DAY }] }), null);
+  // Sixth of the list: no push. Sold out ones go last, so they never crowd it out, and are never sent.
+  const five = [1, 2, 3, 4, 5].map(() => ev({ hostId: "a", km: 0 }));
+  assert.equal(push([...five, jam], { ...bookedA, interests: ["jams"] }, [jam]), null);
+  assert.equal(push([...five.slice(1), jam], { ...bookedA, interests: ["jams"] }, [jam]), jam.id);
+  assert.equal(push([...five.map((c) => ({ ...c, soldOut: true })), jam], { ...bookedA, interests: ["jams"] }, [jam]), jam.id);
+  assert.equal(push([{ ...hit, soldOut: true }], bookedA), null);
+  // The best of those that may be sent, the sooner on a tie.
+  const later = ev({ hostId: "a", startsAt: NOW + 9 * DAY }), sooner = ev({ hostId: "a", startsAt: NOW + 8 * DAY });
+  assert.equal(push([later, sooner, hit], bookedA, [later, sooner]), sooner.id);
 });

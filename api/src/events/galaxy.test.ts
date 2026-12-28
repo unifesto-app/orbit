@@ -211,7 +211,7 @@ test("kind details read publicly by category; staff edit them in Galaxy, logged,
   assert.deepEqual([r.body.details, r.body.inRoom, r.body.minAge], [{ language: "Hindi" }, false, 21]);
   const [log] = await t.db.select().from(auditLog).where(eq(auditLog.action, "events.details"));
   assert.equal(log!.actorId, st.me.id);
-  assert.deepEqual(log!.data, { eventId: e.id, ...body });
+  assert.deepEqual(log!.data, { eventId: e.id, ...body, languages: ["hindi"] }); // read off the typed line (APP22)
 
   // A save for the category it's in now keeps another category's keys, whatever a stale form thought it was.
   await as(a)("PATCH", `/events/${e.id}`, { category: "jams" });

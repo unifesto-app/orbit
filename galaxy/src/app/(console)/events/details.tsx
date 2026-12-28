@@ -1,13 +1,14 @@
 "use client";
 
-import { type EventDetails, FEST_TYPES, type StaffEvent } from "@orbit/contract";
-import { type ReactNode, useActionState } from "react";
+import { type EventDetails, type EventLanguage, FEST_TYPES, LANGUAGES, languagesLine, NO_WORDS, type StaffEvent, toggleLanguage } from "@orbit/contract";
+import { type ReactNode, useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { boxOf, DETAIL_LABELS as LABELS, isLong, keysOf } from "@orbit/contract";
 import { Pairs, ui } from "../../ui";
 import { type Done, setEventDetails } from "../actions";
 import styles from "../act.module.css";
 
-// An event's kind details (kind details plan): what its category's page shows, the meetup's inRoom switch and the age.
+// An event's kind details (kind details plan): what its category's page shows, the meetup's inRoom switch, the age
+// and the languages.
 // Shown as the category reads them; Edit saves the category's boxes whole. Staff may flip inRoom after the start, which
 // hosts can't.
 export function KindDetails({ event: e }: { event: StaffEvent["event"] }) {
@@ -22,6 +23,7 @@ export function KindDetails({ event: e }: { event: StaffEvent["event"] }) {
           ...keys.map((k): [string, ReactNode] => [LABELS[k], e.details[k] === undefined ? null : shown(k)]),
           ...(meetup ? [["Guests meet in the app", e.inRoom ? "Yes" : "No"] as [string, string]] : []),
           ["Age", e.minAge ? <span key="a" className="num">{e.minAge}+</span> : "Any"],
+          ["Language", languagesLine(e.languages) || (e.category === "comedy" && e.details.language) || null],
         ]}
       />
       <details>
@@ -63,6 +65,7 @@ export function KindDetails({ event: e }: { event: StaffEvent["event"] }) {
               <option value="21">21+</option>
             </select>
           </label>
+          <Languages held={e.languages ?? []} />
           <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
             Save
           </button>
@@ -73,6 +76,36 @@ export function KindDetails({ event: e }: { event: StaffEvent["event"] }) {
           )}
         </form>
       </details>
+    </div>
+  );
+}
+
+// Any of the four, or No words alone. The ticks are state, so the form's reset (React's, after a save) puts them back to
+// the event's own, as staff/pages-field.tsx.
+function Languages({ held }: { held: readonly EventLanguage[] }) {
+  const [on, setOn] = useState(held);
+  const box = useRef<HTMLDivElement>(null);
+  // Read at the reset itself: React resets the form before the effects of the render that brought the saved ones. A
+  // new list each time, or a reset with nothing changed would leave the boxes as the browser put them.
+  const now = useRef(held);
+  useLayoutEffect(() => {
+    now.current = held;
+  });
+  useEffect(() => {
+    const form = box.current?.closest("form");
+    const reset = () => queueMicrotask(() => setOn([...now.current]));
+    form?.addEventListener("reset", reset);
+    return () => form?.removeEventListener("reset", reset);
+  }, []);
+  return (
+    <div ref={box} role="group" aria-labelledby="languages" className={styles.label}>
+      <span id="languages">Language</span>
+      <input type="hidden" name="languagesWas" value={held.join()} />
+      {[...LANGUAGES, NO_WORDS].map((l) => (
+        <label key={l.slug}>
+          <input type="checkbox" name="languages" value={l.slug} checked={on.includes(l.slug)} onChange={() => setOn(toggleLanguage(on, l.slug))} /> {l.label}
+        </label>
+      ))}
     </div>
   );
 }

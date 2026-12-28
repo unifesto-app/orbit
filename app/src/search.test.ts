@@ -58,6 +58,15 @@ test('chips narrow by When, Free and category', () => {
   assert.deepEqual(ids(search({ ...none, category: 'comedy' }, events, hosts, NOW)), ['mic']);
 });
 
+test('a language narrows events by what the host said, and leaves out places to play, as Free does', () => {
+  const said = [{ ...events[0]!, languages: ['telugu', 'english'] as const }, { ...events[1]!, languages: ['none'] as const }, events[2]!];
+  assert.deepEqual(ids(search({ ...none, language: 'english' }, said, hosts, NOW)), ['mic']);
+  assert.deepEqual(ids(search({ ...none, language: 'urdu' }, said, hosts, NOW)), []);
+  const turf = [{ id: 'turf', name: 'Kickoff Arena', area: 'Gachibowli', tile: 'sports' as const }];
+  assert.deepEqual(search({ ...none, category: 'sports', language: 'hindi' }, [], turf, NOW).hosts, []);
+  assert.equal(search({ ...none, q: 'kickoff', language: 'hindi' }, [], turf, NOW).hosts.length, 1);
+});
+
 test('a tile alone lists its places to play; every typed word must appear', () => {
   const places = [...hosts, { id: 'turf', name: 'Kickoff Arena', area: 'Gachibowli', about: 'Turf and box cricket', tile: 'sports' as const }];
   const hostIds = (f: typeof none & { q?: string; category?: 'sports' | 'comedy'; free?: boolean }) =>
@@ -94,6 +103,8 @@ test('the count says what is showing', () => {
   assert.equal(countLine(1, { ...none, q: 'jam' }), '1 event for “jam”');
   assert.equal(countLine(4, { q: 'jam', free: false, category: 'jams' }), '4 events for “jam” in Jams');
   assert.equal(countLine(2, { q: '', free: true, when: 'weekend' }), '2 free events this weekend');
+  assert.equal(countLine(4, { ...none, language: 'telugu', when: 'weekend' }), '4 events in Telugu this weekend');
+  assert.equal(countLine(1, { ...none, language: 'urdu', category: 'comedy' }), '1 event in Comedy in Urdu');
 });
 
 test("hosts match by their one line too, so a kind of place finds it", () => {

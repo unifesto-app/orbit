@@ -144,9 +144,11 @@ export function ReasonSheet({
 
 export type Option = { key: string; label: string };
 
-/** Choose one from a list: tick lines, the chosen one ticked; a tap picks and closes. */
-export function PickerSheet({ open, onClose, title, options, value, onPick }: { open: boolean; onClose: () => void; title: string; options: readonly Option[]; value?: string; onPick: (key: string) => void }) {
+/** Choose one from a list: tick lines, the chosen one ticked; a tap picks and closes. With a list as `value`, choose
+ * several: a tap ticks and the sheet stays until Done. */
+export function PickerSheet({ open, onClose, title, options, value, onPick }: { open: boolean; onClose: () => void; title: string; options: readonly Option[]; value?: string | readonly string[]; onPick: (key: string) => void }) {
   const { height } = useWindowDimensions();
+  const several = typeof value === 'object';
   return (
     <Sheet open={open} onClose={onClose} title={title}>
       <ScrollView style={[s.list, { maxHeight: height * 0.6 }]}>
@@ -155,25 +157,30 @@ export function PickerSheet({ open, onClose, title, options, value, onPick }: { 
             <TickLine
               key={o.key}
               label={o.label}
-              on={o.key === value}
+              on={several ? value.includes(o.key) : o.key === value}
               onPress={() => {
                 onPick(o.key);
-                onClose();
+                if (!several) onClose();
               }}
             />
           ))}
         </Group>
       </ScrollView>
+      {several && (
+        <View style={s.foot}>
+          <Button label="Done" onPress={onClose} />
+        </View>
+      )}
     </Sheet>
   );
 }
 
-/** A Group line that opens a PickerSheet: its label, the chosen option's words and a ›. */
-export function PickLine({ label, title = label, options, value, onPick, empty = 'Choose' }: { label: string; title?: string; options: readonly Option[]; value?: string; onPick: (key: string) => void; empty?: string }) {
+/** A Group line that opens a PickerSheet: its label, the chosen option's words (`words` when several can be) and a ›. */
+export function PickLine({ label, title = label, options, value, words, onPick, empty = 'Choose' }: { label: string; title?: string; options: readonly Option[]; value?: string | readonly string[]; words?: string; onPick: (key: string) => void; empty?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Line label={label} value={options.find((o) => o.key === value)?.label ?? empty} onPress={() => setOpen(true)} />
+      <Line label={label} value={words || (options.find((o) => o.key === value)?.label ?? empty)} onPress={() => setOpen(true)} />
       <PickerSheet open={open} onClose={() => setOpen(false)} title={title} options={options} value={value} onPick={onPick} />
     </>
   );

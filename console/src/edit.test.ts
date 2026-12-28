@@ -17,7 +17,7 @@ const ev = (o: Partial<TeamEvent> = {}): TeamEvent => ({
   id: "e1", hostId: "h1", slug: "sunday-jam", status: "draft", visibility: "public", title: "Sunday Jam", category: "jams",
   startsAt: iso("2026-12-27T18:00"), endsAt: iso("2026-12-27T21:00"), movedFrom: null, timezone: "Asia/Kolkata",
   place: { venue: "Blue Door Café", address: "Road 36", area: "Jubilee Hills", city: "Hyderabad", lat: null, lng: null, placeId: null },
-  online: false, onlineLink: null, about: null, agenda: [], faq: [], terms: [], vibes: [], details: {}, inRoom: false, minAge: null,
+  online: false, onlineLink: null, about: null, agenda: [], faq: [], terms: [], vibes: [], details: {}, inRoom: false, minAge: null, languages: [],
   poster: "/media/p.webp", wide: null, wideEdge: null, tone: null, publishedAt: null, cancelledAt: null, cancelReason: null, saved: null,
   venueAsk: null, series: null, createdAt: iso("2026-12-20T10:00"), updatedAt: iso("2026-12-20T10:00"), ...o,
 });
@@ -124,11 +124,23 @@ test("saveProblem: the form's own words", () => {
 });
 
 test("detailsOf: the category's own keys only; the contract's line for weights", () => {
-  const f = { ...formOf(ev()), style: "Acoustic", bring: "A guitar", onSite: "A cajon", language: "Hindi", seating: "Floor" };
+  const f = { ...formOf(ev()), style: "Acoustic", bring: "A guitar", onSite: "A cajon", seating: "Floor" };
   assert.deepEqual(detailsOf(f), { style: "Acoustic", bring: "A guitar", onSite: "A cajon" });
   assert.deepEqual(detailsOf({ ...f, category: "meetups" }), {});
   const hack = { ...formOf(ev({ category: "hackathons" })), criteria: "Idea | 40\nBuild | 50" };
   assert.equal(saveProblem(hack, formOf(ev({ category: "hackathons" }))), "The weights must add up to 100");
+});
+
+test("languages: added, No words and cleared are sent on any category; unchanged, or an older API without them, sends nothing", () => {
+  const none = formOf(ev({ languages: undefined }));
+  assert.deepEqual(none.languages, []);
+  assert.deepEqual(bodyOf(none, none), {});
+  const two = formOf(ev({ languages: ["telugu", "english"] }));
+  assert.deepEqual(bodyOf({ ...two, languages: ["telugu", "english"] }, two), {});
+  assert.deepEqual(bodyOf({ ...none, languages: ["urdu"] }, none), { languages: ["urdu"] });
+  assert.deepEqual(bodyOf({ ...two, languages: ["none"] }, two), { languages: ["none"] });
+  assert.deepEqual(bodyOf({ ...two, languages: [] }, two), { languages: [] });
+  assert.equal(saveProblem({ ...two, languages: [] }, two), null);
 });
 
 test("Tickets reuse event.ts: paiseOf, ticketBody; the row's words", () => {
@@ -268,7 +280,7 @@ test("acts: shown is the loaded list, lowercase; pickable drops the own host and
 });
 
 test("Edit's keys: only this page's", () => {
-  assert.deepEqual(editKeys({ title: "A", slug: "x", onlineLink: "https://x", minAge: 18 }), { title: "A", minAge: 18 });
+  assert.deepEqual(editKeys({ title: "A", slug: "x", onlineLink: "https://x", minAge: 18, languages: ["urdu"] }), { title: "A", minAge: 18, languages: ["urdu"] });
   assert.equal(editKeys("nope"), null);
 });
 

@@ -13,6 +13,7 @@ import {
   detailsOf,
   type EventAct,
   type EventDetails,
+  type EventLanguage,
   FEST_ITEM_KINDS,
   FEST_TYPES,
   type FestItemKind,
@@ -111,12 +112,13 @@ export function lineupValues(l: StaffLineup | undefined) {
 // ---------- Details (EventDetails3) ----------
 
 type Key = keyof EventDetails;
-/** What's typed: each of the category's boxes as text, the age ('' Any, '18', '21') and the meetup's switch. */
-export type DetailsDraft = { boxes: Partial<Record<Key, string>>; minAge: string; inRoom: boolean };
+/** What's typed: each of the category's boxes as text, the age ('' Any, '18', '21'), the languages and the meetup's switch. */
+export type DetailsDraft = { boxes: Partial<Record<Key, string>>; minAge: string; languages: EventLanguage[]; inRoom: boolean };
 
 export const detailsDraft = (e: StaffEvent['event']): DetailsDraft => ({
   boxes: Object.fromEntries(keysOf(e.category).map((k) => [k, boxOf(k, e.details)])),
   minAge: e.minAge ? String(e.minAge) : '',
+  languages: e.languages ?? [], // an older API doesn't send it
   inRoom: e.inRoom,
 });
 
@@ -152,13 +154,15 @@ export function detailFields(category: string | null): DetailField[] {
 /** A list box's note under it, EventDetails3's: "One per line: name | brief", each list in its own words. */
 export const boxNote = (hint: string) => (hint.includes('|') ? `One per line: ${hint}` : null);
 
-/** PATCH /galaxy/events/:id/details, as Galaxy's setEventDetails: the boxes whole, the age, inRoom on a meetup only. */
-export function detailsWrite(id: string, category: string | null, d: DetailsDraft) {
+/** PATCH /galaxy/events/:id/details, as Galaxy's setEventDetails: the boxes whole, the age, the
+ * languages when they aren't `was`, inRoom on a meetup only. */
+export function detailsWrite(id: string, category: string | null, d: DetailsDraft, was: readonly EventLanguage[] = []) {
   return {
     path: `/galaxy/events/${enc(id)}/details`,
     body: {
       details: detailsOf(category, (k) => (d.boxes[k] ?? '').trim()),
       minAge: d.minAge ? Number(d.minAge) : null,
+      ...(d.languages.join() !== was.join() ? { languages: d.languages } : {}),
       ...(category === 'meetups' ? { inRoom: d.inRoom } : {}),
     },
   };

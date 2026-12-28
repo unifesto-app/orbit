@@ -28,7 +28,7 @@ type Place = { lat?: number; lng?: number; city?: string };
 
 const DAY = 86_400_000;
 const HOLD = 3_600_000;
-const READ = 200; // ponytail: the soonest 200 near them; score in SQL when a week near someone holds more
+const READ = 200; // ponytail: the soonest 200 near them; score in SQL when a week near someone, or a city's two, holds more
 const MAX_HIDDEN = 1_000;
 const KEPT = 90 * DAY;
 
@@ -52,16 +52,16 @@ const saidNo = (userId: string) =>
     (select e.series_id from ${notForMe} n join ${events} e on e.id = n.event_id where n.user_id = ${userId} and e.series_id is not null), false))`;
 const ms = (d: Date | null) => d?.getTime() ?? 0;
 
-// The events that may show, soonest first: Home's near list, starting in the next 7 days, less what they hold a ticket for,
-// wait for or hid, 21+ under 21, and closed sales.
-async function candidates(db: Db, u: User, near: SQL, at: Place, now: number): Promise<EventCard[]> {
-  const week = { from: new Date(now), to: new Date(now + 7 * DAY), starts: true };
+// The events that may show, soonest first: Home's near list, starting in the next 7 days (14 for the near-you push,
+// event-pushes.ts), less what they hold a ticket for, wait for or hid, 21+ under 21, and closed sales.
+export async function candidates(db: Db, u: User, near: SQL, at: Place, now: number, days = 7): Promise<EventCard[]> {
+  const w = { from: new Date(now), to: new Date(now + days * DAY), starts: true };
   const mineOn = db.select({ id: bookings.eventId }).from(bookings).where(and(eq(bookings.userId, u.id), eq(bookings.status, "confirmed")));
   const waiting = db.select({ id: eventWaitlist.eventId }).from(eventWaitlist).where(eq(eventWaitlist.userId, u.id));
   const hid = db.select({ id: hiddenHosts.hostId }).from(hiddenHosts).where(eq(hiddenHosts.userId, u.id));
   const list = await cards(db, {
     where: and(
-      listed(week.from, week), gte(events.startsAt, week.from), lt(events.startsAt, week.to), near,
+      listed(w.from, w), gte(events.startsAt, w.from), lt(events.startsAt, w.to), near,
       notInArray(events.id, mineOn), notInArray(events.id, waiting), notInArray(events.hostId, hid), sql`not ${saidNo(u.id)}`,
     ),
     order: [asc(events.startsAt), asc(events.id)], limit: READ, at: at.lat === undefined ? null : { lat: at.lat, lng: at.lng! }, now,
@@ -124,7 +124,7 @@ async function profileOf(db: Db, u: User): Promise<Profile> {
 
 // These events as the rules take them, with what the person did, or null with nothing to go on yet. Picked kinds alone
 // aren't history.
-async function scoring(db: Db, u: User, list: EventCard[], now: number): Promise<{ scored: Candidate[]; p: Profile } | null> {
+export async function scoring(db: Db, u: User, list: EventCard[], now: number): Promise<{ scored: Candidate[]; p: Profile } | null> {
   const p = await profileOf(db, u);
   if (!p.bookings.length && !p.saves.length && !p.loves.length && !p.follows.length) return null;
   const ids = list.map((e) => e.id);

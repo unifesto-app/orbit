@@ -56,7 +56,8 @@ const label = (slug: string | null) => (slug === CATCH_ALL ? undefined : categor
 
 type Says = { points: number; kind: Kind; why: string | null };
 
-/** Scores one event for this person: its points, and the strongest signal that has a reason. */
+/** Scores one event for this person: its points, the strongest signal that has a reason, and whether it's one for a push
+ * (`fits`): something they loved, booked, go to or like, or people like them. Never a follow, which has its own push. */
 export function scorer(p: Profile, now: number) {
   const worth = (rows: { at: number }[]) => rows.reduce((n, r) => n + fade(now - r.at), 0);
   const recent = p.bookings.filter((b) => fade(now - b.at) > 0);
@@ -111,13 +112,14 @@ export function scorer(p: Profile, now: number) {
   const price = (c: Candidate) =>
     budget === null || c.pricePaise === null ? 0 : c.pricePaise <= budget ? WEIGHTS.budget : WEIGHTS.budget * (budget / c.pricePaise);
 
-  return (c: Candidate): { points: number; why: string | null; kind: Kind | null } => {
+  return (c: Candidate): { points: number; why: string | null; kind: Kind | null; fits: boolean } => {
     const loves = love(c);
-    const rest = [area(c), people(c), time(c)];
+    const like = people(c);
+    const rest = [area(c), like, time(c)];
     const points = Math.max(...loves.map((l) => l.points)) + rest.reduce((n, s) => n + s.points, 0) + price(c) + WEIGHTS.soon * clamp(1 - (c.startsAt - now) / (7 * DAY));
     // Strongest first; the sort keeps the order above on a tie.
     const top = [...loves, ...rest].sort((a, b) => b.points - a.points).find((s) => s.why && s.points > 0);
-    return { points, why: top?.why ?? null, kind: top?.kind ?? null };
+    return { points, why: top?.why ?? null, kind: top?.kind ?? null, fits: [...loves, like].some((s) => s.points > 0 && s.kind !== "follow") };
   };
 }
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
@@ -148,13 +150,29 @@ export function newTo(p: Profile, now: number, point: boolean) {
     (budget === null || (c.pricePaise !== null && c.pricePaise <= budget));
 }
 
+const PUSH_TOP = 5;
+/**
+ * The daily near-you push (event-pushes.ts): the best of the events that `may` be sent, if it's among this person's top 5 of
+ * `list` and fits them; else nothing. Sold out goes after everything with seats, as in the list below.
+ */
+export const forPush = (list: readonly Candidate[], p: Profile, now: number, may: ReadonlySet<string>): Candidate | null => {
+  const score = scorer(p, now);
+  return (
+    list
+      .map((c) => ({ c, ...score(c) }))
+      .sort((a, b) => Number(a.c.soldOut) - Number(b.c.soldOut) || b.points - a.points || sooner(a.c, b.c))
+      .slice(0, PUSH_TOP)
+      .find((x) => x.fits && !x.c.soldOut && may.has(x.c.id))?.c ?? null
+  );
+};
+const sooner = (a: Candidate, b: Candidate) => a.startsAt - b.startsAt || (a.id < b.id ? -1 : 1);
+
 /**
  * The list, at most MAX_PICKS: best first, sold out after everything with seats, and in the first 10 at most 2 a host and 3
  * a category while anything else is left. Every fifth card is kept for something new to them (`newTo`), the soonest.
  */
 export function rank(list: readonly Candidate[], p: Profile, now: number, point: boolean): Picked[] {
   const score = scorer(p, now);
-  const sooner = (a: Candidate, b: Candidate) => a.startsAt - b.startsAt || (a.id < b.id ? -1 : 1);
   let left = list.map((c) => ({ c, ...score(c) })).sort((a, b) => b.points - a.points || sooner(a.c, b.c));
   const isNew = newTo(p, now, point);
 

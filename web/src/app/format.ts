@@ -1,6 +1,6 @@
-import { formatPrice, indiaDay } from "@orbit/contract";
+import { type EventLanguage, formatPrice, indiaDay, languagesLine, type PublicEvent } from "@orbit/contract";
 
-// Dates, times, runtimes and prices as the redesign writes them (heyorbit.in redesign, 7 Dec 2026), in India time
+// Dates, times, runtimes, prices and languages as the redesign writes them (heyorbit.in redesign, 7 Dec 2026), in India time
 // (UTC+5:30, no summer time) whatever the reader's clock: "Sun 14 Dec, 7 pm", "Sat 13 to Sun 14 Dec". Pure, so
 // format.test.ts runs it on Node.
 
@@ -82,4 +82,14 @@ export function calendarLink(e: { title: string; startsAt: string; endsAt: strin
   const stamp = (at: string) => new Date(at).toISOString().replace(/[-:]|\.\d{3}/g, "");
   const where = e.place ? `&location=${encodeURIComponent(`${e.place.venue}, ${e.place.address}`)}` : "";
   return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&dates=${stamp(e.startsAt)}/${stamp(e.endsAt)}${where}`;
+}
+
+/** What's spoken or sung, on any event: "Telugu and English", "No words", or what an older app typed for comedy; "" for none. */
+export const languageOf = (e: { languages?: readonly EventLanguage[]; details: PublicEvent["details"] }) => languagesLine(e.languages) || (e.details.language ?? "");
+
+const CODES = { telugu: "te", hindi: "hi", english: "en", urdu: "ur" } as const;
+/** The languages for schema.org's inLanguage, ["te", "en"]; undefined for none said or No words. */
+export function inLanguage(l: readonly EventLanguage[] | undefined) {
+  const codes = (l ?? []).flatMap((x) => (x === "none" ? [] : CODES[x]));
+  return codes.length ? codes : undefined;
 }
