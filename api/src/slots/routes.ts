@@ -2,8 +2,9 @@ import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or }
 import { Hono, type Context } from "hono";
 import {
   Admit, type CounterStation, DeclineAsk, EditStation, FreeOne, type InTheWay, NewBlock, NewHold, NewSlotAlert, NewStation, type PublicSlots, type SlotAlert, type SlotClaim,
-  type SlotHold, slotPrice, type StationRow, VENUE_GONE, type VenueEventAsk, VenueSetup, type VenueDay, type VenueSettings, type VenueWeek, WalkIn, type WalkInPrice, WalkInPriceQuery, type Week,
+  type SlotHold, slotPrice, SlotScan, type SlotScanResult, type StationRow, VENUE_GONE, type VenueEventAsk, VenueSetup, type VenueDay, type VenueSettings, type VenueWeek, WalkIn, type WalkInPrice, WalkInPriceQuery, type Week,
 } from "@orbit/contract";
+import { NO_TICKET, ticketIn } from "../bookings.ts";
 import type { Db } from "../db/index.ts";
 import { events, hosts, slotAlerts, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
 import { fail, invalid, isUuid, type Notify, parse, signedIn, taken, type Env } from "../http.ts";
@@ -577,8 +578,62 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     });
   });
 
-  // POST /venues/:hostId/claims/:claimId/admit: the scan, then the desk's count of who is here. The same total twice
-  // changes nothing; the first time and who stay.
+  // What a ticket at the counter can be. A refunded or released booking is found too, so the desk is told why it won't
+  // let them in.
+  const TICKETED: Row["status"][] = ["paid", "checked_in", "refunded", "released"];
+  const ticketed = (r: Row | undefined) => r?.kind === "booking" && TICKETED.includes(r.status);
+  // Have `total` of a booking in (admitTo), its station locked by the caller. The first time and who stay. Undefined when
+  // its player's account was deleted meanwhile: that refunds and releases without the station's lock (auth/deletion.ts).
+  const letIn = async (tx: Tx, r: Row, total: number, userId: string) => {
+    const { admitted } = admitTo(toClaim(r), total, now(), userId);
+    // ponytail: counting nobody in checks nobody in: it stays releasable as a no-show until someone is.
+    if (admitted === 0) return r;
+    const [row] = await tx
+      .update(stationClaims)
+      .set({ admitted, status: "checked_in", checkedInAt: r.checkedInAt ?? at(), checkedInBy: r.checkedInBy ?? userId, updatedAt: at() })
+      .where(and(eq(stationClaims.id, r.id), inArray(stationClaims.status, ["paid", "checked_in"])))
+      .returning();
+    return row;
+  };
+
+  // POST /venues/:hostId/check-in/scan {text}: a slot ticket's QR or code. One, or a station booked whole, is in on the
+  // scan; several ask how many are here, and admit takes the count. Always 200 with a result; a refusal names nobody.
+  app.post("/venues/:hostId/check-in/scan", auth, async (c) => {
+    const b = await parse(c, SlotScan);
+    if (!b) return invalid(c);
+    const hostId = c.req.param("hostId");
+    if (!isUuid(hostId)) return nothing(c);
+    const k = ticketIn(b.text);
+    // Only where the claim is: the row read again under its station's lock decides.
+    const [found] = k
+      ? await db
+          .select({ id: stationClaims.id, stationId: stationClaims.stationId, hostId: stations.hostId })
+          .from(stationClaims)
+          .innerJoin(stations, eq(stations.id, stationClaims.stationId))
+          .where(and("qr" in k ? eq(stationClaims.qr, k.qr) : eq(stationClaims.code, k.code), eq(stationClaims.kind, "booking"), inArray(stationClaims.status, TICKETED)))
+      : [];
+    return write(c, hostId, false, "share", async (tx, { host, userId }) => {
+      const say = (json: SlotScanResult) => ({ json });
+      const unknown = say({ result: "unknown", message: NO_TICKET });
+      if (!found) return unknown;
+      if (found.hostId !== host.id) return say({ result: "wrongVenue", message: "This booking is for another venue." });
+      const s = await lockStation(tx, host.id, found.stationId);
+      const r = s && (await claimUnder(tx, s.id, found.id));
+      if (!r || !ticketed(r)) return unknown;
+      const why = scanRefusal(toClaim(r), now());
+      if (why) {
+        const when = why.error === "early" ? r.startsAt : why.error === "released" ? r.releasedAt : why.error === "ended" ? r.endsAt : null;
+        return say({ result: why.error, message: why.message, ...(when && { at: when.toISOString() }) });
+      }
+      if (r.admitted >= r.count) return say({ result: "already", claim: await oneClaim(r) });
+      if (r.count > 1 && !s.whole) return say({ result: "ask", claim: await oneClaim(r) });
+      const row = await letIn(tx, r, r.count, userId);
+      return row ? say({ result: "in", claim: await oneClaim(row) }) : unknown;
+    });
+  });
+
+  // POST /venues/:hostId/claims/:claimId/admit: the desk's count of who is here, after the scan or from the day. The
+  // same total twice changes nothing.
   app.post("/venues/:hostId/claims/:claimId/admit", auth, async (c) => {
     const b = await parse(c, Admit);
     if (!b) return invalid(c);
@@ -589,20 +644,11 @@ export function slotsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     return write(c, hostId, false, "share", async (tx, { host, userId }) => {
       if (!(await lockStation(tx, host.id, sid))) return GONE;
       const r = await claimUnder(tx, sid, claimId);
-      // A refunded or released booking reaches the scan order below, so the desk is told why it won't let them in.
-      if (!r || r.kind !== "booking" || !["paid", "checked_in", "refunded", "released"].includes(r.status)) return GONE;
-      const rule = toClaim(r);
-      const why = scanRefusal(rule, now());
+      if (!r || !ticketed(r)) return GONE;
+      const why = scanRefusal(toClaim(r), now());
       if (why) return no(409, why.error, why.message);
-      const next = admitTo(rule, b.total, now(), userId);
-      // ponytail: counting nobody in checks nobody in: it stays releasable as a no-show until someone is.
-      if (next.admitted === 0) return { json: await oneClaim(r) };
-      const [row] = await tx
-        .update(stationClaims)
-        .set({ admitted: next.admitted, status: "checked_in", checkedInAt: r.checkedInAt ?? at(), checkedInBy: r.checkedInBy ?? userId, updatedAt: at() })
-        .where(eq(stationClaims.id, r.id))
-        .returning();
-      return { json: await oneClaim(row!) };
+      const row = await letIn(tx, r, b.total, userId);
+      return row ? { json: await oneClaim(row) } : GONE;
     });
   });
 

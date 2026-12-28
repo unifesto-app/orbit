@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Scan } from "./checkin.ts";
 import { type HostCard, When } from "./events.ts";
 import { Text } from "./text.ts";
 
@@ -146,6 +147,19 @@ export const SlotClaim = z.object({
   holdEndsAt: z.string().nullable().default(null), // a held booking's: when it lapses unless paid (or confirmed, when free); defaulted for an API from before X7
 });
 export type SlotClaim = z.infer<typeof SlotClaim>;
+// POST /venues/:hostId/check-in/scan: a slot ticket's QR or typed code at the counter, the text as at an event's door.
+// Always 200 with one of these for whoever works the counter. A refusal carries no claim and names nobody.
+export const SlotScan = Scan.pick({ text: true });
+export type SlotScan = z.infer<typeof SlotScan>;
+export const SLOT_SCAN_REFUSALS = ["unknown", "wrongVenue", "refunded", "released", "ended", "early"] as const;
+export const SlotScanResult = z.discriminatedUnion("result", [
+  z.object({ result: z.literal("in"), claim: SlotClaim }), // one, or a pitch or court booked whole: now in
+  z.object({ result: z.literal("ask"), claim: SlotClaim }), // several: ask how many are here, then admit
+  z.object({ result: z.literal("already"), claim: SlotClaim }), // everyone on it is in
+  // `at`: when it starts (early), was let go (released) or ended (ended).
+  z.object({ result: z.enum(SLOT_SCAN_REFUSALS), message: z.string(), at: z.string().optional() }),
+]);
+export type SlotScanResult = z.infer<typeof SlotScanResult>;
 export const VenueDay = z.object({
   opening: z.object({ day: z.string(), opens: z.string(), closes: z.string(), state: z.enum(["before", "open", "after"]) }),
   logsWalkIns: z.boolean(),
