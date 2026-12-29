@@ -26,18 +26,28 @@ export async function seriesOf(q: Db | Tx, es: Pick<Event, "id" | "seriesId" | "
 export const anchorOf = (e: Pick<Event, "startsAt" | "endsAt">) => ({ anchor: e.startsAt!, lengthMs: e.endsAt!.getTime() - e.startsAt!.getTime() });
 export const seriesOne = async (q: Db | Tx, e: Pick<Event, "id" | "seriesId" | "seriesIndex">) => (await seriesOf(q, [e])).get(e.id) ?? null;
 
-// "The rest" of e's series: this date and every later one, by (startsAt, id), that hasn't ended and isn't cancelled,
-// booked or not, each locked FOR UPDATE in that order after the host's shared lock (taken here; a no-op when the caller
-// holds it) and the series' row (no key update: "Add dates" takes it too, so the two queue there, and a new date's key
-// share isn't blocked). e itself is locked first and read again, so the order is from where it is now; it is in the
-// answer only when it hasn't ended and isn't cancelled. A lone event's rest is itself.
-export async function restOf(tx: Tx, e: Pick<Event, "id" | "hostId">, now: number): Promise<Event[]> {
+// What anything that takes several dates of a series holds first, in this order: the host's shared lock (a no-op when the
+// caller holds it), the series' row (no key update: "Add dates" takes it too, so the two queue there, and a new date's key
+// share isn't blocked), then e itself for update, read again. The other dates come after, by (startsAt, id).
+async function holdDate(tx: Tx, e: Pick<Event, "id" | "hostId">): Promise<Event | undefined> {
   await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, e.hostId)).for("share");
   const [peek] = await tx.select({ seriesId: events.seriesId }).from(events).where(eq(events.id, e.id));
   if (peek?.seriesId) await tx.select({ id: eventSeries.id }).from(eventSeries).where(eq(eventSeries.id, peek.seriesId)).for("no key update");
   // A published date's series never changes; a draft's can (PUT or DELETE repeat) before its lock, but a draft is its
   // series' only date, so its rest is itself either way.
-  const [cur] = await tx.select().from(events).where(eq(events.id, e.id)).for("update");
+  return (await tx.select().from(events).where(eq(events.id, e.id)).for("update"))[0];
+}
+// Every date of e's series, past, cancelled and draft ones too, held for update; a lone event's is itself.
+export async function allDates(tx: Tx, e: Pick<Event, "id" | "hostId">): Promise<Event[]> {
+  const cur = await holdDate(tx, e);
+  if (!cur?.seriesId) return cur ? [cur] : [];
+  return tx.select().from(events).where(eq(events.seriesId, cur.seriesId)).orderBy(asc(events.startsAt), asc(events.id)).for("update");
+}
+// "The rest" of e's series: this date and every later one, by (startsAt, id), that hasn't ended and isn't cancelled,
+// booked or not, each held for update (holdDate). The order is from where e is now; it is in the answer only when it
+// hasn't ended and isn't cancelled. A lone event's rest is itself.
+export async function restOf(tx: Tx, e: Pick<Event, "id" | "hostId">, now: number): Promise<Event[]> {
+  const cur = await holdDate(tx, e);
   if (!cur) return [];
   return tx.select().from(events).where(restWhere(cur, now)).orderBy(asc(events.startsAt), asc(events.id)).for("update");
 }

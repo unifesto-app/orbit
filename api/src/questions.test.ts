@@ -6,7 +6,7 @@ import sharp from "sharp";
 import { type EventAnswers, type Question, type Ticket } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
-import { auditLog, bookings, events, payments, staffGrants, teamRoles, users } from "./db/schema.ts";
+import { auditLog, bookings, events, eventSeries, payments, staffGrants, teamRoles, ticketTypes, users } from "./db/schema.ts";
 import { pollPayments } from "./payments/routes.ts";
 import { sweepNames } from "./seats.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
@@ -369,8 +369,8 @@ test("a copy takes the questions unlocked, ticked for its own tickets; ones stop
   assert.equal((await patch(e.host, c.id, [{ ...c.questions[0], ask: "Food?" }])).status, 200);
 });
 
-// A published weekly series of 3 dates, each with a General and a VIP ticket, asking FOOD of VIPs: its dates and VIP ids.
-const series = async () => {
+// A published weekly series of `count` dates, each with a General and a VIP ticket, asking FOOD of VIPs: its dates and VIP ids.
+const series = async (count = 3) => {
   const e = await publish();
   const d = (await as(e.host)("POST", `/events/${e.id}/copy`)).body as { id: string };
   const form = new FormData();
@@ -379,11 +379,11 @@ const series = async () => {
   assert.equal((await as(e.host)("PATCH", `/events/${d.id}`, { startsAt: iso(5 * DAY), endsAt: iso(5 * DAY + HOUR) })).status, 200);
   const vip = (await as(e.host)("POST", `/events/${d.id}/tickets`, { name: "VIP", pricePaise: 0, quantity: null })).body.id as string;
   const [food] = await ask({ id: d.id, host: e.host }, { ...FOOD, tickets: [vip] });
-  assert.equal((await as(e.host)("PUT", `/events/${d.id}/repeat`, { every: "week", count: 3 })).status, 200);
+  assert.equal((await as(e.host)("PUT", `/events/${d.id}/repeat`, { every: "week", count })).status, 200);
   assert.equal((await as(e.host)("POST", `/events/${d.id}/publish`)).status, 200);
   const dates = await t.db.select().from(events).where(eq(events.seriesId, (await eventRow(d.id)).seriesId!)).orderBy(events.seriesIndex);
   const vipOf = async (id: string) => ((await as(e.host)("GET", `/events/${id}/tickets`)).body as { id: string; name: string }[]).find((k) => k.name === "VIP")!.id;
-  const vips = [vip, await vipOf(dates[1]!.id), await vipOf(dates[2]!.id)];
+  const vips = [vip, ...(await Promise.all(dates.slice(1).map((x) => vipOf(x.id))))];
   return { host: e.host, d, dates, vips, vip, food: food! };
 };
 
@@ -550,7 +550,75 @@ test("HQ removes a question with its answers, on bookings and orders; it needs E
   assert.deepEqual([said((await stored(bookingId)).answers), said((await ordered(open.orderId)).answers)], [["Veg"], ["Veg"]]);
   assert.equal((await remove(s, size!.id)).status, 404);
   const log = await t.db.select().from(auditLog).where(and(eq(auditLog.action, "events.question"), eq(auditLog.targetHost, e.hostId)));
-  assert.deepEqual(log.map((l) => [l.actorId, l.targetHost, l.reason, l.data]), [[s.me.id, e.hostId, "Asks too much", { eventId: e.id, ask: SIZE.ask }]]);
+  assert.deepEqual(log.map((l) => [l.actorId, l.targetHost, l.reason, l.data]), [[s.me.id, e.hostId, "Asks too much", { eventId: e.id, ask: SIZE.ask, dates: 1 }]]);
   // The open order still books, with what's left.
   assert.deepEqual(said((await get(b, (await pay(b, open)).bookingId)).answers!), ["Veg"]);
+});
+
+const hq = async () => {
+  const s = await join("Staff Person");
+  await t.db.insert(staffGrants).values({ userId: s.me.id, roleId: t.roles.hosts, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  return { remove: (id: string, q: string) => as(s)("POST", `/galaxy/events/${id}/questions/${q}/remove`, { reason: "Asks too much" }), series: async (id: string) => (await as(s)("GET", `/galaxy/events/${id}`)).body.event.series };
+};
+const logged = async (hostId: string) => (await t.db.select().from(auditLog).where(and(eq(auditLog.action, "events.question"), eq(auditLog.targetHost, hostId)))).map((l) => l.data);
+
+test("HQ's remove covers every date of a series, past and cancelled ones too, and nothing outside it", async () => {
+  const { host, d, dates, vips, food } = await series(4);
+  // The size is asked on the last two dates only.
+  const [, size] = (await patch(host, dates[2]!.id, [{ ...FOOD, id: food.id, tickets: [vips[2]] }, SIZE], "/rest")).body[0].questions as Question[];
+  const copy = (await as(host)("POST", `/events/${d.id}/copy`)).body as { id: string };
+  await t.db.update(ticketTypes).set({ pricePaise: 50_000 }).where(eq(ticketTypes.id, vips[3]!));
+  const veg = { q: food.id, answer: "Veg" }, large = { q: size!.id, answer: "L" };
+  const took: string[] = [];
+  for (const i of [0, 1, 2]) {
+    const r = await as(await join())("POST", `/events/${dates[i]!.id}/book`, { ticketTypeId: vips[i], quantity: 1, answers: i === 2 ? [veg, large] : [veg] });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    took.push(r.body.id);
+  }
+  const buyer = await join();
+  const o = (await as(buyer)("POST", `/events/${dates[3]!.id}/pay`, { ticketTypeId: vips[3], quantity: 1, answers: [veg, large] })).body;
+  await t.db.update(events).set({ startsAt: new Date(t.now() - 5 * HOUR), endsAt: new Date(t.now() - 4 * HOUR) }).where(eq(events.id, d.id));
+  assert.equal((await as(host)("POST", `/events/${dates[1]!.id}/cancel`, { reason: "Rain" })).status, 200);
+
+  const staff = await hq();
+  assert.deepEqual([(await staff.series(dates[2]!.id)).index, await staff.series(copy.id)], [2, null]);
+  const asks = async () => Promise.all([...dates.map((x) => x.id), copy.id].map(async (id) => (await eventRow(id)).questions.map((q) => q.id)));
+  const kept = async () => [...(await Promise.all(took.map(async (id) => said((await stored(id)).answers)))), said((await ordered(o.orderId)).answers)];
+  assert.deepEqual(await asks(), [[food.id], [food.id], [food.id, size!.id], [food.id, size!.id], [food.id]]);
+
+  // From a date that doesn't ask it: nothing goes, on any date.
+  assert.equal((await staff.remove(d.id, size!.id)).status, 404);
+  assert.deepEqual(await kept(), [["Veg"], ["Veg"], ["Veg", "L"], ["Veg", "L"]]);
+  const one = await staff.remove(dates[3]!.id, size!.id);
+  assert.deepEqual([one.status, one.body.questions.map((q: Question) => q.id)], [200, [food.id]]);
+  assert.deepEqual(await kept(), [["Veg"], ["Veg"], ["Veg"], ["Veg"]]);
+
+  const all = await staff.remove(dates[2]!.id, food.id);
+  assert.deepEqual([all.status, all.body.questions], [200, []]);
+  assert.deepEqual([await asks(), await kept()], [[[], [], [], [], [food.id]], [[], [], [], []]]);
+  const hostId = (await eventRow(d.id)).hostId;
+  assert.deepEqual(await logged(hostId), [{ eventId: dates[3]!.id, ask: SIZE.ask, dates: 2 }, { eventId: dates[2]!.id, ask: FOOD.ask, dates: 4 }]);
+  assert.equal((await pay(buyer, o)).status, "paid"); // the open order still books
+});
+
+test("a date added while HQ removes a question doesn't keep it, whichever goes first", async () => {
+  const staff = await hq();
+  for (const first of ["more", "remove"]) {
+    const { host, d, food } = await series();
+    const e = await eventRow(d.id);
+    await t.db.update(eventSeries).set({ count: 5 }).where(eq(eventSeries.id, e.seriesId!)); // two more to add
+    const more = () => as(host)("POST", `/series/${e.seriesId}/more`), remove = () => staff.remove(d.id, food.id);
+    const going: ReturnType<typeof t.call>[] = [];
+    await t.db.transaction(async (tx) => {
+      await tx.select().from(eventSeries).where(eq(eventSeries.id, e.seriesId!)).for("no key update");
+      for (const [i, go] of (first === "more" ? [more, remove] : [remove, more]).entries()) {
+        going.push(go());
+        await waiting(i + 1); // queued on the series' row
+      }
+    });
+    assert.deepEqual((await Promise.all(going)).map((r) => r.status), first === "more" ? [201, 200] : [200, 201]);
+    const now = await t.db.select().from(events).where(eq(events.seriesId, e.seriesId!));
+    assert.deepEqual(now.map((x) => x.questions), [[], [], [], [], []]);
+    assert.deepEqual((await logged(e.hostId)).map((l) => (l as { dates: number }).dates), [first === "more" ? 5 : 3]);
+  }
 });
