@@ -56,7 +56,17 @@ aside > .another.another {
   font-size: 18px;
   line-height: 1.35;
   color: var(--orbit-text);
-  outline: none; /* focused by the page once asked, never by a key */
+}
+
+/* Focused by the page, never by a key */
+.stops,
+.asks {
+  outline: none;
+}
+
+/* What came back: always in the page, so a screen reader hears it come; empty, it takes no gap of the column's */
+.refund:empty {
+  position: absolute;
 }
 
 /* Closer than notes are to each other */

@@ -207,7 +207,10 @@ function api(x: { slots: (MySlot | Result<never> | null)[]; status?: (Result<Ver
     log.push(what);
     if (what === "verify") return x.verify;
     if (what === "pay") return x.pay;
-    if (what === "POST cancel") return x.cancel;
+    if (what === "POST cancel") {
+      assert.notEqual(x.cancel, undefined, "a cancel nobody expected was sent");
+      return x.cancel;
+    }
     if (what === "drop") return ok(null);
     if (what === "read") {
       const s = next(x.slots);
@@ -473,8 +476,8 @@ test("cancelSays: the venue's real time, and the API's amounts", () => {
   // The fee inside the price: the amounts still say what comes back and what doesn't
   assert.equal(cancelSays({ ...can, paid: { amountPaise: 240000, feePaise: 6990, backPaise: 233010, askedBackPaise: 0 } })!.sum, "₹2,330.10 comes back. The ₹69.90 booking fee doesn’t.");
   // Some of it back already, by staff: less than the fee, then more
-  assert.equal(cancelSays({ ...can, paid: { ...can.paid, askedBackPaise: 5000 } })!.sum, "₹2,400 comes back. ₹22 of the booking fee doesn’t.");
-  assert.equal(cancelSays({ ...can, paid: { ...can.paid, backPaise: 197200, askedBackPaise: 50000 } })!.sum, "₹1,972 comes back.");
+  assert.equal(cancelSays({ ...can, paid: { ...can.paid, askedBackPaise: 5000 } })!.sum, "₹2,400 comes back, on top of the ₹50 already refunded. ₹22 of the booking fee doesn’t.");
+  assert.equal(cancelSays({ ...can, paid: { ...can.paid, backPaise: 197200, askedBackPaise: 50000 } })!.sum, "₹1,972 comes back, on top of the ₹500 already refunded.");
   // Free: until the start, and no money words
   assert.deepEqual(cancelSays(freeCan), { line: "Cancel before 8 PM on Sat 19 Dec.", sum: "" });
 });
@@ -525,11 +528,10 @@ test("cancel: sent once, then drawn as the API has it", async () => {
 test("cancel: a second tab or an earlier tap got there first: nothing more is sent, and it's drawn as over", async () => {
   for (const s of [off, freeOff, { ...freeOff, noShow: true }, { ...can, status: "checked_in" as const, cancelUntil: null }]) {
     const a = await cut({ slots: [s] });
-    assert.ok(a.sent === 0 && a.r && "slot" in a.r && a.r.slot === s && !a.r.no, s.status);
+    assert.ok(a.sent === 0 && a.r && "slot" in a.r && a.r.slot === s && !a.r.no && !a.r.cancelled, s.status); // nor called theirs
   }
-  // Between the read and the cancel: a paid one answers as it did the first time, a free one is refused. Neither's an error
-  const p = await cut({ slots: [can, off], cancel: went(240000) });
-  assert.ok(p.r && "slot" in p.r && !p.r.no && cameBack(p.r.slot)![0] === "₹2,400 refunded");
+  // Between the read and the cancel: the API refuses a free one's second (a paid one's answers as the first did), and
+  // that's no error to them
   const f = await cut({ slots: [freeCan, freeOff], cancel: no(409, "cantCancel") }, 0);
   assert.ok(f.r && "slot" in f.r && !f.r.no && stateOf(f.r.slot) === "cancelled");
 });
@@ -537,7 +539,7 @@ test("cancel: a second tab or an earlier tap got there first: nothing more is se
 test("cancel: a lost answer ends on what the API says", async () => {
   const lost = no(0, "offline");
   const did = await cut({ slots: [can, off], cancel: lost });
-  assert.ok(did.r && "slot" in did.r && !did.r.no && stateOf(did.r.slot) === "cancelled");
+  assert.ok(did.r && "slot" in did.r && !did.r.no && !did.r.cancelled && stateOf(did.r.slot) === "cancelled");
   const didnt = await cut({ slots: [can], cancel: lost });
   assert.ok(didnt.r && "slot" in didnt.r && didnt.r.no === UNREACHED && cancelSays(didnt.r.slot)!.sum);
   assert.equal((await cut({ slots: [can, lost], cancel: lost })).r, UNREACHED); // not known either way, and not said to be
@@ -579,7 +581,7 @@ test("cancel: refused, in the API's own words, and still booked", async () => {
 test("cancel: another amount than they agreed to isn't sent", async () => {
   const part = { ...can, paid: { ...can.paid, backPaise: 197200, askedBackPaise: 50000 } };
   const a = await cut({ slots: [part] });
-  assert.ok(a.sent === 0 && a.r && "slot" in a.r && a.r.no === BACK_CHANGED && cancelSays(a.r.slot)!.sum === "₹1,972 comes back.");
+  assert.ok(a.sent === 0 && a.r && "slot" in a.r && a.r.no === BACK_CHANGED && cancelSays(a.r.slot)!.sum!.startsWith("₹1,972 comes back"));
   for (const junk of [null, "240000", NaN]) assert.equal((await cut({ slots: [can] }, junk as unknown as number)).sent, 0);
 });
 

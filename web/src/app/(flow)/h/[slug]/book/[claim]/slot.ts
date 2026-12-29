@@ -164,7 +164,8 @@ export function cancelSays(s: MySlot): { line: string; sum?: string } | null {
   const before = `Cancel before ${byWhen(cancelUntil, s.now)}`;
   if (!paid?.backPaise) return { line: `${before}.`, sum: "" };
   const kept = paid.amountPaise - paid.askedBackPaise - paid.backPaise;
-  const sum = `${formatPrice(paid.backPaise)} comes back.${kept > 0 ? ` ${feeKept(kept, paid.feePaise)} doesn’t.` : ""}`;
+  const had = paid.askedBackPaise > 0 ? `, on top of the ${formatPrice(paid.askedBackPaise)} already refunded` : "";
+  const sum = `${formatPrice(paid.backPaise)} comes back${had}.${kept > 0 ? ` ${feeKept(kept, paid.feePaise)} doesn’t.` : ""}`;
   return { line: `${before} and ${sum}`, sum };
 }
 

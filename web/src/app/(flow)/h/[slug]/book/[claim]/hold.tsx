@@ -93,6 +93,8 @@ export function Hold({ host, where, me, station, drawn }: Props) {
     setLeft(Math.floor(ms / 1000) * 1000);
     return ms;
   };
+  const lost = useRef(false); // a cancel's answer never came: read until the API says which
+  const status = useRef<HTMLParagraphElement>(null); // the band's word
   const mine = useRef<Mine | null>(null); // the order checkout was opened on, until the API says nothing was taken
   const take = (next: MySlot, sent: Mark | null) => {
     at.current = { slot: next, sent };
@@ -102,6 +104,9 @@ export function Hold({ host, where, me, station, drawn }: Props) {
   };
   // An answer about the slot and its money, all of it at once.
   const draw = (r: Look, sent: Mark | null) => {
+    // Asked once more on other terms than these: asked again
+    const was = at.current.slot;
+    if (was.cancelUntil !== r.slot.cancelUntil || was.paid?.backPaise !== r.slot.paid?.backPaise) setSure(false);
     take(r.slot, sent);
     setMoney(r.money);
     mine.current = mineAfter(mine.current, r);
@@ -137,7 +142,11 @@ export function Hold({ host, where, me, station, drawn }: Props) {
       const paidHere = mine.current || money !== "unknown";
       if (r.tried && paidHere && WAITS[money] && stateOf(r.slot) === "held") setSay({ no: "kept", title: r.tried[0]!, line: r.tried[1] });
       else if (why === "tap" || r.no || stateOf(r.slot) !== stateOf(at.current.slot) || !isClear(r.money)) setSay(null);
-      return draw(r, sent);
+      if (!lost.current) return draw(r, sent);
+      lost.current = false;
+      flushSync(() => draw(r, sent));
+      if (stateOf(r.slot) !== "booked") status.current?.focus(); // it had gone through
+      return;
     }
     // Never over a booking: someone signed out sees no ticket.
     if (r && "out" in r && why !== "show" && mine.current?.paid && !isClear(money)) {
@@ -291,9 +300,9 @@ export function Hold({ host, where, me, station, drawn }: Props) {
 
   // Cancel booking, then once more. The second can't be the first one's double tap, wherever its button lands.
   const askedAt = useRef(0);
-  const asks = useRef<HTMLParagraphElement>(null);
+  const asks = useRef<HTMLDivElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
-  const status = useRef<HTMLParagraphElement>(null);
+  const stops = useRef<HTMLElement>(null);
   const askSure = () => {
     askedAt.current = performance.now();
     flushSync(() => {
@@ -309,7 +318,7 @@ export function Hold({ host, where, me, station, drawn }: Props) {
   const cancelIt = async () => {
     if (performance.now() - askedAt.current < 600) return;
     const sent = mark();
-    let lost = false;
+    lost.current = false;
     await act(
       () => cancel(host.id, claim, mine.current, slot.paid?.backPaise ?? 0).then((r) => r ?? UNREACHED),
       (r, here) => {
@@ -324,11 +333,12 @@ export function Hold({ host, where, me, station, drawn }: Props) {
           setSay("slot" in r ? (r.no ?? null) : r);
           setBusy(false);
         });
-        lost = !("slot" in r);
-        (stateOf(at.current.slot) === "booked" ? stop : status).current?.focus();
+        lost.current = !("slot" in r); // it may have gone through: what was said stays unless it did
+        // The button, else why there's none, else the band's word for how it ended
+        (stop.current ?? stops.current ?? status.current)?.focus();
       },
     );
-    if (lost) void check(); // it may have gone through: what was said stays unless it did
+    if (lost.current) void check();
   };
 
   // Try again at zero: the line stays until there's an answer.
@@ -369,7 +379,9 @@ export function Hold({ host, where, me, station, drawn }: Props) {
   const onTick = useEffectEvent(() => {
     const slept = since(last.current) > 10_000;
     last.current = mark();
-    if (unsure || stateOf(at.current.slot) !== "held" || document.visibilityState === "hidden") return;
+    if (unsure || document.visibilityState === "hidden") return;
+    if (lost.current && performance.now() - (asked.current ?? 0) > 3000) void check();
+    if (stateOf(at.current.slot) !== "held") return;
     const up = count() <= 0;
     if (slept || (up && !failed)) void check();
   });
@@ -466,7 +478,7 @@ export function Hold({ host, where, me, station, drawn }: Props) {
             </div>
           </section>
           <div className={t.rest}>
-            {refund && <Status className="" text={refund} />}
+            <Status className={s.refund!} text={refund ?? undefined} />
             {twice && order && <Status className="" text={sentBack(order.amountPaise, "booked")} />}
             <div className={t.facts}>
               <Fact big value={timeUp(slot.start)} label={<Figures text={`${day(slot.start)} · till ${timeUp(slot.end)}`} />} />
@@ -494,18 +506,17 @@ export function Hold({ host, where, me, station, drawn }: Props) {
               <div>{another}</div>
             )}
             {live && (cut || say) && (
-              <section aria-label="Cancel booking" className={t.notes}>
+              <section ref={stops} tabIndex={-1} aria-label="Cancel booking" className={`${t.notes} ${s.stops}`}>
                 {askedOnce ? (
-                  <>
-                    <p ref={asks} tabIndex={-1} className={s.sure}>
-                      Cancel this booking?
-                    </p>
+                  // Focused as one, so what comes back is read out with the question
+                  <div ref={asks} tabIndex={-1} className={s.asks}>
+                    <p className={s.sure}>Cancel this booking?</p>
                     {cut.sum && (
                       <p>
                         <Figures text={cut.sum} />
                       </p>
                     )}
-                  </>
+                  </div>
                 ) : (
                   // Closed since: the API's own line says so, and when
                   cut && (cut.sum !== undefined || !say) && (
