@@ -14,20 +14,23 @@
 // the API on Review, so the server's price, fee and total show before Pay (a failed request is made again by Pay),
 // Razorpay's checkout opens on it (the native SDK, so UPI apps open from Orbit) on the way you picked, and the API confirms
 // it; what each answer does is paidNext/orderNext (src/pay.ts).
+// A host's coupon (EVENT19) goes on at Review: Apply asks for the order again with the code. A refused one leaves the order
+// there as it was, and one that makes the tickets free is booked with no payment. One that stops fitting comes off, with why.
 // 18+ and 21+ events are one ticket each; a 21+ one has nothing to pick for someone under 21 (APP17).
 // A hackathon's team ticket (APP23) books a whole team: from its smallest size up, at 18+ and 21+ too, with the team's name
 // typed under the types. Teammates claim their seats from the ticket.
-import { type Answer, formatPrice, hiddenFrom, type PayOrder, type PublicEvent, questionsFor, refundLine, tooYoungSays } from '@orbit/contract';
+import { type Answer, formatPrice, hiddenFrom, type PublicEvent, questionsFor, refundLine, tooYoungSays } from '@orbit/contract';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { type ComponentRef, type RefObject, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { BookBar } from '../../bookBar';
 import { answered, answersOf, cleanNames, fixAt, held, liveTiers, nameSlots, namesReady, stepTo, teamLine, teamNameOf } from '../../booking';
+import { CodeField } from '../../codeField';
 import { FactCard, MoneyLine } from '../../fact';
 import { type Event, eventsApi, toEvent } from '../../events';
 import { useLoad } from '../../load';
-import { checkoutCancelled, feeMath, orderNext, PAY_SAYS, type PayDone, paidNext, payLabel, paymentsApi, payReady, prefillOf, RAZORPAY_KEY } from '../../pay';
+import { checkoutCancelled, codeOf, codeRefused, couponMath, feeMath, orderNext, PAY_SAYS, type PayDone, paidNext, payLabel, paymentsApi, payReady, prefillOf, type Priced, RAZORPAY_KEY } from '../../pay';
 import { NameFields } from '../../nameFields';
 import { QuestionFields } from '../../questionFields';
 import { openCheckout, razorpay } from '../../checkout';
@@ -68,7 +71,10 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   const [bar, setBar] = useState(140);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [sending, setSending] = useState(false); // draws the bar's button as off
-  const [order, setOrder] = useState<{ key: string; o: PayOrder }>(); // a paid type's last order, for the pick it was made for
+  const [order, setOrder] = useState<{ key: string; o: Priced }>(); // a paid type's last order, for the pick and coupon it was made for
+  const [code, setCode] = useState<string>(); // the coupon that's on, kept when the pick changes
+  const [codeTyped, setCodeTyped] = useState('');
+  const [codeSaid, setCodeSaid] = useState<string>(); // why a code didn't go on, or came off
   const ours = useRef(new Set<string>()); // orders this sheet made: reused without "You're already paying"
   const [confirming, setConfirming] = useState(false); // paid, Razorpay still confirming: the bar goes to the tickets
   const sendingNow = useRef(false); // the guard itself: a second tap in the same frame sees it at once
@@ -101,10 +107,13 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   const step = stepped === 'questions' && !asked.length ? 'pick' : stepped; // the host stopped asking
   // A paid pick on Review: its order, made once per pick (the same pick again reuses it). Its names, or its
   // team's, and its answers are part of the pick: a changed one asks again, for the same order with them as they are now.
-  const orderKey = !free && step === 'review' && tiers[at] ? JSON.stringify([tiers[at]!.id, qty[at], names, teamName, answers]) : null;
+  const keyWith = (coupon?: string) => JSON.stringify([tiers[at]?.id, qty[at], names, teamName, answers, coupon]);
+  const orderKey = !free && step === 'review' && tiers[at] ? keyWith(code) : null;
   const ready = order && order.key === orderKey ? order.o : undefined;
+  const gratis = !!ready && 'free' in ready; // the coupon made it free: booked, not paid for
+  const full = ready && (ready.breakdown.fullPaise ?? ready.breakdown.pricePaise); // the tickets, before a coupon
   // A paid event with nothing picked shows ₹0, not Free.
-  const price = ready ? formatPrice(ready.amountPaise) : !free && total === 0 ? '₹0' : formatPrice(total);
+  const price = ready ? formatPrice(ready.breakdown.amountPaise) : !free && total === 0 ? '₹0' : formatPrice(total);
   const note = <><Text style={styles.num}>{count}</Text> {count === 1 ? 'ticket' : 'tickets'}</>;
   // Orbit answers in the sheet, at the bottom, scrolled to, and spoken to screen readers (focus stays on the bar).
   const say = (text: string) => {
@@ -112,21 +121,27 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
     AccessibilityInfo.announceForAccessibility(text);
     requestAnimationFrame(() => scroll.current?.scrollToEnd());
   };
+  // About the coupon: under its field, and spoken.
+  const sayCode = (text: string) => {
+    setCodeSaid(text);
+    AccessibilityInfo.announceForAccessibility(text);
+  };
   const go = (s: Step) => {
     // Paid: the pick stays what was paid for. And while an order or a booking is out: a pick, a name or an answer changed
     // under it could be paid for as it was.
     if (confirming || orderingNow.current || sendingNow.current) return;
     setSaid(undefined);
+    setCodeSaid(undefined);
     setStep(s);
   };
-  const refunds = free ? null : refundLine(live, live.host.name, now); // EVENT21: who decides a refund, said before paying
+  const refunds = free || gratis ? null : refundLine(live, live.host.name, now); // EVENT21: who decides a refund, said before paying
   const fix = (error: string) => setStep(fixAt(error, asked, answers, !!names || !!teamName));
   // The API's refusal, in its words; seats or the sales window changed since this sheet read the event, so it's read
   // again and the pick shown, where the stepper now matches and a name can be changed. Paying off on the server keeps
   // today's line.
   const refused = (r: { status: number; error: { error: string; message: string } }) => {
     if (r.status === 503 && r.error.error === 'paymentsOff') return say(PAY_SAYS.off);
-    if (r.status === 409 || r.error.error === 'notAllowed') {
+    if (r.status === 409 || r.error.error === 'notAllowed' || r.error.error === 'free') {
       reload();
       fix(r.error.error);
     }
@@ -160,29 +175,49 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   // The pick's order from the API, kept for Review's lines and Pay. One this sheet made never says "already paying"; one
   // from before is said once and then used. A refusal is said and Pay asks again.
   // One at a time, and Review stays up until it's answered (go).
-  const getOrder = async (key: string) => {
+  // `coupon` goes with it. `trying`: it was just typed, so the order without it stays until this one is in.
+  const getOrder = async (coupon: string | undefined, trying = false): Promise<void> => {
     if (orderingNow.current) return;
     orderingNow.current = true;
     setOrdering(true);
-    setOrder(undefined); // the last pick's: gone before the server takes this one's names
+    if (!trying) setOrder(undefined); // the last pick's: gone before the server takes this one's names
     let r;
     try {
-      r = await paymentsApi(api).order(live.id, tiers[at]!.id, qty[at]!, names, teamName, answers);
+      r = await paymentsApi(api).order(live.id, tiers[at]!.id, qty[at]!, names, teamName, answers, coupon);
     } finally {
       orderingNow.current = false;
       setOrdering(false);
     }
     const got = orderNext(r, ours.current);
-    if (got.next !== 'open' && got.next !== 'already') return act(got);
-    setOrder({ key, o: got.order });
-    ours.current.add(got.order.orderId);
+    if (trying && (got.next === 'code' || got.next === 'again')) return sayCode(got.say);
+    if (got.next === 'code') return codeOff(coupon, got.say);
+    if (got.next !== 'open' && got.next !== 'already') {
+      setOrder(undefined);
+      return act(got);
+    }
+    setOrder({ key: keyWith(coupon), o: got.order });
+    if (trying) {
+      setCode(coupon);
+      setCodeTyped('');
+    }
+    if (!('free' in got.order)) ours.current.add(got.order.orderId);
     if (got.next === 'already') say(got.say);
+    // The new total, after anything still being said.
+    if (live.coupons || coupon) AccessibilityInfo.announceForAccessibilityWithOptions(`${trying ? `${coupon} applied. ` : ''}Total ${formatPrice(got.order.breakdown.amountPaise)}`, { queue: true });
+  };
+  // The coupon doesn't fit any more: off, back in its field with why, and the order at full price.
+  const codeOff = (coupon: string | undefined, why: string): Promise<void> => {
+    setCode(undefined);
+    setCodeTyped(coupon ?? '');
+    sayCode(why);
+    return getOrder(undefined);
   };
 
   // Review's order. A hook, so above the waitlist's early return.
   useEffect(() => {
     if (!orderKey || !me || order?.key === orderKey) return;
-    void getOrder(orderKey);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the last pick's order goes as this one is asked for
+    void getOrder(code);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `orderKey` says when
   }, [orderKey]);
 
@@ -216,18 +251,25 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   const next = steps[steps.findIndex((s) => s.key === step) + 1]; // the bar's, none on Review
   // The one type picked, booked through the API (signed out, the sign-in sheet first, keeping the pick),
   // then its ticket opens in place of this sheet. A refusal is said in the sheet in the API's words.
+  // One a coupon made free goes the same way, with its code; if the code can't do that now, Review shows what it costs.
   const register = () => {
     const i = qty.findIndex((q) => q > 0);
     const t = tiers[i];
-    if (!t || sendingNow.current) return;
+    if (!t || sendingNow.current || orderingNow.current) return;
     const n = qty[i]!;
+    const coupon = gratis ? code : undefined;
     needsAccount(async () => {
       if (sendingNow.current) return;
       sendingNow.current = true;
       setSending(true);
-      const r = await ticketsApi(api).book(live.id, t.id, n, names, teamName, answers);
+      const r = await ticketsApi(api).book(live.id, t.id, n, names, teamName, answers, coupon);
       sendingNow.current = false;
       setSending(false);
+      if (!r.ok && coupon && codeRefused(r.error.error)) {
+        if (r.error.error !== 'couponPays') return void codeOff(coupon, r.error.message);
+        sayCode(r.error.message);
+        return void getOrder(coupon);
+      }
       if (!r.ok) return refused(r);
       ticketsChanged(r.data);
       router.dismiss();
@@ -236,18 +278,19 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   };
   // Pay: Razorpay's checkout on the order Review shows (none yet: it's asked for again, to show before paying), then
   // the API's word: verify when checkout says paid, the order's status when it closed without (closed, or failed).
+  // Not while an order is out: a code being applied leaves the last one on Review, about to be replaced.
   const checkout = () => {
-    if (!orderKey || sendingNow.current) return;
+    if (!orderKey || sendingNow.current || orderingNow.current) return;
     const key = orderKey;
     needsAccount(async () => {
-      if (sendingNow.current) return;
+      if (sendingNow.current || orderingNow.current) return;
       const rp = razorpay();
       if (!rp) return say(PAY_SAYS.off);
       sendingNow.current = true;
       setSending(true);
       try {
         const o = order?.key === key ? order.o : undefined;
-        if (!o) return void (await getOrder(key));
+        if (!o || 'free' in o) return void (await getOrder(code));
         let paid;
         let closed: 'dismissed' | 'failed' | undefined;
         try {
@@ -271,6 +314,24 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
         setSending(false);
       }
     });
+  };
+
+  // Apply (signed out, the sign-in sheet first, keeping what's typed), and Remove.
+  const apply = () => {
+    const typedCode = codeOf(codeTyped);
+    if (!typedCode || confirming || sendingNow.current || orderingNow.current) return;
+    needsAccount(() => {
+      setSaid(undefined);
+      setCodeSaid(undefined);
+      void getOrder(typedCode, true);
+    });
+  };
+  const remove = () => {
+    if (confirming || sendingNow.current || orderingNow.current) return;
+    setSaid(undefined);
+    setCodeSaid(undefined);
+    setCode(undefined);
+    void getOrder(undefined);
   };
 
   return (
@@ -337,15 +398,20 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
               <MoneyLine
                 key={l.name}
                 label={l.name}
-                sub={`${l.count} × ${formatPrice(ready ? ready.breakdown.pricePaise / l.count : l.pricePaise)}`}
-                amount={formatPrice(ready ? ready.breakdown.pricePaise : l.count * l.pricePaise)}
+                sub={`${l.count} × ${formatPrice(full === undefined ? l.pricePaise : full / l.count)}`}
+                amount={formatPrice(full ?? l.count * l.pricePaise)}
               />
             ))}
-            {ready && (ready.breakdown.feeIncluded || ready.breakdown.feePaise > 0) && (
+            {ready?.breakdown.coupon && <MoneyLine label={ready.breakdown.coupon.code} sub={couponMath(ready.breakdown, count)} amount={`− ${formatPrice(ready.breakdown.coupon.offPaise)}`} />}
+            {ready && !gratis && (ready.breakdown.feeIncluded || ready.breakdown.feePaise > 0) && (
               <MoneyLine label="Booking fee" sub={feeMath(ready.breakdown, count, live.feePlan)} amount={ready.breakdown.feeIncluded ? 'Included' : formatPrice(ready.breakdown.feePaise)} />
             )}
-            <MoneyLine label="Total" sub={ready || free ? undefined : 'Fees, if any, show when you pay'} amount={price} big />
+            <MoneyLine label="Total" sub={ready || free ? undefined : code ? 'Your code and any fees show when you pay' : 'Fees, if any, show when you pay'} amount={price} big />
           </FactCard>
+        )}
+
+        {step === 'review' && !free && (
+          <CodeField show={!!live.coupons} typed={codeTyped} onType={setCodeTyped} on={code} onApply={apply} onRemove={remove} said={codeSaid} busy={stay} scroll={scroll} />
         )}
 
         {step === 'review' && refunds && <Text style={styles.meta}><Figures text={refunds} /></Text>}
@@ -360,7 +426,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
         price={price}
         from={false}
         note={note}
-        action={confirming ? 'Your tickets' : step === 'review' ? (free ? 'Register' : 'Pay') : (next?.label ?? 'Review')}
+        action={confirming ? 'Your tickets' : step === 'review' ? (free || gratis ? 'Register' : 'Pay') : (next?.label ?? 'Review')}
         onAction={
           confirming
             ? () => {
@@ -370,15 +436,15 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
             : step === 'review'
             ? sending || ordering
               ? undefined
-              : free || payReady(pay)
-                ? (free ? register : checkout)
+              : free || gratis || payReady(pay)
+                ? (free || gratis ? register : checkout)
                 : () => router.push('/pay')
             : next?.ready
               ? () => go(next.key)
               : undefined
         }
         // Paying, the way you pay on the bar's left; a tap opens How to pay (src/app/pay.tsx). Not once it's paid.
-        pay={step === 'review' && !free && !confirming ? { mark: <PayMark pay={pay} />, label: payLabel(pay), onPress: () => router.push('/pay') } : undefined}
+        pay={step === 'review' && !free && !gratis && !confirming ? { mark: <PayMark pay={pay} />, label: payLabel(pay), onPress: () => router.push('/pay') } : undefined}
         onHeight={setBar}
       />
     </Sheet>
