@@ -1,8 +1,8 @@
-import { EditQuestions, type EventRow, type EventStats, type HostCard, Repeat, type RestPreview, type Series, type TeamAct, type TeamEvent, type TeamQuestion, type VenueAsk } from "@orbit/contract";
+import { EditQuestions, type EventRow, type EventStats, type HostCard, Repeat, type RestPreview, type Series, type TeamAct, type TeamCoupon, type TeamEvent, type TeamQuestion, type VenueAsk } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  actsBody, addedLine, applyQuestion, askedCount, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, cutoffLine, detailsOf, editKeys,
+  actsBody, addedLine, applyQuestion, askedCount, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, codeOf, copyWhen, couponLater, couponRow, cutoffLine, detailsOf, editKeys,
   formOf, laterDates, listedQuestions, picksTickets, questionBody, questionChange, questionDraft, questionRow, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
   repeatPreview, restBefore, restMoveStep, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow,
 } from "./edit.ts";
@@ -631,3 +631,27 @@ test("Edit's rows: stopped ones aren't listed; the tickets show with two types o
   assert.equal(questionRow(q({ kind: "yesno" }), [TYPES[0]]).line, "Yes or no · Must answer");
   assert.equal(questionRow(q({ tickets: [] }), TYPES).line, "Pick one · Must answer · No ticket");
 });
+
+// ---------- Coupons (EVENT19) ----------
+const coupon = (o: Partial<TeamCoupon> = {}): TeamCoupon => ({
+  id: "00000000-0000-4000-8000-000000000009", code: "ROAST20", percent: 20, offPaise: null, uses: 50, endsAt: null, tickets: null, stopped: false, used: 0, tookOffPaise: 0, locked: false, createdAt: iso("2026-12-01T10:00"), ...o,
+});
+
+test("couponRow: what it takes off, how many used and what that took off, after Stopped or Ended", () => {
+  const now = Date.parse(iso("2026-12-20T10:00"));
+  const line = (o: Partial<TeamCoupon>) => couponRow(coupon(o), now).line;
+  assert.deepEqual(couponRow(coupon({ used: 12, tookOffPaise: 95_760 }), now), { title: "ROAST20", line: "20% off · 12 of 50 used · ₹957.60 taken off" });
+  assert.equal(line({}), "20% off");
+  assert.equal(line({ percent: null, offPaise: 10_000, uses: null, used: 1_200 }), "₹100 off · 1,200 used"); // all still being paid for
+  assert.equal(line({ stopped: true, endsAt: iso("2026-12-19T10:00") }), "Stopped · 20% off");
+  assert.equal(line({ endsAt: iso("2026-12-20T10:00"), used: 51, tookOffPaise: 406_980 }), "Ended · 20% off · 51 of 50 used · ₹4,069.80 taken off");
+});
+
+test("couponLater: only a published date still on, and never for a lead of this date alone", () => {
+  const series = { id: "s", every: "week", until: null, count: 6, index: 0 } as const;
+  const e = { series, status: "published" as const }, on = { ended: false, oneSeat: false };
+  assert.deepEqual([couponLater(e, 5, on), couponLater(e, null, on)], [5, null]);
+  assert.deepEqual([couponLater(e, null, { ...on, oneSeat: true }), couponLater(e, 5, { ...on, ended: true }), couponLater({ ...e, status: "draft" }, 5, on), couponLater({ ...e, series: null }, null, on)], [0, 0, 0, 0]);
+});
+
+test("codeOf: capitals, letters and numbers alone", () => assert.equal(codeOf("roast 20!"), "ROAST20"));

@@ -286,8 +286,18 @@ export const planLabel = (plan: FeePlan) => {
   return `${t.buyerFeeBps / 100}% from buyers, ${t.commissionBps / 100}% from you`;
 };
 
+/** "32 tickets, after ₹957.60 in coupons" (EVENT19), under Ticket sales, which are already after them; "After ₹957.60 in
+ * coupons" with nothing to count. */
+export const afterCoupons = (what: string, paise: number) => `${what ? `${what}, after` : "After"} ${rupees(paise)} in coupons`;
+
 export function statement(m: HostMoney): Line[] {
   const e = m.events;
+  // An event with no coupon used doesn't send its tickets, so they're counted only when every one that sold did (Event
+  // Partner's rule); else the events are.
+  const coupons = sum(e, (x) => x.couponPaise ?? 0);
+  const sold = e.filter((x) => x.salesPaise > 0);
+  const tickets = sold.every((x) => x.tickets !== undefined) ? sum(sold, (x) => x.tickets!) : 0;
+  const [n, word] = tickets ? [tickets, "ticket"] : [sold.length, "event"];
   const earnings = sum(e, (x) => x.earningsPaise);
   const paidOut = sum(e, (x) => x.paidOutPaise);
   const included = sum(e, (x) => x.includedPaise);
@@ -302,7 +312,7 @@ export function statement(m: HostMoney): Line[] {
   ].filter(Boolean);
   const charged = e.filter((x) => chargeOf(x) > 0);
   const lines: (Line | false)[] = [
-    { label: "Ticket sales", value: rupees(sum(e, (x) => x.salesPaise)) },
+    { label: "Ticket sales", value: rupees(sum(e, (x) => x.salesPaise)), ...(coupons > 0 ? { note: afterCoupons(`${count(n)} ${word}${n === 1 ? "" : "s"}`, coupons) } : {}) },
     { label: "Commission", value: minus(sum(e, (x) => x.commissionPaise)), note: `You’re on ${planLabel(m.plan)}`, minus: true },
     (included > 0 || m.feeIncluded) && { label: "Buyer fee you included", value: minus(included), minus: true },
     { label: "Refunded", value: minus(sum(e, (x) => x.refundedPaise)), minus: true },

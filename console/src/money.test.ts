@@ -82,6 +82,17 @@ test("statement: sales less the minus rows is the earnings; earnings less paid o
   assert.equal(inc.find((x) => x.label === "Available")!.note, undefined);
 });
 
+test("statement: what coupons took off is said under Ticket sales, never subtracted", () => {
+  const sales = (events: HostEventMoney[]) => statement(money({ events }))[0];
+  const roast = ev({ salesPaise: 1_181_040, earningsPaise: 1_181_040, couponPaise: 95_760, tickets: 32 });
+  assert.deepEqual(sales([roast]), { label: "Ticket sales", value: "₹11,810.40", note: "32 tickets, after ₹957.60 in coupons" });
+  // One with no coupon doesn't send its tickets, so the events that sold are counted; one with no sale isn't one.
+  const plain = ev({ eventId: "e2", salesPaise: 299_000, earningsPaise: 299_000 });
+  assert.equal(sales([roast, plain, ev({ eventId: "e3" })]).note, "2 events, after ₹957.60 in coupons");
+  assert.equal(sales([roast, ev({ eventId: "e3" })]).note, "32 tickets, after ₹957.60 in coupons");
+  assert.equal(sales([plain]).note, undefined);
+});
+
 test("blocks: bank first, then the agreement", () => {
   const titles = (m: HostMoney, ag: HostAgreement) => blocks(m, ag, "h1").map((b) => `${b.title} / ${b.line} / ${b.act?.label ?? ""}`);
   assert.deepEqual(titles(money({ account: null }), signedAg), ["Add where you get paid / Orbit checks it within 72 hours, then you can ask. / Add bank account"]);

@@ -262,6 +262,37 @@
   margin-bottom: 16px;
 }
 
+/* ── A coupon: its code, percent or amount, and how much; then a row a ticket with its price after it ── */
+.codeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.codeRow > :first-child {
+  flex: 1 1 200px;
+}
+
+.codeRow > :last-child {
+  flex: 0 1 140px;
+}
+
+.priced {
+  border-bottom: 1px solid var(--orbit-hairline);
+}
+
+.priced > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.price {
+  min-width: 80px;
+  text-align: right;
+}
+
 /* ── The venue ── */
 .match {
   display: flex;

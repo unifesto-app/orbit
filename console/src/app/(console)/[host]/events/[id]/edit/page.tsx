@@ -1,9 +1,9 @@
-import type { EventStats, HostEvents, HostMoney, PlaceCard, TeamAct, TicketType } from "@orbit/contract";
+import type { EventStats, HostEvents, HostMoney, PlaceCard, TeamAct, TeamCoupon, TicketType } from "@orbit/contract";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call, me } from "../../../../../../api";
-import { eventAdmin } from "../../../../../../nav";
+import { eventAdmin, eventSeats } from "../../../../../../nav";
 import { PAGE_ROLES } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import home from "../../../home.module.css";
@@ -63,7 +63,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "par
   const e = r.data;
   const draft = e.status === "draft";
   const {
-    got: [tickets, acts, stats, money, events, places],
+    got: [tickets, acts, stats, money, events, places, coupons],
     now,
   } = await withNow(
     Promise.all([
@@ -73,6 +73,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "par
       lead ? null : call<HostMoney>("GET", `/hosts/${host}/money`),
       (draft || e.series) && !lead ? call<HostEvents>("GET", `/hosts/${host}/events`) : null,
       draft && !lead ? call<{ places: PlaceCard[] }>("GET", "/public/places") : null,
+      e.coupons ? call<TeamCoupon[]>("GET", `/events/${id}/coupons`) : null,
     ]),
   );
 
@@ -92,8 +93,10 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "par
         e={e}
         tickets={tickets.ok ? tickets.data : null}
         acts={acts.ok ? acts.data : null}
+        coupons={coupons?.ok ? coupons.data : null}
         stats={stats.ok ? stats.data : null}
         lead={lead}
+        oneSeat={lead && eventSeats(team!).filter((s) => s.role === "lead").length < 2}
         fees={money?.ok ? { plan: money.data.plan, feeIncluded: money.data.feeIncluded } : null}
         money={money?.ok ? money.data.events.find((x) => x.eventId === id) : undefined}
         missing={events?.ok ? (events.data.drafts.find((x) => x.id === id)?.missing ?? null) : null}

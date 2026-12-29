@@ -172,6 +172,17 @@ test("moneyRows add up to Earned, with a cancel charge and an included fee", () 
   assert.equal(lead.earned, earned);
 });
 
+test("moneyRows: what coupons took off is said with the sales\' own tickets, and never subtracted", () => {
+  const m = { salesPaise: 1_181_040, refundedPaise: 0, commissionPaise: 0, includedPaise: 0, earningsPaise: 1_181_040, couponPaise: 95_760, tickets: 32 };
+  const note = (o: object = {}) => moneyRows({ ...m, ...o }, null, 34).rows[0].note; // 34 sold: two are free
+  assert.deepEqual([moneyRows(m, null, 34).rows[0].value, moneyRows(m, null, 34).earned], ["₹11,810.40", "₹11,810.40"]);
+  assert.equal(note(), "32 tickets, after ₹957.60 in coupons");
+  assert.equal(note({ refundedPaise: 31_920 }), "32 tickets, after ₹957.60 in coupons");
+  assert.equal(note({ tickets: 1 }), "1 ticket, after ₹957.60 in coupons");
+  assert.equal(note({ tickets: undefined }), "After ₹957.60 in coupons");
+  assert.equal(note({ couponPaise: undefined }), "34 tickets");
+});
+
 test("leadPayout: one line per state, an Admin requests it", () => {
   const now = ist("2026-12-11T20:00");
   const m = { earningsPaise: 5_000, opensAt: iso("2026-12-14T23:00") };

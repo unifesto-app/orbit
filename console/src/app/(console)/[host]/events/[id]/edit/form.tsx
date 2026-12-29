@@ -1,13 +1,13 @@
 "use client";
 
 import {
-  categories, type EventRow, type EventStats, type FeePlan, FEST_TYPES, type HostEventMoney, LANGUAGES, NO_WORDS, type PlaceCard, PUBLISH_MISSING, type PublishMissing, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type TeamAct,
+  categories, type EventRow, type EventStats, type FeePlan, FEST_TYPES, type HostEventMoney, LANGUAGES, NO_WORDS, type PlaceCard, pricedTypes, PUBLISH_MISSING, type PublishMissing, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type TeamAct, type TeamCoupon,
   type TeamEvent, type TicketType, toggleLanguage,
 } from "@orbit/contract";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  type Before, bodyOf, canCancel, checklist, cutoffLine, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE, datesWord, restMoveStep,
+  type Before, bodyOf, canCancel, checklist, couponLater, cutoffLine, detailFields, type Form, formOf, LAST_DAY, LASTS, lastsLabel, laterDates, leadProblem, moveStep, ONE_DATE, datesWord, restMoveStep,
   publishedLine, repeatBody, repeatDirty, repeatOf, repeatPreview, saveProblem, seriesMade, startsOf, ticketCount, VENUE_REPEAT,
 } from "../../../../../../edit";
 import { eventLink, repeatsOf, teamOf, ticketsLocked } from "../../../../../../event";
@@ -23,6 +23,7 @@ import { publishEvent, type Said, saveEvent, saveRest, setRepeat } from "../../a
 import ev from "../event.module.css";
 import { Acts } from "./acts";
 import { Cancel } from "./cancel";
+import { Coupons } from "./coupons";
 import styles from "./edit.module.css";
 import { Pictures } from "./pictures";
 import { Preview } from "./preview";
@@ -46,8 +47,10 @@ export type EditProps = {
   // Its Event lead (WEB21 part B): no Orbit venue ask, fee plan, Cancel, checklist or Publish, and Save off for what the
   // API keeps for an Admin. Anything Admin-only added here later goes behind this too.
   lead: boolean;
+  oneSeat: boolean; // a lead of no other event here
   e: TeamEvent;
   tickets: TicketType[] | null;
+  coupons: TeamCoupon[] | null;
   acts: TeamAct[] | null;
   stats: EventStats | null;
   fees: { plan: FeePlan; feeIncluded: boolean } | null;
@@ -61,14 +64,14 @@ export type EditProps = {
 };
 
 // Edit (EditEvent.dc.html): Basics, Where (with an Orbit venue's ask), Details, then the parts that write at once
-// (Pictures, Tickets, Questions, With, Cancel), and the aside: the draft's checklist and Publish, or the published line, then Save,
+// (Pictures, Tickets, Coupons, Questions, With, Cancel), and the aside: the draft's checklist and Publish, or the published line, then Save,
 // then the app's card as it's typed (WEB48).
 // Save sends only what changed. The draft re-syncs from a re-read event in render (WEB22's way). Cancelled: read-only,
 // no Save, no pills. Ended: only About, Details, Age and Language change (the API locks the date, place and tickets). Each write
 // goes once (useWrite), however fast the clicks.
 // A series (WEB26): a draft's Repeats save with Save draft, after its PATCH (the repeat counts from the saved start); a
 // published date saves for this date or the rest; the aside's Add dates.
-export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, money, missing, places, seriesRows, now }: EditProps) {
+export function EditForm({ host, hostName, lead, oneSeat, e, tickets, coupons, acts, stats, fees, money, missing, places, seriesRows, now }: EditProps) {
   const was = formOf(e);
   const key = JSON.stringify(was);
   const [seen, setSeen] = useState(key);
@@ -278,6 +281,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
   if (f.minutes && !LASTS.includes(f.minutes)) lasts.push([f.minutes, lastsLabel(f.minutes)]);
   const fields = detailFields(f.category);
   const hasDetails = fields.length > 0 || f.category === "fests";
+  const priced = pricedTypes(tickets ?? []);
   const ticketsOff = cancelled ? "A cancelled event can't be edited." : ticketsLocked(e, now);
 
   return (
@@ -388,8 +392,11 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
 
         <Pictures host={host} id={e.id} wide={e.wide} poster={e.poster} locked={cancelled || ended} />
         <Tickets host={host} id={e.id} types={tickets} team={teamOf(e)} locked={ticketsOff} />
+        {e.coupons && priced.length > 0 && (
+          <Coupons host={host} id={e.id} lead={lead} coupons={coupons} types={priced} later={couponLater(e, later, { ended, oneSeat })} locked={!!ticketsOff} now={now} />
+        )}
         {e.questions && <Questions host={host} id={e.id} lead={lead} questions={e.questions} types={tickets ?? []} restLabel={forRest ? restLabel : null} locked={!!ticketsOff} />}
-        {cutoff !== null && tickets?.some((x) => x.pricePaise > 0) && (
+        {cutoff !== null && priced.length > 0 && (
           <div className={`${styles.section} ${styles.tight}`}>
             {pills("You decide refunds", CUTOFFS, cutoff, (v) => set("refundCutoffHours", v), cutoffOff)}
             {(e.refundCutoffLocked || !cutoffOff) && (

@@ -3,9 +3,9 @@
 // Event Partner (host/src/launch/editor.ts, acts.ts, cancel.ts): the Console can't import the app. Ticket types use
 // event.ts's ticketBody (WEB17), never a second copy. Times are India time; money is paise.
 import {
-  categories, CHOICE_MAX, cutoffAt, datesOf, DETAIL_KEYS, EditEvent, EditQuestions, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
+  categories, CHOICE_MAX, couponWorth, cutoffAt, datesOf, DETAIL_KEYS, EditEvent, EditQuestions, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
   indiaDay, isAsked, parseLines, type PublishMissing, type Question, type QuestionKind, type RefundCutoff, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
-  type TeamAct, type TeamEvent, type TeamQuestion, type TeamSize, type TicketType, toBox, unitsLine,
+  type TeamAct, type TeamCoupon, type TeamEvent, type TeamQuestion, type TeamSize, type TicketType, toBox, unitsLine,
 } from "@orbit/contract";
 import { capacityOf, hoursLine, repeatsOf, teamLine, whenLine } from "./event.ts";
 import { clock, count, istDay, isUuid, rupees, when } from "./home.ts";
@@ -450,6 +450,22 @@ export function questionChange(c: unknown): QuestionChange | null {
   if (more !== undefined && !(Array.isArray(more) && more.every((m) => typeof m === "string"))) return null;
   return { id, act, set, more } as QuestionChange;
 }
+
+// ---------- Coupons (EVENT19, docs/context/event19-coupons-plan.md); the form's rules are the contract's couponForm.ts ----------
+/** The code as typed: capitals don't matter, and nothing but letters and numbers goes in. */
+// ponytail: Event Partner has its own; one in the contract comes with the web's slice (C4), for both to use.
+export const codeOf = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+/** "ROAST20" over "20% off · 12 of 50 used · ₹957.60 taken off", after "Stopped" or "Ended". */
+export function couponRow(c: TeamCoupon, now: number) {
+  const over = c.stopped ? "Stopped" : c.endsAt && Date.parse(c.endsAt) <= now ? "Ended" : "";
+  const used = c.used ? `${count(c.used)}${c.uses === null ? "" : ` of ${count(c.uses)}`} used` : "";
+  return { title: c.code, line: [over, couponWorth(c), used, c.tookOffPaise ? `${rupees(c.tookOffPaise)} taken off` : ""].filter(Boolean).join(" · ") };
+}
+/** How many later dates a coupon made or stopped here can go to too: laterDates' on a published date that hasn't ended. A
+ * draft's dates take its coupons when it's published. `oneSeat`: a lead of this date alone, whom the API would refuse the rest. */
+export const couponLater = (e: Pick<TeamEvent, "series" | "status">, later: number | null, o: { ended: boolean; oneSeat: boolean }) =>
+  !e.series || e.status !== "published" || o.ended || o.oneSeat ? 0 : later;
 
 // ---------- New event: Or copy one ----------
 /** "Tonight", "Today" or "Fri 4 Dec", India time; "" with no date. */
