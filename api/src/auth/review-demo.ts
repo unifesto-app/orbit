@@ -419,7 +419,7 @@ const bookingOf = (p: DemoPayment): StaffBooking => {
     id: p.bookingId!, status: p.status === "refunded" ? "cancelled" : "confirmed", quantity: p.quantity, createdAt: later(p.createdAt, 0.05),
     cancelledAt: p.status === "refunded" ? later(p.createdAt, 2) : null,
     userId: p.userId, eventId: e.id, userName: p.userName, eventTitle: e.title, hostId: p.hostId, hostName: p.hostName,
-    ticketTypeName: e.ticketTypeName, pricePaise: e.pricePaise, payment: { id: p.id, status: p.status, amountPaise: p.amountPaise },
+    ticketTypeName: e.ticketTypeName, pricePaise: e.pricePaise, payment: { id: p.id, status: p.status, amountPaise: p.amountPaise, quantity: p.quantity },
   };
 };
 const payments = (at: number) => PAYMENTS.map((p) => paymentOf(at, p));
