@@ -9,7 +9,8 @@ import { fail, invalid, isUuid, parse, signedIn, type Env, type Tx } from "./htt
 
 // Loved it (plan F48 W10): a heart on an event you went to, once it's over. Kept on the API so loves can be counted
 // (W12) and the app can sync (W11). Only people who were checked in can love it, so the count means people who went.
-// A love may carry tags, what was good (APP40): only the person's own reads return them, never who said what.
+// A love may carry tags, what was good (APP40): the person's own reads return them, and the event's host
+// gets a count of each (events/stats.ts), never who said what.
 // ponytail: no rate limits here; they join the other writes when the API gets its per-account limits.
 
 type Deps = { db: Db; secret: string; now?: () => number };
