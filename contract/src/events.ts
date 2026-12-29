@@ -3,6 +3,7 @@ import { categories, type CategorySlug } from "./categories.ts";
 import { CityName } from "./roles.ts";
 import { SERIES_AHEAD } from "./series.ts";
 import type { TeamSize } from "./bookings.ts";
+import type { LoveTag } from "./interests.ts";
 import { type EventFees, RefundCutoff } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
 import { EditQuestions, type Question, TeamQuestion } from "./questions.ts";
@@ -400,6 +401,10 @@ export type EventStats = {
     earningsPaise?: number; chargePaise?: number; earningsAfterPaise?: number;
   };
   waitlist?: { people: number; tickets: number }; // NB26: who's waiting and for how many in all; optional: APIs before it don't send it
+  // API35: of the `of` accounts checked in, how many loved it, and how many of those picked each of LOVE_TAGS (all sent,
+  // 0 included; one person can pick several). Totals only, never who. Null until it's over and 10 love it; optional: older APIs
+  // don't send it.
+  loved?: { people: number; of: number; tags: Record<LoveTag, number> } | null;
 };
 
 // GET /hosts/:id/events: drafts, upcoming and past.

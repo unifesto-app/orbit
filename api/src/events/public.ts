@@ -28,7 +28,7 @@ const BIG_FLOOR = 50; // seats taken to be a big one
 const BIG_SHOWN = 3;
 const BIG_FROM = 7, BIG_TO = 90; // days after today's India midnight: starts on days 8 to 90 (today is day 1)
 const LOVED_DAYS = 30; // rolling, not calendar months
-const LOVED_FLOOR = 10; // counted loves to show
+export const LOVED_FLOOR = 10; // counted loves to show
 const LOVED_SHOWN = 5;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 // Postgres refuses a NUL in text, so one in a query is a refusal, never a 500.
@@ -56,14 +56,18 @@ export const listed = (now: Date, w?: { from: Date; to: Date; starts?: boolean }
 // An account that counts: not deleted, not suspended right now (a suspension with an end lapses by itself). `stamp`: ISO now.
 export const counts = (stamp: string) => sql`(${users.deletedAt} is null and not (${users.suspendedAt} is not null and (${users.suspendedUntil} is null or ${users.suspendedUntil} > ${stamp}::timestamptz)))`;
 
+// An account whose love of an event counts, over `users` and `events`: it counts and isn't a review one, still has a confirmed
+// admitted booking for the event, and isn't on its host's team now. Also the host's own totals (events/stats.ts).
+export const canLove = (stamp: string) => sql`${counts(stamp)} and ${users.review} is null
+        and exists (select 1 from ${bookings} where ${bookings.userId} = ${users.id} and ${bookings.eventId} = ${events.id} and ${bookings.status} = 'confirmed' and ${bookings.admitted} > 0)
+        and not exists (select 1 from ${teamRoles} where ${teamRoles.hostId} = ${events.hostId} and ${teamRoles.userId} = ${users.id} and ${teamRoles.endedAt} is null)`;
+
 // The loves that count, a row each (user_id, event_id, host_id): on a published public event of a visible host that's over,
-// by an account that counts (not a review one) and still has a confirmed admitted booking, and not on that host's team.
+// by an account whose love counts (canLove).
 const countedLoves = (stamp: string) => sql`select ${eventLoves.userId} as user_id, ${eventLoves.eventId} as event_id, ${events.hostId} as host_id
       from ${eventLoves} join ${events} on ${events.id} = ${eventLoves.eventId} join ${hosts} on ${hosts.id} = ${events.hostId} join ${users} on ${users.id} = ${eventLoves.userId}
       where ${events.status} = 'published' and ${events.visibility} = 'public' and ${visible} and ${events.endsAt} <= ${stamp}::timestamptz
-        and ${counts(stamp)} and ${users.review} is null
-        and exists (select 1 from ${bookings} where ${bookings.userId} = ${eventLoves.userId} and ${bookings.eventId} = ${eventLoves.eventId} and ${bookings.status} = 'confirmed' and ${bookings.admitted} > 0)
-        and not exists (select 1 from ${teamRoles} where ${teamRoles.hostId} = ${events.hostId} and ${teamRoles.userId} = ${eventLoves.userId} and ${teamRoles.endedAt} is null)`;
+        and ${canLove(stamp)}`;
 // A host's or a person's all-time total for their page (APP13), by /public/loved's rules: a host's own events and the
 // ones it's an act on, each event once; a person's the events they're on. Null under 10.
 // ponytail: counted on every read of the page; keep a counter if it shows in slow logs.

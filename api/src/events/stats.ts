@@ -1,14 +1,15 @@
 import { and, asc, count, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
-import type { EventStats, HostStats, SalesMoment } from "@orbit/contract";
+import { type EventStats, type HostStats, LOVE_TAGS, type LoveTag, type SalesMoment } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
-import { announcements, bookings, events, eventWaitlist, follows, payments, saves, ticketTypes, users } from "../db/schema.ts";
+import { announcements, bookings, eventLoves, events, eventWaitlist, follows, payments, saves, ticketTypes, users } from "../db/schema.ts";
 import { type Env, fail, signedIn } from "../http.ts";
 import { cancelCharge, DAY, earningsOf, IST, indiaMidnight, refundsOf, saleMoney } from "../payments/galaxy.ts";
 import { eventAs, teamOf } from "../roles/access.ts";
 import { LEAD_TOO } from "../roles/rules.ts";
 import { counted } from "../saves.ts";
+import { canLove, LOVED_FLOOR } from "./public.ts";
 
 // A host's and an event's numbers for its Admins (Console: Home and the event's page), worked out on the server.
 // Days are India days, keyed "YYYY-MM-DD". Tickets are confirmed bookings on the day booked (a later cancel drops
@@ -73,7 +74,22 @@ export async function hostStats(db: Db, hostId: string, now: number): Promise<Ho
   };
 }
 
-type Ev = Pick<typeof events.$inferSelect, "id" | "publishedAt" | "endsAt">;
+type Ev = Pick<typeof events.$inferSelect, "id" | "status" | "publishedAt" | "endsAt">;
+
+// API35: Loved it as the host's totals, by the public totals' people rule (canLove) for both numbers, so people <= of; a
+// private or link-only event counts here too. Every account checked in, once however many bookings it has, with its love if
+// any. Only aggregates leave the database; a stored tag no longer in LOVE_TAGS isn't asked for.
+async function lovedOf(db: Db, event: Ev, now: number): Promise<EventStats["loved"]> {
+  if (event.status !== "published" || !event.endsAt || event.endsAt.getTime() > now) return null;
+  const tags = LOVE_TAGS.map((t) => sql`count(*) filter (where ${t.id} = any(${eventLoves.tags}))::int as ${sql.identifier(t.id)}`);
+  const [r] = (await db.execute(sql`select count(*)::int as "of", count(${eventLoves.userId})::int as people, ${sql.join(tags, sql`, `)}
+      from ${events} join ${users} on ${canLove(new Date(now).toISOString())}
+        left join ${eventLoves} on ${eventLoves.eventId} = ${events.id} and ${eventLoves.userId} = ${users.id}
+      where ${events.id} = ${event.id}`)) as unknown as (Record<LoveTag, number> & { of: number; people: number })[];
+  const { of, people, ...by } = r!;
+  return people >= LOVED_FLOOR ? { people, of, tags: by } : null;
+}
+
 export async function eventStats(db: Db, event: Ev, now: number): Promise<EventStats> {
   const confirmed = and(eq(bookings.eventId, event.id), eq(bookings.status, "confirmed"));
   const perDay = await db.select({ day: dayOf, n: sql<number>`sum(${bookings.quantity})::int` }).from(bookings).where(confirmed).groupBy(dayOf);
@@ -118,7 +134,7 @@ export async function eventStats(db: Db, event: Ev, now: number): Promise<EventS
   const earningsPaise = (await earningsOf(db, { eventIds: [event.id] }, new Date(now)))[0]?.earningsPaise ?? 0;
   const money = { earningsPaise, chargePaise: cancelCharge(paidRows, asked), earningsAfterPaise: earningsPaise - paid.backPaise };
   const [w] = await db.select({ people: count(), tickets: sql<number>`coalesce(sum(${eventWaitlist.quantity}), 0)::int` }).from(eventWaitlist).where(eq(eventWaitlist.eventId, event.id));
-  return { days, moments, types, paid: { ...paid, ...money }, waitlist: w! };
+  return { days, moments, types, paid: { ...paid, ...money }, waitlist: w!, loved: await lovedOf(db, event, now) };
 }
 
 export function statsRoutes({ db, secret, now = Date.now }: Deps) {

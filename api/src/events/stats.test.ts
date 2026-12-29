@@ -2,9 +2,9 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
-import type { EventStats, HostStats } from "@orbit/contract";
+import { type EventStats, type HostStats, LOVE_TAGS, type LoveTag } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { announcements, bookings, events, follows, payments, refunds, saves, stationClaims, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
+import { announcements, bookings, eventLoves, events, follows, hosts, payments, refunds, saves, stationClaims, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { earningsOf } from "../payments/galaxy.ts";
 
 // GET /hosts/:id/stats and GET /events/:id/stats (events/stats.ts), and EventRow's capacity and checkedIn.
@@ -322,4 +322,58 @@ test("the list's soldDays: the last 10 India days, today last; cancels drop out;
   assert.deepEqual(rowOf(e.id).soldDays, [4, 0, 0, 0, 0, 0, 1, 0, 2, 4]);
   assert.deepEqual(rowOf(f.id).soldDays, [0, 0, 0, 0, 1, 0, 0, 0, 0, 0]);
   assert.deepEqual(rowOf(d.id).soldDays, new Array(10).fill(0));
+});
+
+test("loved: null until it's over and 10 love it, then how many of those checked in did and what they picked, totals only", async () => {
+  const a = await join(), lead = await join();
+  const h = await start(a);
+  const past = { startsAt: onDay(2), endsAt: onDay(1) };
+  const e = await event(a, h, past);
+  const tt = await type(e.id);
+  // Someone let in, and their love if they gave one.
+  const went = async (ev: string, ty: string, tags?: LoveTag[], who: Partial<typeof users.$inferInsert> = {}, b: Partial<typeof bookings.$inferInsert> = {}) => {
+    const userId = await user(who);
+    await book(ev, ty, onDay(3), { userId, admitted: 1, ...b });
+    if (tags) await t.db.insert(eventLoves).values({ userId, eventId: ev, tags });
+    return userId;
+  };
+  const loved = async (u = a, id = e.id) => (await eventStats(u, id)).loved;
+  const none = Object.fromEntries(LOVE_TAGS.map((x) => [x.id, 0]));
+
+  assert.equal(await loved(), null);
+  const twice = await went(e.id, tt, ["crowd", "run"]);
+  await book(e.id, await type(e.id, null, 1), onDay(3), { userId: twice, admitted: 2 }); // a second admitted booking: still one account, its tags once
+  for (let i = 0; i < 8; i++) await went(e.id, tt, i < 3 ? ["crowd"] : []);
+  await went(e.id, tt, undefined, {}, { quantity: 4, admitted: 4 }); // four came on one booking: one account, no love
+  // None of these count, in either number.
+  await went(e.id, tt, ["value"], { suspendedAt: onDay(1) });
+  await went(e.id, tt, ["value"], { deletedAt: onDay(1) });
+  await went(e.id, tt, ["value"], { review: "guest5" });
+  await went(e.id, tt, ["value"], {}, { status: "cancelled" });
+  await went(e.id, tt, ["value"], {}, { admitted: 0 });
+  const staff = await went(e.id, tt, ["value"]);
+  await t.db.insert(teamRoles).values({ hostId: h, role: "crew", contact: `+91${phone()}`, userId: staff, addedBy: a.me.id, addedAt: onDay(5), acceptedAt: onDay(5), startedAt: onDay(5) });
+  assert.equal(await loved(), null); // 9 count
+
+  // The tenth: a suspension that has run out counts, and a tag no longer in the list is passed over.
+  await went(e.id, tt, ["again", "parking" as LoveTag], { suspendedAt: onDay(9), suspendedUntil: onDay(8) });
+  const want = { people: 10, of: 11, tags: { ...none, crowd: 4, run: 1, again: 1 } };
+  assert.deepEqual(await loved(), want);
+  // Off the team since: back in both numbers.
+  await t.db.update(teamRoles).set({ endedAt: onDay(0) }).where(eq(teamRoles.userId, staff));
+  assert.deepEqual(await loved(), { people: 11, of: 12, tags: { ...want.tags, value: 1 } });
+
+  // Its lead reads the same, while their seat lasts (3 hours past the end); link-only on a private host counts here too.
+  await t.db.insert(teamRoles).values({ hostId: h, eventId: e.id, role: "lead", contact: `+91${lead.p}`, userId: lead.me.id, addedBy: a.me.id, addedAt: onDay(1), acceptedAt: onDay(1), startedAt: onDay(1) });
+  await t.db.update(events).set({ visibility: "link", endsAt: new Date(t.now() - HOUR) }).where(eq(events.id, e.id));
+  await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, h));
+  assert.deepEqual(await loved(lead), { people: 11, of: 12, tags: { ...want.tags, value: 1 } });
+
+  // Not over yet (ending now is over), or cancelled: null whatever is stored.
+  await t.db.update(events).set({ endsAt: new Date(t.now() + 1) }).where(eq(events.id, e.id));
+  assert.equal(await loved(), null);
+  await t.db.update(events).set({ endsAt: new Date(t.now()) }).where(eq(events.id, e.id));
+  assert.equal((await loved())?.people, 11);
+  await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, e.id));
+  assert.equal(await loved(), null);
 });
