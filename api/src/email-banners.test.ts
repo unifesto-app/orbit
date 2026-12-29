@@ -22,5 +22,21 @@ test("each type gets its own banner; bad news, staff alerts and unknown kinds ge
   assert.equal(banner("refundSent"), "money");
   assert.equal(banner("hostVerified"), "hosts");
   assert.equal(banner("signInMethodChanged"), "account");
-  for (const kind of ["eventCancelled", "accountSuspended", "refundDeclined", "staffRefundFailed", "noSuchKind"]) assert.equal(banner(kind), null, kind);
+  assert.equal(banner("venueAsked"), "hosts");
+  const bare = [
+    ...["accountSuspended", "accountDeleted", "inRoomCardRemoved", "inRoomBarred", "refundDeclined", "bookingCancelled", "seatTakenBack"],
+    ...["slotReleased", "slotCancelledByVenue", "eventCancelled", "orbitNotice", "teamRemoved", "hostUnverified", "hostSuspended"],
+    ...["eventTakenDown", "loveRemoved", "venueDeclined", "noSuchKind"],
+    ...Object.keys(KINDS).filter((k) => KINDS[k as NoticeKind].group === "staff"),
+  ];
+  for (const kind of bare) assert.equal(banner(kind), null, kind);
+  assert.equal(bannerFor("toString"), null);
+});
+
+test("the inbox preview is the email's own line, escaped, or its heading when it has none", () => {
+  const preview = (kind: string, data = samplesOf(kind)) => emailFor(kind, data).html.match(/<div style="display:none[^>]*>(.*?)<\/div>/)?.[1];
+  assert.match(preview("refundSent")!, /^₹499 is on its way back to you\./);
+  assert.match(preview("hostVerified")!, /is verified$/);
+  assert.match(preview("hostAnnouncement", { title: "Jam", text: "<b>Hi</b>" })!, /^&#60;b&#62;Hi/);
+  assert.equal(preview("teamInvite", { hostName: "Win a prize" }), "You’re invited to a team on Orbit");
 });

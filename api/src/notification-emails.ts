@@ -455,7 +455,6 @@ const KIND_BANNER: Partial<Record<NoticeKind, Banner | null>> = {
   eventRequestAnswered: "hosts",
   staffInvite: "careers",
   slotConfirmed: "play",
-  venueAsked: "play",
   // Money
   paymentReceipt: "money",
   paymentFailed: "money",
@@ -492,7 +491,7 @@ const KIND_BANNER: Partial<Record<NoticeKind, Banner | null>> = {
 };
 export const bannerFor = (kind: string): Banner | null => {
   const k = kind as NoticeKind;
-  return k in KIND_BANNER ? (KIND_BANNER[k] ?? null) : KINDS[k] ? GROUP_BANNER[KINDS[k].group] : null;
+  return Object.hasOwn(KIND_BANNER, k) ? (KIND_BANNER[k] ?? null) : Object.hasOwn(KINDS, k) ? GROUP_BANNER[KINDS[k].group] : null;
 };
 
 // `unsubscribe`: an optional email's switch and its one-click link, which go in the footer and the List-Unsubscribe
@@ -513,7 +512,8 @@ export function emailFor(kind: string, data: Data = {}, site = SITE, unsubscribe
           ? WHY_WAITLIST
           : WHY;
   const button = kind === "waitlistSeatsFree" && data.slug ? { href: `${site}/event/${encodeURIComponent(str(data.slug))}/book`, label: "Book now" } : undefined;
-  let html = frame({ banner: bannerFor(kind), subject, heading: subject, lead: esc(line), button, why }, site);
+  // Names kept out of the subject stay out of the inbox preview too.
+  let html = frame({ banner: bannerFor(kind), plainPreview: Object.hasOwn(SUBJECT_OFF, kind), subject, heading: subject, lead: esc(line), button, why }, site);
   if (unsubscribe) html = html.replace(esc(unsubscribe.link), `<a class="t2" href="${esc(unsubscribe.link)}" style="color:inherit">${esc(unsubscribe.link)}</a>`);
   const text = [subject, ...(line ? ["", line] : []), ...(button ? ["", `${button.label}: ${button.href}`] : []), "", why, `Terms: ${site}/terms · Privacy: ${site}/privacy`, "© 2027 Unusual Studios Private Limited"].join("\n");
   const headers = unsubscribe && { "List-Unsubscribe": `<${unsubscribe.link}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };

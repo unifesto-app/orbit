@@ -60,11 +60,11 @@ const BANNERS = {
 } as const;
 export type Banner = keyof typeof BANNERS;
 
-// The wordmark, the banner (none for bad news and staff), a heading, a line, anything in between, one button, then why they got it and the
-// footer (notification-emails.ts, careers-email.ts). `lead` and `middle` are HTML
+// The inbox preview (hidden: the line, or the heading when there is none or `plainPreview`), the wordmark, the banner (none
+// for bad news and staff), a heading, a line, anything in between, one button, then why they got it and the footer (notification-emails.ts, careers-email.ts). `lead` and `middle` are HTML
 // the caller has made safe; the rest is escaped here.
 export function frame(
-  p: { banner?: Banner | null; subject: string; heading: string; lead: string; middle?: string; button?: { href: string; label: string }; why: string },
+  p: { banner?: Banner | null; plainPreview?: boolean; subject: string; heading: string; lead: string; middle?: string; button?: { href: string; label: string }; why: string },
   site = SITE,
 ) {
   return `<!doctype html>
@@ -89,7 +89,7 @@ u + .body .gd{background:#000;mix-blend-mode:difference}
 </style>
 </head>
 <body class="body b0" style="margin:0;padding:0;${bg(ground)}" bgcolor="${ground}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${ground}">There’s more to life beyond the usual.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${ground}">${(!p.plainPreview && p.lead) || esc(p.heading)}</div>
 <table role="presentation" class="b0" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${ground}" style="${bg(ground)}">
 <tr><td class="b0" align="center" bgcolor="${ground}" style="padding:32px 12px 40px;${bg(ground)}">
 <table role="presentation" class="b0" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${ground}" style="max-width:560px;${bg(ground)}">
