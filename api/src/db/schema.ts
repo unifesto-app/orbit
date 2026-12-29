@@ -461,6 +461,33 @@ export const ticketTypes = pgTable(
   ],
 );
 
+// A host's coupons (EVENT19; coupons.ts), 20 an event. How many are used is counted from the orders and never kept here.
+export const coupons = pgTable(
+  "coupons",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }), // as ticket types; one with an order is held by the payments FK
+    code: text("code").notNull(), // in capitals
+    percent: integer("percent"), // off each ticket: this, or an amount
+    offPaise: integer("off_paise"),
+    uses: integer("uses"), // tickets; null: no limit
+    endsAt: at("ends_at"), // null: with sales
+    tickets: jsonb("tickets").$type<string[]>(), // the ticket types it's for; null: every one, [] none
+    stoppedAt: at("stopped_at"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    createdAt: at("created_at").notNull(),
+    updatedAt: at("updated_at").notNull(),
+  },
+  (t) => [
+    unique().on(t.eventId, t.code),
+    check("coupons_code", sql`${t.code} ~ '^[A-Z0-9]{4,20}$'`),
+    check("coupons_one_kind", sql`(${t.percent} is null) <> (${t.offPaise} is null)`),
+    check("coupons_percent", sql`${t.percent} between 1 and 100`),
+    check("coupons_off", sql`${t.offPaise} >= 100`),
+    check("coupons_uses", sql`${t.uses} >= 1`),
+  ],
+);
+
 // ---------- People on events and what's inside a fest (orbit-pm X14), set by staff in Galaxy ----------
 
 // Someone on an event's page: a speaker, a guest, a judge. A name on a page, not an account; "persons", since Galaxy's
@@ -562,6 +589,7 @@ export const bookings = pgTable(
     // A hackathon team's name (teams.ts, APP23), on its lead's booking and on every seat claimed off it. The lead's booking
     // is the team: it admits the lead alone, and its other seats are for teammates to claim.
     teamName: text("team_name"),
+    couponId: uuid("coupon_id").references(() => coupons.id), // only on a ticket a coupon made free (EVENT19); a paid one's is on its payment
     createdAt: at("created_at").notNull().defaultNow(),
     cancelledAt: at("cancelled_at"),
     // Check-in (checkin.ts): how many of `quantity` are in, and the first admit's when and who. Attended is admitted > 0.
@@ -576,6 +604,7 @@ export const bookings = pgTable(
     index().on(t.ticketTypeId, t.status),
     index().on(t.eventId, t.status),
     index().on(t.parentId),
+    index().on(t.couponId).where(sql`${t.couponId} is not null`),
     // One live booking per person per ticket type (another type of the same event is a second booking, d12).
     uniqueIndex("bookings_one_live_per_type").on(t.userId, t.ticketTypeId).where(sql`${t.status} = 'confirmed'`),
     // One team a person at an event, and one team of a name (its lead's booking; teammates' seats carry it too).
@@ -1388,6 +1417,9 @@ export const payments = pgTable(
     names: jsonb("names").$type<string[]>().notNull().default([]), // bookings.names, until the money lands and they move there
     teamName: text("team_name"), // bookings.teamName, likewise
     answers: jsonb("answers").$type<Answer[]>().notNull().default([]), // bookings.answers, likewise
+    // EVENT19: the coupon it was made on, and what that takes off each ticket; unitPricePaise is the price after it.
+    couponId: uuid("coupon_id").references(() => coupons.id),
+    couponOffPaise: integer("coupon_off_paise").notNull().default(0),
     // A slot payment that booked its claim (settle's success): the venue's sale. Paid twice or too late, it stays false.
     slotBooked: boolean("slot_booked").notNull().default(false),
     createdAt: at("created_at").notNull(),
@@ -1396,6 +1428,7 @@ export const payments = pgTable(
   (t) => [
     check("payments_amounts", sql`${t.amountPaise} > 0 and ${t.quantity} > 0 and ${t.unitPricePaise} > 0`),
     check("payments_status", sql`${t.status} in ('created', 'paid', 'refundPending', 'refunded', 'expired', 'failed')`),
+    check("payments_coupon", sql`${t.couponOffPaise} >= 0 and (${t.couponId} is not null or ${t.couponOffPaise} = 0)`),
     check("payments_plan", sql`${t.plan} in ('3+2', '5+0')`),
     // A ticket is for an event's ticket type; a slot for a Station claim.
     check(
@@ -1407,6 +1440,7 @@ export const payments = pgTable(
     index().on(t.status, t.createdAt),
     index().on(t.hostId, t.createdAt),
     index().on(t.eventId),
+    index().on(t.couponId).where(sql`${t.couponId} is not null`),
   ],
 );
 

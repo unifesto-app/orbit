@@ -327,6 +327,7 @@ export const TeamEvent = z.object({
   refundCutoffHours: RefundCutoff.optional(), // EVENT21; optional, as older APIs don't send it (REFUND_CUTOFF_DEFAULT then)
   refundCutoffLocked: z.boolean().optional(), // someone has paid or is paying, so it can't change; on one event's own read and writes only
   questions: z.array(TeamQuestion).optional(), // EVENT18; absent while hosts can't set them (and from older APIs): hide the control
+  coupons: z.boolean().optional(), // EVENT19: true while hosts can make coupons (GET /events/:id/coupons); absent otherwise, and from older APIs: hide the control
   poster: z.string().nullable(), // the 3:4 link
   wide: z.string().nullable(), // the optional 4:3 link
   wideEdge: z.string().nullable(), // the 4:3's top row, #rrggbb
@@ -552,6 +553,7 @@ export type PublicEvent = EventCard & EventFees & {
   details: EventDetails; minAge: 18 | 21 | null; teams: number | null;
   askNames?: boolean; // APP18: a fest whose bookings for several name everyone (NewBooking.names); absent or false, never ask
   questions?: Omit<Question, "off">[]; // EVENT18: the ones asked now (questionsFor a ticket type); absent from older APIs
+  coupons?: true; // EVENT19: a coupon works on it now, so show the code field; absent otherwise. Never which, or how many
 };
 
 // ---------- Search's When chips (Discover decisions 7 and 8), shared by the app and the API ----------

@@ -526,6 +526,13 @@
       "when": 1798534398035,
       "tag": "0075_venue_binding",
       "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798538043217,
+      "tag": "0076_coupons",
+      "breakpoints": true
     }
   ]
 }

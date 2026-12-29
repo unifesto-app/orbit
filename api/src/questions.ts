@@ -57,7 +57,7 @@ export function editQuestions(was: Question[], sent: EditQuestions, tickets: str
   return [...next, ...was.filter((q) => answered.has(q.id) && !next.some((x) => x.id === q.id)).map((q) => ({ ...q, off: true }))];
 }
 
-/** Questions with their ticked ticket types as `ids` maps them; one it doesn't have is dropped, never "every type". */
+/** Questions (and coupons, EVENT19) with their ticked ticket types as `ids` maps them; one it doesn't have is dropped, never "every type". */
 export const onTickets = <Q extends { tickets: string[] | null }>(questions: Q[], ids: Map<string, string>): Q[] =>
   questions.map((q) => ({ ...q, tickets: q.tickets && q.tickets.flatMap((t) => ids.get(t) ?? []) }));
 
@@ -89,7 +89,7 @@ export async function eventAnswers(db: Db, eventId: string, questions: Question[
  * under them, for one made in between. A date being added holds the series' row, so it's seen here or copied without it.
  * A host's edit can take it off this date, or reword it, before the dates are held: it still goes from the others, as a
  * question worth removing should, and `ask` is the words as held, or as first read when this date has lost it.
- * Money landing on an order made in that gap can still deadlock with this (40P01): the route tries again once, and the
+ * Money landing on an order made in that gap, or /pay replacing it, can still deadlock with this (40P01): the route tries again once, and the
  * webhook and the poller settle money that lost. */
 export async function dropQuestion(tx: Tx, eventId: string, id: string) {
   const has = (col: typeof payments.answers | typeof bookings.answers) => sql`${col} @> ${JSON.stringify([{ q: id }])}::jsonb`;

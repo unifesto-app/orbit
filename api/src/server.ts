@@ -357,6 +357,12 @@ console.log(`[refunds] hosts set the cut-off ${refundCutoff ? "on" : "off"}`);
 const questions = env.QUESTIONS?.trim() === "on";
 console.log(`[questions] hosts set them ${questions ? "on" : "off"}`);
 
+// Hosts make coupons (EVENT19; coupons.ts) once COUPONS is "on". Off until the Orbit app with the code field is in the
+// stores, or hosts would share codes most buyers can't type. Off hides and refuses the control only: a coupon already made
+// still works, is counted and goes on new dates.
+const coupons = env.COUPONS?.trim() === "on";
+console.log(`[coupons] hosts make them ${coupons ? "on" : "off"}`);
+
 // For you this week in each person's own order (APP20; picks/routes.ts) once PICKS is "on". Off until the lawyer has
 // confirmed personal picks (orbit-pm NB7): the app then lists soonest first, and nobody's bookings are counted together.
 const picks = env.PICKS?.trim() === "on";
@@ -403,6 +409,6 @@ if (rz)
       .finally(() => (polling = false));
   }, 15 * 60_000).unref();
 
-serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions, festNames, picks, refundCutoff, questions }).fetch, port }, (info) => {
+serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions, festNames, picks, refundCutoff, questions, coupons }).fetch, port }, (info) => {
   console.log(`orbit-api listening on :${info.port}`);
 });

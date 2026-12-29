@@ -9,7 +9,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, bookings, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
+import { auditLog, bookings, coupons, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
 import { realHost } from "../auth/review.ts";
 import { endClaims, holdParent, seatBack } from "../seats.ts";
@@ -28,9 +28,12 @@ type Ref = typeof refunds.$inferSelect;
 
 // The names only: callers pass their whole joined row, whose `p` would otherwise ride along as a second copy.
 // What the buyer typed on an open order stays out: a fest group's names (APP18), the team's, and answers to the host's
-// questions (EVENT18). Orbit's staff never see them.
-const paymentRow = ({ names: _names, teamName: _team, answers: _answers, ...p }: Pay, { userName, hostName, eventTitle }: { userName: string | null; hostName: string; eventTitle: string | null }): PaymentRow => ({
-  ...p, userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
+// questions (EVENT18). Orbit's staff never see them. A coupon's code and what it took off (EVENT19) only with one.
+const paymentRow = (
+  { names: _names, teamName: _team, answers: _answers, couponId: _coupon, couponOffPaise, ...p }: Pay,
+  { userName, hostName, eventTitle, couponCode }: { userName: string | null; hostName: string; eventTitle: string | null; couponCode: string | null },
+): PaymentRow => ({
+  ...p, ...(couponCode && { couponCode, couponOffPaise }), userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
 });
 const refundRow = (r: Ref, byName: string | null): RefundRow => ({
   id: r.id, paymentId: r.paymentId, razorpayPaymentId: r.razorpayPaymentId, amountPaise: r.amountPaise, reason: r.reason, kind: r.kind,
@@ -91,7 +94,7 @@ export type Only = { eventIds: string[] } | { venue: string };
 // `days`: a venue's earnings by the India midnight its slot starts on (Play Partner's Money chart). An event's cancel
 // charge (B50) is the one its cancel wrote, taken once off the event's earnings: events cancelled before B50 have none.
 type Tally = EventEarnings & {
-  bookings: number; waitingPaise: number; opensBy: number; days: Map<number, number>; chargePaise: number; cancelledAs: "host" | "orbit" | null;
+  bookings: number; waitingPaise: number; opensBy: number; days: Map<number, number>; chargePaise: number; cancelledAs: "host" | "orbit" | null; couponPaise: number;
 };
 async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tally[]> {
   if (only && "eventIds" in only && !only.eventIds.length) return [];
@@ -119,11 +122,12 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
     const e = by.get(key) ?? {
       eventId: p.eventId, eventTitle: title, hostId: p.hostId, hostName, bookings: 0, waitingPaise: 0, opensBy: 0, days: new Map(),
       salesPaise: 0, commissionPaise: 0, includedPaise: 0, refundedPaise: 0, earningsPaise: 0, paidOutPaise: 0, requestedPaise: 0, availablePaise: 0,
-      chargePaise: charge ?? 0, cancelledAs: cancelledAs ?? null,
+      chargePaise: charge ?? 0, cancelledAs: cancelledAs ?? null, couponPaise: 0,
     };
     const { price, undone, commission, included, earnings } = saleMoney(p, back.get(p.id));
     e.bookings += 1;
     e.salesPaise += price;
+    e.couponPaise += p.couponOffPaise * p.quantity;
     e.commissionPaise += commission;
     e.includedPaise += included;
     e.refundedPaise += undone;
@@ -150,7 +154,7 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
   return [...by.values()];
 }
 export const earningsOf = async (db: Db | Tx, only: Only | undefined, at: Date): Promise<EventEarnings[]> =>
-  (await tally(db, only, at)).map(({ bookings: _b, waitingPaise: _w, opensBy: _o, days: _d, ...e }) => e);
+  (await tally(db, only, at)).map(({ bookings: _b, waitingPaise: _w, opensBy: _o, days: _d, couponPaise, ...e }) => ({ ...e, ...(couponPaise && { couponPaise }) }));
 
 // A Venue's slot money (X4): earningsOf's venue pot, with when it can be asked for (`opensAt`, `nextAskAt`). Payouts
 // with no event are this money's. Available goes below 0 when refunds come after an ask, as earningsOf's; the apps
@@ -434,11 +438,12 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
 
   const named = (q = db) =>
     q
-      .select({ p: payments, userName: users.name, hostName: hosts.name, eventTitle: events.title })
+      .select({ p: payments, userName: users.name, hostName: hosts.name, eventTitle: events.title, couponCode: coupons.code })
       .from(payments)
       .innerJoin(users, eq(users.id, payments.userId))
       .innerJoin(hosts, eq(hosts.id, payments.hostId))
-      .leftJoin(events, eq(events.id, payments.eventId));
+      .leftJoin(events, eq(events.id, payments.eventId))
+      .leftJoin(coupons, eq(coupons.id, payments.couponId));
 
   // GET /galaxy/money/payments?status=&host=&event=&q=&page=: newest first. `q`: a Razorpay order or payment id.
   app.get("/galaxy/money/payments", ...staff("payments"), async (c) => {
