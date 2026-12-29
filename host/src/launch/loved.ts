@@ -9,9 +9,9 @@ export type Reason = { label: string; count: number; share: number };
 export function lovedView(loved: EventStats['loved']): { share: string; words: string; spoken: string; reasons: Reason[] } | null {
   if (!loved || loved.of <= 0) return null;
   const { people, of, tags } = loved;
-  // 100% only when everyone did: 199 of 200 rounds up to it.
-  const share = `${people >= of ? 100 : Math.min(99, Math.round((people / of) * 100))}%`;
-  const came = `${whole(people)} of ${whole(of)} ticket holders who came`;
+  // 100% only when everyone did (199 of 200 rounds up to it), and never 0%.
+  const share = `${people >= of ? 100 : Math.min(99, Math.max(1, Math.round((people * 100) / of)))}%`;
+  const came = `${whole(people)} of ${whole(of)} ticket holders checked in`;
   return {
     share,
     words: `loved it · ${came}`,

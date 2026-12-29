@@ -296,14 +296,14 @@ function Body({
           {loved.reasons.length > 0 && (
             <View style={s.rows}>
               {loved.reasons.map((r) => (
-                <View key={r.label} style={s.ticket} accessible accessibilityLabel={`${r.label}, ${whole(r.count)}`}>
+                <View key={r.label} style={s.ticket} accessible accessibilityLabel={`${r.label}, picked by ${whole(r.count)}`}>
                   <View style={s.rowText}>
                     <Text style={s.rowTitle}>{r.label}</Text>
                   </View>
                   <View style={s.mini}>
                     <View style={[s.fill, { width: `${r.share * 100}%` }]} />
                   </View>
-                  <Text style={s.value}>{whole(r.count)}</Text>
+                  <Text style={[s.value, s.lovedCount]}>{whole(r.count)}</Text>
                 </View>
               ))}
             </View>
@@ -397,6 +397,7 @@ const s = StyleSheet.create({
   more: { marginTop: layout.section },
   loved: { marginTop: layout.section, gap: layout.block },
   lovedHead: { marginHorizontal: layout.side, gap: space.small },
+  lovedCount: { width: 48 }, // counts alone, so the reason gets the room
   lovedShare: { ...figures, fontSize: 40, lineHeight: 40, letterSpacing: -1.2, color: color.text },
   ticket: { paddingHorizontal: layout.side, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16 },
   mini: { width: 72, height: 6, borderRadius: 3, backgroundColor: color.track, overflow: 'hidden' },

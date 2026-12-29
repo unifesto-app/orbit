@@ -14,16 +14,18 @@ test('no section without loved, or with nobody checked in', () => {
 test('the share and its words, grouped; no reasons picked is an empty list', () => {
   assert.deepEqual(lovedView({ people: 29, of: 40, tags: none }), {
     share: '73%',
-    words: 'loved it · 29 of 40 ticket holders who came',
-    spoken: '73% loved it, 29 of 40 ticket holders who came',
+    words: 'loved it · 29 of 40 ticket holders checked in',
+    spoken: '73% loved it, 29 of 40 ticket holders checked in',
     reasons: [],
   });
-  assert.equal(lovedView({ people: 1200, of: 2400, tags: none })!.words, 'loved it · 1,200 of 2,400 ticket holders who came');
+  assert.equal(lovedView({ people: 1200, of: 2400, tags: none })!.words, 'loved it · 1,200 of 2,400 ticket holders checked in');
 });
 
-test('100% only when everyone loved it', () => {
+test('100% only when everyone loved it, never 0%, and halves round up', () => {
   assert.equal(lovedView({ people: 10, of: 10, tags: none })!.share, '100%');
   assert.equal(lovedView({ people: 199, of: 200, tags: none })!.share, '99%');
+  assert.equal(lovedView({ people: 10, of: 2001, tags: none })!.share, '1%');
+  assert.equal(lovedView({ people: 29, of: 200, tags: none })!.share, '15%');
 });
 
 test('reasons: most picked first, ties in LOVE_TAGS order, none at 0, shares from 0 to 1', () => {
