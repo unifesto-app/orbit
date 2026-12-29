@@ -369,8 +369,8 @@ test("a copy takes the questions unlocked, ticked for its own tickets; ones stop
   assert.equal((await patch(e.host, c.id, [{ ...c.questions[0], ask: "Food?" }])).status, 200);
 });
 
-// A published weekly series of `count` dates, each with a General and a VIP ticket, asking FOOD of VIPs: its dates and VIP ids.
-const series = async (count = 3) => {
+// A draft that repeats weekly for `count` dates, with a General and a VIP ticket, asking FOOD of VIPs.
+const repeating = async (count = 3) => {
   const e = await publish();
   const d = (await as(e.host)("POST", `/events/${e.id}/copy`)).body as { id: string };
   const form = new FormData();
@@ -380,11 +380,16 @@ const series = async (count = 3) => {
   const vip = (await as(e.host)("POST", `/events/${d.id}/tickets`, { name: "VIP", pricePaise: 0, quantity: null })).body.id as string;
   const [food] = await ask({ id: d.id, host: e.host }, { ...FOOD, tickets: [vip] });
   assert.equal((await as(e.host)("PUT", `/events/${d.id}/repeat`, { every: "week", count })).status, 200);
-  assert.equal((await as(e.host)("POST", `/events/${d.id}/publish`)).status, 200);
-  const dates = await t.db.select().from(events).where(eq(events.seriesId, (await eventRow(d.id)).seriesId!)).orderBy(events.seriesIndex);
-  const vipOf = async (id: string) => ((await as(e.host)("GET", `/events/${id}/tickets`)).body as { id: string; name: string }[]).find((k) => k.name === "VIP")!.id;
+  return { host: e.host, d, vip, food: food!, seriesId: (await eventRow(d.id)).seriesId! };
+};
+// The same, published: its dates and each one's VIP ticket.
+const series = async (count = 3) => {
+  const { host, d, vip, food, seriesId } = await repeating(count);
+  assert.equal((await as(host)("POST", `/events/${d.id}/publish`)).status, 200);
+  const dates = await t.db.select().from(events).where(eq(events.seriesId, seriesId)).orderBy(events.seriesIndex);
+  const vipOf = async (id: string) => ((await as(host)("GET", `/events/${id}/tickets`)).body as { id: string; name: string }[]).find((k) => k.name === "VIP")!.id;
   const vips = [vip, ...(await Promise.all(dates.slice(1).map((x) => vipOf(x.id))))];
-  return { host: e.host, d, dates, vips, vip, food: food! };
+  return { host, d, dates, vips, vip, food, seriesId };
 };
 
 test("a series: every date asks, ticked for its own tickets; editing the rest names the date that's answered, and changes none", async () => {
@@ -563,7 +568,7 @@ const hq = async () => {
 const logged = async (hostId: string) => (await t.db.select().from(auditLog).where(and(eq(auditLog.action, "events.question"), eq(auditLog.targetHost, hostId)))).map((l) => l.data);
 
 test("HQ's remove covers every date of a series, past and cancelled ones too, and nothing outside it", async () => {
-  const { host, d, dates, vips, food } = await series(4);
+  const { host, d, dates, vips, food, seriesId } = await series(4);
   // The size is asked on the last two dates only.
   const [, size] = (await patch(host, dates[2]!.id, [{ ...FOOD, id: food.id, tickets: [vips[2]] }, SIZE], "/rest")).body[0].questions as Question[];
   const copy = (await as(host)("POST", `/events/${d.id}/copy`)).body as { id: string };
@@ -597,28 +602,83 @@ test("HQ's remove covers every date of a series, past and cancelled ones too, an
   assert.deepEqual([all.status, all.body.questions], [200, []]);
   assert.deepEqual([await asks(), await kept()], [[[], [], [], [], [food.id]], [[], [], [], []]]);
   const hostId = (await eventRow(d.id)).hostId;
-  assert.deepEqual(await logged(hostId), [{ eventId: dates[3]!.id, ask: SIZE.ask, dates: 2 }, { eventId: dates[2]!.id, ask: FOOD.ask, dates: 4 }]);
+  assert.deepEqual(await logged(hostId), [{ eventId: dates[3]!.id, ask: SIZE.ask, dates: 2, seriesId }, { eventId: dates[2]!.id, ask: FOOD.ask, dates: 4, seriesId }]);
   assert.equal((await pay(buyer, o)).status, "paid"); // the open order still books
 });
 
-test("a date added while HQ removes a question doesn't keep it, whichever goes first", async () => {
+// Starts each in turn while the series' row is held, so they queue on it in that order; `then` runs with all of them waiting.
+const queued = async (seriesId: string, goes: (() => ReturnType<typeof t.call>)[], then?: () => Promise<unknown>) => {
+  const going: ReturnType<typeof t.call>[] = [];
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(eventSeries).where(eq(eventSeries.id, seriesId)).for("no key update");
+    for (const [i, go] of goes.entries()) {
+      going.push(go());
+      await waiting(i + 1);
+    }
+    await then?.();
+  });
+  return (await Promise.all(going)).map((r) => r.status);
+};
+
+test("dates added, or published from a draft, while HQ removes a question don't keep it, whichever goes first", async () => {
   const staff = await hq();
-  for (const first of ["more", "remove"]) {
-    const { host, d, food } = await series();
-    const e = await eventRow(d.id);
-    await t.db.update(eventSeries).set({ count: 5 }).where(eq(eventSeries.id, e.seriesId!)); // two more to add
-    const more = () => as(host)("POST", `/series/${e.seriesId}/more`), remove = () => staff.remove(d.id, food.id);
-    const going: ReturnType<typeof t.call>[] = [];
-    await t.db.transaction(async (tx) => {
-      await tx.select().from(eventSeries).where(eq(eventSeries.id, e.seriesId!)).for("no key update");
-      for (const [i, go] of (first === "more" ? [more, remove] : [remove, more]).entries()) {
-        going.push(go());
-        await waiting(i + 1); // queued on the series' row
-      }
-    });
-    assert.deepEqual((await Promise.all(going)).map((r) => r.status), first === "more" ? [201, 200] : [200, 201]);
-    const now = await t.db.select().from(events).where(eq(events.seriesId, e.seriesId!));
-    assert.deepEqual(now.map((x) => x.questions), [[], [], [], [], []]);
-    assert.deepEqual((await logged(e.hostId)).map((l) => (l as { dates: number }).dates), [first === "more" ? 5 : 3]);
+  for (const what of ["more", "publish"]) {
+    for (const first of [true, false]) {
+      const { host, d, food, seriesId } = await (what === "more" ? series() : repeating());
+      if (what === "more") await t.db.update(eventSeries).set({ count: 5 }).where(eq(eventSeries.id, seriesId)); // two more to add
+      const make = () => as(host)("POST", what === "more" ? `/series/${seriesId}/more` : `/events/${d.id}/publish`), remove = () => staff.remove(d.id, food.id);
+      const made = what === "more" ? 201 : 200;
+      assert.deepEqual(await queued(seriesId, first ? [make, remove] : [remove, make]), first ? [made, 200] : [200, made]);
+      const now = await t.db.select().from(events).where(eq(events.seriesId, seriesId));
+      const [before, after] = what === "more" ? [3, 5] : [1, 3];
+      assert.deepEqual(now.map((x) => x.questions), Array(after).fill([]));
+      assert.deepEqual(await logged(now[0]!.hostId), [{ eventId: d.id, ask: FOOD.ask, dates: first ? after : before, seriesId }]);
+    }
   }
+});
+
+test("a host's edit of the opened date while HQ's remove waits: the question goes from every date, logged in the words it had", async () => {
+  const staff = await hq();
+  for (const edit of [[], [{ ...FOOD, ask: "Food?" }]]) {
+    const { host, d, food, seriesId } = await series();
+    const edited = async () => assert.equal((await patch(host, d.id, edit.map((q) => ({ ...q, id: food.id })))).status, 200);
+    assert.deepEqual(await queued(seriesId, [() => staff.remove(d.id, food.id)], edited), [200]);
+    const now = await t.db.select().from(events).where(eq(events.seriesId, seriesId));
+    assert.deepEqual(now.map((x) => x.questions), [[], [], []]);
+    assert.deepEqual(await logged(now[0]!.hostId), [{ eventId: d.id, ask: edit[0]?.ask ?? FOOD.ask, dates: edit.length ? 3 : 2, seriesId }]);
+  }
+});
+
+test("an order made on another date while HQ's remove waits, and paid as it holds the dates: it goes again, and the money books", async () => {
+  const { d, dates, vips, food, seriesId } = await series();
+  await t.db.update(ticketTypes).set({ pricePaise: 50_000 }).where(eq(ticketTypes.id, vips[2]!));
+  const staff = await hq(), a = await join();
+  const other = eq(events.id, dates[2]!.id);
+  let release!: () => void;
+  const done = new Promise<void>((r) => (release = r)); // the first transaction has let go
+  let removed!: ReturnType<typeof t.call>, settling!: Promise<unknown>, o!: { orderId: string; amountPaise: number };
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(events).where(other).for("share");
+    removed = staff.remove(d.id, food.id);
+    await waiting(1); // past the orders, holding the first dates and waiting for the last
+    const r = await as(a)("POST", `/events/${dates[2]!.id}/pay`, { ticketTypeId: vips[2], quantity: 1, answers: [{ q: food.id, answer: "Veg" }] });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    o = r.body;
+    await new Promise<void>((holding, no) => {
+      settling = t.db.transaction(async (tx) => {
+        await tx.select().from(payments).where(eq(payments.razorpayOrderId, o.orderId)).for("update"); // as money landing does
+        holding();
+        await done;
+        await waiting(1); // the remove holds every date and waits for this order
+        await new Promise((r) => setTimeout(r, 300)); // so its deadlock check runs first
+        await tx.select().from(events).where(other).for("share");
+      });
+      settling.catch(no);
+    });
+  }).finally(() => release());
+  await settling;
+  assert.equal((await removed).status, 200);
+  assert.deepEqual([(await ordered(o.orderId)).answers, await logged(dates[0]!.hostId)], [[], [{ eventId: d.id, ask: FOOD.ask, dates: 3, seriesId }]]);
+  const paid = await pay(a, o);
+  assert.deepEqual([paid.status, (await get(a, paid.bookingId)).answers], ["paid", []]);
 });

@@ -33,8 +33,9 @@ async function holdDate(tx: Tx, e: Pick<Event, "id" | "hostId">): Promise<Event 
   await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, e.hostId)).for("share");
   const [peek] = await tx.select({ seriesId: events.seriesId }).from(events).where(eq(events.id, e.id));
   if (peek?.seriesId) await tx.select({ id: eventSeries.id }).from(eventSeries).where(eq(eventSeries.id, peek.seriesId)).for("no key update");
-  // A published date's series never changes; a draft's can (PUT or DELETE repeat) before its lock, but a draft is its
-  // series' only date, so its rest is itself either way.
+  // A published date's series never changes. A draft's can before its lock (PUT or DELETE repeat): no matter while it's its
+  // series' only date, as before its first publish. ponytail: staff's unpublish can make a draft of one date among others,
+  // and for that one the gap is open.
   return (await tx.select().from(events).where(eq(events.id, e.id)).for("update"))[0];
 }
 // Every date of e's series, past, cancelled and draft ones too, held for update; a lone event's is itself.

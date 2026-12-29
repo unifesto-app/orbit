@@ -87,22 +87,25 @@ export async function eventAnswers(db: Db, eventId: string, questions: Question[
  * when this date doesn't ask it. A series' dates share a question's id; a plain copy has it too, and isn't touched.
  * The orders go first, before the dates are held (allDates): money landing holds its order, then the event. Then again
  * under them, for one made in between. A date being added holds the series' row, so it's seen here or copied without it.
+ * A host's edit can take it off this date, or reword it, before the dates are held: it still goes from the others, as a
+ * question worth removing should, and `ask` is the words as held, or as first read when this date has lost it.
  * Money landing on an order made in that gap can still deadlock with this (40P01): the route tries again once, and the
  * webhook and the poller settle money that lost. */
 export async function dropQuestion(tx: Tx, eventId: string, id: string) {
   const has = (col: typeof payments.answers | typeof bookings.answers) => sql`${col} @> ${JSON.stringify([{ q: id }])}::jsonb`;
   const less = (col: typeof payments.answers | typeof bookings.answers) => sql`(select coalesce(jsonb_agg(a order by n), '[]'::jsonb) from jsonb_array_elements(${col}) with ordinality x(a, n) where a ->> 'q' <> ${id})`;
   const [e] = await tx.select().from(events).where(eq(events.id, eventId));
-  const question = e?.questions.find((x) => x.id === id);
-  if (!e || !question) return null;
+  const read = e?.questions.find((x) => x.id === id);
+  if (!e || !read) return null;
   const orders = (ids: SQLWrapper | string[]) => tx.update(payments).set({ answers: less(payments.answers) }).where(and(inArray(payments.eventId, ids), has(payments.answers)));
   await orders(tx.select({ id: events.id }).from(events).where(e.seriesId ? eq(events.seriesId, e.seriesId) : eq(events.id, e.id)));
   const dates = await allDates(tx, e);
   const asking = dates.filter((d) => d.questions.some((x) => x.id === id));
-  if (!asking.length) return null; // another remove got here first
+  if (!asking.length) return null; // no date asks it any more: another remove got here first
   const ids = dates.map((d) => d.id);
   await orders(ids);
   await tx.update(bookings).set({ answers: less(bookings.answers) }).where(and(inArray(bookings.eventId, ids), has(bookings.answers)));
   for (const d of asking) await tx.update(events).set({ questions: d.questions.filter((x) => x.id !== id) }).where(eq(events.id, d.id));
-  return { questions: dates.find((d) => d.id === e.id)!.questions.filter((x) => x.id !== id), ask: question.ask, dates: asking.length };
+  const held = dates.find((d) => d.id === e.id)!;
+  return { questions: held.questions.filter((x) => x.id !== id), ask: (held.questions.find((x) => x.id === id) ?? read).ask, dates: asking.length, seriesId: held.seriesId };
 }

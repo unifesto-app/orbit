@@ -166,7 +166,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     if (await onHost(db, found.hostId, c.var.user, now())) return ownHost(c);
     const run = () => db.transaction(async (tx) => {
       const r = await dropQuestion(tx, id, c.req.param("questionId"));
-      if (r) await tx.insert(auditLog).values({ actorId: c.var.actor.id, action: "events.question", targetHost: found.hostId, reason: b.reason, data: { eventId: id, ask: r.ask, dates: r.dates }, at: at() });
+      if (r) await tx.insert(auditLog).values({ actorId: c.var.actor.id, action: "events.question", targetHost: found.hostId, reason: b.reason, data: { eventId: id, ask: r.ask, dates: r.dates, ...(r.seriesId && { seriesId: r.seriesId }) }, at: at() });
       return r;
     });
     const done = await run().catch((e) => (pgCode(e) === "40P01" ? run() : Promise.reject(e))); // a deadlock (dropQuestion): Postgres rolled it all back
