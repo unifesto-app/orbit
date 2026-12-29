@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type BookingStatus, NewBooking } from "./bookings.ts";
+import { type BookingStatus, NewBooking, TicketLink } from "./bookings.ts";
 import { FeePlan } from "./hosts.ts";
 import { indiaWhen } from "./status.ts";
 import { Line } from "./text.ts";
@@ -53,7 +53,10 @@ export type EventFees = z.infer<typeof EventFees>;
 // couponFew (`left`), couponNotFor, couponFreeFew (`left` of the event's MAX_FREE_BY_COUPON), couponChanged; 429 tooManyCodes after 10 unknown ones in an hour, when
 // paying with no code still works. `changed` (with a code or without): the open order was paid,
 // closed or replaced at the same moment; send it again.
-export const PayRequest = NewBooking.and(z.object({ coupon: Line(1, 100).optional() }));
+// `door` (EVENT15): the link of a QR the Door made (heyorbit.in/door/<link>), for the ticket and count on it, never with a
+// coupon. It can't take it: 409 doorUsed (someone else's), doorEnded (run out or closed) or doorChanged (another ticket or
+// count); a link we don't have is a 404. With one, a needed answer is refused even when `answers` is left out.
+export const PayRequest = NewBooking.and(z.object({ coupon: Line(1, 100).optional(), door: TicketLink.shape.link.optional() })).refine((b) => !b.coupon || !b.door);
 // POST /events/:id/book: `coupon` only to book what /pay answered free. Refused as /pay refuses a code, and couponPays when
 // it leaves something to pay (the price changed: ask /pay again); a ticket type that's free takes none (400 free).
 export const BookRequest = PayRequest;
@@ -106,6 +109,8 @@ export function refundSays(reason?: string): string {
       return "You’re already on a team here. We’ve refunded you in full.";
     case "demo":
       return "This is a demo for app review. We’ve refunded you in full.";
+    case "doorLate":
+      return "The door’s QR ran out while you were paying. We’ve refunded you in full.";
     default:
       return "We couldn’t give you this ticket, so we’ve refunded you in full.";
   }
@@ -139,6 +144,8 @@ export function refundWhy(reason?: string): string {
       return "You’re already on a team here.";
     case "demo":
       return "This is a demo for app review.";
+    case "doorLate":
+      return "The door’s QR ran out while you were paying.";
     default:
       return "We couldn’t give you this ticket.";
   }
