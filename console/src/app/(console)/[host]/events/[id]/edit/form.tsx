@@ -136,7 +136,9 @@ export function EditForm({ host, hostName, lead, oneSeat, e, tickets, coupons, a
   const cutoffOff = lead || cancelled || ended || !!e.refundCutoffLocked;
   const cutoff = cutoffOff ? was.refundCutoffHours : f.refundCutoffHours;
   const body = bodyOf({ ...f, refundCutoffHours: cutoff }, was);
-  const repeatable = draft && !lead;
+  // A date Orbit sent back to draft while its series' others are out: it publishes alone, and its repeat can't change (API39).
+  const alone = draft && !!seriesRows?.some((r) => r.id !== e.id);
+  const repeatable = draft && !lead && !alone;
   const repDirty = repeatable && repeatDirty(rep, repWas);
   const dirty = Object.keys(body).length > 0 || repDirty;
   const preview = repeatable ? repeatPreview(f, rep) : null;
@@ -153,13 +155,13 @@ export function EditForm({ host, hostName, lead, oneSeat, e, tickets, coupons, a
   const sold = stats ? stats.types.reduce((n, x) => n + x.sold, 0) : draft ? 0 : null;
   const moveLine = rest ? restMoveStep(e, body) : moveStep(e, body, sold);
   const list = missing ?? pubMissing; // the re-read `missing` once there; publish's 409 only when that read failed
-  const checks = draft && list ? checklist(e, list, tickets ?? [], now) : null;
+  const checks = draft && list ? checklist(alone ? { ...e, series: null } : e, list, tickets ?? [], now) : null;
   const left = !!checks?.rows.some((r) => !r.done);
-  const made = seriesMade(e);
+  const made = alone ? null : seriesMade(e);
   const pubWhy = dirty ? "Save your changes first." : made !== null && made < 2 ? ONE_DATE : null;
   const canPublish = !left && !pubWhy && !busy;
   const venueLive = e.venueAsk?.status === "asked" || e.venueAsk?.status === "held";
-  const savedRule = draft && !repeatable ? repeatPreview(was, repWas) : null; // a lead's draft: the saved rule, read-only
+  const savedRule = draft && lead ? repeatPreview(was, repWas) : null; // a lead's draft: the saved rule, read-only
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
     setNote(null);
