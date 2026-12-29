@@ -60,6 +60,9 @@ const BANNERS = {
 } as const;
 export type Banner = keyof typeof BANNERS;
 
+// Invisible filler after the preview: mail apps top up a short one with whatever text comes next, typed names included.
+const PAD = "&#847;&zwnj;&nbsp;".repeat(100);
+
 // The inbox preview (hidden: the line, or the heading when there is none or `plainPreview`), the wordmark, the banner (none
 // for bad news and staff), a heading, a line, anything in between, one button, then why they got it and the footer (notification-emails.ts, careers-email.ts). `lead` and `middle` are HTML
 // the caller has made safe; the rest is escaped here.
@@ -90,6 +93,7 @@ u + .body .gd{background:#000;mix-blend-mode:difference}
 </head>
 <body class="body b0" style="margin:0;padding:0;${bg(ground)}" bgcolor="${ground}">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${ground}">${(!p.plainPreview && p.lead) || esc(p.heading)}</div>
+<div style="display:none;max-height:0;overflow:hidden">${PAD}</div>
 <table role="presentation" class="b0" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${ground}" style="${bg(ground)}">
 <tr><td class="b0" align="center" bgcolor="${ground}" style="padding:32px 12px 40px;${bg(ground)}">
 <table role="presentation" class="b0" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${ground}" style="max-width:560px;${bg(ground)}">

@@ -39,4 +39,6 @@ test("the inbox preview is the email's own line, escaped, or its heading when it
   assert.match(preview("hostVerified")!, /is verified$/);
   assert.match(preview("hostAnnouncement", { title: "Jam", text: "<b>Hi</b>" })!, /^&#60;b&#62;Hi/);
   assert.equal(preview("teamInvite", { hostName: "Win a prize" }), "You’re invited to a team on Orbit");
+  // Filler right after it, or the inbox list runs on into the body.
+  assert.match(emailFor("teamInvite", { hostName: "Win a prize" }).html, /on Orbit<\/div>\n<div style="display:none[^>]*>(&#847;&zwnj;&nbsp;){100}<\/div>/);
 });
