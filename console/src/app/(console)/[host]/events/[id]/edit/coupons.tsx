@@ -211,7 +211,7 @@ function CouponForm({
           <input
             ref={fixed ? undefined : first}
             id={`${fid}-code`}
-            className={`${ev.input} num`}
+            className={ev.input}
             value={d.code}
             onChange={(e) => set({ code: codeOf(e.target.value) })}
             maxLength={20}
@@ -234,7 +234,7 @@ function CouponForm({
           </label>
           <input
             id={`${fid}-off`}
-            className={`${ev.input} num`}
+            className={ev.input}
             value={d.off}
             onChange={(e) => set({ off: e.target.value.replace(/\D/g, "") })}
             maxLength={percent ? 3 : 6}
@@ -245,7 +245,7 @@ function CouponForm({
           />
         </div>
       </div>
-      <div role="group" aria-label="Tickets it works on">
+      <div role="group" aria-label="Tickets it works on" aria-describedby={`${fid}-line`}>
         {view.rows.map((x) => (
           <label key={x.id} className={`${ev.check} ${styles.priced}`}>
             <input type="checkbox" checked={x.on} onChange={() => set({ skip: x.on ? [...d.skip, x.id] : d.skip.filter((s) => s !== x.id) })} />
@@ -260,10 +260,11 @@ function CouponForm({
             </span>
           </label>
         ))}
+        {/* Always here, so its words are announced when they come */}
+        <p id={`${fid}-line`} role="status" className={`${styles.line} ${styles.after}`}>
+          {line && <Figs text={line} show />}
+        </p>
       </div>
-      <p role="status" className={styles.line}>
-        <Figs text={line} show />
-      </p>
       <div className={ev.grid}>
         <div className={ev.field}>
           <label htmlFor={`${fid}-uses`} className={ev.label}>
@@ -321,7 +322,9 @@ function CouponForm({
       {!c && later !== 0 && (
         <label className={ev.check}>
           <input type="checkbox" checked={toLater} onChange={(e) => setToLater(e.target.checked)} />
-          <Figs text={`${laterWord(later)} too`} />
+          <span>
+            <Figs text={`${laterWord(later)} too`} />
+          </span>
           <span className={styles.line}>Each counts its own</span>
         </label>
       )}

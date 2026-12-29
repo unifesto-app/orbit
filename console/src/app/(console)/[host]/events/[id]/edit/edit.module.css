@@ -278,6 +278,16 @@
   flex: 0 1 140px;
 }
 
+.codeRow input {
+  font-family: var(--font-family-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.after:not(:empty) {
+  margin-top: 16px;
+}
+
 .priced {
   border-bottom: 1px solid var(--orbit-hairline);
 }
