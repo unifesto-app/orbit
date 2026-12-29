@@ -1,34 +1,40 @@
-import { describePages, type DocList, type InviteState, ONBOARDING_LINK, type StaffPage, type StaffGrant, type StaffInvite, type StaffRole } from "@orbit/contract";
+import { type DocList, type InviteState, ONBOARDING_LINK, rolePages, type StaffGrant, type StaffInvite, staffPeople, type StaffRole } from "@orbit/contract";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../api";
 import { Alert, Badge, Container, day, PageHeader, phone, ui } from "../../ui";
-import { Act } from "../act";
-import { confirmGrant, endGrant, inviteStaff, retireRole, saveRole, withdrawInvite } from "../actions";
+import { Act, Copy } from "../act";
+import { confirmGrant, endGrant, retireRole, saveRole, withdrawInvite } from "../actions";
+import { Invite } from "./invite";
 import { PagesField } from "./pages-field";
+import { People } from "./people";
 
-// Orbit's staff (Roles flow; API: /galaxy/staff and /galaxy/staff/roles), for holders of Staff. Each person holds roles,
-// and a role is a set of HQ pages, each its own permission. Only the platform owner makes, edits and retires roles; an edit reaches every
-// holder at once, and a role is retired once nobody holds it. An add starts once another holder of Staff confirms it,
-// never the one who added it nor the person; the platform owner's own adds start at once. Taking a role away is at once.
-// Someone new is invited by phone or email (PR 8): their roles are added that way once they've signed the papers picked.
+// Orbit's staff (Roles flow; API: /galaxy/staff and /galaxy/staff/roles), for holders of Staff: the one place access is
+// given, changed and taken away (HQ50). Each person holds roles, and a role is a set of HQ pages, each its own
+// permission. Only the platform owner makes, edits and retires roles; an edit reaches every holder at once, and a role is
+// retired once nobody holds it. An add starts once another holder of Staff confirms it, never the one who added it nor
+// the person; the platform owner's own adds start at once. Taking a role away is at once. Someone new is invited by phone
+// or email (PR 8): their roles are added that way once they've signed the papers picked.
 export const metadata: Metadata = { title: "Staff" };
-
-type Grant = StaffGrant;
-
-const permissions = (ps: StaffPage[]) => describePages(ps);
 
 export default function Staff() {
   return (
     <div className={ui.page}>
-      <PageHeader title="Staff" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<PageHeader title="Staff" />}>
         <List />
       </Suspense>
     </div>
   );
 }
+
+// The title, and why there's nothing under it.
+const failed = (message: string) => (
+  <>
+    <PageHeader title="Staff" />
+    <Alert>{message}</Alert>
+  </>
+);
 
 // A role's name and its pages, ticked; for a new role, or one being edited.
 function RoleFields({ role }: { role?: StaffRole }) {
@@ -61,63 +67,75 @@ async function List() {
   // Opening the list is written to the audit log, so it reads only for a real visit, never a link's prefetch.
   await connection();
   const [r, roles, mine, invites, docs] = await Promise.all([
-    read<Grant[]>("/galaxy/staff"),
+    read<StaffGrant[]>("/galaxy/staff"),
     read<StaffRole[]>("/galaxy/staff/roles"),
     me(),
     read<StaffInvite[]>("/galaxy/staff/invites"),
     read<DocList>("/galaxy/documents"),
   ]);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
-  if (!roles.ok) return <Alert>{roles.error.message}</Alert>;
-  if (!invites.ok) return <Alert>{invites.error.message}</Alert>;
-  const papers = docs.ok ? docs.data.documents.filter((d) => d.audience === "staff" && d.publishedId) : [];
+  if (!r.ok) return failed(r.error.message);
+  if (!roles.ok) return failed(roles.error.message);
+  if (!invites.ok) return failed(invites.error.message);
+  const papers = docs.ok ? docs.data.documents.filter((d) => d.audience === "staff" && d.publishedId).map((d) => ({ id: d.publishedId!, title: d.title, version: d.published! })) : [];
   const self = mine.ok ? mine.data.id : null;
   const owner = mine.ok && !!mine.data.staff?.owner;
   const nameOf = (id: string) => (id === self ? "You" : (r.data.find((g) => g.userId === id)?.name ?? "Someone"));
   const waiting = r.data.filter((g) => g.status !== "active");
-  const active = r.data.filter((g) => g.status === "active");
-  // People by role, in the roles' order; a role nobody has started in isn't shown here.
-  const byRole = roles.data.map((role) => ({ role, grants: active.filter((g) => g.role.id === role.id) })).filter((x) => x.grants.length > 0);
   const told = "Everyone with Staff sees this";
+  const openInvite = (i: StaffInvite) => i.state === "invited" || i.state === "accepted";
 
   return (
     <>
+      <PageHeader title="Staff" right={<Invite roles={roles.data} papers={papers} />} />
+      {waiting.length > 0 && (
+        <Container title="Waiting" count={waiting.length}>
+          <table className={ui.table}>
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Role</th>
+                <th>Added by</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {waiting.map((g) => (
+                <tr key={g.id}>
+                  <td>{g.userId === self ? "You" : (g.name ?? "No name yet")}</td>
+                  <td>{g.role.name}</td>
+                  <td>{nameOf(g.addedBy)}</td>
+                  <td>
+                    <div className={ui.row}>
+                      {g.status === "startsLater" && (
+                        <Badge tone="info">Starts {g.startsAt ? <span className="num">{day(g.startsAt)}</span> : "later"}</Badge>
+                      )}
+                      {g.status === "waitingConfirm" && g.addedBy !== self && g.userId !== self && (
+                        <Act label="Confirm" action={confirmGrant} hidden={{ id: g.id }} who={told} />
+                      )}
+                      {/* Not your own: the API refuses it (endRule). */}
+                      {g.userId !== self && <Act label="Cancel" action={endGrant} hidden={{ id: g.id }} who="They and everyone with Staff see this" />}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Container>
+      )}
+
+      <Container title="People" count={staffPeople(r.data).length}>
+        <People grants={r.data} roles={roles.data} self={self} owner={owner} />
+      </Container>
+
       <Container title="Invites" count={invites.data.length}>
-        <Act
-          label="Invite"
-          action={inviteStaff}
-          hidden={{}}
-          who={told}
-          note="Logged. An email address is sent HQ’s link; for a phone number, send them the link below. Their access starts once they’ve signed every paper."
-        >
-          <label>
-            Phone number or email <span className={ui.secondary}>(either works: someone new to Orbit signs up from the link, adding the WhatsApp number their papers are signed with)</span>
-            <input className={ui.input} name="to" required maxLength={254} autoComplete="off" />
-          </label>
-          <fieldset className={ui.row}>
-            <legend className={ui.secondary}>Roles</legend>
-            {roles.data.map((role) => (
-              <label key={role.id} className={ui.row}>
-                <input type="checkbox" name="roleId" value={role.id} /> {role.name} <span className={ui.secondary}>{permissions(role.permissions)}</span>
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className={ui.row}>
-            <legend className={ui.secondary}>Papers to sign first</legend>
-            {papers.length === 0 && <span className={ui.secondary}>No published staff papers yet.</span>}
-            {papers.map((d) => (
-              <label key={d.slug} className={ui.row}>
-                <input type="checkbox" name="documentId" value={d.publishedId!} /> {d.title} <span className={ui.secondary}>version {d.published}</span>
-              </label>
-            ))}
-          </fieldset>
-          <label>
-            Role on the papers <span className={ui.secondary}>(fills {"{{role}}"})</span>
-            <input className={ui.input} name="paperRole" maxLength={120} />
-          </label>
-        </Act>
-        <p className={ui.secondary}>Invited by phone? Send them this link: {ONBOARDING_LINK}</p>
-        {invites.data.length > 0 && (
+        {invites.data.some((i) => openInvite(i) && i.contact.startsWith("+")) && (
+          <p className={ui.secondary}>
+            Invited by phone? Send them this link: <Copy value={ONBOARDING_LINK} />
+          </p>
+        )}
+        {invites.data.length === 0 ? (
+          <p className={ui.secondary}>No invites yet.</p>
+        ) : (
           <table className={ui.table}>
             <thead>
               <tr>
@@ -141,10 +159,10 @@ async function List() {
                   <td>{i.invitedBy.id === self ? "You" : (i.invitedBy.name ?? "Someone")}</td>
                   <td>
                     {INVITE_STATE[i.state]}
-                    {(i.state === "invited" || i.state === "accepted") && <span className={ui.secondary}> until <span className="num">{day(i.expiresAt)}</span></span>}
+                    {openInvite(i) && <span className={ui.secondary}> until <span className="num">{day(i.expiresAt)}</span></span>}
                   </td>
                   <td>
-                    {(i.state === "invited" || i.state === "accepted") && i.user?.id !== self && (
+                    {openInvite(i) && i.user?.id !== self && (
                       <Act label="Withdraw" action={withdrawInvite} hidden={{ id: i.id }} who={told} note="Logged. Papers they haven’t signed are withdrawn with it." />
                     )}
                   </td>
@@ -169,7 +187,7 @@ async function List() {
             {roles.data.map((role) => (
               <tr key={role.id}>
                 <td>{role.name}</td>
-                <td>{permissions(role.permissions)}</td>
+                <td>{rolePages(role.permissions)}</td>
                 <td>{role.holders}</td>
                 {owner && (
                   <td>
@@ -194,70 +212,6 @@ async function List() {
         )}
       </Container>
 
-      {waiting.length > 0 && (
-        <Container title="Waiting" count={waiting.length}>
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Role</th>
-                <th>Added by</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {waiting.map((g) => (
-                <tr key={g.id}>
-                  <td>{g.userId === self ? "You" : (g.name ?? "No name yet")}</td>
-                  <td>
-                    {g.role.name} <span className={ui.secondary}>{permissions(g.role.permissions)}</span>
-                  </td>
-                  <td>{nameOf(g.addedBy)}</td>
-                  <td>
-                    {g.status === "waitingConfirm" ? (
-                      <Badge tone="info">Waiting to be confirmed</Badge>
-                    ) : (
-                      <Badge tone="warning">Starts {g.startsAt ? <span className="num">{day(g.startsAt)}</span> : "later"}</Badge>
-                    )}
-                  </td>
-                  <td>
-                    <div className={ui.row}>
-                      {g.status === "waitingConfirm" && g.addedBy !== self && g.userId !== self && (
-                        <Act label="Confirm" action={confirmGrant} hidden={{ id: g.id }} who={told} />
-                      )}
-                      <Act label="Cancel" action={endGrant} hidden={{ id: g.id }} who={told} />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Container>
-      )}
-
-      {byRole.map(({ role, grants }) => (
-        <Container key={role.id} title={role.name} count={grants.length}>
-          <table className={ui.table}>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Since</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {grants.map((g) => (
-                <tr key={g.id}>
-                  <td>{g.userId === self ? "You" : (g.name ?? "No name yet")}</td>
-                  <td className="num">{g.startsAt ? day(g.startsAt) : "–"}</td>
-                  <td>{g.userId !== self && <Act label="Take away" action={endGrant} hidden={{ id: g.id }} who="They and everyone with Staff see this" />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Container>
-      ))}
       <p className={ui.secondary}>The platform owner has every page and isn’t listed.</p>
     </>
   );

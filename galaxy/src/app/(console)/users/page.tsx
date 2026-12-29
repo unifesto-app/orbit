@@ -1,4 +1,3 @@
-import type { StaffRole } from "@orbit/contract";
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -7,8 +6,8 @@ import { Alert, PageHeader, ui } from "../../ui";
 import { notFound } from "next/navigation";
 import { type Listing, PeopleSearch } from "./search";
 
-// Users (Galaxy flow, People; API: GET /galaxy/people, suspend, lift). Holders of People see every account and search
-// by name, phone or email; holders of Staff alone search by exact phone or email, to give someone access.
+// Users (Galaxy flow, People; API: GET /galaxy/people, suspend, lift), for holders of Users: every account, and a search
+// by name, phone or email. Staff access is given on Staff, not here (HQ50).
 export const metadata: Metadata = { title: "Users" };
 
 export default function Users({ searchParams }: PageProps<"/users">) {
@@ -25,20 +24,14 @@ export default function Users({ searchParams }: PageProps<"/users">) {
 async function Body({ searchParams }: Pick<PageProps<"/users">, "searchParams">) {
   await connection(); // the list is written to the audit log: never for a prefetch
   const r = await me();
-  const pages = r.ok ? [...(r.data.staff?.pages ?? [])] : [];
-  // Holders of Users list and search; holders of Staff alone search, to give someone access. Anyone else: not found.
-  if (!pages.includes("users") && !pages.includes("staff")) notFound();
+  if (r.ok && !r.data.staff?.pages.includes("users")) notFound();
   const raw = (await searchParams).page;
   const page = Array.isArray(raw) ? raw[0] : raw; // the API answers page 1 for anything it can't read
-  const [list, roles] = await Promise.all([
-    pages.includes("users") ? read<Listing>(`/galaxy/people?page=${encodeURIComponent(page ?? "1")}`) : null,
-    pages.includes("staff") ? read<StaffRole[]>("/galaxy/staff/roles") : null, // what Give access offers
-  ]);
+  const list = await read<Listing>(`/galaxy/people?page=${encodeURIComponent(page ?? "1")}`);
   return (
     <>
-      {list && !list.ok && <Alert>{list.error.message}</Alert>}
-      {roles && !roles.ok && <Alert>{roles.error.message}</Alert>}
-      <PeopleSearch pages={pages} self={r.ok ? r.data.id : null} list={list?.ok ? list.data : null} roles={roles?.ok ? roles.data : []} />
+      {!list.ok && <Alert>{list.error.message}</Alert>}
+      <PeopleSearch self={r.ok ? r.data.id : null} list={list.ok ? list.data : null} />
     </>
   );
 }

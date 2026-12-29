@@ -250,10 +250,23 @@ export async function setEventActs(_: Done, f: FormData) {
 }
 
 // ─── Staff ───
-export async function grantRoles(_: Done, f: FormData) {
-  const roleIds = f.getAll("roleId").map(String);
-  if (!roleIds.length) return { error: "Pick at least one role." };
-  return run("POST", "/galaxy/staff/grants", { userId: text(f, "userId"), roleIds, reason: text(f, "reason") });
+// What Change roles showed as changing: the grants to end and the roles to add, never the whole set, so a role someone
+// else gave meanwhile isn't ended. Ends go first, so a save that stops halfway never leaves someone with more than was
+// meant; the page then reads again and the panel shows only what's left.
+export async function changeRoles(_: Done, f: FormData): Promise<Done> {
+  const add = list(f, "add", isId), end = list(f, "end", isId);
+  if (!add || !end) return BROKEN;
+  if (!add.length && !end.length) return { error: "Tick or untick a role first." };
+  const reason = text(f, "reason");
+  for (const id of end) {
+    const r = await galaxy("DELETE", `/galaxy/staff/grants/${encodeURIComponent(id)}`, { reason });
+    if (r.ok || r.error.error === "notOpen") continue; // ended already is done
+    refresh();
+    return { error: r.error.message };
+  }
+  const r = add.length ? await galaxy("POST", "/galaxy/staff/grants", { userId: text(f, "userId"), roleIds: add, reason }) : null;
+  refresh();
+  return r && !r.ok ? { error: r.error.message } : { ok: Date.now() };
 }
 // Roles are the platform owner's to make, edit and retire; the API refuses anyone else.
 const role = (f: FormData) => ({ name: text(f, "name"), permissions: f.getAll("permission").map(String), reason: text(f, "reason") });

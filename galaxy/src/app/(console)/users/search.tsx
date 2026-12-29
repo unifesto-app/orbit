@@ -1,26 +1,25 @@
 "use client";
 
-import { describePages, type GalaxyPeople, type StaffRole } from "@orbit/contract";
+import type { GalaxyPeople } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useEffectEvent } from "react";
 import { Alert, Badge, Container, day, Pages, phone, ui } from "../../ui";
 import { LiveSearch, sendKeeping } from "../../live-search";
 import { Act } from "../act";
-import { grantRoles, liftPerson, type Person, searchPeople, suspendPerson } from "../actions";
+import { liftPerson, type Person, searchPeople, suspendPerson } from "../actions";
 
 export type Listing = GalaxyPeople;
 
 // The Users page: every account a page at a time (read by the server, so only the page number is in the address), and
 // the search above it. The search is a Server Action held on this page, so nothing typed goes in the address; while it
 // has results they stand in for the list. After an action the same search runs again, so the row shows what changed.
-export function PeopleSearch({ pages, self, list, roles }: { pages: string[]; self: string | null; list: Listing | null; roles: StaffRole[] }) {
+export function PeopleSearch({ self, list }: { self: string | null; list: Listing | null }) {
   const [found, search] = useActionState(searchPeople, { q: "" });
   const run = (q: string) => {
     const f = new FormData();
     f.set("q", q);
     startTransition(() => search(f));
   };
-  const table = { pages, self, roles };
   // Next keeps a page kept, hidden, when you leave it (cacheComponents), and runs its effects again when you come back:
   // search again then, so a person suspended on their page meanwhile doesn't still show Active here.
   const again = useEffectEvent(() => {
@@ -37,12 +36,12 @@ export function PeopleSearch({ pages, self, list, roles }: { pages: string[]; se
       <Alert>{found.error}</Alert>
       {found.people ? (
         <Container title="Search results" count={found.people.length}>
-          {found.people.length === 0 ? <p className={ui.secondary}>Nobody matches.</p> : <PeopleTable people={found.people} {...table} onDone={() => run(found.q)} />}
+          {found.people.length === 0 ? <p className={ui.secondary}>Nobody matches.</p> : <PeopleTable people={found.people} self={self} onDone={() => run(found.q)} />}
         </Container>
       ) : (
         list && (
           <Container title="All users" count={list.total}>
-            <PeopleTable people={list.people} {...table} />
+            <PeopleTable people={list.people} self={self} />
             <Pages path="/users" {...list} />
           </Container>
         )
@@ -51,7 +50,7 @@ export function PeopleSearch({ pages, self, list, roles }: { pages: string[]; se
   );
 }
 
-export function PeopleTable({ people, pages, self, roles, onDone }: { people: Person[]; pages: string[]; self: string | null; roles: StaffRole[]; onDone?: () => void }) {
+export function PeopleTable({ people, self, onDone }: { people: Person[]; self: string | null; onDone?: () => void }) {
   return (
     <table className={ui.table}>
       <thead>
@@ -68,20 +67,16 @@ export function PeopleTable({ people, pages, self, roles, onDone }: { people: Pe
         {people.map((p) => (
           <tr key={p.id}>
             <td>
-              {pages.includes("users") ? (
-                // No prefetch: opening a person's page is written to the audit log.
-                <Link href={`/users/${p.id}`} prefetch={false}>
-                  {p.name ?? "No name yet"}
-                </Link>
-              ) : (
-                (p.name ?? "No name yet")
-              )}
+              {/* No prefetch: opening a person's page is written to the audit log. */}
+              <Link href={`/users/${p.id}`} prefetch={false}>
+                {p.name ?? "No name yet"}
+              </Link>
             </td>
             <td className={p.phone ? "num" : undefined}>{p.phone ? phone(p.phone) : "–"}</td>
             <td>{p.email ?? "–"}</td>
             <td className="num">{day(p.since)}</td>
             <td>{p.suspended ? <Badge tone="error">Suspended</Badge> : <Badge tone="success">Active</Badge>}</td>
-            <td>{p.id === self ? <span className={ui.secondary}>You</span> : <PersonActions person={p} pages={pages} roles={roles} onDone={onDone} />}</td>
+            <td>{p.id === self ? <span className={ui.secondary}>You</span> : <PersonActions person={p} onDone={onDone} />}</td>
           </tr>
         ))}
       </tbody>
@@ -89,35 +84,16 @@ export function PeopleTable({ people, pages, self, roles, onDone }: { people: Pe
   );
 }
 
-// Suspend or lift (People), and Give access (Staff). The person's id comes from the row or page, never from a link.
-// `stack` lays them one under another, as on a page's Actions; a table row keeps them side by side.
-export function PersonActions({ person: p, pages, roles, onDone, stack }: { person: Person; pages: string[]; roles: StaffRole[]; onDone?: () => void; stack?: boolean }) {
-  return (
-    <div className={stack ? ui.page : ui.row}>
-      {pages.includes("users") &&
-        (p.suspended ? (
-          <Act label="Lift suspension" action={liftPerson} hidden={{ id: p.id }} who="They see this" onDone={onDone} />
-        ) : (
-          <Act label="Suspend" action={suspendPerson} hidden={{ id: p.id }} who="They see this" onDone={onDone}>
-            <label>
-              Until <span className={ui.secondary}>(empty closes the account for good)</span>
-              <input className={ui.input} type="date" name="until" />
-            </label>
-          </Act>
-        ))}
-      {pages.includes("staff") && (
-        <Act label="Give access" action={grantRoles} hidden={{ userId: p.id }} who="Everyone with Staff sees this">
-          <fieldset className={ui.row}>
-            <legend className={ui.secondary}>Roles</legend>
-            {roles.map((r) => (
-              <label key={r.id} className={ui.row}>
-                <input type="checkbox" name="roleId" value={r.id} /> {r.name}{" "}
-                <span className={ui.secondary}>{describePages(r.permissions)}</span>
-              </label>
-            ))}
-          </fieldset>
-        </Act>
-      )}
-    </div>
+// Suspend or lift (Users). The person's id comes from the row or page, never from a link.
+export function PersonActions({ person: p, onDone }: { person: Person; onDone?: () => void }) {
+  return p.suspended ? (
+    <Act label="Lift suspension" action={liftPerson} hidden={{ id: p.id }} who="They see this" onDone={onDone} />
+  ) : (
+    <Act label="Suspend" action={suspendPerson} hidden={{ id: p.id }} who="They see this" onDone={onDone}>
+      <label>
+        Until <span className={ui.secondary}>(empty closes the account for good)</span>
+        <input className={ui.input} type="date" name="until" />
+      </label>
+    </Act>
   );
 }

@@ -4,9 +4,30 @@ import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
 import { dropKey, type Keyed, keyFor, keyTarget } from "../../key";
 import { REPEAT } from "@orbit/contract";
+import { Icon } from "../icons";
+import { sendKeeping } from "../live-search";
 import { ui } from "../ui";
 import type { Done } from "./actions";
 import styles from "./act.module.css";
+
+// A risky action on its way, and its answer. `onOk` runs once the API has made the change, never on a repeat.
+function useAct(action: (prev: Done, form: FormData) => Promise<Done>, onOk: () => void, keyed?: Keyed) {
+  const [state, submit, pending] = useActionState(async (prev: Done, f: FormData): Promise<Done> => {
+    try {
+      const d = await action(prev, f);
+      if (keyed && (d.ok || d.code === "keyUsed")) dropKey(keyTarget(keyed, f)); // spent: the next press is a new one
+      return d;
+    } catch (e) {
+      unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
+      return { error: "Couldn't reach Orbit. Try again." };
+    }
+  }, {});
+  const ok = useEffectEvent(onOk);
+  useEffect(() => {
+    if (state.ok && !state.repeat) ok();
+  }, [state.ok, state.repeat]);
+  return [state, submit, pending] as const;
+}
 
 // One risky action: a button that opens its form, any fields of its own, the reason (which the other side sees) and
 // the action itself. It closes once the API has made the change; the API's message shows when it says no. `onDone`
@@ -40,22 +61,14 @@ export function Act({
   title?: string; // what it acts on, where several buttons say the same: heads the open form and names both buttons
 }) {
   const box = useRef<HTMLDetailsElement>(null);
-  const [state, submit, pending] = useActionState(async (prev: Done, f: FormData): Promise<Done> => {
-    try {
-      const d = await action(prev, f);
-      if (keyed && (d.ok || d.code === "keyUsed")) dropKey(keyTarget(keyed, f)); // spent: the next press is a new one
-      return d;
-    } catch (e) {
-      unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
-      return { error: "Couldn't reach Orbit. Try again." };
-    }
-  }, {});
-  const done = useEffectEvent(() => onDone?.());
-  useEffect(() => {
-    if (!state.ok || state.repeat) return;
-    if (box.current) box.current.open = false;
-    done();
-  }, [state.ok]);
+  const [state, submit, pending] = useAct(
+    action,
+    () => {
+      if (box.current) box.current.open = false;
+      onDone?.();
+    },
+    keyed,
+  );
   // Off while the action is on its way: it can't be called back. Closed from inside, so focus goes back to the button that opened it rather than being lost with the form.
   const notNow = () => {
     if (!box.current) return;
@@ -107,6 +120,101 @@ export function Act({
         </div>
       </form>
     </details>
+  );
+}
+
+// A risky action with more to fill in than fits under its button (Staff's Change roles and Invite): the same form as Act's
+// in a side panel, a sheet on a phone. Rendered while it's open, so it opens fresh each time; `onClose` drops it. The
+// title and the foot stay put and `children` scroll between them, the reason after them, or in the foot with
+// `reasonBelow`. `line` says what the press will do. The browser traps the focus, gives it back and takes Esc.
+export function Panel({
+  title,
+  label,
+  action,
+  ready,
+  line,
+  reasonBelow,
+  children,
+  onClose,
+}: {
+  title: string;
+  label: string;
+  action: (prev: Done, form: FormData) => Promise<Done>;
+  ready: boolean; // its own fields are filled; the reason is checked here
+  line: ReactNode;
+  reasonBelow?: boolean;
+  children: ReactNode;
+  onClose: () => void;
+}) {
+  const box = useRef<HTMLDialogElement>(null);
+  const pressed = useRef(false); // the press began on the backdrop: text dragged over the edge to select it closes nothing
+  const [reason, setReason] = useState("");
+  const close = () => box.current?.close(); // its close event calls onClose
+  const [state, submit, pending] = useAct(action, close);
+  // Closed on the way out as well: Next keeps a page left with Back, hidden, and an open one would hold the page over it.
+  useEffect(() => {
+    const d = box.current;
+    d?.showModal();
+    return () => d?.close();
+  }, []);
+  const why = (
+    <label className={styles.label}>
+      Reason
+      <textarea name="reason" className={styles.reason} rows={2} required minLength={3} maxLength={500} placeholder="Why this changes" value={reason} onChange={(e) => setReason(e.target.value)} />
+    </label>
+  );
+
+  return (
+    <dialog
+      ref={box}
+      className={styles.panel}
+      aria-label={title}
+      onClose={(e) => {
+        if (!e.currentTarget.open) onClose(); // open again already: React's second run of the effect in development
+      }}
+      onCancel={(e) => {
+        if (pending) e.preventDefault(); // on its way: it can't be called back
+      }}
+      onMouseDown={(e) => {
+        pressed.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (pressed.current && e.target === e.currentTarget && !pending) close();
+      }}
+    >
+      {/* sendKeeping: a refusal keeps what was typed and ticked. */}
+      <form action={submit} onSubmit={sendKeeping(submit)}>
+        <div className={styles.panelHead}>
+          <h2>{title}</h2>
+          <button type="button" className={styles.close} aria-label="Close" onClick={close} disabled={pending}>
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className={styles.panelBody}>
+          {children}
+          {!reasonBelow && why}
+        </div>
+        <div className={styles.panelFoot}>
+          {reasonBelow && why}
+          <p role="status" className={`${ui.secondary} ${styles.note}`}>
+            {line}
+          </p>
+          {state.error && (
+            <p role="alert" className={styles.alert}>
+              {state.error}
+            </p>
+          )}
+          <div className={ui.row}>
+            <button className={`${ui.btn} ${ui.primary}`} disabled={pending || !ready || reason.trim().length < 3}>
+              {label}
+            </button>
+            <button type="button" className={ui.btnLink} onClick={close} disabled={pending}>
+              Not now
+            </button>
+          </div>
+        </div>
+      </form>
+    </dialog>
   );
 }
 
