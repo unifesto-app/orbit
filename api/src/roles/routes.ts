@@ -1072,7 +1072,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
 
   // ---------- Galaxy: People ----------
   const peopleOnly = requirePage(db, now, "users");
-  // Holders of Staff search too: the HQ app's Search, and its builds from before HQ50, which give access from Users.
+  // Holders of Staff search too, for HQ app builds from before HQ50, which give access from Users.
   const peopleOrStaff = requirePage(db, now, "users", "staff");
   // GET /galaxy/people?q=: by exact phone or email, or by name; without q, every account, newest first (People only).
   // Contacts show in full to holders of Users, masked to holders of Staff alone. Every read is logged, by ids only.

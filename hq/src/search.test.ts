@@ -53,12 +53,6 @@ test('a phone or email: People and Bookings by person, never Hosts or by event',
   assert.deepEqual(paths(all, 'riya@example.com'), ['/galaxy/people?q=riya%40example.com', '/galaxy/bookings?person=riya%40example.com']);
 });
 
-test('Staff alone finds people by an exact contact, never by name', () => {
-  assert.deepEqual(paths(staff(['staff']), '9876543210'), ['/galaxy/people?q=9876543210']);
-  assert.deepEqual(paths(staff(['staff']), 'Riya'), []);
-  assert.deepEqual(kindsFor(staff(['staff'])), ['people']);
-});
-
 test('a Razorpay id reads Payments only, and only with Money', () => {
   assert.deepEqual(paths(staff(['people', 'hosts', 'money']), 'pay_N8x2LqT4'), ['/galaxy/money/payments?q=pay_N8x2LqT4']);
   assert.deepEqual(paths(staff(['people', 'hosts']), 'pay_N8x2LqT4'), []);
@@ -128,7 +122,6 @@ test('recents never keep a phone, an email or an id: only names and Razorpay ids
 
 test('no read says why: too short, or their access can’t search it', () => {
   assert.equal(why(staff(['people']), 'ri'), 'short');
-  assert.equal(why(staff(['staff']), 'Riya'), 'access'); // Staff alone: exact contacts only
   assert.equal(why(staff(['hosts']), 'riya@example.com'), 'access');
   assert.equal(why(staff(['money']), '9876543210'), 'access'); // by person needs People
   assert.equal(why(staff(['people']), 'pay_1'), 'access');
