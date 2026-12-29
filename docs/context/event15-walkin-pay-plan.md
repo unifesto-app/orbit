@@ -1,6 +1,6 @@
 # EVENT15: a walk-in pays at the door on their own phone
 
-Covers B13 and H11.6. Status: **waiting for the owner**, 30 Dec 2026. No feature code yet. The take is Take 28 on the Event
+Covers B13 and H11.6. Status: **approved with every default**, 30 Dec 2026, with Take 28. The take is on the Event
 Partner canvas (https://claude.ai/artifact/2TvNLdikrfTNuGJ9Si8smR).
 
 ## Today
