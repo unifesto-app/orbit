@@ -132,6 +132,10 @@ export async function unpublishEvent(_: Done, f: FormData) {
 export async function cancelEvent(_: Done, f: FormData) {
   return run("POST", `/galaxy/events/${path(f, "id")}/cancel`, { reason: text(f, "reason") });
 }
+// A question the host asks at booking (EVENT18) goes, with every answer to it; logged, and nobody is told.
+export async function removeQuestion(_: Done, f: FormData) {
+  return run("POST", `/galaxy/events/${path(f, "id")}/questions/${path(f, "questionId")}/remove`, { reason: text(f, "reason") });
+}
 // Promote adds the event's link to App content's Promoted list (or takes it out), saved as that page saves it: the whole
 // list, with when it was read, so a change made since is refused. Needs Platform as well as Hosts.
 export async function promoteEvent(_: Done, f: FormData) {

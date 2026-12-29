@@ -567,6 +567,34 @@
   display: none;
 }
 
+/* ── Answers (EVENT18): two questions across, one on a narrow screen; a choice its label, bar and count ── */
+.answers {
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 48px 80px;
+  align-items: start;
+}
+
+.asked {
+  overflow-wrap: anywhere;
+}
+
+.tally {
+  min-height: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 40px;
+  align-items: center;
+  gap: 16px;
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+.tally > :last-child {
+  text-align: right;
+}
+
 /* ── Door (WEB18): in the page's order the count, Still to come, Last in (reading and Tab order at every width); wide,
    Last in sits under the count, Still to come beside both ── */
 .door {
@@ -662,6 +690,10 @@
 }
 
 @media (max-width: 860px) {
+  .answers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .door {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
