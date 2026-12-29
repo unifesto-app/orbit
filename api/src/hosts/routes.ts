@@ -6,14 +6,16 @@ import {
   VerifyHost,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refundRequests, refunds, stationClaims, stations, teamRoles, users, venues } from "../db/schema.ts";
+import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refundRequests, refunds, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, isUuid, maybeSignedIn, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { demoHost, isReview, realHost, seesDemo } from "../auth/review.ts";
 import { lovesOf } from "../events/public.ts";
+import { UNPUBLISHED } from "../events/rules.ts";
 import { agreementOf } from "../sign/routes.ts";
+import { asksOf, keepsHold } from "../slots/asks.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
 
 // Hosts without events: profile, owner status, follows and the public read, and Galaxy's host tools
@@ -40,8 +42,9 @@ export async function sayStaff(
 
 // What stands between the owner and pausing or archiving (pause and archive's `busy`, and GET /hosts/:id/closing):
 // published events with a confirmed booking that haven't ended, a venue's paid slot bookings still ahead (checked in
-// and not ended is someone playing now; a hold paid after the pause is refused and refunded, slots/hold.ts), refunds
-// not yet processed and refund asks not yet answered (B9), and payouts asked for. Each kind of booking gives its three soonest; the merge keeps three.
+// and not ended is someone playing now; a hold paid after the pause is refused and refunded, slots/hold.ts), the
+// published events it holds hours for (API25; its own booked ones are counted already, an archived host's never), refunds not yet processed
+// and refund asks not yet answered (B9), and payouts asked for. Each kind of booking gives its three soonest; the merge keeps three.
 export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<HostClosing> {
   const ev = and(eq(events.hostId, hostId), eq(events.status, "published"), gt(events.endsAt, now));
   const evFirst = await q
@@ -66,6 +69,18 @@ export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<
     .orderBy(asc(stationClaims.startsAt), asc(stationClaims.id))
     .limit(3);
   const [slAll] = await q.select({ n: count(), last: max(stationClaims.endsAt) }).from(stationClaims).innerJoin(stations, eq(stations.id, stationClaims.stationId)).where(sl);
+  const held = and(
+    eq(venueAsks.venueHostId, hostId), eq(venueAsks.status, "held"), keepsHold, gt(events.endsAt, now),
+    or(ne(events.hostId, hostId), sql`not exists (select 1 from ${bookings} where ${bookings.eventId} = ${events.id} and ${bookings.status} = 'confirmed')`),
+  );
+  const heldFirst = await q
+    .select({ id: venueAsks.id, name: events.title, startsAt: venueAsks.startsAt, endsAt: venueAsks.endsAt, booked: sql<number>`jsonb_array_length(${venueAsks.units})` })
+    .from(venueAsks)
+    .innerJoin(events, eq(events.id, venueAsks.eventId))
+    .where(held)
+    .orderBy(asc(venueAsks.startsAt), asc(venueAsks.id))
+    .limit(3);
+  const [heldAll] = await q.select({ n: count(), last: max(venueAsks.endsAt) }).from(venueAsks).innerJoin(events, eq(events.id, venueAsks.eventId)).where(held);
   const [rf] = await q
     .select({ n: count() })
     .from(refunds)
@@ -81,13 +96,13 @@ export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<
     .select({ n: count(), sum: sql<number>`coalesce(sum(${payouts.amountPaise}), 0)`.mapWith(Number) })
     .from(payouts)
     .where(and(eq(payouts.hostId, hostId), eq(payouts.status, "requested")));
-  const all = [...evFirst.map((b) => ({ kind: "event" as const, ...b, startsAt: b.startsAt! })), ...slFirst.map((b) => ({ kind: "slot" as const, ...b }))]
+  const all = [...evFirst.map((b) => ({ kind: "event" as const, ...b, startsAt: b.startsAt! })), ...[...slFirst, ...heldFirst].map((b) => ({ kind: "slot" as const, ...b }))]
     .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
     .slice(0, 3);
   // The statements don't share a snapshot: a cancel between a first-three read and its count could leave the count short.
   // Never fewer than were listed, so `more` stays at 0 or above and what's listed stays busy.
-  const n = Math.max(evAll!.n + slAll!.n, all.length);
-  const last = [evAll!.last, slAll!.last].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
+  const n = Math.max(evAll!.n + slAll!.n + heldAll!.n, all.length);
+  const last = [evAll!.last, slAll!.last, heldAll!.last].filter((d): d is Date => !!d).sort((a, b) => b.getTime() - a.getTime())[0];
   const blockers = { bookings: n, refunds: rf!.n + ra!.n, payouts: po!.n };
   return {
     busy: isBusy(blockers),
@@ -97,6 +112,26 @@ export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<
     refunds: rf!.n + ra!.n,
     payout: po!.n ? { amountPaise: po!.sum, count: po!.n } : null,
   };
+}
+
+// API25: while a host was archived its venue could let its live event's hold go, or close. Restored, such an event is a
+// draft again, not on sale at a venue that isn't holding it. Nobody has a ticket: archive refuses while one is confirmed,
+// and an archived host's events take no booking (seatCheck's `openable`); money still landing on an older order goes back.
+// Locks: the host (the caller's), its events, then their venues' hosts (shared, as publish does), so a release or a
+// venue's pause at the same moment is either seen here or sees the live event.
+async function dropUnheld(tx: Tx, hostId: string, at: Date) {
+  const live = await tx
+    .select({ id: events.id, venueHostId: events.venueHostId })
+    .from(events)
+    .where(and(eq(events.hostId, hostId), eq(events.status, "published"), gt(events.endsAt, at), isNotNull(events.venueHostId), isNull(events.seriesId)))
+    .orderBy(asc(events.id))
+    .for("update");
+  if (!live.length) return;
+  const asked = await asksOf(tx, live.map((e) => e.id));
+  const venueHosts = await tx.select({ id: hosts.id, status: hosts.status }).from(hosts).where(inArray(hosts.id, live.map((e) => e.venueHostId!))).orderBy(asc(hosts.id)).for("share");
+  const open = new Set(venueHosts.filter((v) => v.status === "live").map((v) => v.id));
+  const drop = live.filter((e) => !open.has(e.venueHostId!) || asked.get(e.id)?.ask?.status !== "held").map((e) => e.id);
+  if (drop.length) await tx.update(events).set({ ...UNPUBLISHED, updatedAt: at }).where(inArray(events.id, drop));
 }
 
 export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps) {
@@ -207,20 +242,22 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   // (bookings.ts seatCheck) and a slot hold too (slots/hold.ts), so one mid-flight is waited for and counted, and one
   // after waits and finds the host no longer live. FOR UPDATE, not NO KEY UPDATE, so a payout ask already inserting (its
   // row points at the host) is waited for and counted. An ask that starts after finds the host closed: askPayout reads it
-  // again under the host's lock (payments/galaxy.ts).
+  // again under the host's lock (payments/galaxy.ts). Restore counts nothing, so it takes NO KEY UPDATE, which staff
+  // writing an audit row under an event's lock don't wait for.
   for (const action of ["pause", "resume", "archive", "restore"] as Action[])
     app.post(`/hosts/:id/${action}`, auth, async (c) => {
       const t = await teamOf(db, c.req.param("id"), c.var.user.id);
       if (!t || t.host.ownerId !== c.var.user.id) return nothing(c);
       const { host } = t;
       const done = await db.transaction(async (tx) => {
-        const [cur] = await tx.select().from(hosts).where(eq(hosts.id, host.id)).for("update");
+        const [cur] = await tx.select().from(hosts).where(eq(hosts.id, host.id)).for(action === "restore" ? "no key update" : "update");
         if (cur!.ownerId !== c.var.user.id) return "gone" as const;
         const closing = action === "pause" || action === "archive" ? await closingOf(tx, host.id, at()) : null;
         const blockers = closing ? { bookings: closing.bookings.length + closing.more, refunds: closing.refunds, payouts: closing.payout?.count ?? 0 } : { bookings: 0, refunds: 0, payouts: 0 };
         const ok = statusRule(cur!.status, action, blockers);
         if (!ok.ok) return { error: ok.error, status: cur!.status, closing };
         await tx.update(hosts).set({ status: ok.to, updatedAt: at() }).where(eq(hosts.id, host.id));
+        if (action === "restore") await dropUnheld(tx, host.id, at());
         return { to: ok.to, name: cur!.name };
       });
       if (done === "gone") return nothing(c);

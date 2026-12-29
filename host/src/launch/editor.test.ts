@@ -69,6 +69,11 @@ test('the line over Publish names what PUBLISH_MISSING says is left, in its orde
   const atVenue = { ...e, poster: 'p', place: { venue: 'Kickoff Arena', address: 'Plot 9', area: 'Gachibowli', city: 'Hyderabad', lat: null, lng: null, placeId: null } };
   assert.deepEqual(missingOf({ ...atVenue, venueAsk: ask }, 1, now), ['venue']);
   assert.deepEqual(missingOf({ ...atVenue, venueAsk: { ...ask, status: 'held' } }, 1, now), []);
+  // The API's own word wins over the text; without it (above) the text decides.
+  const moved = { ...atVenue, place: { ...atVenue.place, address: 'Plot 9A' } };
+  assert.deepEqual(missingOf({ ...moved, venueAsk: ask }, 1, now), []);
+  assert.deepEqual(missingOf({ ...moved, venueAsk: ask, venueWaits: true }, 1, now), ['venue']);
+  assert.deepEqual(missingOf({ ...atVenue, venueAsk: ask, venueWaits: false }, 1, now), []);
   assert.equal(leftLine(['venue']), 'Add the venue’s yes to publish');
   const later = Date.parse('2026-12-13T00:00:00Z');
   assert.ok(datePassed(e, later) && !datePassed(e, now) && !datePassed(bare, later));
