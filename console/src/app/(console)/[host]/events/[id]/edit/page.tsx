@@ -100,7 +100,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "par
         fees={money?.ok ? { plan: money.data.plan, feeIncluded: money.data.feeIncluded } : null}
         money={money?.ok ? money.data.events.find((x) => x.eventId === id) : undefined}
         missing={events?.ok ? (events.data.drafts.find((x) => x.id === id)?.missing ?? null) : null}
-        seriesRows={e.series && events?.ok ? [...events.data.upcoming, ...events.data.past].filter((x) => x.series?.id === e.series!.id) : null}
+        seriesRows={e.series && events?.ok ? [...events.data.drafts, ...events.data.upcoming, ...events.data.past].filter((x) => x.series?.id === e.series!.id) : null}
         places={places?.ok ? places.data.places : []}
         now={now}
       />
