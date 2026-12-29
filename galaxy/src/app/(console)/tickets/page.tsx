@@ -10,21 +10,25 @@ import { PmHeader } from "./tabs";
 // same board as "orbit-pm" (api/src/pm/mcp.ts).
 export const metadata: Metadata = { title: "Tickets" };
 
-export default function PmBoardPage() {
+// ?mine=1, the Dashboard's link: opens on Mine.
+type Search = Promise<{ mine?: string }>;
+
+export default function PmBoardPage({ searchParams }: { searchParams: Search }) {
   return (
     <div className={ui.page}>
       <PmHeader current="board" />
       <Suspense fallback={null}>
-        <Load />
+        <Load search={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Load() {
-  const [r, viewer] = await Promise.all([read<PmBoard>("/galaxy/pm/board"), me()]);
+async function Load({ search }: { search: Search }) {
+  const [r, viewer, { mine }] = await Promise.all([read<PmBoard>("/galaxy/pm/board"), me(), search]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   // Overdue is by India's date.
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
-  return <Board {...r.data} today={today} me={viewer.ok ? viewer.data.id : ""} />;
+  // Keyed, so following the link again ticks Mine again.
+  return <Board key={mine} justMine={mine === "1"} {...r.data} today={today} me={viewer.ok ? viewer.data.id : ""} />;
 }

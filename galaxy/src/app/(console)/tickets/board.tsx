@@ -26,13 +26,13 @@ export const PRIORITY_NAMES: Record<PmPriority, string> = { low: "Low", normal: 
 const FLOW: PmStatus[] = ["PLANNED", "NEXT", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE"];
 const SHELVED: PmStatus[] = ["PARKED", "DROPPED"];
 
-export function Board({ tracks, tasks, staff, teams, today, me }: PmBoard & { today: string; me: string }) {
+export function Board({ tracks, tasks, staff, teams, today, me, justMine }: PmBoard & { today: string; me: string; justMine: boolean }) {
   const router = useRouter();
   const [shown, move] = useOptimistic(tasks, (all, m: { key: string; status: PmStatus }) => all.map((t) => (t.key === m.key ? { ...t, status: m.status } : t)));
   const [q, setQ] = useState("");
   const [track, setTrack] = useState<string | null>(null);
   const [shelved, setShelved] = useState(false);
-  const [mine, setMine] = useState(false);
+  const [mine, setMine] = useState(justMine);
   const [error, setError] = useState<string>();
   const [said, setSaid] = useState(""); // read out by screen readers after a move
   const [open, setOpen] = useState<string | null>(null); // a task key, or "" for a new task

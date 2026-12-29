@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { me, read } from "../../api";
-import { waitingOn } from "../../waiting";
+import { hasQueue, waitingOn } from "../../waiting";
 import { Alert, PageHeader, ui } from "../ui";
 import { Card, Gauge, type Num, Numbers } from "./board";
 import { Audience, DayArea } from "./dashboard";
@@ -106,7 +106,7 @@ async function Body() {
       before: revenue.prevWeek,
       line: (
         <>
-          <span className="num">{inr(revenue.orbitWeek)}</span> of it Orbit’s fees
+          By buyers, <span className="num">{inr(revenue.orbitWeek)}</span> of it Orbit’s fees
         </>
       ),
       href: "/money/payments",
@@ -114,7 +114,11 @@ async function Body() {
   if (staff) week.push({ value: n(staff.active), label: "Staff", line: "with access", href: "/staff" });
 
   if (!people && !week.length && !waiting.length)
-    return <p className={ui.secondary}>Nothing here for your access yet: the Dashboard shows each page’s numbers to those who hold it.</p>;
+    return (
+      <p className={ui.secondary}>
+        {hasQueue(r.data.waiting) ? "Nothing is waiting on you." : "Nothing here for your access yet: the Dashboard shows each page’s numbers to those who hold it."}
+      </p>
+    );
 
   return (
     <div className={`${d.wrap} ${d.dash}`}>

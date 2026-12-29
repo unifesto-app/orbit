@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canOpen } from "./app/nav.ts";
-import { waitingOn } from "./waiting.ts";
+import { hasQueue, waitingOn } from "./waiting.ts";
 
 const said = (w: Parameters<typeof waitingOn>[0]) => waitingOn(w).map((x) => `${x.count} ${x.words}`);
 
@@ -25,9 +25,13 @@ test("nothing for a zero, a count left out, or an API that sends none", () => {
 });
 
 test("each opens for someone who holds only its page", () => {
-  const as = (page: "requests" | "refunds" | "hosts") => ({ owner: false, pages: [page], features: [], confirmed: true });
-  assert.ok(canOpen(as("requests"), waitingOn({ requests: 1 })[0]!.href.split("?")[0]!));
-  assert.ok(canOpen(as("refunds"), waitingOn({ refunds: 1 })[0]!.href));
-  assert.ok(canOpen(as("refunds"), waitingOn({ tickets: 1 })[0]!.href)); // any staff
-  assert.ok(canOpen(as("hosts"), waitingOn({ papers: 1 })[0]!.href));
+  const page = { requests: "requests", support: "support", reports: "reports", refunds: "refunds", payouts: "payouts", payoutAccounts: "payout-accounts", tickets: "refunds", papers: "hosts" } as const; // tickets: any staff
+  for (const [kind, held] of Object.entries(page))
+    assert.ok(canOpen({ owner: false, pages: [held], features: [], confirmed: true }, waitingOn({ [kind]: 1 })[0]!.href.split("?")[0]!), kind);
+});
+
+test("a queue with nothing in it is still a queue; tickets alone aren't one", () => {
+  assert.ok(hasQueue({ refunds: 0, tickets: 0 }));
+  assert.ok(!hasQueue({ tickets: 0 }));
+  assert.ok(!hasQueue(undefined));
 });
