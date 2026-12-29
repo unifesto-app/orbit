@@ -96,6 +96,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     keepCode(p.me.id, p.eventId, codeKept(r, was));
     if ("order" in r) {
       const now = r.order.breakdown.coupon?.code;
+      if (opened.current && ("free" in r.order || r.order.orderId !== opened.current.orderId)) opened.current = undefined; // checked, and replaced
       if (r.why) setCodeSaid(r.why);
       setCode((r.why && !now && was) || ""); // the one that came off, back in the field
       if (now) setTakes(true);
@@ -114,6 +115,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
       // That order is done (the money went back, or none was taken): the Tickets step again, nothing picked, and the
       // types read again, so one that sold out says so (a pick made meanwhile on a type now off goes).
       if (r.restart) {
+        opened.current = undefined;
         setWait(null);
         setCame(pick?.id);
         setPick(null);
@@ -149,7 +151,11 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     if (!pick || busy || wait || !names || teamName === null || open) return;
     const send = p.askNames ? names : undefined;
     const answers = questions.length ? answersOf(asked, told) : undefined; // [] too: an event that asks is always told
-    const ask = (c?: string, trying?: boolean) => void act(() => order(p.me.id, p.eventId, pick.id, pick.n, send, teamName, answers, c, trying, trying && paying && opened.current === paying.orderId ? { orderId: paying.orderId, amountPaise: paying.amountPaise } : undefined));
+    // The order checkout was opened on goes with any other pick or code, to be checked before it's replaced (API39).
+    const ask = (c?: string, trying?: boolean) => {
+      const was = opened.current?.pick !== pickWith(c) ? opened.current : undefined;
+      return void act(() => order(p.me.id, p.eventId, pick.id, pick.n, send, teamName, answers, c, trying, was && { orderId: was.orderId, amountPaise: was.amountPaise }));
+    };
     if (coupon) {
       coded.current = true;
       return ask(coupon === "apply" ? code : undefined, true);
@@ -159,7 +165,8 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     if (paying) void pay(paying);
   };
   // Checkout, on Review's order, once it's known to be theirs still, and only if they haven't left Book meanwhile.
-  const opened = useRef<string>(undefined); // the order it was last opened on
+  const pickWith = (c?: string) => JSON.stringify([pick?.id, pick?.n, c]); // what the API gives one order for, whatever the names
+  const opened = useRef<{ orderId: string; amountPaise: number; pick: string }>(undefined); // the order it was last opened on, kept through Back
   const visit = useRef(0); // up by one each time Book goes off screen, even when Next keeps it
   useEffect(() => () => void visit.current++, []);
   const pay = async (o: PayOrder) => {
@@ -174,7 +181,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
       paid: (r) => void act(() => verify(o.orderId, r.paymentId, r.signature, o.amountPaise), true),
       closed: () => void act(() => check(o.orderId, true, o.amountPaise)),
     });
-    if (!not) return void (opened.current = o.orderId);
+    if (!not) return void (opened.current = { orderId: o.orderId, amountPaise: o.amountPaise, pick: pickWith(on) });
     setBusy(false);
     setSay({ text: not });
   };

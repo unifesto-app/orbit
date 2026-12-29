@@ -5,7 +5,7 @@ import { ahead, feePercent, feesOf, onePage, review } from "./app/(flow)/event/[
 import { answersOf, answerTo, type Asked, namesOf, others, seatsOf, teamNameOf, unanswered, withAnswer } from "./app/(flow)/event/[slug]/book/names.ts";
 import { keepCode, keptCode } from "./app/(flow)/event/[slug]/book/kept.ts";
 import { bookOf, heldOf, teamLine } from "./app/(flow)/event/[slug]/book/tiers.ts";
-import { afterClosed, afterPaid, ALREADY, because, codeAfterBook, codeKept, CONFIRMING, dropsCode, FAILED_LATE, have, keepsOrder, moves, type Next, paise, refunded, refusal, reopen, replacing, SIGNED_OUT, UNREACHED, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, ALREADY, because, codeAfterBook, codeKept, CONFIRMING, dropsCode, FAILED_LATE, have, keepsOrder, moves, type Next, PAY_OPEN, paise, refunded, refusal, reopen, replacing, SIGNED_OUT, UNREACHED, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
 // on a bad signature, and an order someone is already paying never opens twice.
@@ -238,16 +238,27 @@ test("only a code that was on is dropped for full price, and the reason said is 
   assert.deepEqual(because("pays", { say: ALREADY }), { say: ALREADY });
 });
 
-// Apply or Remove after checkout was opened on Review's order, which may still have a UPI request out.
-test("an order still being paid is never replaced by a code going on or off", () => {
-  for (const s of ["pending", "confirming"] as const) assert.deepEqual(replacing(ok(s)), { say: ALREADY }, s);
-  assert.ok(keepsOrder({ say: ALREADY }));
+// Another pick, or Apply or Remove, after checkout was opened on an order, which may still have a UPI request out (API39).
+test("an order still being paid is never replaced by another pick or a code going on or off", () => {
+  assert.deepEqual(replacing(ok("pending")), { say: PAY_OPEN });
+  assert.ok(keepsOrder({ say: PAY_OPEN }));
+  assert.deepEqual(replacing(ok("confirming")), { wait: CONFIRMING }); // never Pay again
   for (const s of ["created", "failed", "expired"] as const) assert.equal(replacing(ok(s)), null, s);
   assert.deepEqual(replacing(ok("paid", "b1")), { ticket: "b1" });
   assert.deepEqual(replacing(ok("paid")), { wait: CONFIRMING });
   for (const s of ["refunded", "refundPending"] as const) assert.deepEqual(replacing(ok(s, null, "fewLeft"), 10300), afterClosed(ok(s, null, "fewLeft"), 10300), s);
   assert.deepEqual(replacing(null), { out: true });
   for (const e of [err("offline", 0), err("tooMany", 429), err("paymentsDown", 502)]) assert.deepEqual(replacing(e), { say: UNREACHED }); // not known: not replaced
+});
+
+// /pay's own refusal, when the page didn't know of that order: nothing moves, on Tickets or Review, and the code stays.
+test("a last payment still open keeps the pick, Review's order and the code", () => {
+  const r = refusal(409, { error: "payOpen", message: PAY_OPEN.join(". ") });
+  assert.deepEqual(r, { say: ["Your last payment for this event is still open", "You can change your order once it settles, usually within 10 minutes."] });
+  assert.ok(keepsOrder(r));
+  for (const up of [true, false]) assert.deepEqual(moves(r, up), { back: false, reread: false });
+  assert.equal(codeKept(r, "ROAST20"), "ROAST20");
+  assert.equal(dropsCode(r, "ROAST20"), false);
 });
 
 // Apply's answer was lost, and it's tapped again: the open order is this page's own.

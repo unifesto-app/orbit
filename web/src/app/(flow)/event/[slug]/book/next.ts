@@ -27,6 +27,7 @@ export const have = (name: string) =>
   [`You already have ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${/ticket$/i.test(name) ? "" : " ticket"}`, "One booking for each ticket type."] as const;
 export const UNREACHED = ["Can’t reach Orbit right now", "Try again in a minute."] as const;
 export const RELOAD = "Reload the page and try again."; // the page is from before a deploy: its actions are gone
+export const PAY_OPEN = ["Your last payment for this event is still open", "You can change your order once it settles, usually within 10 minutes."] as const; // /pay's own words (API39)
 const PENDING = ["Waiting for your UPI app", "If you approved it, your ticket comes shortly. Otherwise nothing was charged."] as const;
 export const FAILED_LATE = ["That payment didn’t go through", "If money left your account, your bank sends it back."] as const;
 
@@ -68,14 +69,15 @@ export function reopen(o: PayOrder, s: Result<Verified> | null, trying = false):
   return settled(s.data, o.amountPaise);
 }
 
-/** Before a code goes on or off, when checkout was opened on Review's order: where that one stands, as a new order beside
- * one still being paid could take the money twice. Null when nothing was taken on it, so it can be replaced. */
+/** Before another pick, or a code going on or off, replaces an order checkout was opened on: where that one stands, as a
+ * new order beside one still being paid could take the money twice. Null when nothing was taken on it, so it can be
+ * replaced. Money authorized on it is a wait, as anywhere else: it's a ticket in a minute. */
 export function replacing(s: Result<Verified> | null, amountPaise?: number): Step | null {
   if (!s) return { out: true };
   if (!s.ok) return { say: UNREACHED };
   const v = s.data.status;
   if (v === "created" || v === "failed" || v === "expired") return null;
-  if (v === "pending" || v === "confirming") return { say: ALREADY };
+  if (v === "pending") return { say: PAY_OPEN };
   return settled(s.data, amountPaise);
 }
 
@@ -121,6 +123,8 @@ export const codeAfterBook = (error: string, code?: string): { ask: false } | { 
  * or the pick is `off`: a busy or unreachable API says nothing about the order on Review. */
 export function refusal(status: number, e: ApiError): Exclude<Next, { order: unknown }> {
   if (codeRefused(e.error)) return { code: e.message };
+  // Their last order for the event may still be paid (API39): the pick, Review's order and the code all stay.
+  if (e.error === "payOpen") return { say: PAY_OPEN };
   // A name it won't take is changed where it's typed.
   if (["teamTaken", "notAllowed"].includes(e.error)) return { say: e.message, back: true };
   // The host changed their questions: they're read again, and what still answers them is kept (EVENT18).
