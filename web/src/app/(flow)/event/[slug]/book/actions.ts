@@ -38,7 +38,7 @@ export async function other(me: string): Promise<Next | null> {
 // order already open (another tab, or before a reload) opens only if nothing has been taken on it. `coupon` (EVENT19): a
 // code just typed (`trying`) that's refused says why, and Review keeps the order it has; one that was on already and no
 // longer fits is left out, so the answer is the order at full price, and why. One that makes the tickets free is no order.
-// `opened`: Review's order, when checkout has been opened on it: replaced only if nothing is being paid on it.
+// `opened`: the last order checkout was opened on, when this is for another pick or code: replaced only if nothing is being paid on it.
 export async function order(me: string, ...a: Parameters<typeof price>): Promise<Next> {
   return (await other(me)) ?? price(...a);
 }
@@ -50,7 +50,7 @@ async function price(eventId: string, ticketTypeId: string, quantity: number, na
     const was = await statusOf(asked, opened.orderId);
     if (was === "bad") return BAD;
     const stays = replacing(was, paise(opened.amountPaise));
-    if (stays) return ticket(stays);
+    if (stays) return waitingOn(opened, await ticket(stays));
   }
   const r = await asked<PayOrder | FreeByCoupon>("POST", `/events/${eventId}/pay`, seats);
   if (!r?.ok) {
@@ -58,9 +58,11 @@ async function price(eventId: string, ticketTypeId: string, quantity: number, na
     return "code" in no && dropsCode(no, coupon, trying) ? because(no.code, await price(eventId, ticketTypeId, quantity, names, teamName, answers)) : no;
   }
   if ("free" in r.data || !r.data.already) return { order: r.data };
-  const s = await ticket(reopen(r.data, await asked<Verified>("GET", `/payments/${r.data.orderId}`), trying));
-  return "wait" in s ? { ...s, orderId: r.data.orderId, amountPaise: r.data.amountPaise } : s; // Check again needs the order, which Book never held
+  return waitingOn(r.data, await ticket(reopen(r.data, await asked<Verified>("GET", `/payments/${r.data.orderId}`), trying)));
 }
+
+// A wait on an order that isn't Review's: Check again needs it.
+const waitingOn = (o: { orderId: string; amountPaise: number }, s: Next): Next => ("wait" in s ? { ...s, orderId: o.orderId, amountPaise: o.amountPaise } : s);
 
 // Register: a free ticket, booked at once. With the `coupon` that made it free (EVENT19); if it can't any more, the
 // booking's order, still on that code when it only takes less off now, and why.

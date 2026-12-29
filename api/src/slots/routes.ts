@@ -9,7 +9,7 @@ import type { Db } from "../db/index.ts";
 import { events, hosts, payments, slotAlerts, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
 import { demoHost, seesDemo } from "../auth/review.ts";
 import { fail, invalid, isUuid, maybeSignedIn, type Notify, parse, signedIn, taken, type Env } from "../http.ts";
-import type { Razorpay } from "../payments/razorpay.ts";
+import { type Razorpay, stillOpen } from "../payments/razorpay.ts";
 import { changeable, teamOf } from "../roles/access.ts";
 import type { Store } from "../auth/store.ts";
 import { type AlertResult, askAlert } from "./alerts.ts";
@@ -708,9 +708,8 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
   // ---------- Players ----------
 
   // Whether money may still land on a hold of theirs at this venue that isn't booked, live or run out (it books late if
-  // the slot is free): an attempt open at Razorpay (a UPI request unanswered), or taken and not settled yet. An order alone
-  // says nothing: checkout closed unpaid leaves one too, so Razorpay is asked. Orders over an hour old aren't: a hold
-  // takes them for 10 minutes, and Razorpay fails an abandoned attempt about 10 after that.
+  // the slot is free): Razorpay is asked (stillOpen), but not about orders over an hour old: a hold takes them for 10
+  // minutes, and Razorpay fails an abandoned attempt about 10 after that.
   const payOpen = async (hostId: string, userId: string): Promise<"no" | "open" | "unknown" | "tooMany"> => {
     if (!rz) return "no";
     const orders = await db
@@ -725,10 +724,7 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
       );
     if (!orders.length) return "no";
     if ((await store.incr(`holdask:${userId}`, MIN)) > 10) return "tooMany";
-    // 5 seconds: the app gives up on a request at 15, and a hold made after that is one it never sees.
-    const tried = await Promise.all(orders.map((o) => rz.orderPayments(o.id, 5_000))).catch((e: Error) => (console.error("[slots] hold", e.message), null));
-    if (!tried) return "unknown";
-    return tried.flat().some((x) => x.status === "created" || x.status === "authorized" || x.status === "captured") ? "open" : "no";
+    return stillOpen(rz, orders.map((o) => o.id), "[slots] hold");
   };
 
   // POST /venues/:hostId/holds: any signed-in person holds a slot for 10 minutes while they pay (hold.ts). No seat needed.
