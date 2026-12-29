@@ -148,14 +148,19 @@ export function Panel({
 }) {
   const box = useRef<HTMLDialogElement>(null);
   const pressed = useRef(false); // the press began on the backdrop: text dragged over the edge to select it closes nothing
+  const leaving = useRef(false);
   const [reason, setReason] = useState("");
   const close = () => box.current?.close(); // its close event calls onClose
   const [state, submit, pending] = useAct(action, close);
   // Closed on the way out as well: Next keeps a page left with Back, hidden, and an open one would hold the page over it.
   useEffect(() => {
     const d = box.current;
+    leaving.current = false;
     d?.showModal();
-    return () => d?.close();
+    return () => {
+      leaving.current = true;
+      d?.close();
+    };
   }, []);
   const why = (
     <label className={styles.label}>
@@ -170,7 +175,9 @@ export function Panel({
       className={styles.panel}
       aria-label={title}
       onClose={(e) => {
-        if (!e.currentTarget.open) onClose(); // open again already: React's second run of the effect in development
+        // A second Esc closes it whatever onCancel says (Chrome): back up while a save is on its way, for its answer.
+        if (pending && !leaving.current) e.currentTarget.showModal();
+        else if (!e.currentTarget.open) onClose(); // open again already: React's second run of the effect in development
       }}
       onCancel={(e) => {
         if (pending) e.preventDefault(); // on its way: it can't be called back
