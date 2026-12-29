@@ -7,7 +7,7 @@
 // ponytail: fixed lists until the API reads our Razorpay account's own (Unifesto's /v1/methods, cached). The UPI apps
 // show only when this phone has them (upiOnPhone, from Razorpay's Custom UI).
 
-import { type Answer, type FeePlan, feeTerms, formatPrice, type MyPayment, type MyRefund, type PayOrder, refundSays, type Verified } from '@orbit/contract';
+import { type Answer, type FeePlan, feeTerms, formatPrice, type FreeByCoupon, type MyPayment, type MyRefund, type PayOrder, refundSays, type Verified } from '@orbit/contract';
 import type { makeApi, Result } from './api.ts';
 
 export { refundSays }; // the web's booking says the same (contract money.ts)
@@ -154,9 +154,11 @@ export function payLabel(p?: PayWith): string {
 // ---------- Paying for a ticket (X3; api/src/payments/routes.ts): the calls, the Booking doc's words, checkout's bits ----------
 
 type Api = Pick<ReturnType<typeof makeApi>, 'authed'>;
+/** What /pay answers: an order, or that a coupon makes the tickets free, so /book books them (EVENT19). */
+export type Priced = PayOrder | FreeByCoupon;
 export const paymentsApi = (api: Api) => ({
-  order: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string, answers?: readonly Answer[]) =>
-    api.authed<PayOrder>('POST', `/events/${eventId}/pay`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }), ...(answers && { answers }) }),
+  order: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string, answers?: readonly Answer[], coupon?: string) =>
+    api.authed<Priced>('POST', `/events/${eventId}/pay`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }), ...(answers && { answers }), ...(coupon && { coupon }) }),
   verify: (orderId: string, paymentId: string, signature: string) =>
     api.authed<Verified>('POST', `/payments/${encodeURIComponent(orderId)}/verify`, { paymentId, signature }),
   status: (orderId: string) => api.authed<Verified>('GET', `/payments/${encodeURIComponent(orderId)}`),
@@ -177,24 +179,30 @@ export const PAY_SAYS = {
 };
 
 /** What the booking sheet does next while paying. `again`: nothing was taken, so Pay can be tapped again; `reread`: the
- * event changed, so it's read again and the pick, or by `error` the questions, shown; `confirming`: never reopen checkout, the ticket comes later. */
+ * event changed, so it's read again and the pick, or by `error` the questions, shown; `confirming`: never reopen checkout, the ticket comes later; `code`: the coupon was refused, and nothing else. */
 export type PayNext =
-  | { next: 'open'; order: PayOrder }
+  | { next: 'open'; order: Priced }
   | { next: 'already'; order: PayOrder; say: string }
   | { next: 'ticket'; bookingId: string }
   | { next: 'confirming'; say: string }
   | { next: 'refunded'; say: string }
   | { next: 'again'; say: string }
+  | { next: 'code'; say: string }
   | { next: 'reread'; error: string; say: string };
-/** Every next step but opening checkout. */
-export type PayDone = Exclude<PayNext, { order: PayOrder }>;
+/** Every next step but opening checkout and a coupon's refusal, which are the order request's own. */
+export type PayDone = Exclude<PayNext, { order: Priced } | { next: 'code' }>;
+
+/** Whether a refusal is about the coupon alone (EVENT19), so it books at full price. */
+export const codeRefused = (error: string) => error.startsWith('coupon') || error === 'tooManyCodes';
 
 /** The answer to Pay's order request. An open order this sheet didn't make ("already") is said, not opened: the next tap
- * opens it. One this sheet made is reused without a word. A name the API won't take is changed back at the pick. */
-export function orderNext(r: Result<PayOrder>, ours: ReadonlySet<string>): PayNext {
-  if (r.ok) return r.data.already && !ours.has(r.data.orderId) ? { next: 'already', order: r.data, say: PAY_SAYS.already } : { next: 'open', order: r.data };
+ * opens it. One this sheet made is reused without a word. A name the API won't take is changed back at the pick, and a
+ * ticket type made free since is read again, to register for. */
+export function orderNext(r: Result<Priced>, ours: ReadonlySet<string>): PayNext {
+  if (r.ok) return !('free' in r.data) && r.data.already && !ours.has(r.data.orderId) ? { next: 'already', order: r.data, say: PAY_SAYS.already } : { next: 'open', order: r.data };
   if (r.status === 503 && r.error.error === 'paymentsOff') return { next: 'again', say: PAY_SAYS.off };
-  if (r.status === 409 || r.error.error === 'notAllowed') return { next: 'reread', error: r.error.error, say: r.error.message };
+  if (codeRefused(r.error.error)) return { next: 'code', say: r.error.message };
+  if (r.status === 409 || r.error.error === 'notAllowed' || r.error.error === 'free') return { next: 'reread', error: r.error.error, say: r.error.message };
   return { next: 'again', say: r.error.message };
 }
 
@@ -318,4 +326,15 @@ export function feeMath(o: PayOrder['breakdown'], count: number, plan?: FeePlan)
   const t = feeTerms(o.pricePaise / count, count, plan, false);
   const exact = Math.round((o.pricePaise * t.buyerFeeBps) / 10_000) === o.feePaise; // the line must add up as read
   return exact && t.buyerFeePaise === o.feePaise ? `${t.buyerFeeBps / 100}% of ${formatPrice(o.pricePaise)}` : undefined;
+}
+
+// Coupons (EVENT19).
+/** A typed code as it's sent: codes are letters and numbers, in capitals. */
+export const codeOf = (typed: string) => typed.replace(/[^a-z0-9]/gi, '').toUpperCase();
+/** The coupon line's math on Review: "20% off, 2 × ₹79.80", or "2 × ₹100" when it's no whole percent of the price. The API
+ * doesn't say which kind it is, so an amount that is a whole percent reads as one too. */
+export function couponMath(o: PayOrder['breakdown'], count: number): string | undefined {
+  if (!o.coupon || !o.fullPaise) return undefined;
+  const percent = (o.coupon.offPaise * 100) / o.fullPaise;
+  return `${Number.isInteger(percent) ? `${percent}% off, ` : ''}${count} × ${formatPrice(o.coupon.offPaise / count)}`;
 }

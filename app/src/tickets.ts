@@ -13,11 +13,11 @@ type Api = Pick<ReturnType<typeof makeApi>, 'authed' | 'call'>;
 export const ticketsApi = (api: Api) => ({
   mine: () => api.authed<MyTickets>('GET', '/me/tickets'),
   one: (id: string) => api.authed<Ticket>('GET', `/me/tickets/${id}`),
-  // A free ticket type only: a paid one is paid for (paymentsApi, src/pay.ts).
+  // A free ticket type only: a paid one is paid for (paymentsApi, src/pay.ts), unless its `coupon` made it free (EVENT19).
   // `names`: who a fest's booker is bringing, only where the event asks (APP18). `teamName`: on a team ticket only (APP23).
   // `answers`: to the host's questions, [] too, wherever the event has any (EVENT18).
-  book: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string, answers?: readonly Answer[]) =>
-    api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }), ...(answers && { answers }) }),
+  book: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string, answers?: readonly Answer[], coupon?: string) =>
+    api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }), ...(answers && { answers }), ...(coupon && { coupon }) }),
   // The same people renamed; fewer, on a free ticket, gives those seats back.
   rename: (id: string, names: readonly string[]) => api.authed<Ticket>('PUT', `/me/tickets/${id}/names`, { names }),
   renameTeam: (id: string, name: string) => api.authed<Ticket>('PUT', `/me/tickets/${id}/team`, { name }),

@@ -3,7 +3,9 @@ import { test } from 'node:test';
 
 import { readdirSync } from 'node:fs';
 
-import { checkoutCancelled, cleanVpa, directFinal, directOf, feeMath, upiOnPhone, handleHints, vpaApp, isVpa, orderNext, PAY_SAYS, paidNext, payKey, payLabel, payName, payReady, prefillOf, refundSays, refundWord, UPI_APPS, verifyUpiId, WALLETS } from './pay.ts';
+import { couponPrice, type CouponTerms, type FeePlan, feeTerms, formatPrice } from '@orbit/contract';
+
+import { checkoutCancelled, cleanVpa, codeOf, couponMath, directFinal, directOf, feeMath, upiOnPhone, handleHints, vpaApp, isVpa, orderNext, PAY_SAYS, paidNext, payKey, payLabel, payName, payReady, prefillOf, refundSays, refundWord, UPI_APPS, verifyUpiId, WALLETS } from './pay.ts';
 
 test('every UPI app and wallet has its logo file in assets/pay', () => {
   const have = new Set(readdirSync(new URL('../assets/pay', import.meta.url)).map((f) => f.replace(/\.\w+$/, '')));
@@ -113,6 +115,14 @@ test('paying: what the sheet does with each answer', () => {
   assert.deepEqual(orderNext(no(409, 'fewLeft', 'Sold out'), new Set()), { next: 'reread', error: 'fewLeft', say: 'Sold out' });
   assert.deepEqual(orderNext(no(400, 'notAllowed', 'Not that name'), new Set()), { next: 'reread', error: 'notAllowed', say: 'Not that name' }); // back to where it's typed
   assert.deepEqual(orderNext(no(0, 'offline', 'Can’t reach Orbit.'), new Set()), { next: 'again', say: 'Can’t reach Orbit.' });
+  assert.deepEqual(orderNext(no(400, 'free', 'It’s free.'), new Set()), { next: 'reread', error: 'free', say: 'It’s free.' });
+  // A coupon (EVENT19): free by it is shown as an order is; its own refusals never read the event again, the rest do.
+  const gratis = { free: true as const, breakdown: { pricePaise: 0, feePaise: 0, feeIncluded: false, amountPaise: 0, fullPaise: 79800, coupon: { code: 'ONUS', offPaise: 79800 } } };
+  assert.deepEqual(orderNext({ ok: true, data: gratis }, new Set()), { next: 'open', order: gratis });
+  for (const e of ['couponUnknown', 'couponEnded', 'couponUsedUp', 'couponFew', 'couponNotFor', 'couponFreeFew', 'couponChanged', 'couponPays'])
+    assert.deepEqual(orderNext(no(409, e, 'Why.'), new Set()), { next: 'code', say: 'Why.' });
+  assert.deepEqual(orderNext(no(429, 'tooManyCodes', 'Why.'), new Set()), { next: 'code', say: 'Why.' });
+  assert.deepEqual(orderNext(no(409, 'changed', 'Try again.'), new Set()), { next: 'reread', error: 'changed', say: 'Try again.' });
 
   // Verify after Razorpay took it.
   const v = (status: string, bookingId: string | null = null, reason?: string) => ({ ok: true as const, data: { status, bookingId, reason } as never });
@@ -224,4 +234,27 @@ test('the fee line shows its math only when the plan gives the order’s fee', (
   assert.equal(feeMath(o, 2), undefined);
   assert.equal(feeMath({ ...o, pricePaise: 59900, feePaise: 1798 }, 2, '3+2'), undefined); // rounded per seat: a paisa off 3% of ₹599
   assert.equal(feeMath({ ...o, feePaise: 0, feeIncluded: true }, 2, '3+2'), undefined);
+});
+
+test('Review with a coupon: the plan’s sums, and lines that add up', () => {
+  // As the API answers /pay: General ₹399 × 2.
+  const of = (terms: CouponTerms, plan: FeePlan = '5+0', included = false, count = 2) => {
+    const unit = couponPrice(39900, terms);
+    const t = feeTerms(unit, count, plan, included);
+    return { pricePaise: t.pricePaise, feePaise: included ? 0 : t.buyerFeePaise, feeIncluded: included, amountPaise: t.amountPaise, fullPaise: 39900 * count, coupon: { code: 'ROAST20', offPaise: (39900 - unit) * count } };
+  };
+  const roast = { percent: 20, offPaise: null };
+  const rows: [FeePlan, boolean, string, string][] = [['5+0', false, '₹31.92', '₹670.32'], ['3+2', false, '₹19.16', '₹657.56'], ['5+0', true, 'Free', '₹638.40'], ['3+2', true, 'Free', '₹638.40']];
+  for (const [plan, included, fee, total] of rows) {
+    const b = of(roast, plan, included);
+    assert.deepEqual([b.fullPaise, b.coupon.offPaise, b.pricePaise].map(formatPrice), ['₹798', '₹159.60', '₹638.40']);
+    assert.deepEqual([b.feePaise, b.amountPaise].map(formatPrice), [fee, total]);
+    assert.equal(b.fullPaise - b.coupon.offPaise + b.feePaise, b.amountPaise);
+    assert.equal(couponMath(b, 2), '20% off, 2 × ₹79.80');
+  }
+  assert.equal(feeMath(of(roast), 2, '5+0'), '5% of ₹638.40'); // on the price after the coupon
+  assert.equal(couponMath(of({ percent: null, offPaise: 10000 }), 2), '2 × ₹100');
+  assert.equal(couponMath(of({ percent: 100, offPaise: null }), 2), '100% off, 2 × ₹399');
+  assert.equal(couponMath({ pricePaise: 79800, feePaise: 0, feeIncluded: false, amountPaise: 79800 }, 2), undefined);
+  assert.deepEqual([' roast20 ', 'Roast 20', '  ', 'कोड'].map(codeOf), ['ROAST20', 'ROAST20', '', '']);
 });
