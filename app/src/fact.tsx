@@ -1,7 +1,7 @@
 // A fact on a page: the value first, then its label and a note on the line after ("Where · Gachibowli"), as the event
 // page's When and Where (owner, 24 Dec 2026; the label was above until then); with `onPress` it opens more, with a chevron. `FactCard` holds facts in an outlined text card with the room every text
 // card has (16 inside and between facts, corner 6 + 16; owner, 19 Nov 2026: "remember for cards add proper padding").
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Icon } from './icons';
@@ -44,12 +44,12 @@ export function FactCard({ flush = false, children }: { flush?: boolean; childre
 }
 
 /** A line of a statement in a FactCard (owner, 24 Dec 2026): what it is with its math under it, the amount on the right.
- * `big` is the total, under a rule; `muted` an amount taken off. */
-export function MoneyLine({ label, sub, amount, big = false, muted = false }: { label: string; sub?: string; amount: string; big?: boolean; muted?: boolean }) {
+ * `big` is the total, under a rule; `muted` an amount taken off. `ref` is for moving a screen reader to it. */
+export function MoneyLine({ ref, label, sub, amount, big = false, muted = false }: { ref?: Ref<ComponentRef<typeof View>>; label: string; sub?: string; amount: string; big?: boolean; muted?: boolean }) {
   return (
     <>
       {big && <View style={styles.rule} />}
-      <View style={styles.money} accessible>
+      <View ref={ref} style={styles.money} accessible>
         <View style={styles.grow}>
           <Text style={big ? styles.total : styles.what}><Figures text={label} /></Text>
           {!!sub && <Text style={styles.note}><Figures text={sub} /></Text>}

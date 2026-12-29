@@ -200,6 +200,8 @@ test('names go with a booking only when the event asked', async () => {
   await ticketsApi(api).book('e1', 't1', 1, undefined, undefined, []); // asked, and nothing said
   await paymentsApi(api).order('e1', 't1', 1, undefined, undefined, answers);
   await ticketsApi(api).answer('b1', answers);
+  await ticketsApi(api).book('e1', 't1', 1, undefined, undefined, undefined, 'ROAST20');
+  await paymentsApi(api).order('e1', 't1', 1, undefined, undefined, undefined, 'ROAST20');
   assert.deepEqual(sent, [
     ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3 }],
     ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3, names: ['Asha', 'Ravi'] }],
@@ -212,6 +214,8 @@ test('names go with a booking only when the event asked', async () => {
     ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 1, answers: [] }],
     ['POST', '/events/e1/pay', { ticketTypeId: 't1', quantity: 1, answers }],
     ['PUT', '/me/tickets/b1/answers', { answers }],
+    ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 1, coupon: 'ROAST20' }],
+    ['POST', '/events/e1/pay', { ticketTypeId: 't1', quantity: 1, coupon: 'ROAST20' }],
   ]);
 });
 
