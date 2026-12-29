@@ -54,6 +54,7 @@ const UNCONFIRMED: Record<string, string> = {
   onTeam: "You joined another team",
   full: "That slot filled up",
   notHeld: "That hold ran out",
+  doorLate: "The door’s QR ran out",
 };
 
 const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
