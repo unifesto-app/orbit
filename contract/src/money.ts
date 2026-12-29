@@ -2,6 +2,7 @@ import { z } from "zod";
 import { type BookingStatus, NewBooking } from "./bookings.ts";
 import { FeePlan } from "./hosts.ts";
 import { indiaWhen } from "./status.ts";
+import { Line } from "./text.ts";
 
 // Amounts are whole paise everywhere (plan, section 7). 0 means a free event.
 const rupees = (fraction: number) =>
@@ -46,15 +47,20 @@ export type FeeTerms = ReturnType<typeof feeTerms>;
 export const EventFees = z.object({ feePlan: FeePlan, feeIncluded: z.boolean() });
 export type EventFees = z.infer<typeof EventFees>;
 
-// POST /events/:id/pay: as a booking. Answers PayOrder.
-export const PayRequest = NewBooking;
+// POST /events/:id/pay: as a booking, and `coupon` (EVENT19), the code as typed. Answers PayOrder. A code it can't take is
+// a 409 whose message says why, and leaves the order already open as it was: couponUnknown, couponEnded, couponUsedUp,
+// couponFew (`left`), couponNotFor, couponFree, couponChanged; 429 tooManyCodes after 10 unknown ones in an hour, when
+// paying with no code still works. `changed`: another order was made at the same moment; send it again.
+export const PayRequest = NewBooking.and(z.object({ coupon: Line(1, 100).optional() }));
 // What the app hands Razorpay's checkout, and the lines it shows. `feePaise` is the fee on top (0 when included).
+// With a coupon (EVENT19), and only then: `fullPaise`, the tickets before it, and what it takes off them all, so
+// fullPaise − coupon.offPaise = pricePaise.
 export type PayOrder = {
   orderId: string;
   amountPaise: number;
   keyId: string;
   already: boolean; // true: "You're already paying for this ticket" (the same order again)
-  breakdown: { pricePaise: number; feePaise: number; feeIncluded: boolean; amountPaise: number };
+  breakdown: { pricePaise: number; feePaise: number; feeIncluded: boolean; amountPaise: number; fullPaise?: number; coupon?: { code: string; offPaise: number } };
 };
 // POST /payments/:orderId/verify, with what Razorpay's checkout answered.
 export const VerifyPayment = z.object({ paymentId: z.string().min(1).max(64), signature: z.string().min(1).max(256) });
@@ -156,6 +162,7 @@ export type PaymentRow = {
   commissionBps: number; commissionPaise: number; feeIncluded: boolean; gstFeePaise: number; gstCommissionPaise: number;
   amountPaise: number; merchant: string; razorpayOrderId: string; razorpayPaymentId: string | null;
   razorpayFeePaise: number | null; razorpayTaxPaise: number | null; bookingId: string | null; createdAt: string; updatedAt: string;
+  couponCode?: string; couponOffPaise?: number; // EVENT19: what it took off each ticket; unitPricePaise is the price after it. Only with a coupon
 };
 export type RefundRow = {
   id: string; paymentId: string; razorpayPaymentId: string | null; amountPaise: number; reason: string;
@@ -234,11 +241,13 @@ export type PayoutRow = {
 // before B50. `cancelledAs`: who
 // cancelled it, its host or Orbit ("cancelled by Orbit"); null if it wasn't, or before B50. Both optional: APIs before
 // B50 send neither.
+// `couponPaise` (EVENT19): what coupons took off these sales. `salesPaise` is after it, so the two add up to tickets ×
+// price. Absent with none.
 export type EventEarnings = {
   eventId: string | null; eventTitle: string | null; hostId: string; hostName: string;
   salesPaise: number; commissionPaise: number; includedPaise: number; refundedPaise: number;
   earningsPaise: number; paidOutPaise: number; requestedPaise: number; availablePaise: number;
-  chargePaise?: number; cancelledAs?: "host" | "orbit" | null;
+  chargePaise?: number; cancelledAs?: "host" | "orbit" | null; couponPaise?: number;
 };
 // A Venue's slot money (X4), as EventEarnings, with when it can be asked for: a slot's money 3 days after it ends
 // (`waitingPaise` till then, the last of it by `opensAt`), and a host's ask at most once a week (`nextAskAt`, null: now).
