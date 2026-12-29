@@ -45,7 +45,8 @@ export type EditCoupon = z.infer<typeof EditCoupon>;
 export const StopCoupon = z.object({ later: z.boolean().default(false) });
 
 /** A coupon as the host's Admins and the event's lead read it. `used`: tickets held on it now, by someone paying too
- * ("12 of 50 used"). It can pass `uses` when money lands late. `tookOffPaise`: off the paid tickets held now. `locked`: an
+ * ("12 of 50 used"). It can pass `uses`: a failed try and the order that replaced it
+ * both count for up to 30 minutes, and money that lands late books even when the code is used up. `tookOffPaise`: off the paid tickets held now. `locked`: an
  * order was made on it, even an unpaid one, so its code and what it takes off are fixed, and it can't be deleted.
  * `tickets`: [] once every ticked type is gone, and it's stopped until others are ticked. */
 export type TeamCoupon = CouponTerms & {

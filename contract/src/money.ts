@@ -50,7 +50,8 @@ export type EventFees = z.infer<typeof EventFees>;
 // POST /events/:id/pay: as a booking, and `coupon` (EVENT19), the code as typed. Answers PayOrder. A code it can't take is
 // a 409 whose message says why, and leaves the order already open as it was: couponUnknown, couponEnded, couponUsedUp,
 // couponFew (`left`), couponNotFor, couponFree, couponChanged; 429 tooManyCodes after 10 unknown ones in an hour, when
-// paying with no code still works. `changed`: another order was made at the same moment; send it again.
+// paying with no code still works. `changed` (with a code or without): the open order was paid,
+// closed or replaced at the same moment; send it again.
 export const PayRequest = NewBooking.and(z.object({ coupon: Line(1, 100).optional() }));
 // What the app hands Razorpay's checkout, and the lines it shows. `feePaise` is the fee on top (0 when included).
 // With a coupon (EVENT19), and only then: `fullPaise`, the tickets before it, and what it takes off them all, so

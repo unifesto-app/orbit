@@ -66,8 +66,8 @@ is ₹837.90 paid, ₹798 kept and ₹39.90 to Orbit.
 - **Refund asked for**: the price after the coupon comes back, never the buyer fee, as now. ₹638.40 here. Never the full price.
 - **The host cancels, or a move's refund**: everything paid comes back, fee included, and the host is charged as now.
 - **Part refund by staff**: the ticket stands, so its uses stay used.
-- **Late money**: books at the price paid if seats are left. This can take a code one past its limit ("51 of 50 used"), which
-  is the one way it can. The alternative, refunding someone who paid, was turned down in the Booking doc.
+- **Late money**: books at the price paid if seats are left. Each such payment can take a code past its limit ("51 of 50
+  used"). A failed try and the order that replaced it also both count, for up to 30 minutes, as either can still be paid. The alternative, refunding someone who paid, was turned down in the Booking doc.
 - **The ticket's price changed while paying**: a new order at the new price with the same coupon, as now.
 - **Waitlist**: joining says nothing about coupons. One applies when they book the freed seat.
 - **Claimed seats**: a friend claiming a seat uses nothing more; the booker's booking used them all.
