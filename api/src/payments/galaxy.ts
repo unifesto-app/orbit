@@ -94,7 +94,7 @@ export type Only = { eventIds: string[] } | { venue: string };
 // `days`: a venue's earnings by the India midnight its slot starts on (Play Partner's Money chart). An event's cancel
 // charge (B50) is the one its cancel wrote, taken once off the event's earnings: events cancelled before B50 have none.
 type Tally = EventEarnings & {
-  bookings: number; waitingPaise: number; opensBy: number; days: Map<number, number>; chargePaise: number; cancelledAs: "host" | "orbit" | null; couponPaise: number;
+  bookings: number; waitingPaise: number; opensBy: number; days: Map<number, number>; chargePaise: number; cancelledAs: "host" | "orbit" | null; couponPaise: number; tickets: number;
 };
 async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tally[]> {
   if (only && "eventIds" in only && !only.eventIds.length) return [];
@@ -122,12 +122,13 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
     const e = by.get(key) ?? {
       eventId: p.eventId, eventTitle: title, hostId: p.hostId, hostName, bookings: 0, waitingPaise: 0, opensBy: 0, days: new Map(),
       salesPaise: 0, commissionPaise: 0, includedPaise: 0, refundedPaise: 0, earningsPaise: 0, paidOutPaise: 0, requestedPaise: 0, availablePaise: 0,
-      chargePaise: charge ?? 0, cancelledAs: cancelledAs ?? null, couponPaise: 0,
+      chargePaise: charge ?? 0, cancelledAs: cancelledAs ?? null, couponPaise: 0, tickets: 0,
     };
     const { price, undone, commission, included, earnings } = saleMoney(p, back.get(p.id));
     e.bookings += 1;
     e.salesPaise += price;
     e.couponPaise += p.couponOffPaise * p.quantity;
+    e.tickets += p.quantity;
     e.commissionPaise += commission;
     e.includedPaise += included;
     e.refundedPaise += undone;
@@ -154,7 +155,7 @@ async function tally(db: Db | Tx, only: Only | undefined, at: Date): Promise<Tal
   return [...by.values()];
 }
 export const earningsOf = async (db: Db | Tx, only: Only | undefined, at: Date): Promise<EventEarnings[]> =>
-  (await tally(db, only, at)).map(({ bookings: _b, waitingPaise: _w, opensBy: _o, days: _d, couponPaise, ...e }) => ({ ...e, ...(couponPaise && { couponPaise }) }));
+  (await tally(db, only, at)).map(({ bookings: _b, waitingPaise: _w, opensBy: _o, days: _d, couponPaise, tickets, ...e }) => ({ ...e, ...(couponPaise && { couponPaise, tickets }) }));
 
 // A Venue's slot money (X4): earningsOf's venue pot, with when it can be asked for (`opensAt`, `nextAskAt`). Payouts
 // with no event are this money's. Available goes below 0 when refunds come after an ask, as earningsOf's; the apps
