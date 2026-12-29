@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgendaItem, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, EventLanguage, FaqItem, LoveTag, PersonLink, RefundCutoff, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
+import type { AgendaItem, Answer, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, EventLanguage, FaqItem, LoveTag, PersonLink, Question, RefundCutoff, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
 
 // The User flow's tables (Orbit flows: User). Migrated people keep their Unifesto ids, so `id` takes any UUID.
 // Phone and email are the ways in by code; Google and Apple live in `identities`, passkeys in `passkeys`.
@@ -360,6 +360,8 @@ export const events = pgTable(
     languages: text("languages").array().$type<EventLanguage[]>().notNull().default([]),
     // EVENT21: how long before the start the host's own say on refund asks ends (@orbit/contract's hostUntil).
     refundCutoffHours: integer("refund_cutoff_hours").$type<RefundCutoff>().notNull().default(24),
+    // EVENT18: what's asked at booking, in order; `off` ones the host stopped asking, kept while their answers are.
+    questions: jsonb("questions").$type<Question[]>().notNull().default([]),
     // EVENT16: the series the event is a date of, and which date (0 is the draft it came from). Null on a lone event.
     seriesId: uuid("series_id").references((): AnyPgColumn => eventSeries.id),
     seriesIndex: integer("series_index"),
@@ -551,6 +553,9 @@ export const bookings = pgTable(
     // Who a fest's booker is bringing, themselves left out (APP18; seats.ts askNames): people with no account. Emptied 30
     // days after the event, or once it's cancelled (sweepNames).
     names: jsonb("names").$type<string[]>().notNull().default([]),
+    // The booker's answers to the event's questions (EVENT18; questions.ts), emptied as the names are, and when a free
+    // ticket is passed on whole. A claimed seat has none.
+    answers: jsonb("answers").$type<Answer[]>().notNull().default([]),
     // A hackathon team's name (teams.ts, APP23), on its lead's booking and on every seat claimed off it. The lead's booking
     // is the team: it admits the lead alone, and its other seats are for teammates to claim.
     teamName: text("team_name"),
@@ -1379,6 +1384,7 @@ export const payments = pgTable(
     bookingId: uuid("booking_id").references(() => bookings.id),
     names: jsonb("names").$type<string[]>().notNull().default([]), // bookings.names, until the money lands and they move there
     teamName: text("team_name"), // bookings.teamName, likewise
+    answers: jsonb("answers").$type<Answer[]>().notNull().default([]), // bookings.answers, likewise
     // A slot payment that booked its claim (settle's success): the venue's sale. Paid twice or too late, it stays false.
     slotBooked: boolean("slot_booked").notNull().default(false),
     createdAt: at("created_at").notNull(),

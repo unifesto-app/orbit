@@ -7,7 +7,7 @@ Shared by all three: support URL and privacy policy https://heyorbit.in/privacy 
 /privacy shows hello@heyorbit.in), marketing URL https://heyorbit.in, copyright "2027 Unifesto Private Limited",
 price Free, available in India only (not in new territories), manual release after approval, no iPad.
 
-## Orbit (in.heyorbit.app, ASC 6834901997), build 2
+## Orbit (in.heyorbit.app, ASC 6834901997), build 4
 
 - Name: Orbit: Events, Gigs, Meetups (was "Orbit: Beyond the Usual"; Play renamed 7 Dec 2026, iOS on 8 Dec when 1.0.0 was pulled from review and resubmitted)
 - Subtitle: Fests, comedy, turf and gaming
@@ -130,28 +130,36 @@ Contact: Abhinavtej Reddy, hello@heyorbit.in (phone entered by the owner). Sign-
 api/src/auth/review.ts (four REVIEW_EMAILS, in Orbit, Event Partner, Play Partner, HQ order; the fixed REVIEW_CODE as
 the password). Both are entered by the owner and never written here. Notes:
 
-Orbit:
+Orbit (build 4, 29 Dec 2026; App Store Connect takes 4,000 characters):
 ```
 Sign-in: the demo account above is a review-only account. No email is sent to it: it accepts the fixed 6-digit code given as the password. It already has a name, date of birth and accepted terms, so it goes straight in.
 
 On the sign-in sheet, type the demo email into "Phone number or email", tap "Send code by email", then enter the code.
 
-Please sign in first. Orbit is launching now, so before sign-in there may be few or no public events. Once signed in, this account sees demo content in place of the public listings: eight made-up events, their hosts and a turf, each marked as a demo. Only this account sees it. The app is otherwise the same one everyone uses.
+PLEASE SIGN IN FIRST. Orbit is launching now, so before sign-in there may be few or no public events. Once signed in, this account sees demo content in place of the public listings: eight made-up events, their hosts and a turf, each marked as a demo. Only this account sees it. Everything else is the same app everyone uses. The demo resets each time this account asks for a code.
 
 To try:
 - Home and Search: open an event or a host, tap the star to save it, follow a host.
 - Book "Open Mic Night" (free). Its ticket opens with a QR code.
 - Book "Build in a Day" (free) for a team of 2 to 4, with a team name.
 - In Search, open Demo Turf and book the Football turf (free).
-- Coffee Meetup (demo), on Home: open its room to see, report and block people.
+- On Home, "Thanks for coming to Coffee Meetup (demo)" > See who was there: a room with five demo people.
 
-Payments are live (Razorpay, UPI or card, India only). "Saturday Stand-up" and the Badminton court are paid, so you can open the checkout. Please don't complete a payment; if you do, write to hello@heyorbit.in and we will refund it.
+Payments are for real-world events and places, through Razorpay (UPI or card, India only), and are live. "Saturday Stand-up" and the Badminton court are paid, so you can open the checkout. Please don't complete a payment; if one goes through, it is refunded in full automatically.
+
+SAFETY (guideline 1.2)
+- Terms: the sign-in sheet says that by continuing you agree to the Terms, with a link. They have a section on no tolerance for objectionable content or abusive people: https://heyorbit.in/terms
+- Filter: names, room cards and team names with objectionable words are refused.
+- Report: in the room, open a person's menu > Report. Events and hosts have Report in their menus too.
+- Block: in the same menu. The person disappears from the room at once, and our team is notified.
+- We act on every report within 24 hours: we remove the content and the person who posted it.
+Screen recording (attached, made on an iPhone with the previous build, 3): the terms, the room, Report and Block.
 
 Location is optional and only shows what's near you; you can pick a city instead.
 
 Delete account: Account > Delete account. On this review account it asks as for anyone, and the account is put back for the next reviewer.
 
-Events are listed by their own hosts. Hosts use our separate apps Orbit Event Partner and Orbit Play Partner.
+Events are listed by their own hosts, who use our separate apps Orbit Event Partner and Orbit Play Partner.
 ```
 
 Event Partner:

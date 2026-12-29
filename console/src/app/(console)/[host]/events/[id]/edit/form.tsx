@@ -26,6 +26,7 @@ import { Cancel } from "./cancel";
 import styles from "./edit.module.css";
 import { Pictures } from "./pictures";
 import { Preview } from "./preview";
+import { Questions } from "./questions";
 import { Repeat, SeriesBlock } from "./repeat";
 import { Tickets } from "./tickets";
 import { tryIt, useWrite } from "./try";
@@ -60,7 +61,7 @@ export type EditProps = {
 };
 
 // Edit (EditEvent.dc.html): Basics, Where (with an Orbit venue's ask), Details, then the parts that write at once
-// (Pictures, Tickets, With, Cancel), and the aside: the draft's checklist and Publish, or the published line, then Save,
+// (Pictures, Tickets, Questions, With, Cancel), and the aside: the draft's checklist and Publish, or the published line, then Save,
 // then the app's card as it's typed (WEB48).
 // Save sends only what changed. The draft re-syncs from a re-read event in render (WEB22's way). Cancelled: read-only,
 // no Save, no pills. Ended: only About, Details, Age and Language change (the API locks the date, place and tickets). Each write
@@ -143,6 +144,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
   const later = laterDates(seriesRows, e, now);
   const forRest = !!e.series && e.status === "published" && !ended && later !== 0;
   const rest = forRest && scope === "rest";
+  const restLabel = later === null ? "This and every later date" : `This and ${count(later)} later ${later === 1 ? "date" : "dates"}`;
   // Stats that didn't load on a published event: taken as sold, so a move never skips its step. The rest's later dates
   // have holders of their own, and are weighed each on its own (restMoveStep).
   const sold = stats ? stats.types.reduce((n, x) => n + x.sold, 0) : draft ? 0 : null;
@@ -386,6 +388,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
 
         <Pictures host={host} id={e.id} wide={e.wide} poster={e.poster} locked={cancelled || ended} />
         <Tickets host={host} id={e.id} types={tickets} team={teamOf(e)} locked={ticketsOff} />
+        {e.questions && <Questions host={host} id={e.id} lead={lead} questions={e.questions} types={tickets ?? []} restLabel={forRest ? restLabel : null} locked={!!ticketsOff} />}
         {cutoff !== null && tickets?.some((x) => x.pricePaise > 0) && (
           <div className={`${styles.section} ${styles.tight}`}>
             {pills("You decide refunds", CUTOFFS, cutoff, (v) => set("refundCutoffHours", v), cutoffOff)}
@@ -532,7 +535,7 @@ export function EditForm({ host, hostName, lead, e, tickets, acts, stats, fees, 
                       value={scope}
                       options={[
                         ["one", "This date"],
-                        ["rest", later === null ? "This and every later date" : `This and ${count(later)} later ${later === 1 ? "date" : "dates"}`],
+                        ["rest", restLabel],
                       ]}
                       onPick={(v) => {
                         setNote(null);

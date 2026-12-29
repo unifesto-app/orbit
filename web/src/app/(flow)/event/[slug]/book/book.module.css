@@ -176,6 +176,52 @@ button.step:disabled {
   margin-top: 32px;
 }
 
+/* The host's questions (EVENT18), in the same fields; a choice is a glass pill as the venue page's, long ones on more lines */
+.names input::placeholder {
+  color: var(--orbit-text-2);
+}
+
+.ask {
+  overflow-wrap: anywhere;
+}
+
+.optional {
+  font-weight: var(--orbit-weight-text);
+  color: var(--orbit-text-2);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice.choice {
+  position: relative; /* holds its hidden radio */
+  max-width: 100%;
+  padding: 10px 20px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.choice:has(:checked) {
+  background: rgb(var(--orbit-stone-rgb) / 0.14);
+  border-color: rgb(var(--orbit-stone-rgb) / 0.4);
+}
+
+.choice:has(:focus-visible) {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+/* A long question in the phone's bar: two lines at most */
+.why {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .with {
   display: block;
   margin-top: 4px;

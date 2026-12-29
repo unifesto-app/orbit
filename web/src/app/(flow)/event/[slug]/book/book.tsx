@@ -1,6 +1,6 @@
 "use client";
 
-import { type EventFees, formatPrice, MAX_NAME, type PayOrder, TEAM_NAME_MAX } from "@orbit/contract";
+import { type Answer, ANSWER_MAX, type EventFees, formatPrice, MAX_NAME, type PayOrder, questionsFor, TEAM_NAME_MAX } from "@orbit/contract";
 import { palette } from "@orbit/tokens";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -13,7 +13,7 @@ import f from "../../../login/login.module.css";
 import { check, fresh, order, register, verify } from "./actions";
 import s from "./book.module.css";
 import { ahead, onePage, review } from "./fee";
-import { namesOf, others, teamNameOf } from "./names";
+import { answersOf, answerTo, type Asked, choicesOf, namesOf, others, teamNameOf, unanswered, withAnswer } from "./names";
 import { CONFIRMING, have, type Next, type Said, waitOn } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
@@ -30,7 +30,8 @@ import { CONFIRMING, have, type Next, type Said, waitOn } from "./next";
 // runs; without it (an API from before W32), "fee at Review". A fest that asks (`askNames`, APP18) takes the name of
 // everyone else in a group under the tickets, before the order or the free booking is made. `aged`: 18+ or 21+, so one
 // ticket each. A hackathon's team ticket (`team`, APP23) books a whole team, from its smallest size up, with the team's
-// name typed under the tickets. `refunds`: who decides a refund and until when, by a paid pick's total (EVENT21).
+// name typed under the tickets. What the host asks of the picked type (`questions`, EVENT18) is answered there too, once
+// a booking; a needed answer missing keeps Continue off, and the line under the price names it. `refunds`: who decides a refund and until when, by a paid pick's total (EVENT21).
 
 // `at`: the time a type's sales open, after its line in .num ("Opens Fri 11 Dec, 10 AM").
 // `held`: their ticket's link, a type they hold (tiers.ts heldOf).
@@ -43,10 +44,11 @@ declare global {
   }
 }
 
-export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me; fees: EventFees | null; aged: boolean; askNames: boolean; refunds: string | null }) {
+export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me; fees: EventFees | null; aged: boolean; askNames: boolean; questions: Asked[]; host: string; refunds: string | null }) {
   const router = useRouter();
   const path = usePathname();
   const [tiers, setTiers] = useState(p.tiers); // read again when an order ends with nothing booked (actions.ts fresh)
+  const [questions, setQuestions] = useState(p.questions); // read again with them, or when the host has changed them
   const first = tiers.find((t) => !t.off);
   const [pick, setPick] = useState(first ? { id: first.id, n: first.min } : null);
   const [step, setStep] = useState<"tickets" | "review">("tickets");
@@ -57,12 +59,15 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
   const [came, setCame] = useState<string>(); // the type an order that ended was for: theirs first, if it's now held
   const [typed, setTyped] = useState<string[]>([]); // names, kept through a new count, Back and a restart
   const [team, setTeam] = useState(""); // the team's name, kept the same way
+  const [told, setTold] = useState<Answer[]>([]); // the answers to the host's questions, too
   const tier = tiers.find((t) => t.id === pick?.id);
   const n = pick?.n ?? 0;
   const asks = others(p.askNames, n);
   const names = namesOf(typed, asks); // null while one is missing
   const teamName = tier?.team ? teamNameOf(team) : undefined; // the same; undefined on any other ticket
-  const missing = !names ? "Add everyone’s name" : teamName === null ? "Name your team" : null; // why Continue is off: on a phone the fields can be off screen
+  const asked = pick ? questionsFor(questions, pick.id) : [];
+  const open = unanswered(asked, told);
+  const missing = !names ? "Add everyone’s name" : teamName === null ? "Name your team" : open ? `Answer ${open.ask}` : null; // why Continue is off: on a phone the fields can be off screen
   const free = tier?.pricePaise === 0;
   const one = onePage(tiers);
   // Nothing left to pick but what they hold: their ticket is the main action (W31).
@@ -98,14 +103,16 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
         setCame(pick?.id);
         setPick(null);
         setStep("tickets");
+      }
+      if (r.restart || r.reread)
         void fresh(p.slug)
           .catch(() => null)
-          .then((t) => {
-            if (!t) return;
-            setTiers(t);
-            setPick((k) => (k && t.some((x) => x.id === k.id && !x.off) ? k : null));
+          .then((e) => {
+            if (!e) return;
+            setTiers(e.tiers);
+            setQuestions(e.questions);
+            setPick((k) => (k && e.tiers.some((x) => x.id === k.id && !x.off) ? k : null));
           });
-      }
     }
     // A full load, not the router: Razorpay's checkout goes with this page, and the ticket's no-referrer header
     // (next.config.ts) holds from the start. Stays busy while it opens.
@@ -113,6 +120,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     setBusy(false);
   };
 
+  // Both off, as the fields are, while an answer is out: Review would show another pick than its order's.
   const more = (t: Tier) => setPick(pick?.id === t.id ? { id: t.id, n: Math.min(n + 1, t.max) } : { id: t.id, n: t.min });
   const less = (t: Tier) => pick?.id === t.id && setPick(n > t.min ? { id: t.id, n: n - 1 } : null);
   const back = () => {
@@ -122,10 +130,11 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
   };
 
   const go = () => {
-    if (!pick || busy || wait || !names || teamName === null) return;
+    if (!pick || busy || wait || !names || teamName === null || open) return;
     const send = p.askNames ? names : undefined;
-    if (step === "tickets" && !one) return free ? setStep("review") : void act(() => order(p.eventId, pick.id, pick.n, send, teamName));
-    if (free) return void act(() => register(p.eventId, pick.id, pick.n, send, teamName));
+    const answers = questions.length ? answersOf(asked, told) : undefined; // [] too: an event that asks is always told
+    if (step === "tickets" && !one) return free ? setStep("review") : void act(() => order(p.eventId, pick.id, pick.n, send, teamName, answers));
+    if (free) return void act(() => register(p.eventId, pick.id, pick.n, send, teamName, answers));
     if (!paying) return;
     if (!window.Razorpay) return setSay({ text: ["Razorpay’s checkout hasn’t loaded", "Check your connection and try again."] });
     const o = paying;
@@ -270,13 +279,13 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
                         {t.team && t.pricePaise > 0 && <span className={s.per}> a person</span>}
                       </span>
                       <div role="group" aria-label={`${t.name} tickets`} className={s.stepper}>
-                        <button type="button" className={`button ${s.round}`} aria-label={`One less ${t.name}`} disabled={!has} onClick={() => less(t)}>
+                        <button type="button" className={`button ${s.round}`} aria-label={`One less ${t.name}`} disabled={!has || busy || !!wait} onClick={() => less(t)}>
                           <Icon name="minus" size={18} />
                         </button>
                         <span className={has ? `num ${s.n} ${s.has}` : `num ${s.n}`} aria-live="polite">
                           {has}
                         </span>
-                        <button type="button" className={`button ${s.round}`} aria-label={`One more ${t.name}`} disabled={t.off || has >= t.max} onClick={() => more(t)}>
+                        <button type="button" className={`button ${s.round}`} aria-label={`One more ${t.name}`} disabled={t.off || has >= t.max || busy || !!wait} onClick={() => more(t)}>
                           <Icon name="plus" size={18} />
                         </button>
                       </div>
@@ -313,6 +322,16 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
                   ))}
                   <p id="names-note" className={s.line}>
                     <Figures text="The host sees these names. They’re deleted 30 days after the event." />
+                  </p>
+                </div>
+              )}
+              {asked.length > 0 && (
+                <div role="group" aria-label={`${p.host}’s questions`} aria-describedby="asks-note" className={s.names}>
+                  {asked.map((q) => (
+                    <Ask key={q.id} q={q} answer={answerTo(q, told)} onChange={(to) => setTold((all) => withAnswer(all, q, to))} off={busy || !!wait} />
+                  ))}
+                  <p id="asks-note" className={s.line}>
+                    <Figures text={`Only ${p.host}’s team sees this. Deleted 30 days after the event.`} />
                   </p>
                 </div>
               )}
@@ -391,10 +410,40 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
       <BuyBar
         region="Order total"
         price={step === "review" ? formatPrice(total) : pick ? formatPrice(price) : <span className={s.mute}>{one ? "Free" : "₹0"}</span>}
-        when={step === "review" ? `Total · ${count}` : pick ? (missing ?? picks) : "Pick a ticket"}
+        when={step === "review" ? `Total · ${count}` : pick ? (missing ? <span className={s.why}>{missing}</span> : picks) : "Pick a ticket"}
         act={button(barGo, one || (step === "review" && free) ? "Register" : step === "tickets" ? "Continue" : "Pay")}
         {...(mine && { price: "Already yours", when: `${mine.name} ticket`, act: theirs(barGo, "See ticket") })}
       />
+    </div>
+  );
+}
+
+// One of the host's questions (EVENT18): a field, or its choices as pills, where the picked one again clears it. The
+// choices are real radios, so arrow keys (a click too, to a browser) and screen readers work as on any. All on click: one
+// picked before the page woke up is checked already, so it never changes again.
+function Ask({ q, answer, onChange, off }: { q: Asked; answer: string; onChange: (to: string) => void; off: boolean }) {
+  const choices = choicesOf(q);
+  if (!choices)
+    return (
+      <label className={f.label}>
+        <span className={s.ask}>{q.ask}</span>
+        <input className={f.input} value={answer} onChange={(e) => onChange(e.target.value)} maxLength={ANSWER_MAX} placeholder={q.must ? undefined : "Optional"} autoComplete="off" required={q.must} readOnly={off} />
+      </label>
+    );
+  return (
+    <div role="radiogroup" aria-labelledby={`ask-${q.id}`} aria-required={q.must} className={f.label}>
+      <span id={`ask-${q.id}`} className={s.ask}>
+        {q.ask}
+        {!q.must && <span className={s.optional}> Optional</span>}
+      </span>
+      <div className={s.choices}>
+        {choices.map((c) => (
+          <label key={c} className={`button ${s.choice}`}>
+            <input type="radio" className="sr-only" name={q.id} checked={c === answer} onChange={() => {}} onClick={() => onChange(c === answer ? "" : c)} disabled={off} />
+            {q.kind === "yesno" ? (c === "yes" ? "Yes" : "No") : c}
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
@@ -407,8 +456,9 @@ const Step = ({ n, name }: { n: number; name: string }) => (
   </>
 );
 
+// (Line and Status are the slot's hold page's too, h/[slug]/book.)
 // A statement line: what, its maths (amounts, so .num) or a note under it, and the amount.
-function Line({ label, math, note, amount, mute }: { label: string; math?: string; note?: string; amount: string; mute?: boolean }) {
+export function Line({ label, math, note, amount, mute }: { label: string; math?: string; note?: string; amount: string; mute?: boolean }) {
   return (
     <div className={mute ? `${s.row} ${s.mute}` : s.row}>
       <span>
@@ -423,7 +473,7 @@ function Line({ label, math, note, amount, mute }: { label: string; math?: strin
 // The status line (W29): the bold line, the quiet one under it, and a ticket they already hold. Always in the page, so a
 // screen reader hears each new line; empty, it takes no space. New words come into view if they're off screen (on a
 // phone the line is above the steps, and Pay is in the bar at the bottom); the copy CSS hides has no box and stays put.
-function Status({ className, text, link }: { className: string; text?: Said; link?: string }) {
+export function Status({ className, text, link }: { className: string; text?: Said; link?: string }) {
   const [bold, quiet] = typeof text === "string" ? [text] : (text ?? []);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

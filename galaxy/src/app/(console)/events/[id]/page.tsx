@@ -1,15 +1,16 @@
-import { categories, type ContentAdmin, type StaffEvent, type StaffLineup, type StaffPerson } from "@orbit/contract";
+import { categories, type ContentAdmin, isAsked, type StaffEvent, type StaffLineup, type StaffPerson } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { galaxy, read } from "../../../../api";
 import { Alert, Container, PageHeader, Pairs, ui } from "../../../ui";
 import { Act } from "../../act";
 import { PageLink } from "../../page-link";
-import { cancelEvent, unpublishEvent } from "../../actions";
+import { cancelEvent, removeQuestion, unpublishEvent } from "../../actions";
 import { time } from "../../requests/status";
 import { KindDetails } from "../details";
 import { Acts, FestItems, People } from "../lineup";
 import { Promote } from "../promote";
+import { takes } from "../questions";
 import { EventBadge } from "../status";
 
 // One event (X1; API: GET /galaxy/events/:id): its details and ticket types with seats sold. Unpublish takes it back to
@@ -17,7 +18,8 @@ import { EventBadge } from "../status";
 // reason; ticket holders aren't told yet (H13.5). Promote puts it in App content's Promoted list (needs Platform too),
 // and Unpromote shows whenever it's there, whatever the status. The API refuses staff an event of a host they're on.
 // People (who's on its page, with roles, in order) and, on a fest, Inside the fest are edited here too (X14), and so are
-// its kind details (what its category's page shows, inRoom and the age).
+// its kind details (what its category's page shows, inRoom and the age). Questions (EVENT18, HQQuestions.dc.html): what the
+// host asks at booking, one it stopped asking too while its answers are kept; Remove deletes them. Answers never show here.
 export const metadata: Metadata = { title: "Event" };
 
 const rupees = (paise: number) => (paise === 0 ? "Free" : `₹${(paise / 100).toLocaleString("en-IN")}`);
@@ -43,7 +45,7 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
     galaxy<{ persons: StaffPerson[] }>("GET", `/galaxy/persons${q ? `?q=${encodeURIComponent(q)}` : ""}`), // 50 at most, by name
   ]);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
-  const { event: e, host, tickets, bookings } = r.data;
+  const { event: e, host, tickets, bookings, questions = [] } = r.data;
   const promoted = content.ok ? content.data.content.promoted.some((p) => p.href === `/event/${e.slug}`) : null; // null: no Platform
   const place = e.place && `${e.place.venue}, ${e.place.address}, ${e.place.area}, ${e.place.city}`;
   const ended = Date.parse(e.endsAt ?? e.startsAt ?? "") <= new Date().getTime();
@@ -111,6 +113,43 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
           </table>
         )}
       </Container>
+
+      {questions.length > 0 && (
+        <Container title="Questions" count={questions.length}>
+          <table className={ui.table}>
+            <thead>
+              <tr>
+                <th>Question</th>
+                <th>Answer</th>
+                <th>Needed</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {questions.map((q) => (
+                <tr key={q.id}>
+                  <td>
+                    {q.ask}
+                    {!isAsked(q) && <span className={ui.secondary}> · No longer asked</span>}
+                  </td>
+                  <td>{takes(q)}</td>
+                  <td>{q.must ? "Yes" : <span className={ui.secondary}>No</span>}</td>
+                  <td>
+                    <Act
+                      label="Remove"
+                      title={`Remove “${q.ask}”`}
+                      action={removeQuestion}
+                      hidden={{ id: e.id, questionId: q.id }}
+                      who="Asks for something hosts can’t ask for"
+                      note="Its answers are deleted too. This is logged."
+                    />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Container>
+      )}
 
       <Container title="People" count={lineup.ok ? lineup.data.people.length : undefined}>
         {lineup.ok ? (

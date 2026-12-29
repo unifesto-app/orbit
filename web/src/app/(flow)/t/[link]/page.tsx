@@ -1,4 +1,4 @@
-import { formatPrice, type LinkedTicket, qr, qrPath } from "@orbit/contract";
+import { formatPrice, type LinkedTicket } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -8,6 +8,7 @@ import { Band } from "../../../(home)/band";
 import { Disc, Fact } from "../../../(home)/detail";
 import { Figures } from "../../../(home)/figures";
 import { Share } from "../../../(home)/event/[slug]/share";
+import { Qr } from "./qr";
 import s from "./ticket.module.css";
 import { ticket } from "./ticket";
 
@@ -148,23 +149,6 @@ function Gone({ title, line, children }: { title: string; line: string; children
       </Band>
       <div aria-hidden="true" className={s.after} />
     </>
-  );
-}
-
-// The QR, Charcoal on Pearl, with the standard's four modules of quiet zone so any scanner reads it (call 10: the board
-// drew 3). Once everyone is in it fades to 16%.
-function Qr({ value, used }: { value: string; used: boolean }) {
-  const m = qr(value);
-  return (
-    <svg
-      role="img"
-      aria-label={used ? "Ticket QR code, used" : "Ticket QR code"}
-      viewBox={`-4 -4 ${m.length + 8} ${m.length + 8}`}
-      shapeRendering="crispEdges"
-      className={used ? `${s.qr} ${s.used}` : s.qr}
-    >
-      <path d={qrPath(m)} />
-    </svg>
   );
 }
 

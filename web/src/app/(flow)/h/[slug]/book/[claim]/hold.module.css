@@ -1,0 +1,72 @@
+/* A slot held, then booked (WEB52; Venue boards, states 6, 7 and 9 at 1280 and 390, 17 Dec 2026). The steps' look, the
+   column and the rows are Book's (book.module.css), the ticket is t/[link]'s; here is only what neither has. Tokens only. */
+
+.status {
+  margin-top: 12px;
+  font: var(--orbit-weight-label) 16px var(--text);
+  color: var(--orbit-lilac);
+  outline: none; /* focused by the page once booked, never by a key */
+}
+
+/* Cancelled, refunded, let go by the venue */
+.status.past {
+  color: var(--orbit-text-2);
+}
+
+/* The bar's total, 22 as the board */
+.fig {
+  font-size: 22px;
+  line-height: 1;
+}
+
+/* Level with the order's column beside it */
+.rows.rows {
+  margin: 0;
+}
+
+/* A total with no lines over it: no rule of its own */
+.only.only {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Under the total; brought into view on a phone, clear of the bar */
+.said:not(:empty) {
+  margin-top: 32px;
+  scroll-margin: 24px 0 112px;
+}
+
+.another.another {
+  min-height: 56px;
+  padding: 0 32px;
+  font-size: 16px;
+}
+
+/* In the order's column: as wide as its button */
+aside > .another.another {
+  width: 100%;
+  margin-top: 32px;
+}
+
+.letGo {
+  align-self: flex-start;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: var(--orbit-weight-medium) 15px var(--text);
+  cursor: pointer;
+}
+
+.letGo:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+@media (width < 768px) {
+  .status {
+    font-size: 15px;
+  }
+}

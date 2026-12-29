@@ -160,7 +160,7 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         await tx.update(reports).set({ note: null }).where(eq(reports.userId, u.id));
         // Refund asks stay with the money (refund-requests.ts), without their words: hosts' Admins read them.
         await tx.update(refundRequests).set({ reason: "" }).where(inArray(refundRequests.bookingId, tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.userId, u.id))));
-        await tx.update(bookings).set({ names: [] }).where(and(eq(bookings.userId, u.id), sql`${bookings.names} <> '[]'::jsonb`)); // who they brought to a fest
+        await tx.update(bookings).set({ names: [], answers: [] }).where(and(eq(bookings.userId, u.id), sql`(${bookings.names} <> '[]'::jsonb or ${bookings.answers} <> '[]'::jsonb)`)); // who they brought to a fest, and what they told hosts
         await tx.delete(supportThreads).where(eq(supportThreads.userId, u.id)); // their support threads, messages and all
         await tx.delete(activity).where(eq(activity.userId, u.id)); // analytics rows go with the account (owner, 19 Nov 2026)
         await tx.delete(askLog).where(eq(askLog.userId, u.id)); // what they asked Ask Orbit

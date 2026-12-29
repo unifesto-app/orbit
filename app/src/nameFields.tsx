@@ -4,21 +4,16 @@
 // `team`: the one field is a hackathon team's name instead (APP23).
 import { MAX_NAME, TEAM_NAME_MAX } from '@orbit/contract';
 import { type ComponentRef, type RefObject, useCallback, useEffect, useRef } from 'react';
-import { Keyboard, type ScrollView, StyleSheet, type TextInput, View } from 'react-native';
+import { Keyboard, type LayoutChangeEvent, type ScrollView, StyleSheet, type TextInput, View } from 'react-native';
 
 import { Field, Pill } from './account/kit';
 import { space } from './theme';
 
-export function NameFields({ names, onChange, onRemove, scroll, team = false }: {
-  names: readonly string[];
-  onChange: (i: number, name: string) => void;
-  onRemove?: (i: number) => void;
-  scroll: RefObject<ComponentRef<typeof ScrollView> | null>;
-  team?: boolean;
-}) {
-  const inputs = useRef<(ComponentRef<typeof TextInput> | null)[]>([]);
-  const top = useRef(0); // this block's, in the page
-  const tops = useRef<number[]>([]); // each field's, in this block
+/** Keeps the field typed in at the top of its page, clear of the keyboard and the bar: `block` is the fields' own layout,
+ * `row` each one's inside it. */
+export function useFieldInView(scroll: RefObject<ComponentRef<typeof ScrollView> | null>) {
+  const top = useRef(0); // the block's, in the page
+  const tops = useRef<number[]>([]); // each field's, in the block
   const at = useRef<number | null>(null); // the field typed in
   const show = useCallback(() => {
     if (at.current !== null) scroll.current?.scrollTo({ y: Math.max(top.current + (tops.current[at.current] ?? 0) - space.small, 0) });
@@ -28,12 +23,38 @@ export function NameFields({ names, onChange, onRemove, scroll, team = false }: 
     const sub = Keyboard.addListener('keyboardDidShow', show);
     return () => sub.remove();
   }, [show]);
+  return {
+    block: (e: LayoutChangeEvent) => {
+      top.current = e.nativeEvent.layout.y;
+    },
+    row: (i: number, e: LayoutChangeEvent) => {
+      tops.current[i] = e.nativeEvent.layout.y;
+    },
+    focus: (i: number) => {
+      at.current = i;
+      show();
+    },
+    blur: (i: number) => {
+      if (at.current === i) at.current = null;
+    },
+  };
+}
+
+export function NameFields({ names, onChange, onRemove, scroll, team = false }: {
+  names: readonly string[];
+  onChange: (i: number, name: string) => void;
+  onRemove?: (i: number) => void;
+  scroll: RefObject<ComponentRef<typeof ScrollView> | null>;
+  team?: boolean;
+}) {
+  const inputs = useRef<(ComponentRef<typeof TextInput> | null)[]>([]);
+  const { block, row, focus, blur } = useFieldInView(scroll);
   return (
-    <View style={styles.fields} onLayout={(e) => (top.current = e.nativeEvent.layout.y)}>
+    <View style={styles.fields} onLayout={block}>
       {names.map((name, i) => {
         const last = i === names.length - 1;
         return (
-          <View key={i} style={styles.row} onLayout={(e) => (tops.current[i] = e.nativeEvent.layout.y)}>
+          <View key={i} style={styles.row} onLayout={(e) => row(i, e)}>
             <View style={styles.grow}>
               <Field
                 ref={(el) => {
@@ -50,13 +71,8 @@ export function NameFields({ names, onChange, onRemove, scroll, team = false }: 
                 returnKeyType={last ? 'done' : 'next'}
                 submitBehavior={last ? 'blurAndSubmit' : 'submit'}
                 onSubmitEditing={last ? undefined : () => inputs.current[i + 1]?.focus()}
-                onFocus={() => {
-                  at.current = i;
-                  show();
-                }}
-                onBlur={() => {
-                  if (at.current === i) at.current = null;
-                }}
+                onFocus={() => focus(i)}
+                onBlur={() => blur(i)}
               />
             </View>
             {onRemove && (

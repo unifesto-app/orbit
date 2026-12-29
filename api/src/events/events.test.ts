@@ -489,6 +489,20 @@ test("the refund cut-off's control off (this app's default): the team's reads le
   assert.equal((await t.call("GET", `/public/events/${e.slug}`)).body.refundCutoffHours, 48);
 });
 
+test("the questions' control off (this app's default): the team's reads leave them out and a change is refused; buyers are still asked", async () => {
+  const a = await join();
+  const h = await start(a);
+  const e = await draft(a, h.id);
+  const q = { id: "0b8f6f0e-1111-4111-8111-111111111111", kind: "text" as const, ask: "T-shirt size", must: true, tickets: null };
+  await seed(e.id, { status: "published", publishedAt: ago(DAY), startsAt: ahead(DAY), endsAt: ahead(DAY + HOUR), questions: [q] });
+  const no = await as(a)("PATCH", `/events/${e.id}`, { questions: [], about: "Nope" });
+  assert.deepEqual([no.status, no.body.error], [409, "questionsOff"]);
+  const same = await as(a)("PATCH", `/events/${e.id}`, { questions: [q], about: "Same" });
+  assert.deepEqual([same.status, same.body.about], [200, "Same"]);
+  for (const r of [same, await as(a)("GET", `/events/${e.id}`)]) assert.ok(!("questions" in r.body));
+  assert.deepEqual((await t.call("GET", `/public/events/${e.slug}`)).body.questions, [q]);
+});
+
 test("kind details, inRoom and age round-trip; once it has started, the host can't flip the room", async () => {
   const a = await join();
   const h = await start(a);

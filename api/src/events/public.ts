@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { type BigEvent, categoriesFor, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, Language, languagesLine, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, isAsked, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, Language, languagesLine, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
@@ -203,7 +203,7 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
   app.get("/public/events/:slug", async (c) => {
     if (!EventSlug.safeParse(c.req.param("slug")).success) return nothing(c);
     const [found] = await db
-      .select({ id: eventSlugs.eventId, feePlan: hosts.feePlan, feeIncluded: hosts.feeIncluded })
+      .select({ id: eventSlugs.eventId, feePlan: hosts.feePlan, feeIncluded: hosts.feeIncluded, questions: events.questions })
       .from(eventSlugs)
       .innerJoin(events, eq(events.id, eventSlugs.eventId))
       .innerJoin(hosts, eq(hosts.id, events.hostId))
@@ -222,7 +222,7 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
     const teamed = event!.tiers.some((x) => x.team);
     const [teams] = event!.category === "hackathons" ? await db.select({ n: count() }).from(bookings).where(and(eq(bookings.eventId, found.id), eq(bookings.status, "confirmed"), isNull(bookings.parentId), teamed ? isNotNull(bookings.teamName) : undefined)) : [];
     const fees: EventFees = { feePlan: found.feePlan, feeIncluded: found.feeIncluded };
-    return c.json({ ...event, interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
+    return c.json({ ...event, interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
   });
 
   // GET /public/events/:slug/calendar.ics: Add to calendar in the app. Published events whose page opens only; any slug

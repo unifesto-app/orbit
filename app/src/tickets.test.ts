@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { MyTickets, Ticket } from '@orbit/contract';
 
-import { admits, afterFullRefund, agedTitle, askLine, canRenameTeam, claimText, friendsLose, beenTo, checkInLine, givenBack, keptUpcoming, latest, letInAt, namesOn, newest, refundSum, statusText, teamNote, teamRows, thanksOf, ticketCan, ticketLabel, ticketsApi, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
+import { admits, afterFullRefund, agedTitle, answersOn, askLine, canAnswer, canRenameTeam, claimText, friendsLose, beenTo, checkInLine, givenBack, keptUpcoming, latest, letInAt, namesOn, newest, refundSum, statusText, teamNote, teamRows, thanksOf, ticketCan, ticketLabel, ticketsApi, unpackTicket, upcomingOf, wentOn, whoDecides } from './tickets.ts';
 import { paymentsApi } from './pay.ts';
 import { pack as packTicket } from './ticketStore.ts';
 
@@ -166,6 +166,24 @@ test('a fest’s names change until the start and before anyone is in; only a fr
   for (const names of [[], undefined]) assert.deepEqual(namesOn({ ...t, names }, NOW), { names: [], edit: false, remove: false });
 });
 
+test('answers show on the booker’s own ticket, and change until the start while its type is asked', () => {
+  const told = [{ q: 'q1', ask: 'Veg or non-veg?', answer: 'Veg' }];
+  const t: Ticket = { ...ticket('b1', 'e1', '2026-11-24T20:00:00+05:30'), answers: told };
+  const q = (tickets: string[] | null) => [{ id: 'q1', kind: 'text' as const, ask: 'Veg or non-veg?', must: false, tickets }];
+  assert.deepEqual(answersOn(t, q(null), NOW), { answers: told, edit: true });
+  assert.deepEqual(answersOn(t, undefined, NOW), { answers: told, edit: true }); // the questions not read yet
+  assert.deepEqual(answersOn(t, [], NOW), { answers: told, edit: false }); // no longer asked
+  assert.deepEqual(answersOn(t, q(null), Date.parse(t.event.startsAt)), { answers: told, edit: false });
+  assert.deepEqual(answersOn({ ...t, status: 'cancelled' }, q(null), NOW), { answers: [], edit: false });
+  // Nothing said yet: only when this type is asked.
+  const none = { ...t, answers: [] };
+  assert.deepEqual([q([t.ticketType.id]), q(['another']), undefined].map((l) => answersOn(none, l, NOW).edit), [true, false, false]);
+  // A seat claimed off a booking, a teammate's; no answers at all: a claimed seat whose booker has gone, or an API before the questions.
+  const team = { name: 'Bits', lead: false, open: 0, short: 0, members: [] };
+  for (const o of [{ from: { name: 'Asha' } }, { team }, { from: null, answers: undefined }]) assert.equal(canAnswer({ ...none, ...o }, NOW), false);
+  assert.equal(canAnswer({ ...none, team: { ...team, lead: true } }, NOW), true);
+});
+
 test('names go with a booking only when the event asked', async () => {
   const sent: unknown[] = [];
   const authed = async (method: string, path: string, body?: unknown) => (sent.push([method, path, body]), { ok: true as const, status: 200, data: {} as never });
@@ -178,6 +196,10 @@ test('names go with a booking only when the event asked', async () => {
   await ticketsApi(api).book('e1', 't1', 3, undefined, 'Bit Happens');
   await paymentsApi(api).order('e1', 't1', 3, undefined, 'Bit Happens');
   await ticketsApi(api).renameTeam('b1', 'Bits');
+  const answers = [{ q: 'q1', ask: 'Veg?', answer: 'yes' }];
+  await ticketsApi(api).book('e1', 't1', 1, undefined, undefined, []); // asked, and nothing said
+  await paymentsApi(api).order('e1', 't1', 1, undefined, undefined, answers);
+  await ticketsApi(api).answer('b1', answers);
   assert.deepEqual(sent, [
     ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3 }],
     ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3, names: ['Asha', 'Ravi'] }],
@@ -187,6 +209,9 @@ test('names go with a booking only when the event asked', async () => {
     ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 3, teamName: 'Bit Happens' }],
     ['POST', '/events/e1/pay', { ticketTypeId: 't1', quantity: 3, teamName: 'Bit Happens' }],
     ['PUT', '/me/tickets/b1/team', { name: 'Bits' }],
+    ['POST', '/events/e1/book', { ticketTypeId: 't1', quantity: 1, answers: [] }],
+    ['POST', '/events/e1/pay', { ticketTypeId: 't1', quantity: 1, answers }],
+    ['PUT', '/me/tickets/b1/answers', { answers }],
   ]);
 });
 

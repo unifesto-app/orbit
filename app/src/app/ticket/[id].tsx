@@ -9,7 +9,8 @@
 // Share a seat (a booking for several) and Pass on (a free ticket for one) open its claim link and the phone's share
 // sheet (APP16); while it's open, or once a friend has claimed, Shared seats says who has one, with Take back. A claimed
 // seat is given back to the friend it came from. A fest booking that named everyone lists them, with Edit until the start
-// (src/app/names/[id].tsx; APP18). On a hackathon team (APP23) it admits its holder alone and names the team, and Your team
+// (src/app/names/[id].tsx; APP18). Your answers is what the booker told the host, with Edit until the start, or Answer when
+// there's something still to say (src/app/answers/[id].tsx; EVENT18). On a hackathon team (APP23) it admits its holder alone and names the team, and Your team
 // takes Shared seats' place: who's on it, its lead inviting, taking back and renaming. No wallet pass in v1 (Booking decision 8).
 // Signed out (a link or a push opened it), a line and Sign in, and the ticket once signed in. The host's newest
 // announcement for the event is on top (src/inboxStore.ts). Once it's over, if anyone on the ticket was let in, Orbit asks
@@ -19,7 +20,7 @@
 // while it loads or with no signal. A cancelled one says so in plain words where the QR was. Before the start, a free one
 // can be cancelled and a paid one's price asked back, once, or all of it taken back when its date or place moved
 // (src/app/refund/[id].tsx).
-import { formatPrice } from '@orbit/contract';
+import { type Answer, formatPrice } from '@orbit/contract';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Share, StyleSheet, Text, View } from 'react-native';
@@ -27,18 +28,19 @@ import { Alert, Share, StyleSheet, Text, View } from 'react-native';
 import { Page, Pill, SignInNote } from '../../account/kit';
 import { cabLink, calendarLink } from '../../account/rules';
 import { remember } from '../../account/seen';
+import { answerSaid } from '../../booking';
 import { useBright } from '../../bright';
 import { FactCard } from '../../fact';
 import { dayLabel, timeLabel } from '../../inbox';
 import { useAnnouncement } from '../../inboxStore';
 import { openLink } from '../../openLink';
-import { type Event, type Host, toEvent, toHost } from '../../events';
+import { type Event, eventsApi, type Host, toEvent, toHost } from '../../events';
 import { useLoad } from '../../load';
 import { Detail, LastPill, mapsUrl, TicketPage, useActions } from '../../pearl';
 import { Block, Failed, Figures, HostSays, LovedSays, NotFound, Poster, Waiting } from '../../rows';
 import { api, keepTicket, keptTicket, real, ticketsChanged, useChangedTicket, useSession, useSignedIn } from '../../session';
 import { indiaWhen } from '../../status';
-import { admits, agedTitle, canRenameTeam, askLine, checkInLine, claimText, namesOn, newest, statusText, teamNote, teamRows, ticketCan, ticketLabel, ticketsApi, wasPaid, wentOn } from '../../tickets';
+import { admits, agedTitle, answersOn, canAnswer, canRenameTeam, askLine, checkInLine, claimText, namesOn, newest, statusText, teamNote, teamRows, ticketCan, ticketLabel, ticketsApi, wasPaid, wentOn } from '../../tickets';
 import { color, figures, font, space } from '../../theme';
 
 const WEB = 'https://heyorbit.in'; // the event's page on the web, for sharing
@@ -77,6 +79,8 @@ type Shown = {
   seats?: Seats;
   names: string[]; // who else is coming, when they were named
   onNames?: () => void; // while they can change
+  answers: Answer[]; // to the host's questions
+  onAnswers?: () => void; // while they can change, or be given
   team?: { name: string; rows: ReturnType<typeof teamRows>; note: string; onRename?: () => void }; // APP23
   fullUntil?: string; // its date or place moved: everything back until then
 };
@@ -112,11 +116,14 @@ function Live({ id }: { id: string }) {
   useEffect(() => {
     if (t) remember([t.event]); // for the sheet Loved it opens, when nothing else on the phone has this event
   }, [t]);
+  const now = Date.now();
+  // The ticket has no questions on it, only answers: what can be asked of it is its event's.
+  const asks = useLoad(t && canAnswer(t, now) ? `questions|${t.event.slug}` : null, () => eventsApi(api).event(t!.event.slug));
   if (!t) return page.status === 404 ? <NotFound what="ticket" /> : page.error ? <Failed message={page.error.message} retry={page.reload} /> : <Waiting />;
 
-  const now = Date.now();
   const can = ticketCan(t, now);
   const who = namesOn(t, now);
+  const told = answersOn(t, asks.data ? (asks.data.questions ?? []) : undefined, now);
   const line = t.refundAsk && askLine(t.refundAsk);
   // A team's lead cancels it for everyone; a teammate leaves it.
   const [cancelLabel, ask, warn, yes] = t.team?.lead
@@ -190,7 +197,8 @@ function Live({ id }: { id: string }) {
     <TicketView
       t={{
         e: toEvent(t.event), host: toHost(t.event.host), now, qr: t.qr, code: t.code, count: admits(t), tier: t.ticketType.name,
-        status: statusText(t), seats, names: who.names, onNames: who.edit ? () => router.push(`/names/${t.id}`) : undefined, cancelLabel, checkIn: checkInLine(t), went: wentOn(t, now), online: t.onlineLink, point: t.event.place,
+        status: statusText(t), seats, names: who.names, onNames: who.edit ? () => router.push(`/names/${t.id}`) : undefined, cancelLabel,
+        answers: told.answers, onAnswers: told.edit ? () => router.push(`/answers/${t.id}`) : undefined, checkIn: checkInLine(t), went: wentOn(t, now), online: t.onlineLink, point: t.event.place,
         paid: t.paid ? formatPrice(t.paid.amountPaise) : wasPaid(t) || t.ticketType.pricePaise > 0 ? undefined : 'Free', ask: line ? { line, answer: t.refundAsk!.answer } : undefined,
         team: t.team
           ? {
@@ -281,6 +289,28 @@ function ComingWithYou({ names, onEdit }: { names: string[]; onEdit?: () => void
   );
 }
 
+// What the booker told the host, each answer over what was asked; before any, a way to answer.
+function YourAnswers({ answers, host, onEdit }: { answers: Answer[]; host: string; onEdit?: () => void }) {
+  return (
+    <Block title="Your answers">
+      <View style={styles.seats}>
+        {answers.map((a) => (
+          <View key={a.q} style={styles.told} accessible accessibilityLabel={`${a.ask} ${answerSaid(a.answer)}`}>
+            <Text style={styles.name}>{answerSaid(a.answer)}</Text>
+            <Text style={styles.answer}>{a.ask}</Text>
+          </View>
+        ))}
+        {!answers.length && <Text style={styles.label}>Not answered yet.</Text>}
+        {onEdit && (
+          <View style={[styles.actions, styles.start]}>
+            <Pill label={answers.length ? 'Edit' : 'Answer'} size="small" onPress={onEdit} accessibilityLabel={answers.length ? 'Edit your answers' : `Answer ${host}’s questions`} />
+          </View>
+        )}
+      </View>
+    </Block>
+  );
+}
+
 function TicketView({ t }: { t: Shown }) {
   const { size, row } = useActions();
   const holder = useSession()?.me.name;
@@ -338,6 +368,8 @@ function TicketView({ t }: { t: Shown }) {
 
       {t.names.length > 0 && <ComingWithYou names={t.names} onEdit={t.onNames} />}
 
+      {(t.answers.length > 0 || t.onAnswers) && <YourAnswers answers={t.answers} host={host.name} onEdit={t.onAnswers} />}
+
       {(t.onRefund || t.onCancel) && (
         <LastPill>
           {t.onRefund ? <Pill label={t.fullUntil ? 'Get a full refund' : 'Ask for a refund'} size="wide" onPress={t.onRefund} /> : <Pill label={t.cancelLabel} size="wide" onPress={t.onCancel} />}
@@ -352,6 +384,7 @@ const styles = StyleSheet.create({
   num: { ...figures }, // a count, date, time or price inside a line of words
   label: { fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   asked: { gap: 4 },
+  told: { gap: 2 },
   answer: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.small },
   start: { justifyContent: 'flex-start' },

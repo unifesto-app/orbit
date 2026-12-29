@@ -3,12 +3,12 @@
 // Event Partner (host/src/launch/editor.ts, acts.ts, cancel.ts): the Console can't import the app. Ticket types use
 // event.ts's ticketBody (WEB17), never a second copy. Times are India time; money is paise.
 import {
-  categories, cutoffAt, datesOf, DETAIL_KEYS, EditEvent, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
-  indiaDay, parseLines, type PublishMissing, type RefundCutoff, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
-  type TeamAct, type TeamEvent, type TeamSize, type TicketType, toBox, unitsLine,
+  categories, CHOICE_MAX, cutoffAt, datesOf, DETAIL_KEYS, EditEvent, EditQuestions, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
+  indiaDay, isAsked, parseLines, type PublishMissing, type Question, type QuestionKind, type RefundCutoff, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
+  type TeamAct, type TeamEvent, type TeamQuestion, type TeamSize, type TicketType, toBox, unitsLine,
 } from "@orbit/contract";
 import { capacityOf, hoursLine, repeatsOf, teamLine, whenLine } from "./event.ts";
-import { clock, count, istDay, rupees, when } from "./home.ts";
+import { clock, count, istDay, isUuid, rupees, when } from "./home.ts";
 
 const MIN = 60_000;
 
@@ -356,6 +356,100 @@ export const ticketRow = (t: Pick<TicketType, "name" | "pricePaise" | "quantity"
   line: `${t.quantity === null ? "No limit" : ticketCount(t.quantity)} · ${t.team && team ? teamLine(team) : `up to ${t.perPersonLimit} a booking`}`,
 });
 export const MAX_TICKETS = 20; // the API's
+
+// ---------- Questions (EVENT18, docs/context/event18-booking-questions-plan.md) ----------
+export const KIND_LABELS: Record<QuestionKind, string> = { text: "Short answer", choice: "Pick one", yesno: "Yes or no" };
+type Types = readonly Pick<TicketType, "id" | "name">[];
+// The boxes as they are. `choices`: one a line; once answered, only the ones to add. `skip`: the ticket types unticked, so
+// one added while the form is open comes ticked.
+export type QuestionDraft = { ask: string; kind: QuestionKind; choices: string; must: boolean; skip: string[] };
+
+// The types ticked, as sent: null for all of them.
+const ticked = (types: Types, on: (id: string) => boolean) => {
+  const ids = types.filter((x) => on(x.id)).map((x) => x.id);
+  return ids.length === types.length ? null : ids;
+};
+const ticketsOf = (types: Types, q: Pick<Question, "tickets">) => ticked(types, (id) => !q.tickets || q.tickets.includes(id));
+
+export const questionDraft = (types: Types, q?: TeamQuestion): QuestionDraft => ({
+  ask: q?.ask ?? "",
+  kind: q?.kind ?? "text",
+  choices: q && !q.answered ? (q.choices ?? []).join("\n") : "",
+  must: q?.must ?? false,
+  skip: q?.tickets ? types.filter((x) => !q.tickets!.includes(x.id)).map((x) => x.id) : [],
+});
+
+/** Whether the form has a box a ticket type: with two or more, or where the one left is unticked (the question's own type was
+ * removed), so asking it again is the host's to pick. */
+export const picksTickets = (types: Types, skip: readonly string[], q?: Pick<Question, "tickets">) => types.length > 1 || q?.tickets?.length === 0 || types.some((x) => skip.includes(x.id));
+
+/** Edit's questions: those the host stopped asking aren't listed. One whose only ticket type was removed is, as "No ticket". */
+export const listedQuestions = (qs: readonly TeamQuestion[]) => qs.filter((q) => !q.off);
+export const askedCount = (qs: readonly TeamQuestion[]) => qs.filter(isAsked).length;
+
+/** "Veg or non-veg?" over "Pick one · Must answer · Every ticket"; the tickets only where the event has two types or more. */
+export function questionRow(q: TeamQuestion, types: Types) {
+  const on = ticketsOf(types, q);
+  const tickets = on?.length === 0 || q.tickets?.length === 0 ? "No ticket" : types.length < 2 ? "" : on ? types.filter((x) => on.includes(x.id)).map((x) => x.name).join(", ") : "Every ticket";
+  return { title: q.ask, line: [KIND_LABELS[q.kind], q.must ? "Must answer" : "Optional", tickets].filter(Boolean).join(" · ") };
+}
+
+// One change to the list, as the browser sends it. `set`: the keys that changed (a new one's, all); kind and choices go
+// together. `more`: choices added to an answered one.
+export type QuestionChange = { id: string; act: "add" | "edit" | "stop" | "remove"; set?: Partial<Omit<Question, "id" | "off">>; more?: string[] };
+
+/** What the form sends, or why it can't. `changed` false: nothing to save. */
+export function questionBody(d: QuestionDraft, types: Types, q?: TeamQuestion): Pick<QuestionChange, "set" | "more"> & { changed: boolean } | { why: string } {
+  const ask = d.ask.trim();
+  const typed = d.choices.split("\n").map((c) => c.trim()).filter(Boolean);
+  const choices = d.kind === "choice" ? [...(q?.answered ? (q.choices ?? []) : []), ...typed] : undefined;
+  const tickets = ticked(types, (id) => !d.skip.includes(id));
+  if (!ask) return { why: "Write the question." };
+  if (choices) {
+    const twice = choices.find((c, i) => choices.findIndex((x) => same(x, c)) < i);
+    if (twice) return { why: `“${twice}” is there twice.` };
+    if (choices.length < 2) return { why: "Add at least 2 choices." };
+    if (choices.length > 10) return { why: "10 choices at most." };
+    if (choices.some((c) => c.length > CHOICE_MAX)) return { why: `Keep each choice to ${CHOICE_MAX} characters.` };
+  }
+  if (tickets?.length === 0) return { why: "Pick at least one ticket." };
+  const all = { ask, kind: d.kind, choices, must: d.must, tickets };
+  const i = EditQuestions.safeParse([all]).error?.issues[0];
+  if (i) return { why: i.code === "custom" ? i.message : "Check what you typed." };
+  if (!q) return { set: all, changed: true };
+  const set: NonNullable<QuestionChange["set"]> = {};
+  if (d.must !== q.must) set.must = d.must;
+  if (JSON.stringify(tickets) !== JSON.stringify(ticketsOf(types, q))) set.tickets = tickets;
+  if (!q.answered) {
+    if (ask !== q.ask) set.ask = ask;
+    if (d.kind !== q.kind || choices?.join("\n") !== q.choices?.join("\n")) Object.assign(set, { kind: d.kind, choices });
+  }
+  const more = q.answered && d.kind === "choice" && typed.length ? typed : undefined;
+  return { set, ...(more && { more }), changed: !!more || Object.keys(set).length > 0 };
+}
+
+/** The whole list to send: the event's as it is now with this one change, so what someone else added or edited since the
+ * page loaded stays. null: an edit of one that's gone or no longer asked. An add sent again finds its own id and replaces it.
+ * A key sent as undefined never arrives, so a new kind clears the old one's choices here. */
+export function applyQuestion(now: readonly TeamQuestion[], { id, act, set, more }: QuestionChange): unknown[] | null {
+  const old = now.find((q) => q.id === id);
+  if (act === "remove") return now.filter((q) => q.id !== id);
+  if (act === "edit" && (!old || old.off)) return null;
+  const add = more?.filter((c) => !old?.choices?.some((x) => same(x, c)));
+  const kept = act === "edit" && old ? { ...old, ...(set?.kind && set.kind !== "choice" && { choices: undefined }) } : {};
+  const next = act === "stop" ? { ...old, off: true } : { ...kept, ...set, ...(add && { choices: [...(old?.choices ?? []), ...add] }), id };
+  return old || act === "stop" ? now.map((q) => (q.id === id ? next : q)) : [...now, next];
+}
+
+/** A change from the browser, its shape checked; EditQuestions then checks what it makes of the list. */
+export function questionChange(c: unknown): QuestionChange | null {
+  if (!c || typeof c !== "object") return null;
+  const { id, act, set, more } = c as Record<string, unknown>;
+  if (!isUuid(id) || !["add", "edit", "stop", "remove"].includes(act as string)) return null;
+  if (set !== undefined && (!set || typeof set !== "object" || Array.isArray(set))) return null;
+  if (more !== undefined && !(Array.isArray(more) && more.every((m) => typeof m === "string"))) return null;
+  return { id, act, set, more } as QuestionChange;
+}
 
 // ---------- New event: Or copy one ----------
 /** "Tonight", "Today" or "Fri 4 Dec", India time; "" with no date. */

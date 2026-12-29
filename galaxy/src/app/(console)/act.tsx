@@ -26,6 +26,7 @@ export function Act({
   optional,
   note,
   keyed,
+  title,
 }: {
   label: string;
   action: (prev: Done, form: FormData) => Promise<Done>;
@@ -36,6 +37,7 @@ export function Act({
   optional?: boolean; // the reason may be left empty, and nobody is emailed (Reports)
   note?: string; // what happens with the reason, when it isn't the email to the feature's holders
   keyed?: Keyed;
+  title?: string; // what it acts on, where several buttons say the same: heads the open form and names both buttons
 }) {
   const box = useRef<HTMLDetailsElement>(null);
   const [state, submit, pending] = useActionState(async (prev: Done, f: FormData): Promise<Done> => {
@@ -57,7 +59,7 @@ export function Act({
 
   return (
     <details ref={box} className={styles.act}>
-      <summary className={ui.btn}>{label}</summary>
+      <summary className={ui.btn} aria-label={title}>{label}</summary>
       <form
         action={
           keyed
@@ -69,6 +71,7 @@ export function Act({
         }
         className={styles.form}
       >
+        {title && <p className={styles.title}>{title}</p>}
         {Object.entries(hidden).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
         ))}
@@ -89,7 +92,7 @@ export function Act({
           </p>
         )}
         <div>
-          <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
+          <button className={`${ui.btn} ${ui.primary}`} aria-label={title} disabled={pending}>
             {label}
           </button>
         </div>

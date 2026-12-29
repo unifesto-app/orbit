@@ -1,9 +1,9 @@
-import type { DoorGuest, DoorGuests, HostEventMoney, RefundAsk, TeamEvent, TicketType } from "@orbit/contract";
+import type { DoorGuest, DoorGuests, EventAnswers, HostEventMoney, RefundAsk, TeamEvent, TicketType } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   admitBody, afterAdmit, afterFail, afterUndo, alreadyIn, capped, comingLine, merged, pruneMine, countLine, csvCell, csvOf, doorState, lastIn, peopleRows, stillToCome, TABS, tabsFor, undoBody,
-  announceOff, barsLabel, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, refundRule, sendError, soldBars, statusWord, tabHref, teamOf, teamTicketLine, ticketBody, ticketDraft,
+  announceOff, answerRows, barsLabel, csvAnswers, hasAnswers, leadPayout, PAGE_ROLES, canSend, closesLine, MAYBE_SENT, moneyRows, paiseOf, reachOf, refundRows, refundRule, sendError, soldBars, statusWord, tabHref, teamOf, teamTicketLine, ticketBody, ticketDraft,
   ticketsLocked, tiles, hoursLine, repeatsOf, whenLine,
 } from "./event.ts";
 
@@ -219,7 +219,7 @@ test("csvOf: header, BOM, quoting, formulas, India time across midnight, blank w
     guest({ name: '=HYPERLINK("http://x")' }),
     guest({ name: "Line\nbreak", admitted: 1, checkedInAt: AT }),
     guest({ name: "+1", quantity: 1 }),
-  ]);
+  ], { questions: [] });
   assert.ok(out.startsWith("\uFEFF"));
   const lines = out.slice(1).split("\r\n");
   assert.equal(lines[0], '"Name","Tickets","In","Checked in"');
@@ -229,6 +229,41 @@ test("csvOf: header, BOM, quoting, formulas, India time across midnight, blank w
   assert.equal(lines[4], '"\'+1","1","Not in yet",""');
   for (const c of ["-1", "@x"]) assert.equal(csvCell(c), `"'${c}"`);
   assert.equal(csvCell("Ok"), '"Ok"');
+});
+
+const TOLD: EventAnswers = {
+  questions: [
+    { id: "q1", ask: "Veg, or not?", off: false, asked: 3, answered: 2, kind: "choice", counts: [{ answer: "Veg", n: 2 }, { answer: "Jain", n: 0 }], answers: [{ bookingId: "b2", name: "Bala", answer: "Veg" }, { bookingId: "b1", name: null, answer: "Veg" }] },
+    { id: "q2", ask: "=Anything else?", off: true, asked: 1, answered: 1, kind: "text", answers: [{ bookingId: "b1", name: null, answer: "=1+1" }] },
+    { id: "q3", ask: "Coming by car?", off: false, asked: 1, answered: 1, kind: "yesno", counts: [{ answer: "yes", n: 1 }, { answer: "no", n: 0 }], answers: [{ bookingId: "b2", name: "Bala", answer: "yes" }] },
+    { id: "q4", ask: "Stopped, never answered", off: true, asked: 0, answered: 0, kind: "text", answers: [] },
+  ],
+};
+
+test("csvOf: a column a question, joined on the booking, never run; a stopped one nobody answered has none", () => {
+  const lines = csvOf([guest({ id: "b1", name: "Asha" }), guest({ id: "b2", name: "Bala" }), guest({ id: "b3", name: "Chitra" })], TOLD).slice(1).split("\r\n");
+  assert.equal(lines[0], `"Name","Tickets","In","Checked in","Veg, or not?","'=Anything else? (no longer asked)","Coming by car?"`);
+  assert.equal(lines[1], `"Asha","1","Not in yet","","Veg","'=1+1",""`);
+  assert.equal(lines[2], '"Bala","1","Not in yet","","Veg","","Yes"');
+  assert.equal(lines[3], '"Chitra","1","Not in yet","","","",""');
+});
+
+test("csvAnswers: a failed read stops the file only where the event has questions, stopped ones too", () => {
+  const asks = (o: object) => ev({ questions: [{ id: "q1", kind: "text", ask: "Food?", must: false, tickets: null, ...o }] });
+  assert.equal(csvAnswers(asks({}), null), null);
+  assert.equal(csvAnswers(asks({ off: true }), null), null);
+  for (const e of [ev({ questions: [] }), ev({})]) assert.deepEqual(csvAnswers(e, null), { questions: [] });
+  assert.equal(csvAnswers(ev({}), TOLD), TOLD);
+});
+
+test("answerRows: counts with their share, typed answers with names, a stopped question says so", () => {
+  const [veg, more, car, none] = answerRows(TOLD);
+  assert.deepEqual([veg.line, veg.counts, veg.said], ["2 of 3 bookings", [{ label: "Veg", n: "2", pct: 100 }, { label: "Jain", n: "0", pct: 0 }], null]);
+  assert.deepEqual([more.line, more.counts, more.said], ["1 booking · No longer asked", null, [{ id: "b1", text: "=1+1", name: "Guest" }]]);
+  assert.deepEqual([car.line, car.counts!.map((c) => c.label)], ["1 of 1 booking", ["Yes", "No"]]);
+  assert.equal(none, undefined);
+  assert.equal(hasAnswers(TOLD), true);
+  assert.equal(hasAnswers({ questions: [TOLD.questions[3]] }), false);
 });
 
 test("capped: 499 no, 500 yes", () => {
@@ -396,7 +431,7 @@ test("a fest group's names are on the Door's row, never in the CSV", () => {
   const g = guest({ quantity: 3, names: ["Bina", "Chetan Rao"] });
   assert.equal(comingLine(g, NOW), "3 tickets · with Bina, Chetan Rao");
   assert.equal(comingLine(guest({}), NOW), "1 ticket");
-  assert.doesNotMatch(csvOf([g]), /Bina|Chetan/);
+  assert.doesNotMatch(csvOf([g], TOLD), /Bina|Chetan/);
 });
 
 test("refundRule reads right for each cut-off", () => {

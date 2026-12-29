@@ -7,7 +7,7 @@ const nextConfig: NextConfig = {
   // (owner, 18 Nov 2026: "remove /coming-soon", "add terms & privacy pages"; 22 Nov: "careers page at
   // heyorbit.in/careers"; 6 Dec: "add login/signup to heyorbit.in website"; 7 Dec: /delete-account, the stores' link,
   // the redesign's /for-hosts, /explore, and
-  // its event pages, /event/<slug>, host pages, /h/<slug>, and people's pages, /p/<id>, public on deploy; the new Home at /, and /app, the link in
+  // its event pages, /event/<slug>, host pages, /h/<slug>, with a venue's slot being booked, /h/<slug>/book/<claim>, and people's pages, /p/<id>, public on deploy; the new Home at /, and /app, the link in
   // its QR, app/app/route.ts); booking an event on the web, /event/<slug>/book, and a ticket's own link, /t/<link>, and a claim link, /claim/<link>; 10 Dec: the new Home went onto
   // /, so /home-next, where it was built, now opens /; 11 Dec: the new Explore, built at /explore-next; on /explore since
   // 15 Dec, so /explore-next opens it, its query passed through as Next does). Any other address, old links like
@@ -38,6 +38,14 @@ const nextConfig: NextConfig = {
       // The access log masks it in both (deploy/Caddyfile).
       {
         source: "/claim/:link",
+        headers: [
+          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      // Someone's own hold or booking (WEB52): signed in only, and same-origin for its Server Actions as above.
+      {
+        source: "/h/:slug/book/:claim",
         headers: [
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
