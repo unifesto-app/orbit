@@ -32,7 +32,7 @@ const tones: Record<string, "success" | "info" | "warning" | "error" | "neutral"
   held: "info",
   sending: "info",
   failed: "error",
-  dropped: "warning",
+  dropped: "neutral",
   skipped: "neutral",
 };
 const STATUS: Record<string, string> = { held: "Held for quiet hours" };

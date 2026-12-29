@@ -2,7 +2,7 @@ import { CONTACT } from "@orbit/contract";
 import { channels, palette, radius } from "@orbit/tokens";
 
 // The frame every Orbit email shares (owner, 18 Nov 2026: "Design the email using brand tokens", first for the waitlist's
-// welcome, since removed): the 3D wordmark and the symbols in orbit as pictures (email can't draw the SVG filters), and the footer
+// welcome, since removed): the logo and a banner (its line in Resolution) as pictures, since email can't load the font or draw the SVG filters, and the footer
 // every list email needs. Colours come from @orbit/tokens; email clients don't all take rgba, so the Stone tints are
 // mixed onto Charcoal here. Tables and inline styles, for Outlook.
 // System fonts, as the sign-in code emails (plan F55 Q4): no font is loaded into anyone's inbox. Replies go to the
@@ -46,11 +46,28 @@ export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt
 // or a sentence can't ride our email to an address nobody proved.
 export const NAME = /^[\p{L}\p{M}][\p{L}\p{M}.'’-]{0,39}$/u;
 
-// The wordmark, the symbols in orbit, a heading, a line, anything in between, one button, then why they got it and the
-// footer (notification-emails.ts, careers-email.ts). `lead` and `middle` are HTML
+// The banner over the message, by type of email: its picture (web/public/email/<name>.jpg) and the line drawn on it, which
+// shows when pictures are blocked. Drawn by docs/context/artifacts/orbit-icons/email_pictures.py.
+const BANNERS = {
+  more: "There’s more to life beyond the usual.",
+  tickets: "Your ticket.",
+  plans: "Your plans.",
+  play: "Game time.",
+  money: "Your money.",
+  hosts: "For hosts.",
+  account: "Your account.",
+  careers: "Work at Orbit.",
+} as const;
+export type Banner = keyof typeof BANNERS;
+
+// Invisible filler after the preview: mail apps top up a short one with whatever text comes next, typed names included.
+const PAD = "&#847;&zwnj;&nbsp;".repeat(100);
+
+// The inbox preview (hidden: the line, or the heading when there is none or `plainPreview`), the wordmark, the banner (none
+// for bad news and staff), a heading, a line, anything in between, one button, then why they got it and the footer (notification-emails.ts, careers-email.ts). `lead` and `middle` are HTML
 // the caller has made safe; the rest is escaped here.
 export function frame(
-  p: { subject: string; heading: string; lead: string; middle?: string; button?: { href: string; label: string }; why: string },
+  p: { banner?: Banner | null; plainPreview?: boolean; subject: string; heading: string; lead: string; middle?: string; button?: { href: string; label: string }; why: string },
   site = SITE,
 ) {
   return `<!doctype html>
@@ -75,13 +92,14 @@ u + .body .gd{background:#000;mix-blend-mode:difference}
 </style>
 </head>
 <body class="body b0" style="margin:0;padding:0;${bg(ground)}" bgcolor="${ground}">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${ground}">There’s more to life beyond the usual.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:${ground}">${(!p.plainPreview && p.lead) || esc(p.heading)}</div>
+<div style="display:none;max-height:0;overflow:hidden">${PAD}</div>
 <table role="presentation" class="b0" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${ground}" style="${bg(ground)}">
 <tr><td class="b0" align="center" bgcolor="${ground}" style="padding:32px 12px 40px;${bg(ground)}">
 <table role="presentation" class="b0" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${ground}" style="max-width:560px;${bg(ground)}">
 <tr><td class="px" style="padding:0 32px"><img src="${site}/email/wordmark.png" width="120" alt="Orbit" style="display:block;width:120px;height:auto;border:0"></td></tr>
-<tr><td style="padding:28px 16px 0"><img src="${site}/email/orbits.png" width="528" alt="" style="display:block;width:100%;max-width:528px;height:auto;border:0"></td></tr>
-<tr><td class="px" style="padding:8px 32px 0">${keep(`<h1 class="h1 t1" style="margin:0;color:${text};font:800 34px/1.3 ${font};letter-spacing:-0.03em">${esc(p.heading)}</h1>`)}</td></tr>
+${p.banner ? `<tr><td style="padding:28px 16px 0"><img src="${site}/email/${p.banner}.jpg" width="528" alt="${BANNERS[p.banner]}" style="display:block;width:100%;max-width:528px;height:auto;border:0;color:${text};font:600 20px/1.4 ${font}"></td></tr>` : ""}
+<tr><td class="px" style="padding:28px 32px 0">${keep(`<h1 class="h1 t1" style="margin:0;color:${text};font:800 34px/1.3 ${font};letter-spacing:-0.03em">${esc(p.heading)}</h1>`)}</td></tr>
 <tr><td class="px" style="padding:14px 32px 0">${keep(`<p class="t2" style="margin:0;color:${text2};font:400 16px/1.6 ${font}">${p.lead}</p>`)}</td></tr>
 ${p.middle ?? ""}
 ${p.button ? `<tr><td class="px" style="padding:28px 32px 0">

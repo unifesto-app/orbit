@@ -49,6 +49,46 @@ aside > .another.another {
   margin-top: 32px;
 }
 
+/* Cancel booking (WEB54): Ticket's notes, then the button; asked once more, the question is bold over what comes back */
+.sure {
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-inverter);
+  font-size: 18px;
+  line-height: 1.35;
+  color: var(--orbit-text);
+}
+
+/* Focused by the page, never by a key */
+.stops,
+.asks {
+  outline: none;
+}
+
+/* What came back: always in the page, so a screen reader hears it come; empty, it takes no gap of the column's */
+.refund:empty {
+  position: absolute;
+}
+
+/* Closer than notes are to each other */
+.sure.sure + p,
+.why.why p + p {
+  margin-top: 4px;
+}
+
+.stop {
+  margin-top: 20px;
+}
+
+/* Why it wasn't cancelled */
+.why:not(:empty) {
+  color: var(--orbit-text);
+  scroll-margin: 24px 0;
+}
+
+p + .why:not(:empty) {
+  margin-top: 20px;
+}
+
 .letGo {
   align-self: flex-start;
   min-height: 44px;

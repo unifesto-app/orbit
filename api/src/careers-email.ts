@@ -17,7 +17,7 @@ export function applicationEmail(p: { name: string; title: string; slug: string 
   const lead = `Your application for ${p.title} at Orbit is in. We read every one, and if it’s a fit, we’ll write to you here.`;
   const why = `You’re getting this because you applied for a role at heyorbit.in/careers. To withdraw your application and have it deleted, write to ${CONTACT}.`;
   const role = `${site}/careers/${encodeURIComponent(p.slug)}`;
-  const html = frame({ subject, heading, lead: esc(lead), button: { href: role, label: "See the role" }, why }, site);
+  const html = frame({ banner: "careers", subject, heading, lead: esc(lead), button: { href: role, label: "See the role" }, why }, site);
   const text = [
     heading,
     "",

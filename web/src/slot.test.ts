@@ -4,13 +4,13 @@ import { type MySlot, PAYMENT_STATUSES, type PayOrder, type StationRow, type Ver
 import { CONFIRMING, FAILED_LATE } from "./app/(flow)/event/[slug]/book/next.ts";
 import { onLeave, leaving } from "./app/(flow)/leave.ts";
 import { forget, remember, remembered } from "./app/(home)/h/[slug]/held.ts";
-import { letGo, look, paidFor } from "./app/(flow)/h/[slug]/book/[claim]/look.ts";
-import { cancelLine, canHoldAgain, canLetGo, canPay, clock, doOf, ended, isClear, leftMs, lineOf, mathOf, mineAfter, type Money, moneyOf, sameTerms, sentBack, type Shows, spoken, stateOf, STATUS, tried, WAITS } from "./app/(flow)/h/[slug]/book/[claim]/slot.ts";
+import { cancel, letGo, look, paidFor } from "./app/(flow)/h/[slug]/book/[claim]/look.ts";
+import { BACK_CHANGED, cameBack, cancelLine, cancelSays, canHoldAgain, canLetGo, canPay, clock, doOf, ended, isClear, leftMs, lineOf, mathOf, mineAfter, type Money, moneyOf, sameTerms, sentBack, type Shows, spoken, stateOf, STATUS, tried, WAITS } from "./app/(flow)/h/[slug]/book/[claim]/slot.ts";
 import { statusOf, verifyPaid } from "./app/(flow)/pay.ts";
-import type { Refusal } from "./app/(home)/h/[slug]/venue.ts";
+import { type Refusal, UNREACHED } from "./app/(home)/h/[slug]/venue.ts";
 import type { Result } from "./session.ts";
 
-// What a held or booked slot's page says (WEB52) and how it's paid for (WEB53), from the API's answers alone.
+// What a held or booked slot's page says (WEB52), how it's paid for (WEB53) and cancelled (WEB54), from the API's answers alone.
 
 const slot = (x: Partial<MySlot> = {}): MySlot => ({
   id: "c", stationId: "s", start: "2026-12-19T14:30:00.000Z", end: "2026-12-19T16:30:00.000Z", count: 1, status: "held", qr: null, code: null,
@@ -199,14 +199,18 @@ const HOST = "11111111-1111-4111-8111-111111111111";
 const CLAIM = "22222222-2222-4222-8222-222222222222";
 const PAID = { paymentId: "pay_1", signature: "a".repeat(64) };
 /** `slots`: what each read of the hold answers, the last again and again; the same for `status`, or by order. */
-function api(x: { slots: (MySlot | Result<never> | null)[]; status?: (Result<Verified> | null)[] | Record<string, Result<Verified>>; pay?: Result<PayOrder> | null; verify?: Result<Verified> | null }) {
+function api(x: { slots: (MySlot | Result<never> | null)[]; status?: (Result<Verified> | null)[] | Record<string, Result<Verified>>; pay?: Result<PayOrder> | null; verify?: Result<Verified> | null; cancel?: Result<{ refundPaise: number }> | null }) {
   const log: string[] = [];
   const next = <T,>(l: T[]) => (l.length > 1 ? l.shift()! : l[0]!);
   const call = async (method: string, path: string) => {
-    const what = path.endsWith("/verify") ? "verify" : path.startsWith("/payments/") ? `status ${path.slice(10)}` : path.endsWith("/pay") ? "pay" : method === "DELETE" ? "drop" : "read";
+    const what = path.endsWith("/verify") ? "verify" : path.startsWith("/payments/") ? `status ${path.slice(10)}` : path.endsWith("/pay") ? "pay" : path.endsWith("/cancel") ? `${method} cancel` : method === "DELETE" ? "drop" : "read";
     log.push(what);
     if (what === "verify") return x.verify;
     if (what === "pay") return x.pay;
+    if (what === "POST cancel") {
+      assert.notEqual(x.cancel, undefined, "a cancel nobody expected was sent");
+      return x.cancel;
+    }
     if (what === "drop") return ok(null);
     if (what === "read") {
       const s = next(x.slots);
@@ -448,6 +452,157 @@ test("let go: never with money on its way, whatever the page thought", async () 
   assert.deepEqual(await drop({ ...live, ...over }), [{ gone: true }, false]);
   assert.deepEqual(await letGo(api({ slots: [withOrder], status: [null] }).call, HOST, CLAIM), { out: true });
   assert.deepEqual(await drop({ ...live, order: { orderId: "not one", amountPaise: 1 } }), [{ stale: true }, false]); // never asked about, so never clear
+});
+
+// ---------- Cancelling a booked one (WEB54) ----------
+
+// ₹2,400 and its ₹72 fee, for 8 PM on Sat 19 Dec; the venue's cut-off is the default 2 hours
+const SIX = "2026-12-19T12:30:00.000Z";
+const can = { ...booked, cancelUntil: SIX, paid: { amountPaise: 247200, feePaise: 7200, backPaise: 240000, askedBackPaise: 0 } };
+const shut = { ...can, now: SIX, cancelUntil: null, paid: { ...can.paid, backPaise: 0 } };
+const gone = { status: "refunded" as const, qr: null, code: null, cancelUntil: null };
+const off = { ...can, ...gone, paid: { ...can.paid, backPaise: 0, askedBackPaise: 240000 } };
+const freeCan = slot({ status: "paid", holdEndsAt: null, qr: "q", code: "R4HN9WQC", cancelUntil: slot().start });
+const freeOff = { ...freeCan, status: "released" as const, qr: null, code: null, cancelUntil: null };
+const CLOSED = { line: "Cancelling has closed. Ask the venue: they refund by hand." };
+
+test("cancelSays: the venue's real time, and the API's amounts", () => {
+  const sum = "₹2,400 comes back. The ₹72 booking fee doesn’t.";
+  assert.deepEqual(cancelSays(can), { line: `Cancel before 6 PM on Sat 19 Dec and ${sum}`, sum });
+  assert.equal(cancelSays({ ...can, now: "2026-12-19T06:30:00.000Z" })!.line, `Cancel before 6 PM today and ${sum}`);
+  // No cut-off of the venue's (0 minutes): until the start; a day's: the evening before
+  assert.equal(cancelSays({ ...can, cancelUntil: can.start })!.line, `Cancel before 8 PM on Sat 19 Dec and ${sum}`);
+  assert.equal(cancelSays({ ...can, cancelUntil: "2026-12-18T14:30:00.000Z" })!.line, `Cancel before 8 PM on Fri 18 Dec and ${sum}`);
+  // The fee inside the price: the amounts still say what comes back and what doesn't
+  assert.equal(cancelSays({ ...can, paid: { amountPaise: 240000, feePaise: 6990, backPaise: 233010, askedBackPaise: 0 } })!.sum, "₹2,330.10 comes back. The ₹69.90 booking fee doesn’t.");
+  // Some of it back already, by staff: less than the fee, then more
+  assert.equal(cancelSays({ ...can, paid: { ...can.paid, askedBackPaise: 5000 } })!.sum, "₹2,400 comes back, on top of the ₹50 already refunded. ₹22 of the booking fee doesn’t.");
+  assert.equal(cancelSays({ ...can, paid: { ...can.paid, backPaise: 197200, askedBackPaise: 50000 } })!.sum, "₹1,972 comes back, on top of the ₹500 already refunded.");
+  // Free: until the start, and no money words
+  assert.deepEqual(cancelSays(freeCan), { line: "Cancel before 8 PM on Sat 19 Dec.", sum: "" });
+});
+
+test("cancelSays: no button past the cut-off, and nothing at all once started, checked in or over", () => {
+  assert.deepEqual(cancelSays(shut), CLOSED); // at the cut-off, not only after it
+  assert.deepEqual(cancelSays({ ...shut, now: "2026-12-19T14:29:59.999Z" }), CLOSED);
+  assert.equal(cancelSays({ ...shut, now: can.start }), null);
+  assert.equal(cancelSays({ ...freeCan, now: freeCan.start, cancelUntil: null }), null);
+  assert.deepEqual(cancelSays({ ...freeCan, cancelUntil: null }), { line: "This booking can’t be cancelled here. Ask the venue." }); // an order was made on it once
+  for (const s of [{ ...can, status: "checked_in" as const, cancelUntil: null }, off, freeOff, { ...freeOff, noShow: true }, live, lapsed, refunded]) assert.equal(cancelSays(s), null, s.status);
+});
+
+test("over: Cancelled when it was theirs, else the venue's words; what came back is said once", () => {
+  const word = (s: MySlot) => STATUS[stateOf(s)];
+  const bank = "Your bank usually shows it in 5–7 working days.";
+  assert.equal(word(off), "Cancelled");
+  assert.deepEqual(cameBack(off), ["₹2,400 refunded", `${bank} The ₹72 booking fee wasn’t refunded.`]);
+  // Refunded by the venue or Orbit: all of it
+  const theirs = { ...off, paid: { ...off.paid, askedBackPaise: 247200 } };
+  assert.equal(word(theirs), "Refunded");
+  assert.deepEqual(cameBack(theirs), ["₹2,472 refunded in full", bank]);
+  // ₹50 back from staff, then cancelled: in all
+  assert.deepEqual(cameBack({ ...off, paid: { ...off.paid, askedBackPaise: 245000 } }), ["₹2,450 refunded", `${bank} ₹22 of the booking fee wasn’t refunded.`]);
+  assert.equal(word(freeOff), "Cancelled");
+  assert.equal(cameBack(freeOff), null);
+  const noShow = { ...off, status: "released" as const, noShow: true, paid: { ...off.paid, askedBackPaise: 0 } };
+  assert.equal(word(noShow), "Released as a no-show");
+  for (const s of [noShow, can, shut, live, refunded]) assert.equal(cameBack(s), null, s.status);
+});
+
+const went = (paise: number) => ok({ refundPaise: paise });
+/** A cancel of what the page shows: the answer, and whether one was sent. */
+async function cut(x: Parameters<typeof api>[0], saw = 240000) {
+  const a = api(x);
+  const r = await cancel(a.call, HOST, CLAIM, null, saw);
+  return { r, log: a.log, sent: a.log.filter((l) => l === "POST cancel").length };
+}
+
+test("cancel: sent once, then drawn as the API has it", async () => {
+  const a = await cut({ slots: [can, off], cancel: went(240000) });
+  assert.deepEqual(a.log, ["read", "POST cancel", "read"]);
+  assert.deepEqual(a.r, { slot: off, money: "clear", back: undefined, on: undefined, cancelled: true });
+  const f = await cut({ slots: [freeCan, freeOff], cancel: went(0) }, 0);
+  assert.ok(f.sent === 1 && f.r && "slot" in f.r && stateOf(f.r.slot) === "cancelled" && !cameBack(f.r.slot) && !f.r.no);
+});
+
+test("cancel: a second tab or an earlier tap got there first: nothing more is sent, and it's drawn as over", async () => {
+  for (const s of [off, freeOff, { ...freeOff, noShow: true }, { ...can, status: "checked_in" as const, cancelUntil: null }]) {
+    const a = await cut({ slots: [s] });
+    assert.ok(a.sent === 0 && a.r && "slot" in a.r && a.r.slot === s && !a.r.no && !a.r.cancelled, s.status); // nor called theirs
+  }
+  // Between the read and the cancel: the API refuses a free one's second (a paid one's answers as the first did), and
+  // that's no error to them
+  const f = await cut({ slots: [freeCan, freeOff], cancel: no(409, "cantCancel") }, 0);
+  assert.ok(f.r && "slot" in f.r && !f.r.no && stateOf(f.r.slot) === "cancelled");
+});
+
+test("cancel: a lost answer ends on what the API says", async () => {
+  const lost = no(0, "offline");
+  const did = await cut({ slots: [can, off], cancel: lost });
+  assert.ok(did.r && "slot" in did.r && !did.r.no && !did.r.cancelled && stateOf(did.r.slot) === "cancelled");
+  const didnt = await cut({ slots: [can], cancel: lost });
+  assert.ok(didnt.r && "slot" in didnt.r && didnt.r.no === UNREACHED && cancelSays(didnt.r.slot)!.sum);
+  assert.equal((await cut({ slots: [can, lost], cancel: lost })).r, UNREACHED); // not known either way, and not said to be
+  // Never read at all: nothing's sent
+  const none = await cut({ slots: [lost], cancel: went(240000) });
+  assert.deepEqual([none.r, none.sent], [null, 0]);
+});
+
+test("cancel: done but not readable after, it's drawn as the API's cancel leaves it", async () => {
+  const a = await cut({ slots: [can, no(0, "offline")], cancel: went(240000) });
+  assert.ok(a.r && "slot" in a.r && a.r.cancelled);
+  assert.deepEqual(a.r.slot, off);
+  const f = await cut({ slots: [freeCan, no(0, "offline")], cancel: went(0) }, 0);
+  assert.ok(f.r && "slot" in f.r);
+  assert.deepEqual(f.r.slot, freeOff);
+  // After ₹500 back from staff: both, in all
+  const part = { ...can, paid: { ...can.paid, backPaise: 197200, askedBackPaise: 50000 } };
+  const b = await cut({ slots: [part, no(0, "offline")], cancel: went(197200) }, 197200);
+  assert.ok(b.r && "slot" in b.r && b.r.cancelled && cameBack(b.r.slot)![0] === "₹2,472 refunded in full");
+});
+
+test("cancel: refused, in the API's own words, and still booked", async () => {
+  const past = { ok: false as const, status: 409, error: { error: "pastCutoff", message: "Cancelling closed at 6:00 PM. Ask the venue: they refund by hand." } };
+  const a = await cut({ slots: [shut], cancel: past }); // the time passed while the page was open
+  assert.equal(a.sent, 1);
+  assert.ok(a.r && "slot" in a.r);
+  assert.deepEqual([a.r.no?.title, a.r.no?.line], ["Cancelling closed at 6:00 PM.", "Ask the venue: they refund by hand."]);
+  assert.deepEqual(cancelSays(a.r.slot), CLOSED);
+  // Checked in at the same moment
+  const into = await cut({ slots: [can, { ...can, status: "checked_in", cancelUntil: null }], cancel: { ok: false, status: 409, error: { error: "cantCancel", message: "This slot can't be cancelled any more." } } });
+  assert.ok(into.r && "slot" in into.r && into.r.no?.title === "This slot can’t be cancelled any more." && stateOf(into.r.slot) === "in");
+  // Payments off: a free one's too, and never in words about paying
+  for (const [s, saw] of [[can, 240000], [freeCan, 0]] as const) {
+    const o = await cut({ slots: [s], cancel: { ok: false, status: 503, error: { error: "paymentsOff", message: "Paying isn't working right now. Try again later." } } }, saw);
+    assert.ok(o.r && "slot" in o.r && o.r.no?.title === "Cancelling isn’t working right now" && stateOf(o.r.slot) === "booked");
+  }
+});
+
+test("cancel: another amount than they agreed to isn't sent", async () => {
+  const part = { ...can, paid: { ...can.paid, backPaise: 197200, askedBackPaise: 50000 } };
+  const a = await cut({ slots: [part] });
+  assert.ok(a.sent === 0 && a.r && "slot" in a.r && a.r.no === BACK_CHANGED && cancelSays(a.r.slot)!.sum!.startsWith("₹1,972 comes back"));
+  for (const junk of [null, "240000", NaN]) assert.equal((await cut({ slots: [can] }, junk as unknown as number)).sent, 0);
+});
+
+test("cancel: signed out, someone else's, or not an id", async () => {
+  assert.deepEqual((await cut({ slots: [null] })).r, { out: true });
+  assert.deepEqual((await cut({ slots: [can], cancel: null })).r, { out: true });
+  assert.deepEqual((await cut({ slots: [can, null], cancel: went(240000) })).r, { out: true });
+  assert.deepEqual((await cut({ slots: [no(404, "notFound")] })).r, { gone: true });
+  const a = api({ slots: [can] });
+  assert.deepEqual(await cancel(a.call, "x/../y", CLAIM, null, 240000), { gone: true });
+  assert.deepEqual(a.log, []);
+});
+
+test("cancel: a second payment this page is following still is, after it", async () => {
+  const mine = { orderId: "order_2", paid: true };
+  const a = api({ slots: [can, off], status: [says("confirming")], cancel: went(240000) });
+  const r = await cancel(a.call, HOST, CLAIM, mine, 240000);
+  assert.ok(r && "slot" in r && r.on === "order_2" && mineAfter(mine, r) === mine);
+  const b = api({ slots: [can, no(0, "offline")], cancel: went(240000) });
+  const u = await cancel(b.call, HOST, CLAIM, mine, 240000);
+  assert.ok(u && "slot" in u && mineAfter(mine, u) === mine);
 });
 
 test("only ids written as Razorpay's and Orbit's go into a path", async () => {

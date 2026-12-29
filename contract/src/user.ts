@@ -297,5 +297,6 @@ export const ApiError = z.object({
   retryIn: z.number().optional(), // seconds, on tooSoon
   until: z.string().nullable().optional(), // on suspended; null = closed for good
   opensOn: z.string().optional(), // on under18, for a migrated account
+  orderId: z.string().optional(), // on an event's payOpen: the order that may still be paid
 });
 export type ApiError = z.infer<typeof ApiError>;

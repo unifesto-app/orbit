@@ -534,6 +534,48 @@ test("API39: a type's own open order isn't given back, or its names changed, whi
   assert.equal((await pay(b, vip)).body.orderId, second.orderId);
 });
 
+test("API39: the refusal names the open order: once it's paid, its status is the ticket, and a paid or refunded one doesn't hold up another type", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const vip = await vipOf(e);
+  const o = (await pay(b, e)).body;
+  const upi = capture(o.orderId, o.amountPaise, "created");
+  // Three orders of theirs, and only one is open: that one.
+  const third = await vipOf(e);
+  await t.db.insert(payments).values({ ...(await paymentOf(o.orderId)), id: randomUUID(), razorpayOrderId: "order_untried", ticketTypeId: third.tier, createdAt: new Date(t.now() + 1) });
+  const no = await pay(b, vip);
+  assert.deepEqual([no.status, no.body.error, no.body.orderId], [409, "payOpen", o.orderId]);
+  // Approved after that: the id it was given says paid, with the ticket.
+  const paid = { ...upi, status: "captured" };
+  rzState.captured.set(o.orderId, [paid]);
+  assert.equal(await hook("payment.captured", { payment: { entity: paid } }), 200);
+  const [ticket] = await bookingsOf(b);
+  const s = await as(b)("GET", `/payments/${no.body.orderId}`);
+  assert.deepEqual([s.status, s.body.status, s.body.bookingId], [200, "paid", ticket!.id]);
+  // Settled ones aren't asked about: a second type is theirs to buy.
+  for (const status of ["paid", "refundPending", "refunded"] as const) {
+    await t.db.update(payments).set({ status }).where(eq(payments.razorpayOrderId, o.orderId));
+    const calls = rzState.calls.length;
+    assert.ok([200, 201].includes((await pay(b, vip)).status), status);
+    assert.ok(!rzState.calls.slice(calls).includes(`GET /orders/${o.orderId}/payments`), status);
+  }
+});
+
+test("API39: more than 20 other orders are refused before Razorpay is asked", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const vip = await vipOf(e);
+  const row = await paymentOf((await pay(b, e)).body.orderId);
+  const more = (n: number, from: number) => t.db.insert(payments).values(Array.from({ length: n }, (_, i) => ({ ...row, id: randomUUID(), razorpayOrderId: `order_many${from + i}`, status: "expired" as const })));
+  await more(20, 0);
+  const calls = rzState.calls.length;
+  const no = await pay(b, vip);
+  assert.deepEqual([no.status, no.body.error], [429, "tooMany"]);
+  assert.equal(rzState.calls.length, calls);
+  await t.db.delete(payments).where(eq(payments.razorpayOrderId, "order_many0")); // 20: asked
+  assert.equal((await pay(b, vip)).status, 201);
+});
+
 test("API39: only this event's orders from the last hour count, nobody else's; ten asks a minute", async () => {
   const a = await join(), b = await join(), c = await join();
   const e = await publish(a), other = await publish(a);
@@ -1169,7 +1211,7 @@ test("slot hold: refused while a payment on the player's other hold there is sti
   const card = capture(o.orderId, o.amountPaise, "failed");
   const upi = capture(o.orderId, o.amountPaise, "created");
   const no = await hold();
-  assert.deepEqual([no.status, no.body.error], [409, "payOpen"]);
+  assert.deepEqual([no.status, no.body], [409, { error: "payOpen", message: "Your last payment here is still open. You can hold another time once it settles, usually within 10 minutes." }]);
   assert.ok((await claimOf(claimId)).holdEndsAt!.getTime() > t.now()); // the first hold stands
   // Someone else isn't held up by it, nor is Razorpay asked for them.
   const calls = rzState.calls.length;

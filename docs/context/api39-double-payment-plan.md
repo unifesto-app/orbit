@@ -48,6 +48,9 @@ Why: `/pay` never asks about the first payment. The app and web do ask, but only
 
 - Two phones paying at the same moment, as with slots.
 - A first payment tried on an order over an hour old, once the sheet has been closed.
+- The sheet closed or the page reloaded, the old request approved, and only then another ticket type picked: Orbit can't tell
+  that from a wanted second ticket, so both book. (Refused once before the approval, the client knows the order and shows its
+  ticket.)
 - Changing to a free ticket: only one payment is taken.
 - Paying twice on the *same* order: `settle` already sends the second back.
 

@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 
 import { couponPrice, type CouponTerms, type FeePlan, feeTerms, formatPrice } from '@orbit/contract';
 
-import { bookRefused, checkoutCancelled, cleanVpa, codeOf, codeReady, codeTyping, couponMath, directFinal, directOf, feeMath, feeSays, upiOnPhone, handleHints, vpaApp, isVpa, orderNext, PAY_SAYS, paidNext, payKey, payLabel, payName, payReady, prefillOf, refundSays, refundWord, replaceNext, UPI_APPS, verifyUpiId, WALLETS } from './pay.ts';
+import { bookRefused, checkAfter, checkFirst, checkoutCancelled, firstNext, remember, cleanVpa, codeOf, codeReady, codeTyping, couponMath, directFinal, directOf, feeMath, feeSays, upiOnPhone, handleHints, vpaApp, isVpa, orderNext, PAY_SAYS, paidNext, payKey, payLabel, payName, payReady, prefillOf, refundSays, refundWord, replaceNext, UPI_APPS, verifyUpiId, WALLETS } from './pay.ts';
 
 test('every UPI app and wallet has its logo file in assets/pay', () => {
   const have = new Set(readdirSync(new URL('../assets/pay', import.meta.url)).map((f) => f.replace(/\.\w+$/, '')));
@@ -100,6 +100,53 @@ test('another pick or a code replaces an order only when nothing was taken on it
   assert.deepEqual(v('paid'), { next: 'confirming', say: PAY_SAYS.confirming });
   for (const s of ['refundPending', 'refunded']) assert.deepEqual(v(s), { next: 'refunded', say: refundSays() }, s);
   for (const status of [0, 429, 502]) assert.deepEqual(replaceNext({ ok: false, status, error: { error: 'x', message: 'No.' } }), { next: 'again', say: PAY_SAYS.unknown });
+});
+
+// API39: the order checkout was opened on, or one a payOpen named, through each answer.
+const stands = (status: string, bookingId: string | null = null) => ({ ok: true as const, data: { status, bookingId } as never });
+const made = (orderId: string, already = false) => ({ ok: true as const, data: { orderId, already, amountPaise: 1, keyId: 'k', breakdown: { pricePaise: 1, feePaise: 0, feeIncluded: false, amountPaise: 1 } } });
+const payOpen = (orderId?: string) => ({ ok: false as const, status: 409, error: { error: 'payOpen', message: PAY_SAYS.payOpen, orderId } });
+const none = new Set<string>();
+
+test('a payOpen after the sheet was reopened: its order is remembered, read before the next /pay, and its ticket opened', () => {
+  assert.equal(checkFirst(undefined, 'vip', 'me'), false); // a new sheet knows of none
+  const was = remember(undefined, payOpen('order_A'), none, 'vip', 'me')!;
+  assert.deepEqual(was, { orderId: 'order_A', who: 'me' }); // for which pick isn't known
+  for (const pick of ['vip', 'general']) assert.equal(checkFirst(was, pick, 'me'), true, pick);
+  assert.equal(checkFirst(was, 'vip', 'someone else'), false);
+  assert.deepEqual(firstNext(was, stands('paid', 'b1')), { next: 'ticket', bookingId: 'b1' });
+  assert.deepEqual(firstNext(was, stands('confirming')), { next: 'confirming', say: PAY_SAYS.confirming });
+  for (const s of ['created', 'failed', 'expired']) assert.equal(firstNext(was, stands(s)), null, s);
+  for (const status of [0, 429, 502]) assert.deepEqual(firstNext(was, { ok: false, status, error: { error: 'x', message: 'No.' } }), { next: 'again', say: PAY_SAYS.unknown });
+  // Still pending: /pay says. It refuses another pick, and gives that order's own pick the order back.
+  assert.equal(firstNext(was, stands('pending')), 'ask');
+  assert.equal(remember(was, payOpen('order_A'), none, 'vip', 'me'), was);
+  assert.equal(checkAfter(was, false, made('order_A', true).data, 'me'), false);
+  assert.deepEqual(remember(was, made('order_A', true), none, 'general', 'me'), { orderId: 'order_A', pick: 'general', who: 'me' });
+  // Over an hour old, /pay lets another pick through: read again before it shows.
+  assert.equal(checkAfter(was, false, made('order_B').data, 'me'), true);
+  // A pick we know isn't asked about while it's pending.
+  assert.deepEqual(firstNext({ ...was, pick: 'general' }, stands('pending')), { next: 'again', say: PAY_SAYS.payOpen });
+});
+
+test('the same pick given another order: the one before is read before that shows', () => {
+  const was = { orderId: 'order_A', pick: 'general', who: 'me' };
+  assert.equal(checkFirst(was, 'general', 'me'), false);
+  assert.equal(checkFirst(was, 'vip', 'me'), true);
+  assert.equal(checkAfter(was, false, made('order_A', true).data, 'me'), false); // its own
+  assert.equal(checkAfter(was, false, made('order_B').data, 'me'), true);
+  assert.equal(checkAfter(was, true, made('order_B').data, 'me'), false); // read already
+  assert.equal(checkAfter(was, false, made('order_B').data, 'someone else'), false);
+  assert.equal(checkAfter(undefined, false, made('order_B').data, 'me'), false);
+  // What's remembered: kept by its own order and by every refusal; ended by another order; one from before this sheet instead.
+  assert.equal(remember(was, made('order_A', true), new Set(['order_A']), 'general', 'me'), was);
+  for (const e of ['fewLeft', 'booked', 'couponEnded', 'offline']) assert.equal(remember(was, { ok: false, status: 409, error: { error: e, message: 'No.' } }, none, 'general', 'me'), was, e);
+  assert.equal(remember(was, payOpen(), none, 'general', 'me'), was); // an API that doesn't name it
+  assert.deepEqual(remember(was, payOpen('order_X'), none, 'general', 'me'), { orderId: 'order_X', who: 'me' });
+  assert.equal(remember(was, made('order_B'), none, 'general', 'me'), undefined);
+  assert.equal(remember(was, made('order_B', true), new Set(['order_B']), 'general', 'me'), undefined);
+  assert.deepEqual(remember(was, made('order_B', true), none, 'general', 'me'), { orderId: 'order_B', pick: 'general', who: 'me' });
+  assert.equal(remember(was, made('order_B'), none, 'general', 'someone else'), was);
 });
 
 test('checkout: a closed sheet is not a failure; the pick opens its method; refund words', () => {
