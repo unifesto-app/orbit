@@ -86,7 +86,7 @@ async function List() {
 
   return (
     <>
-      <PageHeader title="Staff" right={<Invite roles={roles.data} papers={papers} />} />
+      <PageHeader title="Staff" right={<Invite roles={roles.data} papers={papers} owner={owner} />} />
       {waiting.length > 0 && (
         <Container title="Waiting" count={waiting.length}>
           <table className={ui.table}>

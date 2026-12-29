@@ -11,7 +11,7 @@ import { TickRow, TickRows } from "./tick-row";
 type Paper = { id: string; title: string; version: number };
 
 // Invite, beside the page's title. The API needs a role and a paper at least, so Send waits for them.
-export function Invite(props: { roles: StaffRole[]; papers: Paper[] }) {
+export function Invite(props: { roles: StaffRole[]; papers: Paper[]; owner: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -23,13 +23,14 @@ export function Invite(props: { roles: StaffRole[]; papers: Paper[] }) {
   );
 }
 
-function InvitePanel({ roles, papers, onClose }: { roles: StaffRole[]; papers: Paper[]; onClose: () => void }) {
+function InvitePanel({ roles, papers, owner, onClose }: { roles: StaffRole[]; papers: Paper[]; owner: boolean; onClose: () => void }) {
   const [to, setTo] = useState("");
   const [roleIds, setRoleIds] = useState<string[]>([]);
   const [paperIds, setPaperIds] = useState<string[]>([]);
   const flip = (ids: string[], id: string, on: boolean) => (on ? [...ids, id] : ids.filter((x) => x !== id));
   const contact = readContact(to); // null until it reads as one, "abroad" a phone the API will refuse
-  const starts = "Access starts once every paper is signed.";
+  // Signed, the platform owner's invite starts; anyone else's waits as their adds do (startInvite in api/src/roles/access.ts).
+  const starts = `Access starts once every paper is signed${owner ? "" : " and someone else with Staff confirms it"}.`;
   return (
     <Panel
       title="Invite"
