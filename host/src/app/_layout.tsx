@@ -96,6 +96,8 @@ export default function Layout() {
           <Stack.Screen name="edit" />
           {/* An event's page, from its row in Events; a lead lands on theirs. */}
           <Stack.Screen name="event/[id]" dangerouslySingular />
+          {/* What its buyers answered, from Answers on its page (EVENT18). Never Crew's. */}
+          <Stack.Screen name="answers" />
         </Stack.Protected>
         <Stack.Protected guard={lead}>
           {/* The lead's own Money: their event's statement. */}

@@ -7,12 +7,14 @@
 // An Event lead (EVENT13) edits their event without Publish or Cancel event, an Admin's; a change only an Admin may make
 // (an on-sale event's day or hours, or one that would end a Venue's ask) comes back 403 `adminOnly`, said in its sheet.
 // The refund cut-off (EVENT21) shows once a ticket has a price: an Admin's to set, until someone pays; a lead only reads it.
+// Questions (EVENT18) are what buyers answer as they book, shown while the API lets hosts set them (`questions` on the
+// event). Each save reads the event again and makes its one change to that list (src/launch/questions.ts).
 // Where also asks an Orbit venue to hold a draft's hours, or takes the ask back (EVENT6b; board WhereVenue).
-// The event is read again when the page is back in view, the app is back in front, or Where or the refund
-// cut-off opens: another Admin or the venue may have changed it, or a ticket sold.
+// The event is read again when the page is back in view, the app is back in front, or Where, the refund
+// cut-off or a question opens: another Admin or the venue may have changed it, or a ticket sold.
 // The pictures are picked from the library, cropped to shape, and sent to PUT /events/:id/poster and /wide, which refuse
 // a wrong shape in words; the event is read again after, so the line over Publish drops the poster.
-import { type AskVenue, categories, FEST_TYPES, languagesLine, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TicketType, type VenueAsk } from '@orbit/contract';
+import { type AskVenue, categories, FEST_TYPES, languagesLine, MAX_QUESTIONS, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TeamQuestion, type TicketType, type VenueAsk } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, PagePill, Section, styles as ui, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
@@ -27,9 +29,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHostMoney } from '../hostMoney';
 import { actName } from '../launch/acts';
-import { ActsSheet, ChoiceSheet, CutoffSheet, Group, LanguageSheet, OpenRow, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
+import { ActsSheet, ChoiceSheet, CutoffSheet, Group, LanguageSheet, OpenRow, QuestionSheet, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
 import { bodyOf, categoryLabel, centreCrop, cutoffRow, datePassed, type Form, formOf, leftLine, missingOf, sameAsk, saveProblem, teamOf, ticketRow, whenRow, whereRow } from '../launch/editor';
 import { eventSeats } from '../launch/hosts';
+import { askedCount, listedQuestions, type QuestionChange, questionsToSend, questionValue } from '../launch/questions';
 import { api, useSession } from '../session';
 
 const MAX_TICKETS = 20; // the API's cap
@@ -40,11 +43,12 @@ export default function Edit() {
   return id ? <Editor key={id} id={id} /> : <Redirect href="/new" />;
 }
 
-// What a row opens: a sheet by name, or a ticket (null: a new one).
+// What a row opens: a sheet by name, or a ticket or question (null: a new one).
 type Open =
   | { k: 'when' | 'where' | 'category' | 'acts' | 'age' | 'language' | 'festType' | 'cutoff' }
   | { k: 'text'; field: TextField }
-  | { k: 'ticket'; t: TicketType | null };
+  | { k: 'ticket'; t: TicketType | null }
+  | { k: 'question'; q: TeamQuestion | null };
 type TextField = 'title' | 'about' | 'seating' | 'style' | 'bring' | 'onSite' | 'teamMin' | 'teamMax' | 'tracks' | 'prizes' | 'rounds' | 'criteria' | 'highlights';
 // Each typed field's sheet: its title, a sample, and whether it takes lines or a number.
 const TEXT: Record<TextField, { title: string; placeholder: string; max: number; lines?: boolean; number?: boolean }> = {
@@ -90,6 +94,7 @@ function Editor({ id }: { id: string }) {
     }
   };
   const read = () => api.authed<TeamEvent>('GET', `/events/${id}`);
+  const asking = useRef<Promise<unknown>>(Promise.resolve()); // the last question's save
   const reread = async () => {
     const mine = ++turn.current;
     const r = await read();
@@ -111,6 +116,8 @@ function Editor({ id }: { id: string }) {
     setAnswer((a) => ({ ...(a ?? load.data!), poster: f.poster, wide: f.wide }));
     setSay(null);
   };
+  // And only the questions, from a read inside a write that changes them.
+  const questionsFrom = (f: TeamEvent) => setAnswer((a) => ({ ...(a ?? load.data!), questions: f.questions }));
   const tickets = useLoad<TicketType[]>(`tickets|${id}`, () => api.authed<TicketType[]>('GET', `/events/${id}/tickets`));
   const acts = useLoad<TeamAct[]>(`acts|${id}`, () => api.authed<TeamAct[]>('GET', `/events/${id}/acts`));
   const [actsSaved, setActsSaved] = useState<TeamAct[] | null>(null); // the PUT's answer, over the load
@@ -143,10 +150,18 @@ function Editor({ id }: { id: string }) {
   const list = tickets.data ?? [];
   const cutoff = cutoffRow(was, list);
   const actList = actsSaved ?? acts.data ?? [];
-  const close = () => setOpen(null);
+  const close = () => setOpen((o) => (o === open ? null : o)); // the sheet it was given to, never the next one
   const over = ended && !draft; // a published event that's over: read only, like a cancelled one
   const readOnly = locked || over;
-  const tap = (o: Open) => (readOnly ? undefined : () => (setOpen(o), (o.k === 'where' || o.k === 'cutoff') && void reread()));
+  const tap = (o: Open) =>
+    readOnly
+      ? undefined
+      : () => {
+          setOpen(o);
+          if (o.k === 'where' || o.k === 'cutoff' || o.k === 'question') void reread();
+          if (o.k === 'question') tickets.reload(); // its Asked with
+        };
+  const asks = listedQuestions(e.questions ?? []);
 
   // A sheet's Done: the changed fields, checked, then PATCH. Null when saved (or nothing changed), else why not.
   const commit = async (p: Partial<Form>) => {
@@ -183,6 +198,28 @@ function Editor({ id }: { id: string }) {
       setAnswer(now.data);
       return `${shown.venueName} answered meanwhile.`;
     });
+  // One change to the questions. The API takes the whole list and stops asking what's left out, so the event is read again
+  // and only this change made to it. One at a time, so two can't start from the same list. Null when saved, else why not.
+  // ponytail: someone else's save between that read and this PATCH still loses; the API would need a `shown`.
+  const saveQuestion = (change: QuestionChange) => {
+    const run = asking.current.then(() =>
+      write(async () => {
+        const now = await read();
+        if (!now.ok) return now.error.message;
+        const b = questionsToSend(now.data.questions, change);
+        const r = 'why' in b ? b.why : await api.authed<TeamEvent>('PATCH', `/events/${id}`, b);
+        if (typeof r !== 'string' && r.ok) {
+          setAnswer(r.data);
+          setSay(null);
+          return null;
+        }
+        questionsFrom(now.data); // refused: the sheet and rows follow what was read
+        return typeof r === 'string' ? r : r.error.message;
+      }),
+    );
+    asking.current = run.catch(() => null); // one that threw doesn't hold up the next
+    return run;
+  };
   const publish = async () => {
     setBusy(true);
     setSay(null);
@@ -203,25 +240,18 @@ function Editor({ id }: { id: string }) {
     tickets.reload();
     return null;
   };
-  // A refusal comes back to the open sheet, which says it.
+  // Confirmed in its sheet, which says a refusal. The API takes the ticket off the questions asked with it, so they're read
+  // again before the sheet closes, and no question's save can start before that lands.
   const removeTicket = (t: TicketType) =>
-    new Promise<string | null>((done) =>
-      Alert.alert(`Remove ${t.name}?`, undefined, [
-        { text: 'Keep it', style: 'cancel', onPress: () => done(null) },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            const r = await api.authed('DELETE', `/events/${id}/tickets/${t.id}`);
-            if (!r.ok) return done(r.error.message);
-            setSay(null);
-            close();
-            tickets.reload();
-            done(null);
-          },
-        },
-      ]),
-    );
+    write(async () => {
+      const r = await api.authed('DELETE', `/events/${id}/tickets/${t.id}`);
+      if (!r.ok) return r.error.message;
+      setSay(null);
+      tickets.reload();
+      const now = e.questions ? await read() : null;
+      if (now?.ok) questionsFrom(now.data);
+      return null;
+    });
 
   const passed = datePassed(e, now);
   const line =
@@ -286,6 +316,24 @@ function Editor({ id }: { id: string }) {
           <Group style={[s.side, s.cutoff]}>
             <OpenRow label="You decide refunds" value={cutoff} onPress={lead ? undefined : tap({ k: 'cutoff' })} />
           </Group>
+        )}
+
+        {e.questions && (asks.length > 0 || !readOnly) && (
+          <>
+            <Section title="Questions" />
+            {asks.length > 0 && (
+              <Group style={s.side}>
+                {asks.map((q) => (
+                  <OpenRow key={q.id} label={q.ask} value={questionValue(q)} long onPress={tap({ k: 'question', q })} />
+                ))}
+              </Group>
+            )}
+            {!readOnly && askedCount(asks) < MAX_QUESTIONS && (
+              <Pills top={asks.length > 0}>
+                <PagePill label="Add a question" onPress={() => tap({ k: 'question', q: null })?.()} />
+              </Pills>
+            )}
+          </>
         )}
 
         {(actList.length > 0 || !(readOnly || started)) && <Section title="With" />}
@@ -354,6 +402,10 @@ function Editor({ id }: { id: string }) {
           onSave={saveTicket(open.t)}
           onRemove={open.t ? () => removeTicket(open.t!) : undefined}
         />
+      )}
+      {open?.k === 'question' && (
+        // As last read; one gone since stays as it opened, and its save says so.
+        <QuestionSheet question={e.questions?.find((q) => q.id === open.q?.id) ?? open.q} types={list} onClose={close} onSave={saveQuestion} />
       )}
       {open?.k === 'acts' && (
         <ActsSheet
