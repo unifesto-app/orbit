@@ -19,7 +19,7 @@ import { EventBadge } from "../status";
 // and Unpromote shows whenever it's there, whatever the status. The API refuses staff an event of a host they're on.
 // People (who's on its page, with roles, in order) and, on a fest, Inside the fest are edited here too (X14), and so are
 // its kind details (what its category's page shows, inRoom and the age). Questions (EVENT18, HQQuestions.dc.html): what the
-// host asks at booking, one it stopped asking too while its answers are kept; Remove deletes them. Answers never show here.
+// host asks at booking, one it stopped asking too while its answers are kept; Remove deletes them, on every date of a series. Answers never show here.
 export const metadata: Metadata = { title: "Event" };
 
 const rupees = (paise: number) => (paise === 0 ? "Free" : `₹${(paise / 100).toLocaleString("en-IN")}`);
@@ -141,7 +141,7 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
                       action={removeQuestion}
                       hidden={{ id: e.id, questionId: q.id }}
                       who="Asks for something hosts can’t ask for"
-                      note="Its answers are deleted too. This is logged."
+                      note={e.series ? "It goes from every date, with its answers. This is logged." : "Its answers are deleted too. This is logged."}
                     />
                   </td>
                 </tr>
