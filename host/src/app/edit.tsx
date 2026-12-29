@@ -9,12 +9,14 @@
 // The refund cut-off (EVENT21) shows once a ticket has a price: an Admin's to set, until someone pays; a lead only reads it.
 // Questions (EVENT18) are what buyers answer as they book, shown while the API lets hosts set them (`questions` on the
 // event). Each save reads the event again and makes its one change to that list (src/launch/questions.ts).
+// Coupons (EVENT19) are codes the host shares, shown while the API lets hosts make them (`coupons` on the event) and a
+// ticket has a price; an Admin and a lead both make, change and stop them (src/launch/coupons.ts).
 // Where also asks an Orbit venue to hold a draft's hours, or takes the ask back (EVENT6b; board WhereVenue).
 // The event is read again when the page is back in view, the app is back in front, or Where, the refund
-// cut-off or a question opens: another Admin or the venue may have changed it, or a ticket sold.
+// cut-off, a question or a coupon opens: another Admin or the venue may have changed it, or a ticket sold.
 // The pictures are picked from the library, cropped to shape, and sent to PUT /events/:id/poster and /wide, which refuse
 // a wrong shape in words; the event is read again after, so the line over Publish drops the poster.
-import { type AskVenue, categories, FEST_TYPES, languagesLine, MAX_QUESTIONS, PHOTO_MAX_BYTES, type TeamAct, type TeamEvent, type TeamQuestion, type TicketType, type VenueAsk } from '@orbit/contract';
+import { type AskVenue, categories, FEST_TYPES, type HostEvents, languagesLine, MAX_COUPONS, MAX_QUESTIONS, PHOTO_MAX_BYTES, type TeamAct, type TeamCoupon, type TeamEvent, type TeamQuestion, type TicketType, type VenueAsk } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, PagePill, Section, styles as ui, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
@@ -29,7 +31,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHostMoney } from '../hostMoney';
 import { actName } from '../launch/acts';
-import { ActsSheet, ChoiceSheet, CutoffSheet, Group, LanguageSheet, OpenRow, QuestionSheet, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
+import { couponValue, laterDates, pricedTypes } from '../launch/coupons';
+import { ActsSheet, ChoiceSheet, CouponSheet, CutoffSheet, Group, LanguageSheet, OpenRow, QuestionSheet, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
 import { bodyOf, categoryLabel, centreCrop, cutoffRow, datePassed, type Form, formOf, leftLine, missingOf, sameAsk, saveProblem, teamOf, ticketRow, whenRow, whereRow } from '../launch/editor';
 import { eventSeats } from '../launch/hosts';
 import { askedCount, listedQuestions, type QuestionChange, questionsToSend, questionValue } from '../launch/questions';
@@ -43,11 +46,12 @@ export default function Edit() {
   return id ? <Editor key={id} id={id} /> : <Redirect href="/new" />;
 }
 
-// What a row opens: a sheet by name, or a ticket or question (null: a new one).
+// What a row opens: a sheet by name, or a ticket, coupon or question (null: a new one).
 type Open =
   | { k: 'when' | 'where' | 'category' | 'acts' | 'age' | 'language' | 'festType' | 'cutoff' }
   | { k: 'text'; field: TextField }
   | { k: 'ticket'; t: TicketType | null }
+  | { k: 'coupon'; c: TeamCoupon | null }
   | { k: 'question'; q: TeamQuestion | null };
 type TextField = 'title' | 'about' | 'seating' | 'style' | 'bring' | 'onSite' | 'teamMin' | 'teamMax' | 'tracks' | 'prizes' | 'rounds' | 'criteria' | 'highlights';
 // Each typed field's sheet: its title, a sample, and whether it takes lines or a number.
@@ -78,7 +82,8 @@ const oneLine = (t: string) => t.split('\n').map((l) => l.trim()).filter(Boolean
 function Editor({ id }: { id: string }) {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
-  const lead = !!me && eventSeats(me).some((x) => x.eventId === id && x.role === 'lead');
+  const led = me ? eventSeats(me).filter((x) => x.role === 'lead') : [];
+  const lead = led.some((x) => x.eventId === id);
   const load = useLoad<TeamEvent>(`event|${id}`, () => api.authed<TeamEvent>('GET', `/events/${id}`));
   const [answer, setAnswer] = useState<TeamEvent | null>(null); // the API's latest answer (a sheet's save, publish, cancel), over the load
   const e = answer ?? load.data;
@@ -96,6 +101,8 @@ function Editor({ id }: { id: string }) {
   const read = () => api.authed<TeamEvent>('GET', `/events/${id}`);
   const asking = useRef<Promise<unknown>>(Promise.resolve()); // the last question's save
   const reread = async () => {
+    coupons.reload(); // how many are used, too
+    rows.reload();
     const mine = ++turn.current;
     const r = await read();
     if (r.ok && mine === turn.current) setAnswer(r.data);
@@ -119,6 +126,9 @@ function Editor({ id }: { id: string }) {
   // And only the questions, from a read inside a write that changes them.
   const questionsFrom = (f: TeamEvent) => setAnswer((a) => ({ ...(a ?? load.data!), questions: f.questions }));
   const tickets = useLoad<TicketType[]>(`tickets|${id}`, () => api.authed<TicketType[]>('GET', `/events/${id}/tickets`));
+  const coupons = useLoad<TeamCoupon[]>(e?.coupons ? `coupons|${id}` : null, () => api.authed<TeamCoupon[]>('GET', `/events/${id}/coupons`));
+  // The host's events, only to count a series' later dates; a lead can't read them.
+  const rows = useLoad<HostEvents>(e?.coupons && e.series && !lead ? `events|${e.hostId}` : null, () => api.authed<HostEvents>('GET', `/hosts/${e!.hostId}/events`));
   const acts = useLoad<TeamAct[]>(`acts|${id}`, () => api.authed<TeamAct[]>('GET', `/events/${id}/acts`));
   const [actsSaved, setActsSaved] = useState<TeamAct[] | null>(null); // the PUT's answer, over the load
   const money = useHostMoney(lead ? null : e?.hostId); // the fee plan, for New ticket's math; never a lead's
@@ -158,10 +168,14 @@ function Editor({ id }: { id: string }) {
       ? undefined
       : () => {
           setOpen(o);
-          if (o.k === 'where' || o.k === 'cutoff' || o.k === 'question') void reread();
-          if (o.k === 'question') tickets.reload(); // its Asked with
+          if (o.k === 'where' || o.k === 'cutoff' || o.k === 'question' || o.k === 'coupon') void reread();
+          if (o.k === 'question' || o.k === 'coupon') tickets.reload(); // the ones it's for
         };
   const asks = listedQuestions(e.questions ?? []);
+  const priced = pricedTypes(list);
+  const codes = coupons.data ?? [];
+  // A lead of this date alone has no seat on the later ones, and the API would refuse them all.
+  const later = lead && led.length < 2 ? 0 : laterDates(rows.data?.upcoming ?? null, e, now);
 
   // A sheet's Done: the changed fields, checked, then PATCH. Null when saved (or nothing changed), else why not.
   const commit = async (p: Partial<Form>) => {
@@ -220,6 +234,12 @@ function Editor({ id }: { id: string }) {
     asking.current = run.catch(() => null); // one that threw doesn't hold up the next
     return run;
   };
+  // A coupon's write: null when done, else why not. The list is read again either way: someone may have used it meanwhile.
+  const sendCoupon = async (method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) => {
+    const r = await api.authed(method, `/events/${id}/coupons${path}`, body);
+    coupons.reload();
+    return r.ok ? null : r.error.message;
+  };
   const publish = async () => {
     setBusy(true);
     setSay(null);
@@ -241,13 +261,14 @@ function Editor({ id }: { id: string }) {
     return null;
   };
   // Confirmed in its sheet, which says a refusal. The API takes the ticket off the questions asked with it, so they're read
-  // again before the sheet closes, and no question's save can start before that lands.
+  // again before the sheet closes, and no question's save can start before that lands. Coupons lose it the same way.
   const removeTicket = (t: TicketType) =>
     write(async () => {
       const r = await api.authed('DELETE', `/events/${id}/tickets/${t.id}`);
       if (!r.ok) return r.error.message;
       setSay(null);
       tickets.reload();
+      coupons.reload();
       const now = e.questions ? await read() : null;
       if (now?.ok) questionsFrom(now.data);
       return null;
@@ -316,6 +337,30 @@ function Editor({ id }: { id: string }) {
           <Group style={[s.side, s.cutoff]}>
             <OpenRow label="You decide refunds" value={cutoff} onPress={lead ? undefined : tap({ k: 'cutoff' })} />
           </Group>
+        )}
+
+        {e.coupons && priced.length > 0 && (codes.length > 0 || !!coupons.error || !readOnly) && (
+          <>
+            <Section title="Coupons" />
+            {codes.length > 0 && (
+              <Group style={s.side}>
+                {codes.map((c) => (
+                  <OpenRow key={c.id} label={c.code} value={couponValue(c, now)} long onPress={tap({ k: 'coupon', c })} />
+                ))}
+              </Group>
+            )}
+            {coupons.error && !coupons.data && (
+              <Pills top={false}>
+                <PagePill label="Try again" onPress={coupons.reload} />
+              </Pills>
+            )}
+            {coupons.error && <Text style={s.note}>{coupons.error.message}</Text>}
+            {!readOnly && coupons.data && codes.length < MAX_COUPONS && (
+              <Pills top={codes.length > 0}>
+                <PagePill label="Add a coupon" onPress={() => tap({ k: 'coupon', c: null })?.()} />
+              </Pills>
+            )}
+          </>
         )}
 
         {e.questions && (asks.length > 0 || !readOnly) && (
@@ -401,6 +446,19 @@ function Editor({ id }: { id: string }) {
           onClose={close}
           onSave={saveTicket(open.t)}
           onRemove={open.t ? () => removeTicket(open.t!) : undefined}
+        />
+      )}
+      {open?.k === 'coupon' && (
+        // As last read; one gone since stays as it opened, and its save says so.
+        <CouponSheet
+          coupon={codes.find((c) => c.id === open.c?.id) ?? open.c}
+          types={priced}
+          later={later}
+          onClose={close}
+          onSave={(body) => (open.c ? sendCoupon('PATCH', `/${open.c.id}`, body) : sendCoupon('POST', '', body))}
+          onStop={(later) => sendCoupon('POST', `/${open.c!.id}/stop`, { later })}
+          onStart={() => sendCoupon('POST', `/${open.c!.id}/start`)}
+          onDelete={() => sendCoupon('DELETE', `/${open.c!.id}`)}
         />
       )}
       {open?.k === 'question' && (

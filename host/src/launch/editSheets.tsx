@@ -3,22 +3,26 @@
 // words, which stays on the sheet with what was typed. A sheet nothing was changed in sends nothing: the event may have
 // been read again under it, and its old value would undo that. The logic is src/launch/editor.ts; the page is app/edit.tsx.
 // Where asks an Orbit venue to hold a draft's hours (EVENT6b) when the typed Venue is one, and says where the ask stands.
-import { ASK_MAX, type AskVenue, CHOICE_MAX, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, QUESTION_KINDS, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type RefundCutoff, type TeamAct, type TeamEvent, type TeamQuestion, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
+import { ASK_MAX, type AskVenue, CHOICE_MAX, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, QUESTION_KINDS, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type RefundCutoff, type TeamAct, type TeamCoupon, type TeamEvent, type TeamQuestion, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
+import { useAmounts } from '@orbit/mobile/amounts';
 import { BROKEN, type Result } from '@orbit/mobile/api';
+import { whole } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { Figures, Pill, Wide } from '@orbit/mobile/parts';
+import { Amount, Figures, Pill, Wide } from '@orbit/mobile/parts';
 import { FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
 import { type ComponentRef, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Alert, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { CitySheet } from '../app/request';
-import { uuid } from '../money';
+import { rupees, uuid } from '../money';
 import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
+import { codeOf, couponBody, type CouponDraft, couponDraft, couponView, followDraft, laterWord, tookOffMath } from './coupons';
 import { atLabel, clockLabel, cutoffUntil, followRows, type EventTeam, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, teamTicketLine, ticketBody, ticketMath, whenSummary, whereBody, whereRows, whereView } from './editor';
 import { istDate, momentLabel } from './money';
 import { askedWith, KIND_LABELS, MAX_CHOICES, picksTickets, type QuestionChange, questionBody, questionDraft, sheetKeys } from './questions';
@@ -102,20 +106,21 @@ export function Chip({ label, on, onPress, many = false, disabled = false }: { l
 
 // ---------- The sheet ----------
 
-// The pill's words, its confirm's, and what it sends: null when done (the sheet closes), else the refusal.
-type Drop = { label: string; doing: string; title: string; line?: string; yes: string; run: Done };
+// The pill's words, its confirm's, and what it sends: null when done (the sheet closes), else the refusal. No `title`: it
+// goes at once. `also`: a second yes in the confirm.
+type Drop = { label: string; doing: string; title?: string; line?: string; yes?: string; run: Done; also?: { yes: string; run: Done } };
 
 /** A sheet from the foot of the page: grabber, title and X, what's in it, then its refusal line and Done. `foot`: a line
- * of the sheet's own over Done, outside the scroll. `drop`: a pill under what's in it that removes the thing, once
- * confirmed. One write at a time, Done's or the pill's; until it's answered (the API gives up by itself) neither goes
+ * of the sheet's own over Done, outside the scroll. `drop`: a pill (or some) under what's in it that removes or stops the
+ * thing, once confirmed. One write at a time, Done's or the pill's; until it's answered (the API gives up by itself) neither goes
  * again and nothing closes the sheet, so its refusal is always seen. `busy`: a write of the sheet's own is out. */
-export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, busy = false, drop, foot, scroll, children }: { title: string; onClose: () => void; onDone: Done; done?: string; doing?: string; canDone?: boolean; busy?: boolean; drop?: Drop; foot?: ReactNode; scroll?: RefObject<ComponentRef<typeof ScrollView> | null>; children: ReactNode }) {
+export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, busy = false, drop, foot, scroll, children }: { title: string; onClose: () => void; onDone: Done; done?: string; doing?: string; canDone?: boolean; busy?: boolean; drop?: Drop | Drop[]; foot?: ReactNode; scroll?: RefObject<ComponentRef<typeof ScrollView> | null>; children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const [out, setOut] = useState<'done' | 'drop' | null>(null); // the write that's out
+  const [out, setOut] = useState<string | null>(null); // the write that's out: 'done', or its pill's label
   const [error, setError] = useState<string | null>(null);
   const flying = useRef(false); // a second tap before the first answer sends nothing
   // onDone answers null (saved: close), words (refused: say it, keep the sheet), or '' (stopped: keep the sheet).
-  const finish = async (which: 'done' | 'drop', run: Done) => {
+  const finish = async (which: string, run: Done) => {
     if (flying.current) return;
     flying.current = true;
     setOut(which);
@@ -131,10 +136,14 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Savi
     if (!flying.current && !busy) onClose();
   };
   const confirm = (d: Drop) =>
-    Alert.alert(d.title, d.line, [
-      { text: 'Keep it', style: 'cancel' },
-      { text: d.yes, style: 'destructive', onPress: () => void finish('drop', d.run) },
-    ]);
+    d.title === undefined
+      ? void finish(d.label, d.run)
+      : Alert.alert(d.title, d.line, [
+          { text: 'Keep it', style: 'cancel' },
+          { text: d.yes, style: 'destructive', onPress: () => void finish(d.label, d.run) },
+          ...(d.also ? [{ text: d.also.yes, style: 'destructive' as const, onPress: () => void finish(d.label, d.also!.run) }] : []),
+        ]);
+  const drops = drop ? [drop].flat() : [];
   return (
     <Modal visible transparent animationType="slide" onRequestClose={shut}>
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -154,9 +163,11 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Savi
           </View>
           <ScrollView ref={scroll} bounces={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" style={s.body}>
             {children}
-            {drop && (
+            {drops.length > 0 && (
               <View style={[s.gapRow, off && s.off]}>
-                <Pill label={out === 'drop' ? drop.doing : drop.label} onPress={off ? undefined : () => confirm(drop)} />
+                {drops.map((d) => (
+                  <Pill key={d.label} label={out === d.label ? d.doing : d.label} onPress={off ? undefined : () => confirm(d)} />
+                ))}
               </View>
             )}
           </ScrollView>
@@ -260,29 +271,26 @@ export function CutoffSheet({ value, startsAt, locked, onClose, onDone }: { valu
 
 // ---------- When ----------
 
-/** The month, Starts every half hour still ahead, Lasts, and the summary: India time, whatever the phone's zone. The
- * stored start is always a chip on its day, even past or off the half hour, so a started event can still change how
- * long it lasts. */
-export function WhenSheet({ startsAt, minutes, onClose, onDone }: { startsAt: string | null; minutes: number | null; onClose: () => void; onDone: (startsAt: string, minutes: number) => ReturnType<Done> }) {
+// A day and a time of it being picked, India time, whatever the phone's zone. The stored one is always a chip on its day,
+// even past or off the half hour. `at`: the instant picked, or null.
+function useDayTime(stored: string | null) {
   const now = Date.now();
-  const thisMonth = istDate(now).slice(0, 7);
-  const was = startsAt ? partsOf(startsAt) : null;
-  const first = was && was.day.slice(0, 7) < thisMonth ? was.day.slice(0, 7) : thisMonth;
-  const [month, setMonth] = useState(was?.day.slice(0, 7) ?? thisMonth);
+  const was = stored ? partsOf(stored) : null;
   const [day, setDay] = useState<string | null>(was?.day ?? null);
   const [min, setMin] = useState<number | null>(was?.min ?? null);
-  const [lasts, setLasts] = useState(minutes ?? 120);
-  const [opened] = useState({ at: startsAt && Date.parse(startsAt), minutes });
-  const save = () => {
-    const at = atIst(day!, min!);
-    return Date.parse(at) === opened.at && lasts === opened.minutes ? null : onDone(at, lasts);
-  };
   const ahead = day ? startTimes(day, now) : [];
   const times = was && day === was.day && !ahead.includes(was.min) ? [...ahead, was.min].sort((a, b) => a - b) : ahead;
-  const ready = !!day && min !== null && times.includes(min);
-  const lastsChips = LASTS.includes(lasts) ? LASTS : [lasts, ...LASTS];
+  const at = day && min !== null && times.includes(min) ? atIst(day, min) : null;
+  return { now, was, day, setDay, min, setMin, times, at };
+}
+
+/** The month, then its picked day's times still ahead, every half hour, under `label`. */
+function DayTime({ label, pick: { now, was, day, setDay, min, setMin, times } }: { label: string; pick: ReturnType<typeof useDayTime> }) {
+  const thisMonth = istDate(now).slice(0, 7);
+  const first = was && was.day.slice(0, 7) < thisMonth ? was.day.slice(0, 7) : thisMonth;
+  const [month, setMonth] = useState(was?.day.slice(0, 7) ?? thisMonth);
   return (
-    <EditSheet title="When" onClose={onClose} onDone={save} canDone={ready}>
+    <>
       <View style={s.calHead}>
         <Round label={monthLabel(shiftMonth(month, -1))} flip disabled={month <= first} onPress={() => setMonth(shiftMonth(month, -1))} />
         <Text style={[s.calTitle, figures]}>{monthLabel(month)}</Text>
@@ -309,9 +317,9 @@ export function WhenSheet({ startsAt, minutes, onClose, onDone }: { startsAt: st
           );
         })}
       </View>
-      <Text style={s.h3}>Starts</Text>
+      <Text style={s.h3}>{label}</Text>
       {day ? (
-        <Rail label="Starts" scrollTo={min === null ? 0 : Math.max(0, times.indexOf(min))}>
+        <Rail label={label} scrollTo={min === null ? 0 : Math.max(0, times.indexOf(min))}>
           {times.map((t) => (
             <Chip key={t} label={timeLabel(t)} on={t === min} onPress={() => setMin(t)} />
           ))}
@@ -319,6 +327,20 @@ export function WhenSheet({ startsAt, minutes, onClose, onDone }: { startsAt: st
       ) : (
         <Text style={s.note}>Pick a day first.</Text>
       )}
+    </>
+  );
+}
+
+/** The month, Starts, Lasts, and the summary. A started event can still change how long it lasts (useDayTime). */
+export function WhenSheet({ startsAt, minutes, onClose, onDone }: { startsAt: string | null; minutes: number | null; onClose: () => void; onDone: (startsAt: string, minutes: number) => ReturnType<Done> }) {
+  const pick = useDayTime(startsAt);
+  const [lasts, setLasts] = useState(minutes ?? 120);
+  const [opened] = useState({ at: startsAt && Date.parse(startsAt), minutes });
+  const save = () => (Date.parse(pick.at!) === opened.at && lasts === opened.minutes ? null : onDone(pick.at!, lasts));
+  const lastsChips = LASTS.includes(lasts) ? LASTS : [lasts, ...LASTS];
+  return (
+    <EditSheet title="When" onClose={onClose} onDone={save} canDone={!!pick.at}>
+      <DayTime label="Starts" pick={pick} />
       <Text style={s.h3}>Lasts</Text>
       <Rail label="Lasts">
         {lastsChips.map((m) => (
@@ -326,7 +348,7 @@ export function WhenSheet({ startsAt, minutes, onClose, onDone }: { startsAt: st
         ))}
       </Rail>
       <Text style={s.summary} accessibilityLiveRegion="polite">
-        <Figures>{ready ? whenSummary(day!, min!, lasts) : ' '}</Figures>
+        <Figures>{pick.at ? whenSummary(pick.day!, pick.min!, lasts) : ' '}</Figures>
       </Text>
     </EditSheet>
   );
@@ -873,6 +895,179 @@ export function QuestionSheet({ question: was, types, onClose, onSave }: {
   );
 }
 
+// ---------- Coupon: a code the host shares ----------
+
+/** When a coupon ends: with ticket sales (null), or at a day and time. */
+function EndsSheet({ value, onClose, onPick }: { value: string | null; onClose: () => void; onPick: (at: string | null) => void }) {
+  const [dated, setDated] = useState(value !== null);
+  const pick = useDayTime(value);
+  return (
+    <EditSheet
+      title="Ends"
+      onClose={onClose}
+      canDone={!dated || !!pick.at}
+      onDone={() => {
+        onPick(dated ? new Date(pick.at!).toISOString() : null); // written as the API writes it
+        return null;
+      }}
+    >
+      <View style={[s.wrap, dated && s.ends]} accessibilityRole="radiogroup" accessibilityLabel="Ends">
+        <Chip label="With ticket sales" on={!dated} onPress={() => setDated(false)} />
+        <Chip label="Pick a date" on={dated} onPress={() => setDated(true)} />
+      </View>
+      {dated && <DayTime label="At" pick={pick} />}
+    </EditSheet>
+  );
+}
+
+const COUPON_KINDS = [{ key: 'percent', label: 'Percent' }, { key: 'amount', label: 'Amount' }] as const;
+/** The code, what it takes off, each ticket's price after it, how many and until when (EVENT19; boards Coupon,
+ * CouponUsed). Once an order was made on it (`locked`), its code and what it takes off are fixed and it's stopped, never
+ * deleted. `coupon` and `types` (the priced ones) follow what's read again; what was typed stays (followDraft). `later`:
+ * the later dates it can go to (laterDates). `onSave` sends a new one (`later`: on those too) or what changed. */
+export function CouponSheet({ coupon: c, types, later, onClose, onSave, onStop, onStart, onDelete }: {
+  coupon: TeamCoupon | null;
+  types: TicketType[];
+  later: number | null;
+  onClose: () => void;
+  onSave: (body: Record<string, unknown>) => Promise<string | null>;
+  onStop: (later: boolean) => Promise<string | null>;
+  onStart: () => Promise<string | null>;
+  onDelete: () => Promise<string | null>;
+}) {
+  const { said } = useAmounts();
+  const saved = couponDraft(types, c);
+  const [d, setD] = useState(saved);
+  const [seen, setSeen] = useState(saved);
+  const fixed = !!c?.locked;
+  // Set while rendering, as useLoad does.
+  if (JSON.stringify(seen) !== JSON.stringify(saved)) {
+    setSeen(saved);
+    setD(followDraft(d, seen, saved, fixed));
+  }
+  const [toLater, setToLater] = useState(true);
+  const [ends, setEnds] = useState(false);
+  const put = (p: Partial<CouponDraft>) => setD({ ...d, ...p });
+  const view = couponView(d, types, c);
+  const save = () => {
+    const body = couponBody(d, types, c);
+    return body ? onSave(c ? body : { ...body, later: later !== 0 && toLater }) : null;
+  };
+  const percent = d.kind === 'percent';
+  const math = c ? tookOffMath(c, types) : '';
+  const drops: Drop[] = [];
+  if (c?.stopped)
+    // What was changed on the sheet first: a ticket picked again, or more uses, may be why it's started.
+    drops.push({ label: 'Start it again', doing: 'Starting…', run: async () => view.why ?? (await save()) ?? (await onStart()) });
+  else if (c && (fixed || later !== 0))
+    drops.push({
+      label: 'Stop coupon',
+      doing: 'Stopping…',
+      line: 'Anyone already paying keeps their price.',
+      run: () => onStop(false),
+      ...(later === 0
+        ? { title: `Stop ${c.code}?`, yes: 'Stop' }
+        : { title: `Stop ${c.code} on ${laterWord(later).replace('The', 'the')} too?`, yes: 'Only this date', also: { yes: 'Later dates too', run: () => onStop(true) } }),
+    });
+  if (c && !fixed) drops.push({ label: 'Delete coupon', doing: 'Deleting…', title: `Delete ${c.code}?`, yes: 'Delete', run: onDelete });
+  return (
+    <EditSheet title="Coupon" onClose={onClose} onDone={save} canDone={view.ok} drop={drops}>
+      {fixed ? (
+        <View style={[s.box, s.askBox, s.fixed]} accessible accessibilityLabel={`Code, ${c.code}`}>
+          <Text style={s.code}>{c.code}</Text>
+        </View>
+      ) : (
+        <TextInput
+          accessibilityLabel="Code, 4 to 20 letters and numbers"
+          value={d.code}
+          onChangeText={(t) => put({ code: codeOf(t) })}
+          placeholder="Code"
+          placeholderTextColor={stoneAt(0.48)}
+          selectionColor={color.accent}
+          style={[s.box, s.code]}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          spellCheck={false}
+          maxLength={20}
+        />
+      )}
+      <View style={s.gapRow}>
+        <View style={s.kindRow} accessibilityRole="radiogroup" accessibilityLabel="What it takes off">
+          {COUPON_KINDS.map((k) => (
+            <Chip key={k.key} label={k.label} on={k.key === d.kind} disabled={fixed} onPress={() => k.key !== d.kind && put({ kind: k.key, off: k.key === saved.kind ? saved.off : '' })} />
+          ))}
+        </View>
+        <View style={[s.box, s.offBox, fixed && s.fixed]}>
+          {!percent && <Text style={s.code}>₹</Text>}
+          <TextInput
+            accessibilityLabel={percent ? 'Percent off each ticket' : 'Rupees off each ticket'}
+            value={d.off}
+            onChangeText={(t) => put({ off: t.replace(/\D/g, '') })}
+            editable={!fixed}
+            placeholder={percent ? '20' : '100'}
+            placeholderTextColor={stoneAt(0.48)}
+            selectionColor={color.accent}
+            style={[s.code, s.offInput]}
+            keyboardType="number-pad"
+            maxLength={percent ? 3 : 6}
+          />
+          {percent && <Text style={s.code}>%</Text>}
+        </View>
+      </View>
+      <Group style={s.cutoff}>
+        {view.rows.map((t) => (
+          <Pressable key={t.id} onPress={() => put({ skip: t.on ? [...d.skip, t.id] : d.skip.filter((x) => x !== t.id) })} accessibilityRole="checkbox" accessibilityState={{ checked: t.on }} accessibilityLabel={`${t.name}, ${t.math}, ${t.price}`} style={({ pressed }) => [s.row, s.tall, pressed && s.pressed]}>
+            <View style={s.standText}>
+              <Text style={s.askText}>{t.name}</Text>
+              <Text style={[s.note, s.flush]}>
+                <Figures show>{t.math}</Figures>
+              </Text>
+            </View>
+            <Text style={[s.price, !t.on && s.prefix]}>{t.price}</Text>
+            <Svg width={18} height={18} viewBox="0 0 16 16" opacity={t.on ? 1 : 0}>
+              <Path d="M3 8.5l3.2 3.2L13 5" fill="none" stroke={color.accent} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+            </Svg>
+          </Pressable>
+        ))}
+      </Group>
+      {!!view.line && (
+        <Text style={[s.note, s.gap, s.inset]} accessibilityLiveRegion="polite">
+          <Figures show>{view.line}</Figures>
+        </Text>
+      )}
+      <Group style={s.more}>
+        {fixed && (
+          <View style={s.row} accessible accessibilityLabel={`Used, ${whole(c.used)}`}>
+            <Text style={[s.label, s.long]}>Used</Text>
+            <Text style={s.price}>{whole(c.used)}</Text>
+          </View>
+        )}
+        {fixed && (
+          // What it cost so far, not a price being set, so Hide amounts hides it.
+          <View style={[s.row, s.tall]} accessible accessibilityLabel={said(`Taken off, ${rupees(c.tookOffPaise)}`)}>
+            <View style={s.standText}>
+              <Text style={s.askText}>Taken off</Text>
+              {!!math && <Amount style={[s.note, s.flush]}>{math}</Amount>}
+            </View>
+            <Amount style={s.price}>{rupees(c.tookOffPaise)}</Amount>
+          </View>
+        )}
+        <InputRow label="How many tickets" value={d.uses} onChangeText={(t) => put({ uses: t.replace(/\D/g, '') })} placeholder="No limit" keyboardType="number-pad" maxLength={6} accessibilityLabel="How many tickets, blank for no limit" />
+        <OpenRow label="Ends" value={d.endsAt ? momentLabel(Date.parse(d.endsAt)) : 'With ticket sales'} onPress={() => setEnds(true)} />
+      </Group>
+      {!c && later !== 0 && (
+        <>
+          <Group style={s.gap}>
+            <SwitchRow label={`${laterWord(later)} too`} on={toLater} onChange={setToLater} />
+          </Group>
+          <Text style={[s.note, s.inset]}>Each counts its own.</Text>
+        </>
+      )}
+      {ends && <EndsSheet value={d.endsAt} onClose={() => setEnds(false)} onPick={(endsAt) => put({ endsAt })} />}
+    </EditSheet>
+  );
+}
+
 // ---------- With: the other hosts on the event ----------
 
 /** Up, Down and Remove, a search that adds one, and Done, which sends the list whole with the one it started from. If
@@ -1003,6 +1198,15 @@ const s = StyleSheet.create({
   drop: { width: 44, height: 44, marginRight: -14, alignItems: 'center', justifyContent: 'center' },
   dropMark: { width: 12, height: 12, tintColor: color.secondary },
   gap: { marginTop: 12 },
+  code: { ...figures, fontSize: 18, letterSpacing: 0.4, color: color.text },
+  fixed: { borderColor: stoneAt(0.12), backgroundColor: 'transparent' },
+  kindRow: { flexDirection: 'row', gap: 8 },
+  offBox: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  offInput: { flex: 1, minWidth: 0, height: 50, padding: 0 },
+  tall: { minHeight: 64 },
+  price: { ...figures, fontSize: 16, lineHeight: 22, color: color.text },
+  more: { marginTop: 20 },
+  ends: { marginBottom: 20 },
   cutoff: { marginTop: 24 },
   gapRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
   grow: { flex: 1, marginTop: 0 },
