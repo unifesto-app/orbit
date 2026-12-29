@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, ne, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  AskVenue, CancelEvent, CancelRest, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, hiddenFrom, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type RestPreview,
+  AskVenue, CancelEvent, CancelRest, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, hiddenFrom, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type Question, type RestPreview,
   Repeat, type Series, SetEventActs, type TeamEvent, type TicketType, type VenueAsk, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
@@ -13,6 +14,7 @@ import { fail, invalid, isUuid, type Notify, parse, pgCode, signedIn, taken, typ
 import { contentImage, drop, linkOf, type Media, newKey } from "../media.ts";
 import { startNoticeJobs } from "../notifications.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
+import { editQuestions, eventAnswers, onTickets } from "../questions.ts";
 import { cancelCharge, DAY, IST, indiaMidnight, refundsOf } from "../payments/galaxy.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
 import { LATE_FOR, refundPaid, sendRefund } from "../payments/routes.ts";
@@ -24,13 +26,14 @@ import { savedCount } from "../saves.ts";
 import { HOUR } from "../slots/rules.ts";
 import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type LatestAsk, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
-import { addDates, anchorOf, copyInto, copyPictures, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
+import { notAllowed } from "../words.ts";
+import { addDates, anchorOf, copyInto, copyPictures, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, sameTickets, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
 import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
 
 // Events a host's team makes and edits: drafts, the host's list, and the team's read (Orbit flows: Hosts and Discover).
 // Publishing, cancelling (H5.3), ticket types (H5.4) and the poster come with Discover slice 1.
 
-type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; media?: Media; razorpay?: Razorpay; refundCutoff?: boolean };
+type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; media?: Media; razorpay?: Razorpay; refundCutoff?: boolean; questions?: boolean };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Event = typeof events.$inferSelect;
 type HostVisibility = typeof hosts.$inferSelect["visibility"];
@@ -77,6 +80,17 @@ const paidOrPaying = async (q: Db | Tx, eventId: string, now: number) =>
       )
       .limit(1)
   ).length > 0;
+// The questions (EVENT18) with an answer on a booking or an order. Any order: money can land on a failed or expired one
+// at any age, and brings its answers. sweepNames empties those after 2 days, so an abandoned one holds the words no longer.
+// Read under the event's lock: answers are only ever written while it's shared (questions.ts).
+const answeredOf = async (q: Db | Tx, eventId: string) =>
+  new Set(
+    ((await q.execute(sql`select distinct a ->> 'q' as q from (
+        select ${bookings.answers} as l from ${bookings} where ${bookings.eventId} = ${eventId}
+        union all
+        select ${payments.answers} from ${payments} where ${payments.eventId} = ${eventId}
+      ) x, jsonb_array_elements(x.l) a`)) as unknown as { q: string }[]).map((r) => r.q),
+  );
 const TOO_BIG = "That image is over 5 MB.";
 
 // What the team reads of an event; the place is one object, or null when it has none. A private host's events read as
@@ -286,16 +300,21 @@ export function tellChanged(db: Db, notify: Notify, e: Event, was: Date | null, 
   });
 }
 
-export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Date.now, refundCutoff }: Deps) {
+export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Date.now, refundCutoff, questions }: Deps) {
   const app = new Hono<Env>();
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
   // What the team reads, with the refund cut-off (EVENT21) only while its control is on: Event Partner and the Console
-  // hide the control without it. `locked`: left out where the caller doesn't say.
-  const teamEvent = (e: Event, host: HostVisibility, saved?: number | null, ask?: VenueAsk | null, series?: Series | null, locked?: boolean): TeamEvent => ({
-    ...toTeamEvent(e, host, saved, ask, series), ...(refundCutoff && { refundCutoffHours: e.refundCutoffHours, refundCutoffLocked: locked }),
+  // hide the control without it. The questions asked at booking (EVENT18) likewise. `locked`: left out where the caller doesn't say.
+  const teamEvent = (e: Event, host: HostVisibility, saved?: number | null, ask?: VenueAsk | null, series?: Series | null, locked?: Locked): TeamEvent => ({
+    ...toTeamEvent(e, host, saved, ask, series), ...(refundCutoff && { refundCutoffHours: e.refundCutoffHours, refundCutoffLocked: locked?.cutoff }),
+    ...(questions && { questions: e.questions.map((q) => ({ ...q, ...(locked && { answered: locked.answered.has(q.id) }) })) }),
   });
-  const cutoffLocked = async (eventId: string) => (refundCutoff ? paidOrPaying(db, eventId, now()) : undefined);
+  type Locked = { cutoff?: boolean; answered: Set<string> };
+  const lockedOf = async (eventId: string): Promise<Locked> => ({
+    cutoff: refundCutoff ? await paidOrPaying(db, eventId, now()) : undefined,
+    answered: questions ? await answeredOf(db, eventId) : new Set(),
+  });
 
   // Who may touch an event (B11): who they are on it (eventAs), and the roles the route lets in (rules.ts). Its lead
   // works the event itself; publishing, cancelling, copying and a venue's ask stay its host's Admins'. Anyone else gets
@@ -376,8 +395,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
             // don't; a series date (EVENT16) moves them, a copy has no date to move them to.
             const e = await newDraft(tx, host, { id, ...pageOf(src, null), ...pictureColumns(src, pics.get(id)!) }, userId, when);
             // Ticket types without their sales window, which is dates; the acts; no seats.
-            await copyInto(tx, src, id, { shift: null, seats: false, userId, when });
-            return { e, host: host.visibility };
+            const { questions } = await copyInto(tx, src, id, { shift: null, seats: false, userId, when });
+            return { e: { ...e, questions }, host: host.visibility };
           });
         } catch (e) {
           if (taken(e) && tries < 2) continue;
@@ -482,7 +501,13 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   app.get("/events/:id", auth, async (c) => {
     const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
-    return c.json(teamEvent(got.event, got.host.visibility, await savedCount(db, got.event.id, new Date(now())), await latestAsk(db, got.event.id), await seriesOne(db, got.event), await cutoffLocked(got.event.id)));
+    return c.json(teamEvent(got.event, got.host.visibility, await savedCount(db, got.event.id, new Date(now())), await latestAsk(db, got.event.id), await seriesOne(db, got.event), await lockedOf(got.event.id)));
+  });
+
+  // GET /events/:id/answers: what buyers told the host (EVENT18), for its Admins and the event's lead. Never its Crew.
+  app.get("/events/:id/answers", auth, async (c) => {
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
+    return got ? c.json(await eventAnswers(db, got.event.id, got.event.questions)) : nothing(c);
   });
 
   // One date's edit (PATCH /events/:id, and each date of PATCH /events/:id/rest), on the event as read under its lock
@@ -531,6 +556,17 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       if (role === "lead") return { error: "leadCutoff" } as const;
       if (await paidOrPaying(tx, cur.id, now())) return { error: "cutoffLocked" } as const;
     }
+    // EVENT18: no answer can land while the event is held, so what's answered now is what this edit is held to.
+    let asks: Question[] | undefined;
+    if (b.questions !== undefined) {
+      const own = await tx.select({ id: ticketTypes.id }).from(ticketTypes).where(eq(ticketTypes.eventId, cur.id));
+      const next = editQuestions(cur.questions, b.questions, own.map((k) => k.id), await answeredOf(tx, cur.id));
+      if (!isDeepStrictEqual(next, cur.questions)) {
+        if (!questions) return { error: "questionsOff" } as const;
+        if (typeof next === "string") return { error: next };
+        asks = next;
+      }
+    }
     if (b.slug !== undefined && b.slug !== cur.slug) {
       // At most MAX_LINKS links an event has had; its own old one coming back adds none.
       const own = (await tx.select({ slug: eventSlugs.slug }).from(eventSlugs).where(eq(eventSlugs.eventId, cur.id))).map((s) => s.slug);
@@ -564,6 +600,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     Object.assign(set, kindColumns(cur, b));
     if (b.minAge !== undefined) set.minAge = b.minAge;
     if (b.refundCutoffHours !== undefined) set.refundCutoffHours = b.refundCutoffHours;
+    if (asks) set.questions = asks;
     if (ask) await endAsk(tx, cur.id, "ended", at());
     // The window counts from movedFrom: the new start once it opens, else the start before this run of small moves.
     if (change.refund) Object.assign(set, { movedAt: at(), movedFrom: set.startsAt ?? cur.startsAt });
@@ -591,6 +628,10 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (r.error === "endLocked") return no(409, "endLocked", "Someone has paid or is paying, so it can't end earlier. You can move the end later.");
     if (r.error === "cutoffOff") return no(409, "cutoffOff", "The refund cut-off can't be changed yet.");
     if (r.error === "cutoffLocked") return no(409, "cutoffLocked", "Someone has paid or is paying, so the refund cut-off stays as they saw it.");
+    if (r.error === "questionsOff") return no(409, "questionsOff", "Questions can't be changed yet.");
+    if (r.error === "questionLocked") return no(409, "questionLocked", "Someone has answered this question, so its words and choices stay. You can add a choice or stop asking it.");
+    if (r.error === "cantAsk") return fail(c, 400, "cantAsk", "Orbit can't ask buyers for that."); // the words, not the date
+    if (r.error === "notAllowed") return notAllowed(c);
     if (r.error === "started") return no(409, "started", "This event has started, so whether guests can meet in the app is locked.");
     if (r.error === "endsBeforeStart") return no(400, "endsBeforeStart", "The event must end after it starts.");
     return no(400, "linkOnly", "This host is private, so its events are link-only.");
@@ -619,7 +660,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       const done = out.r;
       if ("row" in done) {
         if (done.change!.told) tellChanged(db, notify, done.row!, done.was!, out.host!.name, done.change!.refund, now());
-        return c.json(teamEvent(done.row!, out.host!.visibility, null, await latestAsk(db, done.row!.id), await seriesOne(db, done.row!), await cutoffLocked(done.row!.id)));
+        return c.json(teamEvent(done.row!, out.host!.visibility, null, await latestAsk(db, done.row!.id), await seriesOne(db, done.row!), await lockedOf(done.row!.id)));
       }
       return editRefused(c, done);
     } catch (e) {
@@ -670,7 +711,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     });
   };
   const answerMove = async (c: Context<Env>, done: Response | { row: Event; host: HostVisibility }) =>
-    done instanceof Response ? done : c.json(teamEvent(done.row, done.host, null, await latestAsk(db, done.row.id), await seriesOne(db, done.row), await cutoffLocked(done.row.id)));
+    done instanceof Response ? done : c.json(teamEvent(done.row, done.host, null, await latestAsk(db, done.row.id), await seriesOne(db, done.row), await lockedOf(done.row.id)));
   const move = async (c: Context<Env>, step: Step) => answerMove(c, await moveRow(c, step));
 
   // POST /events/:id/publish: a draft only. Needs a poster, a time that hasn't ended, a place or an online link, a category
@@ -963,12 +1004,15 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         const by = (to: string | null | undefined, from: Date | null) => (to && from ? Date.parse(to) - from.getTime() : null);
         const ds = by(b.startsAt, head.startsAt), de = by(b.endsAt, head.endsAt);
         const done = [];
+        const asks = b.questions?.map((q) => ({ ...q, id: q.id ?? randomUUID() })); // a new one is the same question on every date
         for (const cur of dates) {
           const seat = await eventAs(tx, cur.id, userId, now(), LEAD_TOO);
           if (!seat) throw new Refused({ error: "gone" });
           const off = cur.startsAt && head.startsAt ? cur.startsAt.getTime() - head.startsAt.getTime() : 0;
-          const mine: EditEvent = { ...b };
+          const mine: EditEvent = { ...b, ...(asks && { questions: asks }) };
           if (cur !== head) {
+            // One stopped on this date isn't news to a date that never asked it.
+            if (asks) mine.questions = onTickets(asks.filter((q) => !q.off || cur.questions.some((x) => x.id === q.id)), await sameTickets(tx, head.id, cur.id));
             if (ds !== null && cur.startsAt) mine.startsAt = new Date(cur.startsAt.getTime() + ds).toISOString();
             if (de !== null && cur.endsAt) mine.endsAt = new Date(cur.endsAt.getTime() + de).toISOString();
             if (b.agenda) mine.agenda = b.agenda.map((a) => ({ at: new Date(Date.parse(a.at) + off).toISOString(), item: a.item }));
@@ -1247,6 +1291,9 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       const [paying] = await tx.select({ id: payments.id }).from(payments).where(eq(payments.ticketTypeId, tid)).limit(1); // an order made, even unpaid
       if (booked || paying) return fail(c, 409, "hasBookings", "This ticket has had bookings, so it can't be removed.");
       await tx.delete(ticketTypes).where(eq(ticketTypes.id, tid));
+      // A question ticked for it alone then asks nobody (EVENT18).
+      if (cur.questions.some((q) => q.tickets?.includes(tid)))
+        await tx.update(events).set({ questions: onTickets(cur.questions, new Map(mine.filter((t) => t.id !== tid).map((t) => [t.id, t.id]))), updatedAt: at() }).where(eq(events.id, cur.id));
       return null;
     });
     return done ?? c.body(null, 204);

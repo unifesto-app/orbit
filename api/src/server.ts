@@ -214,7 +214,7 @@ setInterval(() => pruneVisits(db, Date.now()).catch((e) => console.error("[visit
 // Inbox items and deliveries past 180 days.
 setInterval(() => pruneNotifications(db, Date.now()).catch((e) => console.error("[notifications]", e)), 60 * 60 * 1000).unref();
 
-// Names of people a fest's booker is bringing (APP18), 30 days after the event: whether or not they're asked for now.
+// Names of people a fest's booker is bringing (APP18), and answers to hosts' questions (EVENT18), 30 days after the event: whether or not they're asked for now.
 setInterval(() => sweepNames(db, Date.now()).catch((e) => console.error("[names]", e)), 60 * 60 * 1000).unref();
 
 // What For you this week showed, and Not for me, past their 90 days (APP20): whether or not it's on now.
@@ -351,6 +351,12 @@ console.log(`[fests] group names ${festNames ? "on" : "off"}`);
 const refundCutoff = env.REFUND_CUTOFF?.trim() === "on";
 console.log(`[refunds] hosts set the cut-off ${refundCutoff ? "on" : "off"}`);
 
+// Hosts set what buyers are asked at booking (EVENT18; questions.ts) once QUESTIONS is "on". Off until the Orbit app that
+// asks is in the stores and the privacy page says so. Off hides and refuses the control only: questions already set are
+// still asked, answered, copied and deleted.
+const questions = env.QUESTIONS?.trim() === "on";
+console.log(`[questions] hosts set them ${questions ? "on" : "off"}`);
+
 // For you this week in each person's own order (APP20; picks/routes.ts) once PICKS is "on". Off until the lawyer has
 // confirmed personal picks (orbit-pm NB7): the app then lists soonest first, and nobody's bookings are counted together.
 const picks = env.PICKS?.trim() === "on";
@@ -397,6 +403,6 @@ if (rz)
       .finally(() => (polling = false));
   }, 15 * 60_000).unref();
 
-serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions, festNames, picks, refundCutoff }).fetch, port }, (info) => {
+serve({ fetch: createApp({ db, store, send, notify, secret, codes, review, ways: waysConfig, media, proof, mail, sesTopic, razorpay: rz, ask, domains, appVersions, festNames, picks, refundCutoff, questions }).fetch, port }, (info) => {
   console.log(`orbit-api listening on :${info.port}`);
 });

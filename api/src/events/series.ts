@@ -3,6 +3,7 @@ import { datesOf, SERIES_AHEAD, type Series } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { eventActs, events, eventSeries, eventSlugs, hosts, teamRoles, ticketTypes } from "../db/schema.ts";
 import type { Tx } from "../http.ts";
+import { onTickets } from "../questions.ts";
 import { copyFile, drop, type Media } from "../media.ts";
 import { slugFor } from "../slugs.ts";
 
@@ -91,14 +92,18 @@ export const pictureColumns = (src: Event, p: Pics) => ({
 
 // The ticket types and acts of `src` onto event `id`, and with `seats` its started event seats (lead and Crew).
 // `shift`: a series date's sale windows move with it; a plain copy (null) has none, as they're dates.
-// Acts only whose host is public and live, as setActs asks of a new one. Answers the act hosts copied.
+// The questions asked at booking (EVENT18) come too, with their ids, ticked for the copy's own tickets; ones the host
+// stopped asking stay behind. Acts only whose host is public and live, as setActs asks of a new one. Answers the act hosts copied, and the questions.
 export async function copyInto(tx: Tx, src: Event, id: string, o: { shift: number | null; seats: boolean; userId: string; when: Date }) {
   const by = (d: Date | null) => (d && o.shift !== null ? new Date(d.getTime() + o.shift) : null);
   const tiers = await tx.select().from(ticketTypes).where(eq(ticketTypes.eventId, src.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
+  const ids = new Map(tiers.map((k) => [k.id, crypto.randomUUID() as string]));
   if (tiers.length) await tx.insert(ticketTypes).values(tiers.map((k) => ({
-    eventId: id, name: k.name, pricePaise: k.pricePaise, quantity: k.quantity, note: k.note, perPersonLimit: k.perPersonLimit, team: k.team, sortOrder: k.sortOrder,
+    id: ids.get(k.id)!, eventId: id, name: k.name, pricePaise: k.pricePaise, quantity: k.quantity, note: k.note, perPersonLimit: k.perPersonLimit, team: k.team, sortOrder: k.sortOrder,
     salesStartAt: by(k.salesStartAt), salesEndAt: by(k.salesEndAt), createdAt: o.when, updatedAt: o.when,
   })));
+  const questions = onTickets(src.questions.filter((q) => !q.off), ids);
+  if (questions.length) await tx.update(events).set({ questions }).where(eq(events.id, id));
   const acts = await tx
     .select({ hostId: eventActs.hostId })
     .from(eventActs)
@@ -112,7 +117,21 @@ export async function copyInto(tx: Tx, src: Event, id: string, o: { shift: numbe
       hostId: s.hostId, role: s.role, eventId: id, contact: s.contact, userId: s.userId, addedBy: s.addedBy, addedAt: o.when, acceptedAt: s.acceptedAt, startedAt: o.when,
     })));
   }
-  return acts.map((a) => a.hostId);
+  return { acts: acts.map((a) => a.hostId), questions };
+}
+
+// One date's ticket types as another's own (EVENT18, "edit the rest"): the same name, the nth of it in order.
+export async function sameTickets(tx: Tx, from: string, to: string) {
+  const named = async (id: string) => {
+    const seen = new Map<string, number>();
+    return (await tx.select({ id: ticketTypes.id, name: ticketTypes.name }).from(ticketTypes).where(eq(ticketTypes.eventId, id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt))).map((k) => {
+      const n = (seen.get(k.name) ?? 0) + 1;
+      seen.set(k.name, n);
+      return [`${n} ${k.name}`, k.id] as const;
+    });
+  };
+  const theirs = new Map(await named(to));
+  return new Map((await named(from)).flatMap(([k, id]) => (theirs.has(k) ? [[id, theirs.get(k)!] as const] : [])));
 }
 
 export type NewDate = { id: string; index: number; startsAt: Date; endsAt: Date };
@@ -133,7 +152,7 @@ export async function addDates(tx: Tx, src: Event, dates: NewDate[], pics: Map<s
       })
       .returning();
     await tx.insert(eventSlugs).values({ slug: e!.slug, eventId: e!.id, createdAt: when });
-    for (const h of await copyInto(tx, src, d.id, { shift, seats: true, userId, when })) acts.add(h);
+    for (const h of (await copyInto(tx, src, d.id, { shift, seats: true, userId, when })).acts) acts.add(h);
     rows.push(e!);
   }
   return { rows, acts: [...acts] };
