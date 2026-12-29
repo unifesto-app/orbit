@@ -292,7 +292,7 @@ export const newAsks = (before: readonly string[], payouts: readonly HostPayout[
  */
 const keys = new Map<string, string>();
 // A v4 uuid from Math.random (Hermes has no crypto.randomUUID): the key is one person's, not a secret.
-const uuid = () =>
+export const uuid = () =>
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
     const r = Math.floor(Math.random() * 16);
     return (c === 'x' ? r : (r & 3) | 8).toString(16);

@@ -3,7 +3,7 @@
 // words, which stays on the sheet with what was typed. A sheet nothing was changed in sends nothing: the event may have
 // been read again under it, and its old value would undo that. The logic is src/launch/editor.ts; the page is app/edit.tsx.
 // Where asks an Orbit venue to hold a draft's hours (EVENT6b) when the typed Venue is one, and says where the ask stands.
-import { type AskVenue, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type RefundCutoff, type TeamAct, type TeamEvent, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
+import { ASK_MAX, type AskVenue, CHOICE_MAX, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, QUESTION_KINDS, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type RefundCutoff, type TeamAct, type TeamEvent, type TeamQuestion, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
@@ -16,10 +16,12 @@ import { AccessibilityInfo, Image, KeyboardAvoidingView, Modal, Platform, Pressa
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CitySheet } from '../app/request';
+import { uuid } from '../money';
 import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
 import { atLabel, clockLabel, cutoffUntil, followRows, type EventTeam, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, teamTicketLine, ticketBody, ticketMath, whenSummary, whereBody, whereRows, whereView } from './editor';
 import { istDate, momentLabel } from './money';
+import { askedWith, KIND_LABELS, MAX_CHOICES, picksTickets, type QuestionChange, questionBody, questionDraft } from './questions';
 import { atIst, dayName, monthDays, monthLabel, partsOf, shiftMonth, timeLabel } from './request';
 
 const CHEVRON = require('../../assets/tabs/chevron.png');
@@ -43,13 +45,13 @@ export function Group({ children, style }: { children: ReactNode; style?: object
 }
 
 /** A row that opens something: its label, its value at the right (grey; "Add" in full colour when `add`), and a >. Only
- * the editor's, so a price in it is one being set: Hide amounts leaves it. */
-export function OpenRow({ label, value, add = false, onPress, expanded }: { label: string; value: string; add?: boolean; onPress?: () => void; expanded?: boolean }) {
+ * the editor's, so a price in it is one being set: Hide amounts leaves it. `long`: the label is a question, which wraps. */
+export function OpenRow({ label, value, add = false, long = false, onPress, expanded }: { label: string; value: string; add?: boolean; long?: boolean; onPress?: () => void; expanded?: boolean }) {
   const shown = add && !value ? 'Add' : value;
   return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={`${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, pressed && s.pressed]}>
-      <Text style={s.label}>{label}</Text>
-      <Text style={[s.value, add && !value && s.add]} numberOfLines={1}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={`${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, long && s.longRow, pressed && s.pressed]}>
+      <Text style={[s.label, long && s.long]}>{label}</Text>
+      <Text style={[s.value, long && s.short, add && !value && s.add]} numberOfLines={1}>
         <Figures show>{shown}</Figures>
       </Text>
       {onPress && <Image source={CHEVRON} style={s.chevron} />}
@@ -713,6 +715,125 @@ export function TicketSheet({ ticket, team, fees, onClose, onSave, onRemove }: {
   );
 }
 
+// ---------- Question: what buyers answer as they book ----------
+
+/** The question, its kind, a Pick one's choices, Must answer and Asked with (EVENT18; boards Question, QuestionAnswered).
+ * Once someone has answered, its words, kind and choices are fixed: a choice can be added, and Remove is Stop asking.
+ * `question` follows the event as it's read again, which starts the sheet over only when the question itself changed. */
+export function QuestionSheet({ question: was, types, onClose, onSave, onDrop }: {
+  question: TeamQuestion | null;
+  types: TicketType[];
+  onClose: () => void;
+  onSave: (change: QuestionChange) => Promise<string | null>;
+  onDrop: (q: TeamQuestion) => Promise<string | null>; // confirmed there; a refusal in words, else null (the page closes the sheet)
+}) {
+  const q = was ?? undefined;
+  const [d, setD] = useState(() => questionDraft(types, q));
+  const [id] = useState(() => was?.id ?? uuid()); // a new one's, kept over a retry, so it's never added twice
+  // Set while rendering, as useLoad does. The ticket types come with their own read: only the ticks follow them, so none
+  // comes ticked by itself on a question asked with some.
+  const keys = [JSON.stringify(was), types.map((t) => t.id).join()] as const;
+  const [seen, setSeen] = useState(keys);
+  if (seen[0] !== keys[0] || seen[1] !== keys[1]) {
+    setSeen(keys);
+    const fresh = questionDraft(types, q);
+    if (seen[0] !== keys[0]) setD(fresh);
+    else if (was?.tickets) setD({ ...d, skip: fresh.skip });
+  }
+  const [askedOpen, setAskedOpen] = useState(was?.tickets?.length === 0);
+  const [added, setAdded] = useState(-1); // the choice just added, which takes the cursor
+  const [dropError, setDropError] = useState<string | null>(null);
+  const fixed = !!was?.answered;
+  const kept = fixed ? (was.choices ?? []) : [];
+  const put = (p: Partial<typeof d>) => setD({ ...d, ...p });
+  const save = () => {
+    setDropError(null);
+    const made = questionBody(d, types, q);
+    if ('why' in made) return made.why;
+    return made.changed ? onSave({ id, act: was ? 'edit' : 'add', set: made.set, more: made.more }) : null;
+  };
+  return (
+    <EditSheet title="Question" onClose={onClose} onDone={save}>
+      {fixed ? (
+        <View style={[s.box, s.askBox]}>
+          <Text style={s.askText}>{was.ask}</Text>
+        </View>
+      ) : (
+        <TextInput accessibilityLabel="Question" value={d.ask} onChangeText={(ask) => put({ ask })} placeholder="What do you want to ask?" placeholderTextColor={stoneAt(0.48)} selectionColor={color.accent} style={s.box} maxLength={ASK_MAX} />
+      )}
+      <View style={[s.wrap, s.kinds]} accessibilityRole="radiogroup" accessibilityLabel="Kind of answer">
+        {QUESTION_KINDS.map((k) => (
+          <Chip key={k} label={KIND_LABELS[k]} on={k === d.kind} disabled={fixed} onPress={() => put({ kind: k })} />
+        ))}
+      </View>
+      {d.kind === 'choice' && (
+        <Group style={s.cutoff}>
+          {kept.map((c) => (
+            <View key={c} style={[s.row, s.longRow]}>
+              <Text style={[s.label, s.long]}>{c}</Text>
+            </View>
+          ))}
+          {d.choices.map((c, i) => {
+            const name = `Choice ${kept.length + i + 1}`;
+            return (
+              <View key={i} style={s.row}>
+                <TextInput
+                  accessibilityLabel={name}
+                  value={c}
+                  onChangeText={(t) => put({ choices: d.choices.map((x, j) => (j === i ? t : x)) })}
+                  placeholder={name}
+                  placeholderTextColor={stoneAt(0.48)}
+                  selectionColor={color.accent}
+                  style={[s.input, s.choice]}
+                  maxLength={CHOICE_MAX}
+                  autoFocus={i === added}
+                />
+                <Pressable onPress={() => put({ choices: d.choices.filter((_, j) => j !== i) })} accessibilityRole="button" accessibilityLabel={`Remove ${c.trim() || name}`} style={({ pressed }) => [s.drop, pressed && s.pressed]}>
+                  <Image source={CLOSE} style={s.dropMark} />
+                </Pressable>
+              </View>
+            );
+          })}
+          {kept.length + d.choices.length < MAX_CHOICES && (
+            <Pressable
+              onPress={() => {
+                setAdded(d.choices.length);
+                put({ choices: [...d.choices, ''] });
+              }}
+              accessibilityRole="button"
+              style={({ pressed }) => [s.row, pressed && s.pressed]}
+            >
+              <Text style={[s.label, s.add]}>Add a choice</Text>
+            </Pressable>
+          )}
+        </Group>
+      )}
+      <Group style={s.cutoff}>
+        <SwitchRow label="Must answer" on={d.must} onChange={(must) => put({ must })} />
+        {picksTickets(types, d.skip, q) && <OpenRow label="Asked with" value={askedWith(types, d.skip)} expanded={askedOpen} onPress={() => setAskedOpen(!askedOpen)} />}
+        {picksTickets(types, d.skip, q) && askedOpen && (
+          <View style={[s.wrap, s.inRow]} accessibilityLabel="Asked with">
+            {types.map((t) => (
+              <Chip key={t.id} label={t.name} many on={!d.skip.includes(t.id)} onPress={() => put({ skip: d.skip.includes(t.id) ? d.skip.filter((x) => x !== t.id) : [...d.skip, t.id] })} />
+            ))}
+          </View>
+        )}
+      </Group>
+      <Text style={[s.note, s.gap, s.inset]}>{fixed ? 'Someone has answered this, so its words stay.' : 'No contacts, IDs or payment details.'}</Text>
+      {was && (
+        <View style={s.gapRow}>
+          <Pill label={fixed ? 'Stop asking' : 'Remove question'} onPress={() => void onDrop(was).then(setDropError)} />
+        </View>
+      )}
+      {dropError && (
+        <View style={s.gap}>
+          <FailedLine>{dropError}</FailedLine>
+        </View>
+      )}
+    </EditSheet>
+  );
+}
+
 // ---------- With: the other hosts on the event ----------
 
 /** Up, Down and Remove, a search that adds one, and Done, which sends the list whole with the one it started from. If
@@ -818,6 +939,9 @@ const s = StyleSheet.create({
   label: { flexShrink: 0, fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
   value: { flex: 1, minWidth: 0, textAlign: 'right', fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   add: { fontFamily: font.label, color: color.text },
+  longRow: { paddingVertical: 14 },
+  long: { flex: 1, minWidth: 0 },
+  short: { flex: 0 },
   chevron: { width: 14, height: 14, tintColor: color.secondary },
   flip: { transform: [{ scaleX: -1 }] },
   pressed: { opacity: 0.7 },
@@ -832,6 +956,12 @@ const s = StyleSheet.create({
   inRow: { paddingBottom: 12 },
   box: { height: 52, paddingHorizontal: 20, borderRadius: 26, borderWidth: 1, borderColor: stoneAt(0.22), backgroundColor: stoneAt(0.06), fontFamily: font.text, fontSize: 16, color: color.text },
   boxTall: { height: 160, paddingTop: 14, paddingBottom: 14, borderRadius: 22, borderCurve: 'continuous', textAlignVertical: 'top' },
+  askBox: { height: 'auto', minHeight: 52, paddingVertical: 14 },
+  askText: { fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
+  kinds: { marginTop: 16 },
+  choice: { textAlign: 'left', fontSize: 16 },
+  drop: { width: 44, height: 44, marginRight: -14, alignItems: 'center', justifyContent: 'center' },
+  dropMark: { width: 12, height: 12, tintColor: color.secondary },
   gap: { marginTop: 12 },
   cutoff: { marginTop: 24 },
   gapRow: { marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 12 },
