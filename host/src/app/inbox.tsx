@@ -8,9 +8,10 @@
 // (notices.ts pushHref): in Event Partner, on one of the account's own hosts, picked first so the tabs show it; the rest
 // stay here. Event Partner's board has no Settings pill: its Admins have Notifications in the Host tab (settingsPill).
 // ponytail: a ScrollView suits the first page of 30; a SectionList when more pages load.
+import { useAmounts } from '@orbit/mobile/amounts';
 import { ORB } from '@orbit/mobile/orbitSays';
 import { Header, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
-import { Failed, FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
+import { EmptyInbox, Failed, FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, radius } from '@orbit/mobile/theme';
 import { type Href, router } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -47,7 +48,7 @@ export default function Inbox() {
   const days = inboxDays(messages, Date.now());
 
   return (
-    <ScrollView style={ui.page} contentContainerStyle={{ paddingTop: insets.top + 14, paddingBottom: insets.bottom + layout.block }}>
+    <ScrollView style={ui.page} contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 14, paddingBottom: insets.bottom + layout.block }}>
       <Header
         title="Inbox"
         onBack={back}
@@ -61,7 +62,7 @@ export default function Inbox() {
       {!loaded || retrying ? (
         <Rows />
       ) : days.length === 0 ? (
-        error ? <Failed title="Couldn’t load the inbox" line={error} onRetry={retry} /> : <Text style={styles.empty}>Nothing here yet.</Text>
+        error ? <Failed title="Couldn’t load the inbox" line={error} onRetry={retry} /> : <EmptyInbox />
       ) : (
         <>
           {error && (
@@ -87,6 +88,7 @@ export default function Inbox() {
 
 function MessageRow({ m }: { m: Message }) {
   const me = useSession()?.me;
+  const { seen, said } = useAmounts();
   const at = timeLabel(m.at);
   const look = rowLook(thisApp.word, m);
   const who = `${m.from} · ${look.word}`;
@@ -101,13 +103,13 @@ function MessageRow({ m }: { m: Message }) {
         else router.push(to.href as Href);
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${m.read ? '' : 'New. '}${m.text}. ${who}. ${at}`}
+      accessibilityLabel={said(`${m.read ? '' : 'New. '}${m.text}. ${who}. ${at}`)}
       accessibilityHint={m.read ? undefined : 'Marks it read'}
       style={({ pressed }) => [styles.row, pressed && ui.pressed]}
     >
       <Picture of={look.picture} />
       <View style={styles.lines}>
-        <Text style={[styles.text, !m.read && styles.unread]}>{m.text}</Text>
+        <Text style={[styles.text, !m.read && styles.unread]}>{seen(m.text)}</Text>
         <Text style={styles.who} numberOfLines={1}>
           {who}
         </Text>
@@ -176,6 +178,5 @@ const styles = StyleSheet.create({
   picture: { width: PICTURE, height: PICTURE, alignItems: 'center', justifyContent: 'center' },
   poster: { width: (PICTURE * 3) / 4, height: PICTURE, borderRadius: radius.md }, // 3:4, 6px corners
   failed: { marginTop: layout.block, paddingHorizontal: layout.side },
-  empty: { marginTop: layout.block, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 21, color: color.secondary },
   skeletonDay: { marginTop: layout.section, marginBottom: layout.heading, marginHorizontal: layout.side },
 });
