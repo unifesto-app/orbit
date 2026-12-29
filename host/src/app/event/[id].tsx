@@ -6,7 +6,7 @@
 // - a pill for the refund asks that are the host's to answer, which opens their sheet (src/app/refund.tsx, EVENT11);
 // - Tickets sold: the running total since sales opened, its moments marked, or By day (the last 14); Sold a day alone
 //   without a total (one day, no sales, an API without moments);
-// - once it's over, the share of people who loved it and the reasons they picked (EVENT32), between Tickets and Money;
+// - once its door has closed, the share of people who loved it and the reasons they picked (EVENT32), between Tickets and Money;
 // - Tickets per type, then Money (the Money tab) and Messages (src/app/messages.tsx).
 // From GET /events/:id, /events/:id/stats and /events/:id/tickets, /hosts/:id/money (this event's entry),
 // /hosts/:id/refund-requests?event= and /events/:id/announcements.

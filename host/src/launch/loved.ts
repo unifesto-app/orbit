@@ -5,7 +5,7 @@ import { whole } from '@orbit/mobile/format';
 
 export type Reason = { label: string; count: number; share: number };
 
-/** The section, or null for none: not over yet, under 10 loves, or an API without it. `of` counts accounts, not seats. */
+/** The section, or null for none: the door still open, under 10 loves, or an API without it. `of` counts accounts, not seats. */
 export function lovedView(loved: EventStats['loved']): { share: string; words: string; spoken: string; reasons: Reason[] } | null {
   if (!loved || loved.of <= 0) return null;
   const { people, of, tags } = loved;
