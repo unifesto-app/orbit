@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { time } from "../format";
 import { homeData } from "./data";
-import { startHref } from "./h/[slug]/venue";
+import { startHref } from "./h/[slug]/venue.ts";
 import s from "./play.module.css";
 
 // Play by the hour (Take 3 and Mobile boards, approved 10 Dec 2026; plan F48 W5): up to 3 venues with their next free

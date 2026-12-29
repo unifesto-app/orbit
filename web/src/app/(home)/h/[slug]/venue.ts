@@ -181,6 +181,12 @@ export function settle(p: Picks, slots: PublicSlots, now: number): Picks {
  * that can be booked. */
 export const isGone = (p: { day: string; picks: Picks }, slots: PublicSlots, now: number) => slots.day !== p.day || settle(p.picks, slots, now).start === null;
 
+/** Whether two picks want the same station over some of the same hours. */
+export const overlap = (a: { day: string; picks: Picks }, b: { day: string; picks: Picks }) => {
+  const [x, y] = [a, b].map(({ day, picks: p }) => ({ s: p.station, from: midnight(day) + p.start!, to: midnight(day) + p.start! + p.hours * HOUR }));
+  return x!.s === y!.s && x!.from < y!.to && y!.from < x!.to;
+};
+
 export const hoursOf = (n: number) => `${n} hour${n === 1 ? "" : "s"}`;
 
 /** What stands where the starts were, when there's none to pick for these hours that day; null when there is, or only the

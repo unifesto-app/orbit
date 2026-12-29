@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PublicSlots, StationRow, Week } from "@orbit/contract";
-import { ahead, hoursFact, isGone, noStarts, offPeakLine, offWhy, openLine, pickedStart, pickOf, pickQuery, plural, priceFact, railDays, refusal, settle, startOf, units, whenLine, withPick } from "./app/(home)/h/[slug]/venue.ts";
+import { ahead, hoursFact, isGone, noStarts, offPeakLine, offWhy, openLine, overlap, pickedStart, pickOf, pickQuery, plural, priceFact, railDays, refusal, settle, startOf, units, whenLine, withPick } from "./app/(home)/h/[slug]/venue.ts";
 
 // The venue page's words and rules (WEB51). Thu 17 Dec 2026 is the boards' today.
 
@@ -170,6 +170,15 @@ test("whenLine: one AM or PM where they match, the start's own day, what's count
 
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const pick = (q: string) => pickOf(new URLSearchParams(q));
+
+test("overlap: a linked time inside the slot they hold", () => {
+  const at = (hour: number, hours: number, station = ID, day = SAT) => ({ day, picks: { station, hours, count: 1, start: hour * 3_600_000 } });
+  const held = at(20, 2);
+  assert.ok(overlap(held, at(20, 1)) && overlap(held, at(21, 1)) && overlap(held, at(19, 2)));
+  assert.ok(!overlap(held, at(22, 1)) && !overlap(held, at(19, 1)));
+  assert.ok(!overlap(held, at(20, 1, "other")) && !overlap(held, at(20, 1, ID, "2026-12-20")));
+  assert.ok(overlap(at(25, 1), at(1, 1, ID, "2026-12-20"))); // 1 AM, in either day's opening
+});
 
 test("the pick in the address: there and back, and nothing but what pickQuery writes", () => {
   const picks = { station: ID, hours: 2, count: 3, start: 1500 * 60_000 }; // 1 AM, in Saturday's opening

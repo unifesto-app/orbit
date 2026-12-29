@@ -59,8 +59,8 @@ export default function HostScreen({ params }: PageProps<"/h/[slug]">) {
 async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }) {
   const slug = (await params).slug;
   const r = await host(slug);
-  // Couldn't read it (W37, HostDown): the message is the page's h1, and Try again opens the same address.
-  if (!r) return <Down title="This page can’t load right now" lead="Try again in a minute." href={`/h/${slug}`} label="Try again" />;
+  // Couldn't read it (W37, HostDown): the message is the page's h1, and Try again opens the same address, a venue's pick in it too.
+  if (!r) return <Down title="This page can’t load right now" lead="Try again in a minute." href="" label="Try again" />;
   const { h, upcoming, past } = r;
   if (h.kind === "venue")
     return (

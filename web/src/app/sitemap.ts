@@ -5,8 +5,8 @@ import { API_URL } from "./api";
 import { SITE } from "./site";
 import { entries } from "./sitemap-entries";
 
-// The site's pages, then every listed public event and its host, and every venue. Each opening's own page is found from /careers. Dates
-// are the day each last changed. Read on each request (connection()), never at build time, when there's no API: under
+// The site's pages, then every listed public event and its host, and every venue. Each opening's own page is found from
+// /careers. Dates are the day each last changed. Read on each request (connection()), never at build time, when there's no API: under
 // cacheComponents a sitemap that fetched without it would be frozen at build with whatever that read found.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
@@ -20,7 +20,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 }
 
-// From /public/discover, 100 a list at most, and /public/places, every venue. A failed read leaves out only its own pages.
+// From /public/discover, 100 a list at most, and /public/places, the first 100 venues by name. A failed read
+// leaves out only its own pages.
+// ponytail: the API caps places at 100; page it when there are more venues.
 async function listed(): Promise<MetadataRoute.Sitemap> {
   await connection();
   const [found, venues] = await Promise.all([

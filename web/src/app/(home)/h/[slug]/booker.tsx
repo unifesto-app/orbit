@@ -15,7 +15,7 @@ import { hold, slotsOn } from "./actions";
 import { forget, remember, remembered } from "./held.ts";
 import h from "./host.module.css";
 import s from "./venue.module.css";
-import { ahead, GONE, isGone, MAX_HOURS, noStarts, offWhy, pickedStart, pickOf, pickQuery, type Picks, plural, railDays, type Refusal, settle, startOf, units, UNREACHED, whenLine, withPick } from "./venue.ts";
+import { ahead, GONE, isGone, MAX_HOURS, noStarts, offWhy, overlap, pickedStart, pickOf, pickQuery, type Picks, plural, railDays, type Refusal, settle, startOf, units, UNREACHED, whenLine, withPick } from "./venue.ts";
 
 /** Book a slot: what, which day, a start, how long and how many, then the total. `first`: the day the page was drawn
  * with; another day is read when it's picked. The pick rides in the address. A slot is held here, on the tap of Book slot
@@ -112,9 +112,10 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
     const p = pickOf(new URLSearchParams(location.search));
     const to = p && bookable(p.day) ? p : null;
     if (p && again) setPicks((was) => to?.picks ?? { ...was, start: null });
-    // Not the pick they held or booked here: that start is Full because of them.
+    // Not a time in the slot they held or booked here: it's Full because of them.
     const held = remembered(slug);
-    linked.current = p && held?.back !== pickQuery(p.picks, p.day) ? p : null;
+    const own = held && pickOf(new URLSearchParams(held.back));
+    linked.current = p && !(own && overlap(own, p)) ? p : null;
     if (p || again || held) void read(to?.day ?? want.current, true);
     void check();
   });
