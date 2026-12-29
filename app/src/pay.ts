@@ -242,6 +242,31 @@ export function replaceNext(r: Result<Verified>): PayDone | null {
   return r.ok && r.data.status === 'pending' ? { next: 'again', say: PAY_SAYS.payOpen } : paidNext(r, 'dismissed');
 }
 
+/** The last order money may be on its way on (API39): one checkout was opened on, or may have been before this sheet, or the
+ * one a payOpen named. `pick`: the ticket type, count and coupon it's for, not known for a named one; `who` made it. */
+export type Opened = { orderId: string; pick?: string; who?: string };
+/** Whether its status is read before /pay: for any other pick, or when its own isn't known. The same pick gets its own
+ * order back from /pay, and someone else's order isn't theirs to read. */
+export const checkFirst = (was: Opened | undefined, pick: string, who?: string): was is Opened => !!was && was.who === who && was.pick !== pick;
+/** What that status does: replaceNext's, but a pending one whose pick isn't known is left to /pay ('ask'), which gives that
+ * pick its own order back and refuses any other. */
+export const firstNext = (was: Opened, r: Result<Verified>): PayDone | 'ask' | null => (r.ok && r.data.status === 'pending' && !was.pick ? 'ask' : replaceNext(r));
+/** Whether it's read after /pay instead, before the new order shows: another order came back and it wasn't found clear
+ * first. /pay asks only about the last hour's, so its answer alone doesn't say an older one is done. */
+export const checkAfter = (was: Opened | undefined, clear: boolean, o: Priced, who?: string): was is Opened =>
+  !!was && was.who === who && !clear && ('free' in o || o.orderId !== was.orderId);
+/** The one to remember after /pay's answer, once those checks let it through. A refusal keeps it, or takes the one it names;
+ * an order from before this sheet (`ours`: the ones it made) takes its place; any other new one ends it. */
+export function remember(was: Opened | undefined, r: Result<Priced>, ours: ReadonlySet<string>, pick: string, who?: string): Opened | undefined {
+  if (!r.ok) {
+    const id = r.error.error === 'payOpen' ? r.error.orderId : undefined;
+    return id && id !== was?.orderId ? { orderId: id, who } : was;
+  }
+  const id = 'free' in r.data ? undefined : r.data.orderId;
+  if (id && !('free' in r.data) && r.data.already && !ours.has(id)) return { orderId: id, pick, who };
+  return was && (was.orderId === id || was.who !== who) ? was : undefined;
+}
+
 /** Whether Razorpay's checkout closed because the payer closed it (no money tried): code 0 on Android, 2 on iOS, and
  * either says "cancel" in its reason. Anything else is a failed payment. */
 export function checkoutCancelled(err: unknown, os: string): boolean {
