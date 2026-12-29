@@ -2,10 +2,10 @@
 // the short "Tonight, 8:00 PM" line Home's ticket cards show, the plain status a cancelled one shows, and the copy of a
 // ticket kept on the phone so its QR opens with no signal. Pure, so tickets.test.ts runs it on Node; the session
 // (src/session.ts) keeps the list and the cache.
-import { type ChangeRefunded, type ClaimOffer, formatPrice, hostUntil, type MyTickets, REFUND_CUTOFF_DEFAULT, type Ticket, type TicketRefundAsk, untilWords } from '@orbit/contract';
+import { type Answer, type ChangeRefunded, type ClaimOffer, formatPrice, hostUntil, type MyTickets, questionsFor, REFUND_CUTOFF_DEFAULT, type Ticket, type TicketRefundAsk, untilWords } from '@orbit/contract';
 
 import type { makeApi, Result } from './api.ts';
-import { dayLabel, indiaMidnight, timeLabel } from './booking.ts';
+import { type Asked, dayLabel, indiaMidnight, timeLabel } from './booking.ts';
 import { ageTag } from './events.ts';
 import { unpack } from './ticketStore.ts';
 
@@ -15,11 +15,13 @@ export const ticketsApi = (api: Api) => ({
   one: (id: string) => api.authed<Ticket>('GET', `/me/tickets/${id}`),
   // A free ticket type only: a paid one is paid for (paymentsApi, src/pay.ts).
   // `names`: who a fest's booker is bringing, only where the event asks (APP18). `teamName`: on a team ticket only (APP23).
-  book: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string) =>
-    api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }) }),
+  // `answers`: to the host's questions, [] too, wherever the event has any (EVENT18).
+  book: (eventId: string, ticketTypeId: string, quantity: number, names?: readonly string[], teamName?: string, answers?: readonly Answer[]) =>
+    api.authed<Ticket>('POST', `/events/${eventId}/book`, { ticketTypeId, quantity, ...(names && { names }), ...(teamName && { teamName }), ...(answers && { answers }) }),
   // The same people renamed; fewer, on a free ticket, gives those seats back.
   rename: (id: string, names: readonly string[]) => api.authed<Ticket>('PUT', `/me/tickets/${id}/names`, { names }),
   renameTeam: (id: string, name: string) => api.authed<Ticket>('PUT', `/me/tickets/${id}/team`, { name }),
+  answer: (id: string, answers: readonly Answer[]) => api.authed<Ticket>('PUT', `/me/tickets/${id}/answers`, { answers }),
   cancel: (id: string) => api.authed<Ticket>('POST', `/me/tickets/${id}/cancel`),
   // Claim links (api/src/claims.ts, APP16): opening and closing this ticket's, taking a friend's seat back; what a link
   // someone sent gives, and taking it.
@@ -150,6 +152,16 @@ export function namesOn(t: Pick<Ticket, 'status' | 'admitted' | 'paid' | 'ticket
   const names = t.status === 'confirmed' ? (t.names ?? []) : [];
   const edit = names.length > 0 && t.admitted === 0 && Date.parse(t.event.startsAt) > now;
   return { names, edit, remove: edit && !wasPaid(t) && t.ticketType.pricePaise === 0 };
+}
+/** Whether its holder can still answer the host's questions (EVENT18): until the start, and never on a seat claimed off
+ * someone's booking: `answers` is unset on one, even with its booker gone (`from` is then null), and from an API before them. */
+export const canAnswer = (t: Pick<Ticket, 'status' | 'from' | 'team' | 'answers'> & { event: Pick<Ticket['event'], 'startsAt'> }, now: number) =>
+  t.status === 'confirmed' && !!t.answers && !t.from && t.team?.lead !== false && Date.parse(t.event.startsAt) > now;
+/** What it told the host, and whether that can change. `questions`: the event's own (the ticket doesn't carry them), unset
+ * until they're read, when only what's answered already is known to be asked. */
+export function answersOn(t: Parameters<typeof canAnswer>[0] & Pick<Ticket, 'ticketType'>, questions: readonly Asked[] | undefined, now: number) {
+  const answers = t.status === 'confirmed' ? (t.answers ?? []) : [];
+  return { answers, edit: canAnswer(t, now) && (questions ? questionsFor(questions, t.ticketType.id).length : answers.length) > 0 };
 }
 /** The refund sheet's sum, in paise: paid, less the booking fee, less what came back already, is what comes back. Null
  * when the API didn't say what was paid. */

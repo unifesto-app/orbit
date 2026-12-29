@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cleanNames, held, holdLeft, holdSaid, liveTiers, mmss, nameSlots, namesReady, slotLine, slotPrice, slotWhat, slotWhen, stepTo, teamLine, teamNameOf } from './booking.ts';
+import { answered, answersOf, answerTo, type Asked, cleanNames, fixAt, held, holdLeft, holdSaid, liveTiers, mmss, nameSlots, namesReady, slotLine, slotPrice, slotWhat, slotWhen, stepTo, teamLine, teamNameOf, withAnswer } from './booking.ts';
 
 const at = (iso: string) => Date.parse(`${iso}+05:30`);
 const respawn = { kind: 'gaming' as const };
@@ -96,4 +96,40 @@ test('a fest’s names: a field for everyone but the booker, kept when the count
   assert.equal(namesReady(['x'.repeat(60)]), true);
   assert.equal(namesReady(['x'.repeat(61)]), false);
   assert.deepEqual(cleanNames([' Asha\tRao\n', 'Ravi']), ['Asha Rao', 'Ravi']); // pasted
+});
+
+test('a host’s questions: kept as typed, sent clean, dropped once the words or the choice go', () => {
+  const food: Asked = { id: 'food', kind: 'choice', ask: 'Veg or non-veg?', choices: ['Veg', 'Non-veg'], must: true, tickets: null };
+  const heard: Asked = { id: 'heard', kind: 'text', ask: 'How did you hear?', must: false, tickets: null };
+  const lift: Asked = { id: 'lift', kind: 'yesno', ask: 'Need a lift?', must: true, tickets: null };
+  const all = [food, heard, lift];
+  assert.deepEqual([answersOf(all, []), answered(all, []), answered([heard], []), answered([], [])], [[], false, true, true]);
+  let typed = withAnswer(withAnswer(withAnswer([], lift, 'yes'), heard, ' A friend\n\u200b'), food, 'Veg');
+  assert.equal(answerTo(heard, typed), ' A friend\n\u200b'); // the field keeps what's typed
+  assert.deepEqual(answersOf(all, typed), [
+    { q: 'food', ask: food.ask, answer: 'Veg' },
+    { q: 'heard', ask: heard.ask, answer: 'A friend' },
+    { q: 'lift', ask: lift.ask, answer: 'yes' },
+  ]);
+  assert.equal(answered(all, typed), true);
+  assert.deepEqual(answersOf([lift], typed).map((a) => a.q), ['lift']); // another ticket type asks less, and the rest is kept
+  // The host changed one: its answer goes, unless the choice is still there.
+  assert.equal(answerTo({ ...food, ask: 'Food?' }, typed), '');
+  assert.equal(answerTo({ ...food, choices: ['Jain', 'Vegan'] }, typed), '');
+  assert.equal(answerTo({ ...food, choices: ['Veg', 'Jain'] }, typed), 'Veg');
+  typed = withAnswer(typed, food, ''); // tapped again
+  assert.deepEqual([answered(all, typed), answersOf(all, typed).length], [false, 2]);
+  assert.equal(answered([{ ...heard, must: true }], withAnswer([], heard, '  ')), false);
+});
+
+test('a refusal goes back to where it’s put right', () => {
+  const food: Asked = { id: 'food', kind: 'choice', ask: 'Veg?', choices: ['Veg', 'Jain'], must: false, tickets: null };
+  const heard: Asked = { id: 'heard', kind: 'text', ask: 'How did you hear?', must: false, tickets: null };
+  const [picked, typed] = [[{ q: 'food', ask: 'Veg?', answer: 'Veg' }], [{ q: 'heard', ask: heard.ask, answer: 'A friend' }]];
+  assert.equal(fixAt('answers', [food], picked, true), 'questions');
+  assert.equal(fixAt('notAllowed', [food, heard], typed, true), 'questions'); // a name or the answer: the answer's shown
+  assert.equal(fixAt('notAllowed', [food, heard], picked, true), 'pick'); // a choice is the host's own words
+  assert.equal(fixAt('notAllowed', [food, heard], typed), 'questions');
+  assert.equal(fixAt('notAllowed', [], undefined, true), 'pick');
+  assert.equal(fixAt('fewLeft', [heard], typed), 'pick');
 });

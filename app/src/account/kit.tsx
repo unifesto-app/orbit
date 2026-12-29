@@ -285,10 +285,11 @@ export function Chips<T extends string>({ options, value, onChange, center = fal
 // before what's typed, behind a hairline, as +91 on the WhatsApp number (sign-in Take 1, owner, 25 Nov 2026).
 // `lead`: a mark before the text, as a UPI ID's app logo.
 // `num`: it takes a number or a date, so what's typed is in figures (the placeholder keeps the text face).
+// An empty `label` draws none: the page has its own over it, and names it with `accessibilityLabel`.
 export function Field({ label, prefix, lead, num = false, ...input }: TextInputProps & { ref?: Ref<ComponentRef<typeof TextInput>>; label: string; prefix?: string; lead?: ReactNode; num?: boolean }) {
   return (
     <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
+      {!!label && <Text style={styles.fieldLabel}>{label}</Text>}
       <Glass style={[styles.input, input.multiline && styles.area, (!!prefix || !!lead) && styles.prefixed]} tint={DARK_TINT}>
         {!!prefix && <Text style={styles.prefix}>{prefix}</Text>}
         {lead}

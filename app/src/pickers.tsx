@@ -8,20 +8,22 @@ import { DARK_TINT, Glass, useAccessibility } from './glass';
 import { color, figures, font, space, stoneAt } from './theme';
 
 // `num`: the label is a date or a time (a day, a start), so it's set in figures. `tail` follows it after a dot, in
-// figures with `tailNum` (a station's price), else in the chip's face ("Full").
-export function Chip({ label, tail, picked = false, disabled = false, num = false, tailNum = false, onPress }: { label: string; tail?: string; picked?: boolean; disabled?: boolean; num?: boolean; tailNum?: boolean; onPress: () => void }) {
+// figures with `tailNum` (a station's price), else in the chip's face ("Full"). `radio`: one of a question's choices, which
+// can be a line or two long (src/questionFields.tsx); `hint` is then the question, for a screen reader that lands on the choice.
+export function Chip({ label, tail, picked = false, disabled = false, num = false, tailNum = false, radio = false, hint, onPress }: { label: string; tail?: string; picked?: boolean; disabled?: boolean; num?: boolean; tailNum?: boolean; radio?: boolean; hint?: string; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
       hitSlop={space.small / 2}
-      accessibilityRole="button"
+      accessibilityRole={radio ? 'radio' : 'button'}
       accessibilityLabel={tail ? `${label} · ${tail}` : label}
-      accessibilityState={{ selected: picked, disabled }}
-      style={disabled && styles.off}>
-      <Glass style={styles.chip} tint={picked ? undefined : DARK_TINT}>
+      accessibilityHint={hint}
+      accessibilityState={radio ? { checked: picked, disabled } : { selected: picked, disabled }}
+      style={[radio && styles.most, disabled && styles.off]}>
+      <Glass style={[styles.chip, radio && styles.radio]} tint={picked ? undefined : DARK_TINT}>
         {picked && <View style={styles.dot} />}
-        <Text style={[styles.chipText, num && styles.num]}>
+        <Text style={[styles.chipText, radio && styles.shrink, num && styles.num]}>
           {label}
           {!!tail && <>{' · '}<Text style={tailNum ? styles.num : styles.chipText}>{tail}</Text></>}
         </Text>
@@ -85,7 +87,7 @@ export function Steps<K extends string>({ steps, at, onPick }: { steps: readonly
           accessibilityRole="tab"
           accessibilityState={{ selected: s.key === at, disabled: !s.ready }}
           style={styles.step}>
-          <Text style={[styles.stepText, !s.ready && styles.stepOff]} numberOfLines={1}>
+          <Text style={[styles.stepText, !s.ready && styles.stepOff]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {s.label}
           </Text>
         </Pressable>
@@ -103,6 +105,9 @@ const styles = StyleSheet.create({
   stepOff: { color: color.secondary },
   chip: { minHeight: 36, paddingHorizontal: 14, borderCurve: 'continuous', borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 6 },
   chipText: { fontFamily: font.medium, fontSize: 14, color: color.text },
+  most: { maxWidth: '100%' },
+  radio: { minHeight: 44, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 22 },
+  shrink: { flexShrink: 1, fontSize: 15, lineHeight: 20 },
   num: { ...figures },
   dot: { width: 6, height: 6, borderCurve: 'continuous', borderRadius: 3, backgroundColor: color.accent },
   off: { opacity: 0.35 },

@@ -316,11 +316,31 @@ test("the booker changes answers until the start; a claimed seat was never asked
 
   const link = (await as(a)("POST", `/me/tickets/${tk.id}/claim-link`)).body.claimLink;
   const mine = (await as(b)("POST", "/me/claims", { link })).body as Ticket;
-  assert.deepEqual([mine.answers, said((await get(a, tk.id)).answers!)], [[], ["L", "Chicken"]]);
+  assert.deepEqual([mine.answers, said((await get(a, tk.id)).answers!)], [undefined, ["L", "Chicken"]]);
   assert.equal((await put(b, mine.id, [{ q: food!.id, answer: "Veg" }])).body.error, "notAsked");
   assert.deepEqual((await answers(e.host, e)).questions.map((q) => q.asked), [1, 1]);
   t.tick(2 * HOUR + 1);
   assert.equal((await put(a, tk.id, [{ q: food!.id, answer: "Veg" }])).body.error, "started");
+});
+
+test("a claimed seat is never asked, even once its booker has cancelled or passed on their own", async () => {
+  for (const leave of ["cancel", "pass"]) {
+    const e = await publish();
+    const [size] = await ask(e, SIZE);
+    const a = await join(), b = await join(), c = await join();
+    const tk = (await book(a, e, [{ q: size!.id, answer: "L" }], 2)).body as Ticket;
+    const share = async () => (await as(a)("POST", `/me/tickets/${tk.id}/claim-link`)).body.claimLink as string;
+    const seat = (await as(b)("POST", "/me/claims", { link: await share() })).body as Ticket;
+    if (leave === "cancel") assert.equal((await as(a)("POST", `/me/tickets/${tk.id}/cancel`)).status, 200);
+    else {
+      const last = await as(c)("POST", "/me/claims", { link: await share() });
+      assert.deepEqual([last.status, last.body.answers], [201, []]); // theirs whole, so theirs to answer
+      assert.deepEqual(said((await as(c)("PUT", `/me/tickets/${last.body.id}/answers`, { answers: [{ q: size!.id, answer: "S" }] })).body.answers), ["S"]);
+    }
+    const now = await get(b, seat.id);
+    assert.deepEqual([now.status, now.from, "answers" in now], ["confirmed", null, false], leave);
+    assert.equal((await as(b)("PUT", `/me/tickets/${seat.id}/answers`, { answers: [] })).body.error, "notAsked");
+  }
 });
 
 test("a ticket passed on whole loses its answers, and the new holder gives their own", async () => {
