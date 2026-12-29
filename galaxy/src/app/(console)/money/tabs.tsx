@@ -3,6 +3,9 @@ import { Badge, PageHeader, ui } from "../../ui";
 import { Act } from "../act";
 import Link from "next/link";
 import { retryRefund } from "./actions";
+import { inr } from "./paid";
+
+export { inr };
 
 // Money's pages (Money flow; X2), each its own address and its own link in the side nav (nav.ts), with no tab strip
 // of its own (owner, 3 Dec 2026, of People's: "add them in sidebar and remove here"). API: /galaxy/money/*, for holders
@@ -18,10 +21,6 @@ const PAGES = {
 } as const;
 
 export const MoneyHeader = ({ current }: { current: keyof typeof PAGES }) => <PageHeader title={PAGES[current]} />;
-
-// Paise as staff read them: "₹1,236", "₹0" (never "Free": these are amounts, not prices).
-export const inr = (paise: number) =>
-  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: paise % 100 ? 2 : 0 }).format(paise / 100);
 
 // A time as staff read it, in India's time.
 export const when = (iso: string) =>

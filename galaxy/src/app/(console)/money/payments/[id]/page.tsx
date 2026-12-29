@@ -1,13 +1,14 @@
 import { PAYMENT_STATUS_WORDS, type PaymentDetail } from "@orbit/contract";
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { read } from "../../../../../api";
 import { Alert, Badge, Container, Pairs, ui } from "../../../../ui";
 import { Act } from "../../../act";
 import { refund } from "../../actions";
+import { paidRows } from "../../paid";
 import { inr, MoneyHeader, RefundTable, STATUS_TONES, when } from "../../tabs";
 
-// Money › one payment (API: GET /galaxy/money/payments/:id): its frozen terms, Razorpay's ids and fee, its refunds, and
+// Money › one payment (API: GET /galaxy/money/payments/:id): its frozen terms, what they add up to, Razorpay's ids and fee, its refunds, and
 // a staff refund up to what's left.
 export const metadata: Metadata = { title: "Payment" };
 
@@ -27,6 +28,7 @@ async function Body({ params }: Pick<PageProps<"/money/payments/[id]">, "params"
   const r = await read<PaymentDetail>(`/galaxy/money/payments/${encodeURIComponent(id)}`);
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const { payment: p, refunds, refundablePaise } = r.data;
+  const took = p.status === "paid" || p.status === "refundPending" || p.status === "refunded"; // Razorpay took the money
   return (
     <>
       <Container title="Details">
@@ -36,16 +38,9 @@ async function Body({ params }: Pick<PageProps<"/money/payments/[id]">, "params"
             ["Buyer", p.userName ?? "No name yet"],
             ["Event", p.eventTitle],
             ["Host", p.hostName],
-            [
-              "Seats",
-              <>
-                <span className="num">{p.quantity}</span> × <span className="num">{inr(p.unitPricePaise)}</span>
-              </>,
-            ],
             ["Fee plan", `${p.plan}${p.feeIncluded ? ", fee in the price" : ""}`],
-            ["Buyer fee", <span key="f" className="num">{inr(p.buyerFeePaise)}</span>],
+            ...(p.feeIncluded ? [["Buyer fee", <span key="f" className="num">{inr(p.buyerFeePaise)}</span>] as [string, ReactNode]] : []),
             ["Commission", <span key="c" className="num">{inr(p.commissionPaise)}</span>],
-            ["Charged", <span key="a" className="num">{inr(p.amountPaise)}</span>],
             [
               "Razorpay fee",
               p.razorpayFeePaise == null ? null : (
@@ -60,6 +55,24 @@ async function Body({ params }: Pick<PageProps<"/money/payments/[id]">, "params"
             ["Created", <span key="t" className="num">{when(p.createdAt)}</span>],
           ]}
         />
+      </Container>
+      <Container title={took ? "What they paid" : "The order"}>
+        <table className={ui.table}>
+          <tbody>
+            {paidRows(p).map((l) => (
+              <tr key={l.what}>
+                <td>
+                  {l.what} <span className="num">{l.n}</span>
+                </td>
+                <td className={`num ${ui.amount}`}>{l.paise < 0 ? `− ${inr(-l.paise)}` : inr(l.paise)}</td>
+              </tr>
+            ))}
+            <tr>
+              <th scope="row">{took ? "Charged" : "Order total"}</th>
+              <td className={`num ${ui.amount}`}>{inr(p.amountPaise)}</td>
+            </tr>
+          </tbody>
+        </table>
       </Container>
       <Container title="Refunds" count={refunds.length}>
         {refunds.length === 0 ? <p className={ui.secondary}>No refunds.</p> : <RefundTable rows={refunds} payments />}
