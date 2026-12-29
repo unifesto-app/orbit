@@ -111,9 +111,9 @@ async function Load() {
   );
 }
 
-const STATUS: Record<AskAdmin["log"][number]["status"], [string, "success" | "warning" | "error"]> = {
+const STATUS: Record<AskAdmin["log"][number]["status"], [string, "success" | "neutral" | "error"]> = {
   ok: ["Answered", "success"],
-  refused: ["Refused", "warning"],
+  refused: ["Refused", "neutral"],
   error: ["Failed", "error"],
 };
 const dollars = (n: number) => `$${n.toFixed(n < 1 ? 4 : 2)}`;

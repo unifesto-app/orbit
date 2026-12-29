@@ -8,16 +8,22 @@
 }
 
 .act[open] > summary {
-  background: var(--color-background-button-normal-hover);
   border-color: var(--color-border-button-normal-hover);
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-s);
-  max-width: 480px;
-  margin-top: var(--space-s);
+  gap: var(--space-l);
+  min-width: min(280px, 100vw - 48px); /* opened in a narrow table cell, on a phone */
+  max-width: 560px;
+}
+
+/* Under the button that opened it; a form that stands on its own has no line above. */
+details > .form {
+  margin-top: var(--space-xl);
+  padding-top: var(--space-xl);
+  border-top: var(--border-divider-section-width) solid var(--color-border-divider-secondary);
 }
 
 .title {
@@ -26,30 +32,59 @@
   overflow-wrap: anywhere;
 }
 
+.note {
+  font-size: 14px;
+}
+
+.form > button {
+  align-self: flex-start;
+}
+
+/* A field under its label. */
 .label {
   display: flex;
   flex-direction: column;
-  gap: var(--space-xxs);
+  gap: var(--space-xs);
+}
+
+.label,
+.form > label:not([class]) {
   color: var(--color-text-form-label);
+  font-size: 14px;
   font-weight: var(--font-weight-form-label);
 }
 
-.label input:not([type]),
-.label input[type="date"],
-.label input[type="text"] {
+.label :is(input:not([type="checkbox"], [type="radio"]), select),
+.form > label:not([class]) :is(input, select) {
   width: 100%;
 }
 
+/* A page's own field in the form is a bare label, whose words may hold a number: a line of text, then the field. */
+.form > label:not([class]) :is(input, select) {
+  display: block;
+  margin-top: var(--space-xs);
+}
+
 .reason {
-  min-height: 72px;
-  padding: var(--space-xxs) var(--space-field-horizontal);
+  width: 100%;
+  min-height: 104px;
+  padding: 14px var(--space-field-horizontal);
   border: var(--border-width-field) solid var(--color-border-input-default);
-  border-radius: calc((var(--orbit-radius) + var(--space-xs)) * var(--squircle));
+  border-radius: 24px;
+  corner-shape: round;
   background: var(--color-background-input-default);
+  box-shadow: var(--orbit-glass-highlight);
   color: var(--color-text-form-default);
   font: inherit;
+  font-size: 16px;
   font-weight: 400;
+  line-height: 1.5;
   resize: vertical;
+}
+
+.reason::placeholder {
+  color: var(--color-text-input-placeholder);
+  opacity: 1;
 }
 
 .reason:focus {
@@ -61,4 +96,35 @@
 /* In the form's container: red words, not a box. */
 .alert {
   color: var(--color-text-status-error);
+}
+
+/* An id with its copy button. */
+.copy {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  overflow-wrap: anywhere;
+}
+
+.copy > span:first-child {
+  font-size: 15px;
+}
+
+.copy button {
+  display: flex;
+  padding: var(--space-xxs);
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--color-text-body-secondary);
+  cursor: pointer;
+}
+
+.copy button:hover {
+  color: var(--color-text-heading-default);
+}
+
+.copied {
+  color: var(--color-text-body-secondary);
+  font: 400 14px/1.5 var(--font-family-base);
 }

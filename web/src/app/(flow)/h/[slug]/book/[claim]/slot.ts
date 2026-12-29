@@ -1,7 +1,7 @@
-import { formatPrice, indiaDay, type MySlot, type PayOrder, refundWhy, type StationRow, slotPrice, type Verified } from "@orbit/contract";
+import { type ApiError, formatPrice, indiaDay, type MySlot, type PayOrder, refundWhy, type StationRow, slotPrice, type Verified } from "@orbit/contract";
 import type { Result } from "../../../../../../session";
 import { timeUp } from "../../../../../format.ts";
-import { hoursOf, type Refusal, units, UNREACHED } from "../../../../../(home)/h/[slug]/venue.ts";
+import { hoursOf, type Refusal, refusal, units, UNREACHED } from "../../../../../(home)/h/[slug]/venue.ts";
 import { afterClosed, afterPaid, CONFIRMING, FAILED_LATE, type Said } from "../../../../event/[slug]/book/next.ts";
 import type { Look, Mine } from "./look";
 
@@ -16,7 +16,9 @@ export function stateOf(s: MySlot): State {
   if (s.status === "paid") return "booked";
   if (s.status === "checked_in") return "in";
   if (s.status === "released") return s.noShow ? "noShow" : "cancelled";
-  if (s.status === "refunded") return "refunded";
+  // Theirs keeps the booking fee; the venue's or Orbit's gives back all that was left, the API's only sign of whose it was. One
+  // of theirs reads as "refunded" too once at least the fee had come back before it.
+  if (s.status === "refunded") return s.paid && s.paid.askedBackPaise < s.paid.amountPaise ? "cancelled" : "refunded";
   if (s.paid) return "sentBack"; // the money landed and couldn't book it, so it went back
   if (s.letGo) return "letGo"; // by them, or by staff
   return s.holdEndsAt !== null && Date.parse(s.holdEndsAt) > Date.parse(s.now) ? "held" : "lapsed";
@@ -72,6 +74,8 @@ export const WAITS: Partial<Record<Money, readonly [string, string]>> = {
   unknown: ["We couldn’t check your payment", "Try again in a minute."],
 };
 
+const BANK = "Your bank usually shows it in 5–7 working days.";
+
 /** Money that came back with no slot for it, or beside one they had (settle's reason, api/src/payments/routes.ts). "full"
  * is also a venue that paused, or a start gone by: the board's words stay (plan NB33). No reason yet: none is given. */
 export function sentBack(amountPaise: number, reason?: string): readonly [string, string] {
@@ -84,7 +88,7 @@ export function sentBack(amountPaise: number, reason?: string): readonly [string
         : reason === "demo"
           ? refundWhy(reason)
           : "We couldn’t book that slot.";
-  return [`${formatPrice(amountPaise)} refunded in full`, [why, "Your bank usually shows it in 5–7 working days."].filter(Boolean).join(" ")];
+  return [`${formatPrice(amountPaise)} refunded in full`, [why, BANK].filter(Boolean).join(" ")];
 }
 
 /** Whether an order may be asked for: a live hold with a price and no money on its way. */
@@ -136,14 +140,47 @@ export function lineOf(x: Shows): { title: string; line?: string } | null {
   return say ?? (w ? pair(w) : (no ?? (doOf(x) === "retry" ? UNREACHED : ended(s, money))));
 }
 
+/** "6 PM on Sat 19 Dec", "6 PM today". */
+const byWhen = (at: string, now: string) => `${timeUp(at)} ${indiaDay(at) === indiaDay(now) ? "today" : `on ${indiaDay(at)}`}`;
+
 /** Until when it can be cancelled once paid, and what comes back, said above Pay. The booking fee stays; one inside the
  * price isn't named in the order, so then no amount is. */
 export function cancelLine(s: Pick<MySlot, "cancelUntil" | "now">, o: PayOrder): string {
   if (!s.cancelUntil) return "This slot can’t be cancelled, as it starts soon.";
-  const day = indiaDay(s.cancelUntil);
-  const until = `Cancel until ${timeUp(s.cancelUntil)} ${day === indiaDay(s.now) ? "today" : `on ${day}`}`;
+  const until = `Cancel until ${byWhen(s.cancelUntil, s.now)}`;
   return o.breakdown.feeIncluded ? `${until} and your money comes back, less the booking fee.` : `${until} and ${formatPrice(o.breakdown.pricePaise)} comes back.`;
 }
+
+/** The booking fee a cancel keeps, all of it, or what's left of it once some had come back already. */
+const feeKept = (keptPaise: number, feePaise: number) => (keptPaise === feePaise ? `The ${formatPrice(keptPaise)} booking fee` : `${formatPrice(keptPaise)} of the booking fee`);
+
+/** Cancelling a booked one (WEB54): `line`, and `sum`, what comes back, said again before it's sent ("" for a free one). No
+ * `sum`: no button, only the venue can help. Null once it's started, checked in or over. The amounts are the API's own; what
+ * stays is what's left of them, which is right with the fee inside the price or some of it back already. */
+export function cancelSays(s: MySlot): { line: string; sum?: string } | null {
+  if (stateOf(s) !== "booked" || Date.parse(s.start) <= Date.parse(s.now)) return null;
+  const { paid, cancelUntil } = s;
+  if (!cancelUntil) return { line: paid ? "Cancelling has closed. Ask the venue: they refund by hand." : "This booking can’t be cancelled here. Ask the venue." };
+  const before = `Cancel before ${byWhen(cancelUntil, s.now)}`;
+  if (!paid?.backPaise) return { line: `${before}.`, sum: "" };
+  const kept = paid.amountPaise - paid.askedBackPaise - paid.backPaise;
+  const had = paid.askedBackPaise > 0 ? `, on top of the ${formatPrice(paid.askedBackPaise)} already refunded` : "";
+  const sum = `${formatPrice(paid.backPaise)} comes back${had}.${kept > 0 ? ` ${feeKept(kept, paid.feePaise)} doesn’t.` : ""}`;
+  return { line: `${before} and ${sum}`, sum };
+}
+
+/** What came back on one that's over, whoever ended it; null for a free one or a no-show. All of it asked back so far, so
+ * one cancelled twice still says it once. */
+export function cameBack({ status, paid }: MySlot): readonly [string, string] | null {
+  if (status !== "refunded" || !paid?.askedBackPaise) return null;
+  const kept = paid.amountPaise - paid.askedBackPaise;
+  return kept > 0 ? [`${formatPrice(paid.askedBackPaise)} refunded`, `${BANK} ${feeKept(kept, paid.feePaise)} wasn’t refunded.`] : sentBack(paid.amountPaise);
+}
+
+/** Why a cancel didn't happen. With payments off the API's words are about paying, for a free one too. */
+export const notCancelled = (status: number, e: ApiError): Refusal =>
+  e.error === "paymentsOff" ? { no: "kept", title: "Cancelling isn’t working right now", line: "You’re still booked. Try again later." } : refusal(status, e);
+export const BACK_CHANGED: Refusal = { no: "kept", title: "What comes back just changed", line: "Check it, then cancel." };
 
 /** Whether Pay would still charge what the page shows, on the same terms. */
 export const sameTerms = (was: { order: PayOrder; cancelUntil: string | null }, now: { order: PayOrder; cancelUntil: string | null }) =>

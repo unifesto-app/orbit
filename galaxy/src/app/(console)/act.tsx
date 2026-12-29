@@ -1,7 +1,7 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { type ReactNode, useActionState, useEffect, useEffectEvent, useRef } from "react";
+import { type ReactNode, useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
 import { dropKey, type Keyed, keyFor, keyTarget } from "../../key";
 import { REPEAT } from "@orbit/contract";
 import { ui } from "../ui";
@@ -56,6 +56,12 @@ export function Act({
     if (box.current) box.current.open = false;
     done();
   }, [state.ok]);
+  // Off while the action is on its way: it can't be called back. Closed from inside, so focus goes back to the button that opened it rather than being lost with the form.
+  const notNow = () => {
+    if (!box.current) return;
+    box.current.open = false;
+    box.current.querySelector("summary")?.focus();
+  };
 
   return (
     <details ref={box} className={styles.act}>
@@ -80,7 +86,7 @@ export function Act({
           {optional ? "Note (optional)" : "Reason"}
           <textarea name="reason" className={styles.reason} required={!optional} minLength={optional ? undefined : 3} maxLength={optional ? 1000 : 500} placeholder={who} />
         </label>
-        <p className={ui.secondary}>{note ?? (optional ? "Logged." : "Logged, and everyone with this access is emailed.")}</p>
+        <p className={`${ui.secondary} ${styles.note}`}>{note ?? (optional ? "Logged." : "Logged, and everyone with this access is emailed.")}</p>
         {state.error && (
           <p role="alert" className={styles.alert}>
             {state.error}
@@ -91,12 +97,34 @@ export function Act({
             {REPEAT}
           </p>
         )}
-        <div>
+        <div className={ui.row}>
           <button className={`${ui.btn} ${ui.primary}`} aria-label={title} disabled={pending}>
             {label}
+          </button>
+          <button type="button" className={ui.btnLink} onClick={notNow} disabled={pending}>
+            Not now
           </button>
         </div>
       </form>
     </details>
+  );
+}
+
+// An id and a button that copies it. Here, not in ui.tsx: it needs the browser, and ui.tsx is the server's too.
+export function Copy({ value }: { value: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className={styles.copy}>
+      <span className="num">{value}</span>
+      <button type="button" aria-label={`Copy ${value}`} onClick={() => navigator.clipboard.writeText(value).then(() => setCopied(true), () => setCopied(false))} onBlur={() => setCopied(false)}>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="8" y="8" width="12" height="12" rx="3" />
+          <path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+        </svg>
+      </button>
+      <span role="status" className={styles.copied}>
+        {copied && "Copied"}
+      </span>
+    </span>
   );
 }

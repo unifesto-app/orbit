@@ -7,7 +7,7 @@ import { type Refusal, refusal } from "../../../../../(home)/h/[slug]/venue.ts";
 import type { Paid } from "../../../../checkout";
 import * as asks from "./look.ts";
 
-// A hold's own calls (WEB52) and its money's (WEB53, look.ts), as whoever is signed in; proxy.ts renews the session for
+// A hold's own calls (WEB52), its money's (WEB53) and its cancel (WEB54; look.ts), as whoever is signed in; proxy.ts renews the session for
 // this page's posts. Making one is `hold`, in the venue page's actions. What a browser sends is anyone's to make up: ids
 // go into a path only as ids, and the API only ever answers about the person's own.
 
@@ -19,6 +19,7 @@ const call = async <T,>(method: "GET" | "POST" | "DELETE", path: string, body?: 
 export const mySlot = async (hostId: string, claim: string): Promise<{ slot: MySlot } | asks.Out> => asks.mySlot(call, hostId, claim);
 export const look = async (hostId: string, claim: string, mine: asks.Mine | null): Promise<asks.Look | asks.Out> => asks.look(call, hostId, claim, mine);
 export const paidFor = async (hostId: string, claim: string, orderId: string, paid: Paid | null) => asks.paidFor(call, hostId, claim, orderId, paid);
+export const cancel = async (hostId: string, claim: string, mine: asks.Mine | null, backPaise: number) => asks.cancel(call, hostId, claim, mine, backPaise);
 export const letGo = async (hostId: string, claim: string) => asks.letGo(call, hostId, claim);
 
 /** Book slot, on a free one. Asked twice it answers the same. `stale`: it needs paying for now, or it isn't held any

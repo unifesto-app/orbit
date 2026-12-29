@@ -65,7 +65,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
                 <Badge tone="success">Active</Badge>
               ),
             ],
-            ...(p.review ? [["Account", <Badge key="rv" tone="info">Review account: for App Store and Play reviewers, not a real person</Badge>] as [string, ReactNode]] : []),
+            ...(p.review ? [["Account", <Badge key="rv" tone="neutral">Review account: for App Store and Play reviewers, not a real person</Badge>] as [string, ReactNode]] : []),
             ["Phone", p.phone && <><span className="num">{phone(p.phone)}</span> {verified(p.phoneVerified)}</>],
             ["Email", p.email && <>{p.email} {verified(p.emailVerified)}</>],
             ["Date of birth", p.dob && <span key="b" className="num">{day(p.dob)}</span>],

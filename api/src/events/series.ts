@@ -33,9 +33,8 @@ async function holdDate(tx: Tx, e: Pick<Event, "id" | "hostId">): Promise<Event 
   await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, e.hostId)).for("share");
   const [peek] = await tx.select({ seriesId: events.seriesId }).from(events).where(eq(events.id, e.id));
   if (peek?.seriesId) await tx.select({ id: eventSeries.id }).from(eventSeries).where(eq(eventSeries.id, peek.seriesId)).for("no key update");
-  // A published date's series never changes. A draft's can before its lock (PUT or DELETE repeat): no matter while it's its
-  // series' only date, as before its first publish. ponytail: staff's unpublish can make a draft of one date among others,
-  // and for that one the gap is open.
+  // A published date's series never changes, nor that of a draft staff unpublished from among others (hasOthers). A draft
+  // that is its series' only date can lose it before its lock (DELETE repeat): no matter, there are no others to hold.
   return (await tx.select().from(events).where(eq(events.id, e.id)).for("update"))[0];
 }
 // Every date of e's series, past, cancelled and draft ones too, held for update; a lone event's is itself.
@@ -175,11 +174,20 @@ export async function addDates(tx: Tx, src: Event, dates: NewDate[], pics: Map<s
   return { rows, acts: [...acts] };
 }
 
-// Publish's later dates (1 to 11) of a draft with a repeat, each with a new id; none for a lone draft or one with no dates.
+// Whether e's series has any other date, whatever its status: it has been published, and a draft in it is a date staff
+// unpublished. Its repeat stays as it is, and it publishes again as itself only. Sure only under the series' row.
+export async function hasOthers(q: Db | Tx, e: Pick<Event, "id" | "seriesId">) {
+  if (!e.seriesId) return false;
+  return (await q.select({ id: events.id }).from(events).where(and(eq(events.seriesId, e.seriesId), ne(events.id, e.id))).limit(1)).length > 0;
+}
+
+// Publish's later dates (1 to 11) of a draft with a repeat, each with a new id; none for a lone draft, one with no dates,
+// or one whose series has its dates already.
 export async function publishPlan(q: Db | Tx, e: Event): Promise<NewDate[]> {
   if (!e.seriesId || !e.startsAt || !e.endsAt) return [];
   const [s] = await q.select().from(eventSeries).where(eq(eventSeries.id, e.seriesId));
   if (!s) return []; // its repeat was removed since e was read: publish's check under the locks tries again
+  if (await hasOthers(q, e)) return [];
   return datesOf(e.startsAt, e.endsAt, s, 1, SERIES_AHEAD - 1).map((d) => ({ ...d, id: crypto.randomUUID() }));
 }
 
