@@ -7,7 +7,7 @@ import { announcements, bookings, eventLoves, events, eventWaitlist, follows, pa
 import { type Env, fail, signedIn } from "../http.ts";
 import { cancelCharge, DAY, earningsOf, IST, indiaMidnight, refundsOf, saleMoney } from "../payments/galaxy.ts";
 import { eventAs, teamOf } from "../roles/access.ts";
-import { LEAD_TOO } from "../roles/rules.ts";
+import { doorClosed, LEAD_TOO } from "../roles/rules.ts";
 import { counted } from "../saves.ts";
 import { canLove, LOVED_FLOOR } from "./public.ts";
 
@@ -78,9 +78,11 @@ type Ev = Pick<typeof events.$inferSelect, "id" | "status" | "publishedAt" | "en
 
 // API35: Loved it as the host's totals, by the public totals' people rule (canLove) for both numbers, so people <= of; a
 // private or link-only event counts here too. Every account checked in, once however many bookings it has, with its love if
-// any. Only aggregates leave the database; a stored tag no longer in LOVE_TAGS isn't asked for.
+// any. Only once the door has closed: until then the host can undo one person's check-in and read their answer from what
+// drops out. So the event's lead, whose seat ends with the door, never sees it. Only aggregates leave the
+// database; a stored tag no longer in LOVE_TAGS isn't asked for.
 async function lovedOf(db: Db, event: Ev, now: number): Promise<EventStats["loved"]> {
-  if (event.status !== "published" || !event.endsAt || event.endsAt.getTime() > now) return null;
+  if (event.status !== "published" || !doorClosed(event, now)) return null;
   const tags = LOVE_TAGS.map((t) => sql`count(*) filter (where ${t.id} = any(${eventLoves.tags}))::int as ${sql.identifier(t.id)}`);
   const [r] = (await db.execute(sql`select count(*)::int as "of", count(${eventLoves.userId})::int as people, ${sql.join(tags, sql`, `)}
       from ${events} join ${users} on ${canLove(new Date(now).toISOString())}
