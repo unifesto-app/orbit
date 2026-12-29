@@ -136,7 +136,7 @@ export function EditForm({ host, hostName, lead, oneSeat, e, tickets, coupons, a
   const cutoffOff = lead || cancelled || ended || !!e.refundCutoffLocked;
   const cutoff = cutoffOff ? was.refundCutoffHours : f.refundCutoffHours;
   const body = bodyOf({ ...f, refundCutoffHours: cutoff }, was);
-  // A date Orbit sent back to draft while its series' others are out: it publishes alone, and its repeat can't change (API39).
+  // A date Orbit sent back to draft while its series' others are out: it publishes alone, and its repeat can't change (API40).
   const alone = draft && !!seriesRows?.some((r) => r.id !== e.id);
   const repeatable = draft && !lead && !alone;
   const repDirty = repeatable && repeatDirty(rep, repWas);
