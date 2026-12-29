@@ -59,13 +59,14 @@ export function afterClosed(r: Result<Verified> | null, amountPaise?: number): S
 
 /** Continue gave back an order already open (another tab, or this page before a reload): its status says whether
  * it's safe to pay. Only one with nothing taken on it opens. `trying`: a code was going on or off, so it may be this page's
- * own, its answer lost, and nobody is said to be paying it unless they are. */
+ * own, its answer lost, and nobody is said to be paying it unless they are. One that may still be paid is named (`open`), so
+ * another pick reads it first (API39). */
 export function reopen(o: PayOrder, s: Result<Verified> | null, trying = false): Step {
   if (!s) return { out: true };
-  if (!s.ok) return { say: trying ? UNREACHED : ALREADY };
+  if (!s.ok) return { say: trying ? UNREACHED : ALREADY, open: o.orderId };
   const v = s.data.status;
   if (v === "created" || v === "failed" || v === "expired") return { order: o };
-  if (v === "pending") return { say: ALREADY };
+  if (v === "pending") return { say: ALREADY, open: o.orderId };
   return settled(s.data, o.amountPaise);
 }
 

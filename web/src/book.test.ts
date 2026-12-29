@@ -57,8 +57,10 @@ test("each outcome is a bold line and a quiet one", () => {
 
 test("an order already open opens only if nothing was taken on it", () => {
   for (const s of ["created", "failed", "expired"] as const) assert.deepEqual(reopen(o, ok(s)), { order: o });
-  assert.deepEqual(reopen(o, ok("pending")), { say: ALREADY });
-  assert.deepEqual(reopen(o, err("server")), { say: ALREADY });
+  assert.deepEqual(reopen(o, ok("pending")), { say: ALREADY, open: o.orderId });
+  // After a reload Book remembers it, so another pick reads it before asking (API39).
+  assert.deepEqual(remember(undefined, reopen(o, ok("pending")) as Next), { orderId: o.orderId });
+  assert.deepEqual(reopen(o, err("server")), { say: ALREADY, open: o.orderId });
   assert.deepEqual(reopen(o, null), { out: true }); // signed out before paying: sign in, nothing to lose
   assert.deepEqual(reopen(o, ok("paid", "b1")), { ticket: "b1" });
   assert.deepEqual(reopen(o, ok("confirming")), { wait: CONFIRMING });
@@ -313,8 +315,8 @@ test("the same pick given another order: the one before is read before that show
 // Apply's answer was lost, and it's tapped again: the open order is this page's own.
 test("a code put on again is never told someone's already paying, unless they are", () => {
   assert.deepEqual(reopen(o, ok("created"), true), { order: o });
-  for (const r of [err("offline", 0), err("tooMany", 429), err("paymentsDown", 502)]) assert.deepEqual(reopen(o, r, true), { say: UNREACHED });
-  assert.deepEqual(reopen(o, ok("pending"), true), { say: ALREADY });
+  for (const r of [err("offline", 0), err("tooMany", 429), err("paymentsDown", 502)]) assert.deepEqual(reopen(o, r, true), { say: UNREACHED, open: o.orderId });
+  assert.deepEqual(reopen(o, ok("pending"), true), { say: ALREADY, open: o.orderId });
 });
 
 test("the code that's on is kept for its own event, and storage that's off still keeps it till a reload", () => {
