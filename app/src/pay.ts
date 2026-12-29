@@ -179,7 +179,8 @@ export const PAY_SAYS = {
 };
 
 /** What the booking sheet does next while paying. `again`: nothing was taken, so Pay can be tapped again; `reread`: the
- * event changed, so it's read again and the pick, or by `error` the questions, shown; `confirming`: never reopen checkout, the ticket comes later; `code`: the coupon was refused, and nothing else. */
+ * event changed, so it's read again and the pick, or by `error` the questions, shown; `confirming`: never reopen checkout, the ticket comes later; `kept`:
+ * a code just typed didn't go on, and the order before it stays; `code`: the coupon that was on is refused, so it comes off. */
 export type PayNext =
   | { next: 'open'; order: Priced }
   | { next: 'already'; order: PayOrder; say: string }
@@ -187,23 +188,30 @@ export type PayNext =
   | { next: 'confirming'; say: string }
   | { next: 'refunded'; say: string }
   | { next: 'again'; say: string }
+  | { next: 'kept'; say: string }
   | { next: 'code'; say: string }
   | { next: 'reread'; error: string; say: string };
-/** Every next step but opening checkout and a coupon's refusal, which are the order request's own. */
-export type PayDone = Exclude<PayNext, { order: Priced } | { next: 'code' }>;
+/** Every next step but opening checkout and what becomes of a coupon, which are the order request's own. */
+export type PayDone = Exclude<PayNext, { order: Priced } | { next: 'kept' | 'code' }>;
 
 /** Whether a refusal is about the coupon alone (EVENT19), so it books at full price. */
 export const codeRefused = (error: string) => error.startsWith('coupon') || error === 'tooManyCodes';
+/** What /book's refusal does to the coupon that made the tickets free: `reprice`, it leaves something to pay now, so /pay is
+ * asked again with it; `off`, it comes off and /pay is asked without; `other`, it isn't about the coupon (or none went). */
+export const bookRefused = (error: string, coupon?: string): 'reprice' | 'off' | 'other' =>
+  !coupon || !codeRefused(error) ? 'other' : error === 'couponPays' ? 'reprice' : 'off';
 
 /** The answer to Pay's order request. An open order this sheet didn't make ("already") is said, not opened: the next tap
  * opens it. One this sheet made is reused without a word. A name the API won't take is changed back at the pick, and a
- * ticket type made free since is read again, to register for. */
-export function orderNext(r: Result<Priced>, ours: ReadonlySet<string>): PayNext {
-  if (r.ok) return !('free' in r.data) && r.data.already && !ours.has(r.data.orderId) ? { next: 'already', order: r.data, say: PAY_SAYS.already } : { next: 'open', order: r.data };
-  if (r.status === 503 && r.error.error === 'paymentsOff') return { next: 'again', say: PAY_SAYS.off };
-  if (codeRefused(r.error.error)) return { next: 'code', say: r.error.message };
+ * ticket type made free since is read again, to register for. `trying`: a code just typed went with it, so "already" (an
+ * Apply whose answer was lost) isn't said, and only a refusal about the event itself loses the order on Review. */
+export function orderNext(r: Result<Priced>, ours: ReadonlySet<string>, trying = false): PayNext {
+  if (r.ok) return !('free' in r.data) && r.data.already && !trying && !ours.has(r.data.orderId) ? { next: 'already', order: r.data, say: PAY_SAYS.already } : { next: 'open', order: r.data };
+  const again = trying ? 'kept' : 'again';
+  if (r.status === 503 && r.error.error === 'paymentsOff') return { next: again, say: PAY_SAYS.off };
+  if (codeRefused(r.error.error)) return { next: trying ? 'kept' : 'code', say: r.error.message };
   if (r.status === 409 || r.error.error === 'notAllowed' || r.error.error === 'free') return { next: 'reread', error: r.error.error, say: r.error.message };
-  return { next: 'again', say: r.error.message };
+  return { next: again, say: r.error.message };
 }
 
 /** Where a payment stands once checkout is done: verify's answer after Razorpay took it (`closed` unset), or the order's
@@ -319,6 +327,8 @@ export function directFinal(err: unknown, left: boolean, os: string): boolean {
   return left || /User Cancelled Payment|back button/i.test(text);
 }
 
+/** The fee line's amount on Review. */
+export const feeSays = (o: PayOrder['breakdown']) => (o.feeIncluded ? 'Included' : formatPrice(o.feePaise));
 /** The fee line's math on Review: "3% of ₹598", from the event's fee plan, only when that plan gives the order's own fee
  * (paise round per seat, and a host can change plan after the event was read). */
 export function feeMath(o: PayOrder['breakdown'], count: number, plan?: FeePlan): string | undefined {
@@ -331,10 +341,12 @@ export function feeMath(o: PayOrder['breakdown'], count: number, plan?: FeePlan)
 // Coupons (EVENT19).
 /** A typed code as it's sent: codes are letters and numbers, in capitals. */
 export const codeOf = (typed: string) => typed.replace(/[^a-z0-9]/gi, '').toUpperCase();
-/** The coupon line's math on Review: "20% off, 2 × ₹79.80", or "2 × ₹100" when it's no whole percent of the price. The API
- * doesn't say which kind it is, so an amount that is a whole percent reads as one too. */
+/** What the field holds as it's typed or pasted: the code alone, no longer than one can be. */
+export const codeTyping = (text: string) => codeOf(text).slice(0, 20);
+/** Whether it's long enough to be one: a wrong one costs one of 10 tries an hour. */
+export const codeReady = (typed: string) => codeOf(typed).length >= 4;
+/** The coupon line's math on Review: "20% off, 2 × ₹79.80", or "2 × ₹100" for an amount off each. */
 export function couponMath(o: PayOrder['breakdown'], count: number): string | undefined {
-  if (!o.coupon || !o.fullPaise) return undefined;
-  const percent = (o.coupon.offPaise * 100) / o.fullPaise;
-  return `${Number.isInteger(percent) ? `${percent}% off, ` : ''}${count} × ${formatPrice(o.coupon.offPaise / count)}`;
+  if (!o.coupon) return undefined;
+  return `${o.coupon.percent ? `${o.coupon.percent}% off, ` : ''}${count} × ${formatPrice(o.coupon.offPaise / count)}`;
 }

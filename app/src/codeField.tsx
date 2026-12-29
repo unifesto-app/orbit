@@ -6,7 +6,7 @@ import { type ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Field, Pill } from './account/kit';
 import { useFieldInView } from './nameFields';
-import { codeOf } from './pay';
+import { codeReady, codeTyping } from './pay';
 import { Figures } from './rows';
 import { color, font, space } from './theme';
 
@@ -38,20 +38,19 @@ export function CodeField({ show, typed, onType, on, onApply, onRemove, said, bu
                 accessibilityLabel="Coupon code"
                 placeholder="Coupon code"
                 value={typed}
-                onChangeText={onType}
-                maxLength={20}
+                onChangeText={(text) => onType(codeTyping(text))} // not maxLength, which would count what isn't the code
                 editable={!busy}
                 autoCapitalize="characters"
                 autoCorrect={false}
                 spellCheck={false}
                 autoComplete="off"
                 returnKeyType="done"
-                onSubmitEditing={onApply}
+                onSubmitEditing={codeReady(typed) ? onApply : undefined}
                 onFocus={() => focus(0)}
                 onBlur={() => blur(0)}
               />
             </View>
-            <Pill label="Apply" accessibilityLabel="Apply coupon code" onPress={onApply} disabled={busy || !codeOf(typed)} />
+            <Pill label="Apply" accessibilityLabel="Apply coupon code" onPress={onApply} disabled={busy || !codeReady(typed)} />
           </View>
         )
       )}
