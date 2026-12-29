@@ -26,7 +26,7 @@ const GUESTS_CAP = 500; // ponytail: one read, no paging; a page when an event h
 const FOUND_CAP = 50;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 
-const REFUSED: Record<ScanRefusal, string> = {
+export const REFUSED: Record<ScanRefusal, string> = {
   unknown: NO_TICKET,
   wrongEvent: "This ticket is for another event.",
   cancelled: "Cancelled: not valid.",
@@ -63,7 +63,7 @@ const guestOf = (b: Row, name: string | null): DoorGuest => ({
   ...(b.teamName && { team: { name: b.teamName, lead: !b.parentId, open: b.quantity - 1 } }),
 });
 // The same with who a fest's booker is bringing (APP18): the host's door only. Galaxy's reads never carry them.
-const atDoor = (b: Row, name: string | null): DoorGuest => ({ ...guestOf(b, name), ...(b.names.length && { names: b.names }) });
+export const atDoor = (b: Row, name: string | null): DoorGuest => ({ ...guestOf(b, name), ...(b.names.length && { names: b.names }) });
 const firstName = (name: string | null | undefined) => name?.trim().split(/\s+/)[0] || null;
 
 // A booking of this host's events, locked for update, with its event's times.
@@ -115,20 +115,21 @@ const counts = async (db: Db, ids: string[]) => {
   return new Map(rows.map((r) => [r.id, { booked: r.booked, in: r.in }]));
 };
 
+// Who the person is on the event, if they work its door (eventAs), with the event and its host; the host in the path
+// is the event's own, or it's the usual 404. Writes need a live or paused host.
+// ponytail: the seat is read before the transaction, not again under it; a removal landing mid-scan lets that one scan through.
+export const doorOf = (db: Db, now: () => number) => async (c: Context<StaffEnv>, eventId: string, write: boolean) => {
+  const t = await eventAs(db, eventId, c.var.user.id, now(), CREW_TOO);
+  if (!t || t.host.id !== c.req.param("hostId")) return nothing(c);
+  if (write && !changeable(t.host)) return fail(c, 409, "hostClosed", "This host can't change anything right now.");
+  return t;
+};
+
 export function checkInRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
-
-  // Who the person is on the event, if they work its door (eventAs), with the event and its host; the host in the path
-  // is the event's own, or it's the usual 404. Writes need a live or paused host.
-  // ponytail: the seat is read before the transaction, not again under it; a removal landing mid-scan lets that one scan through.
-  const door = async (c: Context<StaffEnv>, eventId: string, write: boolean) => {
-    const t = await eventAs(db, eventId, c.var.user.id, now(), CREW_TOO);
-    if (!t || t.host.id !== c.req.param("hostId")) return nothing(c);
-    if (write && !changeable(t.host)) return fail(c, 409, "hostClosed", "This host can't change anything right now.");
-    return t;
-  };
+  const door = doorOf(db, now);
 
   // POST /hosts/:hostId/check-in/scan {eventId, text}: always 200 with a result; a refusal names nobody.
   app.post("/hosts/:hostId/check-in/scan", auth, async (c) => {
