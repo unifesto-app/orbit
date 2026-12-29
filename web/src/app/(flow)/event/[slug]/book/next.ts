@@ -15,7 +15,8 @@ export type Next =
   | { code: string } // a code just typed was refused, and nothing else: Review stays as it was
   | { say: Said; link?: string; restart?: true; back?: true; reread?: true; off?: true } // a line; `link`: a ticket they hold; `restart`: that order is done, pick again; `back`: to Tickets, the pick and what's typed kept; `reread`: the event read again too; `off`: the event won't take this booking, so an order for it on Review isn't paid
   | { wait: Said; orderId?: string; amountPaise?: number } // paid, still being confirmed: never pay again, Check again (on `orderId` and its amount if Book doesn't hold that order)
-  | { out: true }; // signed out: sign in and come back
+  | { out: true } // signed out: sign in and come back
+  | { other: true }; // someone else has signed in since the page was drawn: it's drawn again, for them
 export type Step = Next | { ticket: string }; // a booking whose link actions.ts reads
 
 export const CONFIRMING = ["Confirming your payment", "Razorpay takes a minute or two."] as const;
@@ -24,6 +25,7 @@ export const ALREADY = ["You’re already paying for this ticket", "Finish there
 /** They hold this ticket type already (W31, BookHave): the API's "booked", or every type they could pick is theirs. */
 export const have = (name: string) =>
   [`You already have ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${/ticket$/i.test(name) ? "" : " ticket"}`, "One booking for each ticket type."] as const;
+export const UNREACHED = ["Can’t reach Orbit right now", "Try again in a minute."] as const;
 const PENDING = ["Waiting for your UPI app", "If you approved it, your ticket comes shortly. Otherwise nothing was charged."] as const;
 export const FAILED_LATE = ["That payment didn’t go through", "If money left your account, your bank sends it back."] as const;
 
@@ -54,10 +56,11 @@ export function afterClosed(r: Result<Verified> | null, amountPaise?: number): S
 }
 
 /** Continue gave back an order already open (another tab, or this page before a reload): its status says whether
- * it's safe to pay. Only one with nothing taken on it opens. */
-export function reopen(o: PayOrder, s: Result<Verified> | null): Step {
+ * it's safe to pay. Only one with nothing taken on it opens. `trying`: a code was going on or off, so it may be this page's
+ * own, its answer lost, and nobody is said to be paying it unless they are. */
+export function reopen(o: PayOrder, s: Result<Verified> | null, trying = false): Step {
   if (!s) return { out: true };
-  if (!s.ok) return { say: ALREADY };
+  if (!s.ok) return { say: trying ? UNREACHED : ALREADY };
   const v = s.data.status;
   if (v === "created" || v === "failed" || v === "expired") return { order: o };
   if (v === "pending") return { say: ALREADY };
@@ -74,6 +77,15 @@ export const waitOn = (r: { orderId?: string; amountPaise?: number }, was?: { or
   orderId: r.orderId ?? was?.orderId ?? paying?.orderId,
   amountPaise: r.amountPaise ?? was?.amountPaise ?? paying?.amountPaise,
 });
+
+/** Whether the order on Review can still be paid after this answer to a code going on or off: a refusal of the code, a busy
+ * API or a lost answer leaves it, and it books at the total shown. One about the event, the pick or the order itself doesn't. */
+export const keepsOrder = (r: Next) => !("say" in r && (r.back || r.restart || r.off));
+
+/** What /book's refusal does to the code that made the tickets free. `ask`: Review's sums are asked for again, with `code`
+ * still on when it only leaves something to pay now, else at full price. Any other refusal isn't about the code. */
+export const codeAfterBook = (error: string, code?: string): { ask: false } | { ask: true; code?: string } =>
+  !codeRefused(error) ? { ask: false } : { ask: true, code: error === "couponPays" ? code : undefined };
 
 /** Why the API won't book or price a pick, but "booked", whose ticket actions.ts looks up. Only an answer about the event
  * or the pick is `off`: a busy or unreachable API says nothing about the order on Review. */

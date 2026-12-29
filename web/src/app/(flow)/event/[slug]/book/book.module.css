@@ -274,12 +274,10 @@ button.step:disabled {
   flex: 1;
   min-width: 0;
   height: 48px;
-  text-transform: uppercase; /* codes are capitals however they're typed */
 }
 
 .code input::placeholder {
   color: var(--orbit-text-2);
-  text-transform: none;
 }
 
 .code button {
