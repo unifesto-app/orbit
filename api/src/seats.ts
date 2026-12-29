@@ -11,10 +11,11 @@ import type { Notify, Tx } from "./http.ts";
 type Row = typeof bookings.$inferSelect;
 
 /** How many more a booking's link can give away. The booker keeps one, and never gives a seat that's in. A ticket for one
- * is passed on whole: a free one nobody has used (Booking d10; a paid ticket moves only through the host). A fest booking
+ * is passed on whole: a free one nobody has used (Booking d10; a paid ticket moves only through the host, and so does one a
+ * coupon made free, EVENT19). A fest booking
  * that names everyone has no links (Booking: Fests in one click), and a hackathon team's seat is never passed on. */
-export const claimable = (b: Pick<Row, "status" | "quantity" | "admitted" | "names" | "teamName">, pricePaise: number) =>
-  b.status !== "confirmed" || b.names.length ? 0 : b.quantity > 1 ? Math.min(b.quantity - 1, b.quantity - b.admitted) : b.teamName ? 0 : pricePaise === 0 && b.admitted === 0 ? 1 : 0;
+export const claimable = (b: Pick<Row, "status" | "quantity" | "admitted" | "names" | "teamName" | "couponId">, pricePaise: number) =>
+  b.status !== "confirmed" || b.names.length ? 0 : b.quantity > 1 ? Math.min(b.quantity - 1, b.quantity - b.admitted) : b.teamName || b.couponId ? 0 : pricePaise === 0 && b.admitted === 0 ? 1 : 0;
 
 /** A booking and its event held, or null unless it's still confirmed: what a claimed seat goes back to. */
 export async function holdParent(tx: Tx, id: string): Promise<Row | null> {
@@ -58,8 +59,9 @@ export async function endSeats(tx: Tx, bookingId: string, at: Date): Promise<Par
   return gone.map((g) => ({ to: { userId: g.userId }, kind: "seatTakenBack", data: { eventId: g.eventId, title: e!.title, refunded: !g.team, ...(g.team && { team: g.team }) }, key: `seat:${g.id}` }));
 }
 
-export const priceOf = async (tx: Tx, ticketTypeId: string) =>
-  (await tx.select({ n: ticketTypes.pricePaise }).from(ticketTypes).where(eq(ticketTypes.id, ticketTypeId)))[0]!.n;
+/** What a ticket on this booking costs: 0 on one a coupon made free (EVENT19), whatever its type's price. */
+export const priceOf = async (tx: Tx, b: Pick<Row, "ticketTypeId" | "couponId">) =>
+  b.couponId ? 0 : (await tx.select({ n: ticketTypes.pricePaise }).from(ticketTypes).where(eq(ticketTypes.id, b.ticketTypeId)))[0]!.n;
 
 /** Whether a booking for several on this event names everyone (APP18; Booking d13, d14): a fest with one ticket type and
  * no age limit, while FEST_NAMES is on (server.ts). */

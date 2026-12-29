@@ -150,7 +150,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: "We refunded your payment",
     line: `${UNCONFIRMED[str(d.reason)] ?? "We couldn’t confirm your ticket"} while you were paying, so we refunded you in full, fee included.`,
   }),
-  paidTwice: () => ({ subject: "We refunded your second payment", line: "You paid twice, so we refunded the second payment in full." }),
+  paidTwice: () => ({ subject: "We refunded your payment", line: "You already have this ticket, so we refunded this payment in full." }),
   // The line stands alone: it is also the inbox row and the push. refundPaise is what this cancel sends back (a remainder after a part refund).
   eventCancelled: (d) => ({
     subject: `${str(d.title)} is cancelled`,

@@ -50,7 +50,7 @@ const seats = {
 };
 const named = (b: { quantity: number; names?: string[] }) => !b.names?.length || b.names.length === b.quantity - 1;
 
-// POST /events/:id/book. POST /events/:id/pay takes the same.
+// POST /events/:id/book and /pay take this and a `coupon` (BookRequest and PayRequest, money.ts).
 export const NewBooking = z.object(seats).refine(named);
 // PUT /me/tickets/:id/names: everyone but the booker, renamed; fewer on a free booking frees those seats. Until the start.
 export const TicketNames = z.object({ names: Names });
@@ -81,7 +81,7 @@ export type Ticket = {
   link: string | null; // heyorbit.in/t/<link>
   createdAt: string;
   cancelledAt: string | null;
-  ticketType: { id: string; name: string; pricePaise: number };
+  ticketType: { id: string; name: string; pricePaise: number }; // the price is 0 on one a coupon made free (EVENT19), as it cancels like a free one
   event: EventCard;
   onlineLink: string | null;
   refundAsk: TicketRefundAsk | null; // the holder's ask for a refund on it, if they made one

@@ -52,10 +52,10 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       if (!b.row) return fail(c, 409, "notNow", "This ticket is cancelled.");
       if (over(await eventOf(tx, b.row.eventId), now())) return fail(c, 409, "ended", "This event is over.");
       if (b.row.claimLink) return b.row;
-      const price = await priceOf(tx, b.row.ticketTypeId);
+      const price = await priceOf(tx, b.row);
       if (b.row.names.length) return fail(c, 409, "named", "Everyone on this ticket is named, so it has no link to share.");
       if (!claimable(b.row, price))
-        return b.row.teamName ? fail(c, 409, "teamSeat", "A team's seat can't be passed on.") : b.row.admitted > 0 ? fail(c, 409, "checkedIn", "This ticket has been used, so it can't be passed on.") : fail(c, 409, "notFree", "A paid ticket can't be passed on.");
+        return b.row.teamName ? fail(c, 409, "teamSeat", "A team's seat can't be passed on.") : b.row.admitted > 0 ? fail(c, 409, "checkedIn", "This ticket has been used, so it can't be passed on.") : fail(c, 409, "notFree", b.row.couponId ? "A ticket from a code can't be passed on." : "A paid ticket can't be passed on.");
       return (await tx.update(bookings).set({ claimLink: token() }).where(eq(bookings.id, b.row.id)).returning())[0]!;
     });
     return done instanceof Response ? done : c.json(await one(done));
@@ -130,7 +130,7 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       const from = seen && (await holdParent(tx, seen.id));
       if (!from || from.claimLink !== b.link) return gone();
       const e = await eventOf(tx, from.eventId);
-      if (over(e, now()) || !claimable(from, await priceOf(tx, from.ticketTypeId))) return gone();
+      if (over(e, now()) || !claimable(from, await priceOf(tx, from))) return gone();
       if (from.userId === userId) return fail(c, 409, "yours", "This is your own link. Send it to a friend.");
       const held = await tx.select().from(bookings).where(and(eq(bookings.userId, userId), eq(bookings.eventId, from.eventId), eq(bookings.status, "confirmed")));
       const had = held.find((h) => h.parentId === from.id);
@@ -150,6 +150,7 @@ export function claimsRoutes({ db, notify, secret, now = Date.now }: Deps) {
         .insert(bookings)
         .values({
           userId, eventId: from.eventId, ticketTypeId: from.ticketTypeId, quantity: 1, source: from.source, ...tokens(), createdAt: from.createdAt,
+          couponId: from.couponId, // its use of the code goes with the seat (EVENT19)
           teamName: from.teamName, parentId: whole ? from.parentId : from.id, // a claimed seat passed on can still go back to the booker
         })
         .returning();

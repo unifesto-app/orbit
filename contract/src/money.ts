@@ -47,22 +47,28 @@ export type FeeTerms = ReturnType<typeof feeTerms>;
 export const EventFees = z.object({ feePlan: FeePlan, feeIncluded: z.boolean() });
 export type EventFees = z.infer<typeof EventFees>;
 
-// POST /events/:id/pay: as a booking, and `coupon` (EVENT19), the code as typed. Answers PayOrder. A code it can't take is
+// POST /events/:id/pay: as a booking, and `coupon` (EVENT19), the code as typed. Answers PayOrder, or FreeByCoupon when the
+// code makes the tickets free: nothing is booked or ordered yet, POST /events/:id/book with the same body books it. A code it can't take is
 // a 409 whose message says why, and leaves the order already open as it was: couponUnknown, couponEnded, couponUsedUp,
-// couponFew (`left`), couponNotFor, couponFree, couponChanged; 429 tooManyCodes after 10 unknown ones in an hour, when
+// couponFew (`left`), couponNotFor, couponFreeFew (`left` of the event's MAX_FREE_BY_COUPON), couponChanged; 429 tooManyCodes after 10 unknown ones in an hour, when
 // paying with no code still works. `changed` (with a code or without): the open order was paid,
 // closed or replaced at the same moment; send it again.
 export const PayRequest = NewBooking.and(z.object({ coupon: Line(1, 100).optional() }));
+// POST /events/:id/book: `coupon` only to book what /pay answered free. Refused as /pay refuses a code, and couponPays when
+// it leaves something to pay (the price changed: ask /pay again); a ticket type that's free takes none (400 free).
+export const BookRequest = PayRequest;
 // What the app hands Razorpay's checkout, and the lines it shows. `feePaise` is the fee on top (0 when included).
 // With a coupon (EVENT19), and only then: `fullPaise`, the tickets before it, and what it takes off them all, so
-// fullPaise − coupon.offPaise = pricePaise.
+// fullPaise − coupon.offPaise = pricePaise. `percent`: as the host set it ("20% off"), null for an amount off each ticket.
 export type PayOrder = {
   orderId: string;
   amountPaise: number;
   keyId: string;
   already: boolean; // true: "You're already paying for this ticket" (the same order again)
-  breakdown: { pricePaise: number; feePaise: number; feeIncluded: boolean; amountPaise: number; fullPaise?: number; coupon?: { code: string; offPaise: number } };
+  breakdown: { pricePaise: number; feePaise: number; feeIncluded: boolean; amountPaise: number; fullPaise?: number; coupon?: { code: string; offPaise: number; percent: number | null } };
 };
+/** Told from a PayOrder by `free`. The breakdown is an order's, with 0 for the price, the fee and the total. */
+export type FreeByCoupon = { free: true; breakdown: PayOrder["breakdown"] };
 // POST /payments/:orderId/verify, with what Razorpay's checkout answered.
 export const VerifyPayment = z.object({ paymentId: z.string().min(1).max(64), signature: z.string().min(1).max(256) });
 export const PAYMENT_STATUSES = ["created", "paid", "refundPending", "refunded", "expired", "failed"] as const;
@@ -243,12 +249,13 @@ export type PayoutRow = {
 // cancelled it, its host or Orbit ("cancelled by Orbit"); null if it wasn't, or before B50. Both optional: APIs before
 // B50 send neither.
 // `couponPaise` (EVENT19): what coupons took off these sales. `salesPaise` is after it, so the two add up to tickets ×
-// price. Absent with none.
+// price. A ticket a coupon made free isn't a sale, so it's in neither. `tickets`: how many these sales are,
+// for the line under them ("32 tickets, after ₹957.60 in coupons"). Both absent when no coupon was used.
 export type EventEarnings = {
   eventId: string | null; eventTitle: string | null; hostId: string; hostName: string;
   salesPaise: number; commissionPaise: number; includedPaise: number; refundedPaise: number;
   earningsPaise: number; paidOutPaise: number; requestedPaise: number; availablePaise: number;
-  chargePaise?: number; cancelledAs?: "host" | "orbit" | null; couponPaise?: number;
+  chargePaise?: number; cancelledAs?: "host" | "orbit" | null; couponPaise?: number; tickets?: number;
 };
 // A Venue's slot money (X4), as EventEarnings, with when it can be asked for: a slot's money 3 days after it ends
 // (`waitingPaise` till then, the last of it by `opensAt`), and a host's ask at most once a week (`nextAskAt`, null: now).

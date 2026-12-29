@@ -79,7 +79,8 @@ is ₹837.90 paid, ₹798 kept and ₹39.90 to Orbit.
 
 **Free by coupon** (C2). No order and no payment, so `/pay` answers "free" with the sums and the app books it. It isn't a paid
 ticket, and four rules that read the ticket type's price must know that: its holder can cancel it, there's no refund to ask
-for, a single one can't be passed on, and its uses follow a claimed seat.
+for, a single one can't be passed on, and its uses follow a claimed seat. `/book` with the code books it, and expires an
+order the buyer still had open for that ticket: money that lands on it all the same is refunded whole, as they're booked.
 
 ## With EVENT21's lock and EVENT18
 
