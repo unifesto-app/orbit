@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import type { EventMoney, PaymentDetail, PayOrder, TeamCoupon } from "@orbit/contract";
 import { testApp } from "./testkit.ts";
-import { events, hosts, payments, staffGrants, teamRoles } from "./db/schema.ts";
+import { bookings, events, hosts, payments, refunds, staffGrants, teamRoles } from "./db/schema.ts";
 import { eventsRoutes } from "./events/routes.ts";
 import { pollPayments } from "./payments/routes.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
@@ -216,6 +216,52 @@ test("two buyers for the last use: one between the other's check and its order; 
   assert.deepEqual([got.filter((x) => x.status === 201).length, got.filter((x) => x.body.error === "couponUsedUp").length, (await only(f)).used], [3, 3, 3]);
 });
 
+test("the old order is paid, or another order made, while a new one is on its way: 409, never a second order", async () => {
+  const e = await publish();
+  await coupon(e);
+  const [a, b, c] = [await join(), await join(), await join()];
+  const mine = async (u: P) => (await t.db.select().from(payments).where(eq(payments.userId, u.me.id))).map((p) => [p.status, p.couponOffPaise]);
+  const was = (await full(a, e)).body;
+  rzState.ordering = () => pay(a, was);
+  assert.deepEqual(no(await order(a, e)), [409, "changed", "Your order just changed. Try again."]);
+  assert.deepEqual([await mine(a), no(await order(a, e))[1]], [[["paid", 0]], "booked"]);
+  // One tap with the code and one without, with no order open and then with one.
+  rzState.ordering = () => full(b, e);
+  assert.equal(no(await order(b, e))[1], "changed");
+  assert.deepEqual(await mine(b), [["created", 0]]);
+  rzState.ordering = () => order(b, e);
+  assert.equal(no(await full(b, e, 2))[1], "changed");
+  assert.deepEqual((await mine(b)).sort(), [["created", 7_980], ["expired", 0]]);
+  // The same tap twice gets the one order.
+  await full(c, e, 2);
+  let twin: { body: PayOrder } | undefined;
+  rzState.ordering = async () => void (twin = await order(c, e));
+  const r = await order(c, e);
+  assert.deepEqual([r.status, r.body.orderId, r.body.already, r.body.breakdown], [200, twin!.body.orderId, true, twin!.body.breakdown]);
+});
+
+test("a change-refund and an order by the same person at once: neither deadlocks, with a code or with answers", async () => {
+  const e = await publish();
+  const vip = (await as(e.host)("POST", `/events/${e.id}/tickets`, { name: "VIP", pricePaise: 90_000 })).body.id as string;
+  await coupon(e);
+  const q = "0b8f6f0e-1111-4111-8111-111111111111";
+  await t.db.update(events).set({ questions: [{ id: q, kind: "text", ask: "T-shirt size", must: false, tickets: null }] }).where(eq(events.id, e.id));
+  for (let round = 0; round < 48; round++) {
+    const a = await join();
+    const { bookingId } = await pay(a, (await full(a, e)).body);
+    t.tick(1000);
+    await t.db.update(events).set({ movedAt: new Date(t.now()) }).where(eq(events.id, e.id));
+    t.tick(1000);
+    let refund: Promise<{ status: number }> | undefined;
+    rzState.ordering = async () => {
+      refund = as(a)("POST", `/me/tickets/${bookingId}/change-refund`);
+      await new Promise((r) => setTimeout(r, Math.floor(round / 2) % 12)); // so the refund gets through sign-in first
+    };
+    const o = await as(a)("POST", `/events/${e.id}/pay`, { ticketTypeId: vip, quantity: 1, ...(round % 2 ? { coupon: CODE } : { answers: [{ q, answer: "L" }] }) });
+    assert.deepEqual([o.status, (await refund!).status], [201, 200], `round ${round}`);
+  }
+});
+
 test("the host changes or deletes an unused code while the order is being made: no order at the old price", async () => {
   const e = await publish();
   const k = await coupon(e);
@@ -289,6 +335,57 @@ test("uses come back with a refund or a cancel, and stay with a part refund", as
   assert.deepEqual((await as(d)("GET", `/me/tickets/${t2.bookingId}`)).body.paid, { amountPaise: 65_756, feePaise: 1_916, backPaise: 63_840 });
 });
 
+test("a coupon order through the host's cancel, an approved refund ask and a change-refund: exact paise", async () => {
+  const sold = async () => {
+    const e = await publish();
+    await coupon(e, { uses: 2 });
+    const a = await join();
+    const o = (await order(a, e, 2)).body;
+    assert.equal(o.amountPaise, 65_756);
+    return { e, a, o, bookingId: (await pay(a, o)).bookingId };
+  };
+  // What went back, then the statement: sales, coupons, commission, refunded, charge, earnings; and the uses.
+  const after = async ({ e, o }: Awaited<ReturnType<typeof sold>>) => {
+    const m = (await as(e.host)("GET", `/events/${e.id}/money`)).body as EventMoney;
+    const back = await t.db.select().from(refunds).where(eq(refunds.paymentId, (await ordered(o.orderId)).id));
+    return [back.map((r) => r.amountPaise), m.salesPaise, m.couponPaise, m.commissionPaise, m.refundedPaise, m.chargePaise, m.earningsPaise, (await only(e)).used];
+  };
+  const whole = [[65_756], 63_840, 15_960, 0, 63_840, 3_192, -3_192, 0]; // the buyer's 1,916 fee and the 1,276 commission, on the host
+  const x = await sold();
+  assert.equal((await as(x.e.host)("POST", `/events/${x.e.id}/cancel`, { reason: "Rain all day", backPaise: 65_756, chargePaise: 3_192 })).status, 200);
+  assert.deepEqual(await after(x), whole);
+
+  const y = await sold();
+  t.tick(1000); // the move comes after the order
+  assert.equal((await as(y.e.host)("PATCH", `/events/${y.e.id}`, { startsAt: iso(6 * DAY), endsAt: iso(6 * DAY + HOUR) })).status, 200);
+  const moved = await as(y.a)("POST", `/me/tickets/${y.bookingId}/change-refund`);
+  assert.deepEqual([moved.status, moved.body], [200, { amountPaise: 65_756 }]);
+  assert.deepEqual(await after(y), whole);
+
+  const z = await sold();
+  assert.equal((await as(z.a)("POST", `/me/tickets/${z.bookingId}/refund-request`, { reason: "Can't make it" })).status, 201);
+  const [ask] = (await as(z.e.host)("GET", `/hosts/${z.e.hostId}/refund-requests`)).body as { id: string; amountPaise: number; paidPaise: number }[];
+  assert.deepEqual([ask!.paidPaise, ask!.amountPaise], [65_756, 63_840]);
+  assert.equal((await as(z.e.host)("POST", `/hosts/${z.e.hostId}/refund-requests/${ask!.id}/approve`, {})).status, 200);
+  assert.deepEqual(await after(z), [[63_840], 63_840, 15_960, 0, 63_840, 0, 0, 0]);
+});
+
+test("a hackathon team of 4 takes 4 uses, and a teammate's claim none", async () => {
+  const e = await publish(39_900, 5 * DAY, null, { category: "hackathons", details: { teamMin: 2, teamMax: 4 } });
+  assert.equal((await as(e.host)("PATCH", `/events/${e.id}/tickets/${e.tier}`, { team: true })).status, 200);
+  await coupon(e, { uses: 5 });
+  const [a, b] = [await join(), await join()];
+  const team = (u: P, quantity: number, teamName: string) => as(u)("POST", `/events/${e.id}/pay`, { ticketTypeId: e.tier, quantity, teamName, coupon: CODE });
+  const o = await team(a, 4, "Null Pointers");
+  assert.deepEqual([o.status, o.body.breakdown.pricePaise, o.body.breakdown.coupon.offPaise], [201, 127_680, 31_920]);
+  const { bookingId } = await pay(a, o.body);
+  assert.equal((await only(e)).used, 4);
+  const few = await team(b, 2, "Late Night");
+  assert.deepEqual([few.body.error, few.body.left], ["couponFew", 1]);
+  await t.db.update(bookings).set({ quantity: 3 }).where(eq(bookings.id, bookingId)); // as a claimed seat leaves it (claims.ts)
+  assert.equal((await only(e)).used, 4);
+});
+
 test("someone already paying keeps their price when it's stopped; a new price makes a new order with the same code", async () => {
   const e = await publish();
   const k = await coupon(e);
@@ -324,10 +421,13 @@ test("ten wrong codes an hour, then none is looked up; paying without one, and c
   assert.equal((await order(await join(), e)).status, 201);
   t.tick(HOUR);
   assert.equal((await order(a, e)).status, 201);
-  // Many at once can't pass the limit.
+  // Many at once can't pass the limit, and real ones among them neither count nor give any back.
   const b = await join();
-  const many = await Promise.all(Array.from({ length: 15 }, (_, i) => order(b, e, 1, `GUESS${i}`)));
-  assert.ok(many.filter((r) => r.body.error === "couponUnknown").length <= 10);
+  const many = await Promise.all(Array.from({ length: 24 }, (_, i) => order(b, e, 1, i % 2 ? CODE : `GUESS${i}`)));
+  assert.equal(many.filter((r) => r.body.error === "couponUnknown").length, 10);
+  assert.equal(await t.store.get(`coupon:${b.me.id}`), "10");
+  t.tick(HOUR);
+  assert.deepEqual([(await order(b, e)).status < 300, await t.store.get(`coupon:${b.me.id}`)], [true, null]);
 });
 
 test("the host's rules: fixed once used, uses never below used, one code, 20 at most, words, deleting", async () => {
@@ -386,6 +486,28 @@ test("Admins and the event's lead only; the page says one works and nothing else
   const ask = async (m: string, path: string, body?: object) => (await off.request(path, { method: m, headers: { "content-type": "application/json", authorization: `Bearer ${e.host.access}` }, body: body && JSON.stringify(body) })).json() as Promise<Record<string, unknown>>;
   assert.equal("coupons" in (await ask("GET", `/events/${e.id}`)), false);
   for (const r of [await ask("GET", `/events/${e.id}/coupons`), await ask("POST", `/events/${e.id}/coupons`, { code: "OFFS", percent: 5 }), await ask("POST", `/events/${e.id}/coupons/${k.id}/stop`, {})]) assert.equal(r.error, "couponsOff");
+});
+
+test("the page says one works only while its ticket is selling", async () => {
+  const e = await publish(39_900, 5 * DAY, 2);
+  await as(e.host)("POST", `/events/${e.id}/tickets`, { name: "Front row", pricePaise: 90_000 });
+  const k = await coupon(e, { tickets: [e.tier] });
+  const says = async () => (await page(e.slug)).coupons;
+  const window = (salesStartAt: string | null, salesEndAt: string | null) => as(e.host)("PATCH", `/events/${e.id}/tickets/${e.tier}`, { salesStartAt, salesEndAt });
+  assert.equal(await says(), true);
+  await window(iso(HOUR), null);
+  assert.equal(await says(), undefined);
+  await window(null, iso(HOUR));
+  assert.equal(await says(), true);
+  t.tick(2 * HOUR);
+  assert.equal(await says(), undefined);
+  await window(null, null);
+  assert.equal(await says(), true);
+  const a = await join();
+  await pay(a, (await full(a, e, 2)).body); // sold out
+  assert.equal(await says(), undefined);
+  await change(e.host, e.id, k.id, { tickets: null }); // Front row still sells
+  assert.equal(await says(), true);
 });
 
 test("a deleted ticket type drops out; a coupon left with none stops, never every type", async () => {
