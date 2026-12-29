@@ -13,8 +13,9 @@ import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownH
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { demoHost, isReview, realHost, seesDemo } from "../auth/review.ts";
 import { lovesOf } from "../events/public.ts";
+import { UNPUBLISHED } from "../events/rules.ts";
 import { agreementOf } from "../sign/routes.ts";
-import { keepsHold } from "../slots/asks.ts";
+import { asksOf, keepsHold } from "../slots/asks.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
 
 // Hosts without events: profile, owner status, follows and the public read, and Galaxy's host tools
@@ -111,6 +112,26 @@ export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<
     refunds: rf!.n + ra!.n,
     payout: po!.n ? { amountPaise: po!.sum, count: po!.n } : null,
   };
+}
+
+// API25: while a host was archived its venue could let its live event's hold go, or close. Restored, such an event is a
+// draft again, not on sale at a venue that isn't holding it. Nobody has a ticket: archive refuses while one is confirmed,
+// and an archived host's events take no booking (seatCheck's `openable`); money still landing on an older order goes back.
+// Locks: the host (the caller's), its events, then their venues' hosts (shared, as publish does), so a release or a
+// venue's pause at the same moment is either seen here or sees the live event.
+async function dropUnheld(tx: Tx, hostId: string, at: Date) {
+  const live = await tx
+    .select({ id: events.id, venueHostId: events.venueHostId })
+    .from(events)
+    .where(and(eq(events.hostId, hostId), eq(events.status, "published"), gt(events.endsAt, at), isNotNull(events.venueHostId), isNull(events.seriesId)))
+    .orderBy(asc(events.id))
+    .for("update");
+  if (!live.length) return;
+  const asked = await asksOf(tx, live.map((e) => e.id));
+  const venueHosts = await tx.select({ id: hosts.id, status: hosts.status }).from(hosts).where(inArray(hosts.id, live.map((e) => e.venueHostId!))).orderBy(asc(hosts.id)).for("share");
+  const open = new Set(venueHosts.filter((v) => v.status === "live").map((v) => v.id));
+  const drop = live.filter((e) => !open.has(e.venueHostId!) || asked.get(e.id)?.ask?.status !== "held").map((e) => e.id);
+  if (drop.length) await tx.update(events).set({ ...UNPUBLISHED, updatedAt: at }).where(inArray(events.id, drop));
 }
 
 export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps) {
@@ -221,20 +242,22 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   // (bookings.ts seatCheck) and a slot hold too (slots/hold.ts), so one mid-flight is waited for and counted, and one
   // after waits and finds the host no longer live. FOR UPDATE, not NO KEY UPDATE, so a payout ask already inserting (its
   // row points at the host) is waited for and counted. An ask that starts after finds the host closed: askPayout reads it
-  // again under the host's lock (payments/galaxy.ts).
+  // again under the host's lock (payments/galaxy.ts). Restore counts nothing, so it takes NO KEY UPDATE, which staff
+  // writing an audit row under an event's lock don't wait for.
   for (const action of ["pause", "resume", "archive", "restore"] as Action[])
     app.post(`/hosts/:id/${action}`, auth, async (c) => {
       const t = await teamOf(db, c.req.param("id"), c.var.user.id);
       if (!t || t.host.ownerId !== c.var.user.id) return nothing(c);
       const { host } = t;
       const done = await db.transaction(async (tx) => {
-        const [cur] = await tx.select().from(hosts).where(eq(hosts.id, host.id)).for("update");
+        const [cur] = await tx.select().from(hosts).where(eq(hosts.id, host.id)).for(action === "restore" ? "no key update" : "update");
         if (cur!.ownerId !== c.var.user.id) return "gone" as const;
         const closing = action === "pause" || action === "archive" ? await closingOf(tx, host.id, at()) : null;
         const blockers = closing ? { bookings: closing.bookings.length + closing.more, refunds: closing.refunds, payouts: closing.payout?.count ?? 0 } : { bookings: 0, refunds: 0, payouts: 0 };
         const ok = statusRule(cur!.status, action, blockers);
         if (!ok.ok) return { error: ok.error, status: cur!.status, closing };
         await tx.update(hosts).set({ status: ok.to, updatedAt: at() }).where(eq(hosts.id, host.id));
+        if (action === "restore") await dropUnheld(tx, host.id, at());
         return { to: ok.to, name: cur!.name };
       });
       if (done === "gone") return nothing(c);

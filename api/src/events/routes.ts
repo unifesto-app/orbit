@@ -556,7 +556,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const venueId = b.place !== undefined ? (asked?.venueHostId ?? cur.venueHostId) : null;
     let there = false;
     if (venueId) {
-      const [v] = await tx.select({ venue: hosts.name, placeId: venues.placeId }).from(venues).innerJoin(hosts, eq(hosts.id, venues.hostId)).where(eq(venues.hostId, venueId));
+      const [v] = await tx.select({ venue: hosts.name, city: hosts.city, placeId: venues.placeId }).from(venues).innerJoin(hosts, eq(hosts.id, venues.hostId)).where(eq(venues.hostId, venueId));
       there = stillAt(b.place!, v!, cur.venueHostId === venueId ? cur : null);
       if (there && replaced && cur.status !== "draft" && cur.venueHostId !== venueId && asked?.status !== "held") return { error: "venueNotHeld", name: v!.venue } as const;
     }

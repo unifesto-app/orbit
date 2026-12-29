@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 import { testApp } from "../testkit.ts";
-import { events, hosts, staffGrants, stationClaims, venueAsks, venues } from "../db/schema.ts";
+import { bookings, events, hosts, staffGrants, stationClaims, venueAsks, venues } from "../db/schema.ts";
 import { confirmHold } from "./hold.ts";
 import { ASKS_PER_HOUR } from "./asks.ts";
 
@@ -656,6 +656,8 @@ test("what keeps an event at its venue, and what takes it away", async () => {
       ["name in other case, spaces and marks", { ...at9, venue: " KICKOFF-arena. ", address: "Elsewhere Road" }, true],
       ["the venue's placeId under another name", { ...at9, venue: "The Turf", placeId: "kickoff-1" }, true],
       ["the same name with its own placeId", { ...at9, placeId: "kickoff-2" }, false],
+      ["the same name in another city, no placeId", { ...at9, address: "Beach Road", area: "RK Beach", city: "Visakhapatnam" }, false],
+      ["the venue's placeId in another city", { ...at9, city: "Visakhapatnam", placeId: "kickoff-1" }, false],
       ["a real move", botanical, false],
       ["a neighbour at the same address", { ...at9, venue: "Kickoff Cafe", placeId: "cafe-1" }, false],
       ["no place", null, false],
@@ -890,6 +892,7 @@ test("the migration's backfill finds the venue of events that asked before it", 
       [await make("Moved away", { venue: "Botanical Garden" }, [[w.V, "ended", 0]]), null],
       [await make("At the venue before last", {}, [[w.V, "ended", 5], [O, "ended", 0]]), null],
       [await make("Another place of the same name", { venue: "Turf Park", placeId: "turf-2" }, [[O, "declined", 0]]), null],
+      [await make("The same name in another city", { city: "Visakhapatnam" }, [[w.V, "declined", 0]]), null],
       [await make("Cancelled", { status: "cancelled", cancelledAt: new Date(t.now()) }, [[w.V, "ended", 0]]), w.V],
       [await make("Never asked", {}, []), null],
     ]);
@@ -1006,6 +1009,78 @@ test("unpublished by staff, the hold can be let go and publish waits; two live e
     assert.deepEqual([un.status, un.body.venueWaits], [200, false], JSON.stringify(un.body));
     assert.equal((await release(w, one.askId)).status, 200);
     await waits(w, one.id, true, "unpublished, then released");
+  } finally {
+    await t.close();
+  }
+});
+
+test("a restored host's live event is a draft again unless its venue is open and still holds it", async () => {
+  const w = await world();
+  const { t } = w;
+  const host = (what: string) => w.as(w.runner)("POST", `/hosts/${w.H}/${what}`);
+  const venue = (what: string) => w.as(w.venueAdmin)("POST", `/hosts/${w.V}/${what}`);
+  const row = async (id: string) => (await t.db.select().from(events).where(eq(events.id, id)))[0]!;
+  try {
+    const gone = await heldEvent(w, "Let go", [`${w.football}:1`]);
+    const kept = await heldEvent(w, "Kept", [`${w.football}:2`]);
+    const other = await w.event("Elsewhere");
+    assert.equal((await place(w, other, botanical)).status, 200);
+    for (const id of [gone.id, kept.id, other]) assert.equal((await w.publish(id)).status, 200);
+    const tier = async (id: string) => (await w.as(w.runner)("GET", `/events/${id}/tickets`)).body[0].id as string;
+    const book = async (id: string, ticketTypeId: string) => (await w.as(w.stranger)("POST", `/events/${id}/book`, { ticketTypeId, quantity: 1 })).status;
+    const [goneTier, keptTier] = [await tier(gone.id), await tier(kept.id)];
+    const first = (await row(gone.id)).publishedAt;
+
+    assert.equal((await host("archive")).status, 200);
+    assert.equal(await book(gone.id, goneTier), 404); // nobody books while it's archived
+    assert.equal((await release(w, gone.askId)).status, 200);
+    assert.equal((await host("restore")).status, 200);
+    assert.deepEqual([(await row(gone.id)).status, (await row(kept.id)).status, (await row(other)).status], ["draft", "published", "published"]);
+    assert.deepEqual((await row(gone.id)).publishedAt, first); // as Galaxy's unpublish keeps it
+    await waits(w, gone.id, true, "restored");
+    assert.equal(await book(gone.id, goneTier), 404);
+    assert.equal((await w.blocks(kept.askId)).length, 1);
+
+    // The venue closes meanwhile, its hold still standing.
+    assert.equal((await host("archive")).status, 200);
+    assert.equal((await venue("pause")).status, 200);
+    assert.equal((await host("restore")).status, 200);
+    assert.equal((await row(kept.id)).status, "draft");
+    assert.equal((await venue("resume")).status, 200);
+    assert.equal((await w.publish(kept.id)).status, 200);
+    assert.equal(await book(kept.id, keptTier), 201);
+
+    // Racing a release: never live with nothing held.
+    await t.db.delete(bookings).where(eq(bookings.eventId, kept.id));
+    assert.equal((await host("archive")).status, 200);
+    const [back, rel] = await Promise.all([host("restore"), release(w, kept.askId)]);
+    assert.equal(back.status, 200);
+    assert.equal((await row(kept.id)).status, rel.status === 200 ? "draft" : "published");
+  } finally {
+    await t.close();
+  }
+});
+
+test("archived, then suspended by staff, is archived still: for the venue and for the event's host", async () => {
+  const w = await world();
+  const { t } = w;
+  const suspended = (id: string, liftTo: "archived" | "live") => t.db.update(hosts).set({ status: "suspended", liftTo }).where(eq(hosts.id, id));
+  try {
+    const no = await w.event("Declined");
+    assert.equal((await w.answer((await w.ask(no, [`${w.box}:1`])).body.venueAsk.id, false)).status, 200);
+    await suspended(w.V, "live");
+    await waits(w, no, true, "suspended");
+    await suspended(w.V, "archived");
+    await waits(w, no, false, "archived, then suspended");
+    await t.db.update(hosts).set({ status: "live", liftTo: null }).where(eq(hosts.id, w.V));
+
+    const { id, askId } = await heldEvent(w, "Live");
+    assert.equal((await w.publish(id)).status, 200);
+    await suspended(w.H, "live");
+    assert.equal((await release(w, askId)).body.error, "published");
+    await suspended(w.H, "archived");
+    assert.equal((await w.as(w.venueAdmin)("GET", `/hosts/${w.V}/closing`)).body.busy, false);
+    assert.equal((await release(w, askId)).status, 200);
   } finally {
     await t.close();
   }

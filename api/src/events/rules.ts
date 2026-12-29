@@ -140,14 +140,19 @@ export const placeColumns = (place: Place | null) => ({
 const nameKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
 // Whether a place is the Orbit venue an event asked (API25), whatever the address says: by placeId when both have one,
 // else by name. `was`: the event's own place while it's bound there, as the venue may have changed its name or placeId
-// since. No distance rule: a neighbour in the same building is another place.
-type At = { venue: string | null; placeId: string | null };
+// since. Another city is another place whatever else matches: our own apps send no placeId, and two branches share a name.
+// No distance rule: a neighbour in the same building is another place.
+type At = Pick<Spot, "venue" | "city" | "placeId">;
 export function stillAt(to: Place | null, venue: At, was: At | null) {
-  if (!to) return false;
+  if (!to || !(same(to.city, venue.city) || (was && same(to.city, was.city)))) return false;
   if (to.placeId && to.placeId === was?.placeId) return true;
   if (to.placeId && venue.placeId) return to.placeId === venue.placeId;
   return [venue.venue, was?.venue].some((n) => !!n && nameKey(n) === nameKey(to.venue));
 }
+
+// What taking a published event back to draft writes: Galaxy's unpublish, and a host's restore (hosts/routes.ts). Nobody
+// holds a ticket, so a later publish starts afresh (EVENT17); publishedAt stays, as a republish keeps it.
+export const UNPUBLISHED = { status: "draft", movedAt: null, movedFrom: null } as const;
 
 type OnSale = { left: number | null; salesStartAt: string | null; salesEndAt: string | null };
 // Whether an event's ticket types (as TierCard) can be bought now: "free", one on sale has a seat; "later", the only
