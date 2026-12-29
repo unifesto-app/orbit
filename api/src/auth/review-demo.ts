@@ -1293,7 +1293,7 @@ export const SAMPLES: ReadonlyMap<string, Sample> = new Map<string, Sample>([
   ["GET /galaxy/people", peopleSample], // Users, Search, the person pickers
   ["GET /galaxy/people/:id", personSample], // User
   ["GET /galaxy/staff", staffSample], // Staff
-  ["GET /galaxy/staff/roles", staffRolesSample], // Staff, Role, Users, User's Give access
+  ["GET /galaxy/staff/roles", staffRolesSample], // Staff, Role, Invite
   ["GET /galaxy/staff/invites", staffInvitesSample], // Staff, Invite
   ["GET /galaxy/support", supportSample], // Support, Search
   ["GET /galaxy/support/:id", supportThreadSample], // Support thread
