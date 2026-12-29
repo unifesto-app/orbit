@@ -324,8 +324,8 @@ test("the list's soldDays: the last 10 India days, today last; cancels drop out;
   assert.deepEqual(rowOf(d.id).soldDays, new Array(10).fill(0));
 });
 
-test("loved: null until it's over and 10 love it, then how many of those checked in did and what they picked, totals only", async () => {
-  const a = await join(), lead = await join();
+test("loved: null until the door closes and 10 love it, then how many of those checked in did and what they picked, totals only", async () => {
+  const a = await join();
   const h = await start(a);
   const past = { startsAt: onDay(2), endsAt: onDay(1) };
   const e = await event(a, h, past);
@@ -363,16 +363,25 @@ test("loved: null until it's over and 10 love it, then how many of those checked
   await t.db.update(teamRoles).set({ endedAt: onDay(0) }).where(eq(teamRoles.userId, staff));
   assert.deepEqual(await loved(), { people: 11, of: 12, tags: { ...want.tags, value: 1 } });
 
-  // Its lead reads the same, while their seat lasts (3 hours past the end); link-only on a private host counts here too.
-  await t.db.insert(teamRoles).values({ hostId: h, eventId: e.id, role: "lead", contact: `+91${lead.p}`, userId: lead.me.id, addedBy: a.me.id, addedAt: onDay(1), acceptedAt: onDay(1), startedAt: onDay(1) });
-  await t.db.update(events).set({ visibility: "link", endsAt: new Date(t.now() - HOUR) }).where(eq(events.id, e.id));
-  await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, h));
-  assert.deepEqual(await loved(lead), { people: 11, of: 12, tags: { ...want.tags, value: 1 } });
+  // Another event the same person went to and loved leaves this one's numbers alone.
+  const other = await event(a, h, past);
+  await book(other.id, await type(other.id), onDay(3), { userId: twice, admitted: 1 });
+  await t.db.insert(eventLoves).values({ userId: twice, eventId: other.id, tags: ["place"] });
+  assert.deepEqual(await loved(), { people: 11, of: 12, tags: { ...want.tags, value: 1 } });
+  assert.equal(await loved(a, other.id), null);
 
-  // Not over yet (ending now is over), or cancelled: null whatever is stored.
-  await t.db.update(events).set({ endsAt: new Date(t.now() + 1) }).where(eq(events.id, e.id));
+  // Link-only, on a private host, counts here too.
+  await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, e.id));
+  await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, h));
+  assert.equal((await loved())?.people, 11);
+
+  // Over, but its door is still open: an undone check-in would show that one person's answer, so null until it closes.
+  const ends = (ago: number) => t.db.update(events).set({ endsAt: new Date(t.now() - ago) }).where(eq(events.id, e.id));
+  await ends(0);
   assert.equal(await loved(), null);
-  await t.db.update(events).set({ endsAt: new Date(t.now()) }).where(eq(events.id, e.id));
+  await ends(3 * HOUR);
+  assert.equal(await loved(), null);
+  await ends(3 * HOUR + 1);
   assert.equal((await loved())?.people, 11);
   await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, e.id));
   assert.equal(await loved(), null);

@@ -402,7 +402,8 @@ export type EventStats = {
   };
   waitlist?: { people: number; tickets: number }; // NB26: who's waiting and for how many in all; optional: APIs before it don't send it
   // API35: of the `of` accounts checked in, how many loved it, and how many of those picked each of LOVE_TAGS (all sent,
-  // 0 included; one person can pick several). Totals only, never who. Null until it's over and 10 love it; optional: older APIs
+  // 0 included; one person can pick several). Totals only, never who. Null until its door closes (3 hours after the end) and 10 love it, and
+  // on a cancelled event; optional: older APIs
   // don't send it.
   loved?: { people: number; of: number; tags: Record<LoveTag, number> } | null;
 };

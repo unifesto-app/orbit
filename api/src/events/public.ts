@@ -58,9 +58,9 @@ export const counts = (stamp: string) => sql`(${users.deletedAt} is null and not
 
 // An account whose love of an event counts, over `users` and `events`: it counts and isn't a review one, still has a confirmed
 // admitted booking for the event, and isn't on its host's team now. Also the host's own totals (events/stats.ts).
-export const canLove = (stamp: string) => sql`${counts(stamp)} and ${users.review} is null
+export const canLove = (stamp: string) => sql`(${counts(stamp)} and ${users.review} is null
         and exists (select 1 from ${bookings} where ${bookings.userId} = ${users.id} and ${bookings.eventId} = ${events.id} and ${bookings.status} = 'confirmed' and ${bookings.admitted} > 0)
-        and not exists (select 1 from ${teamRoles} where ${teamRoles.hostId} = ${events.hostId} and ${teamRoles.userId} = ${users.id} and ${teamRoles.endedAt} is null)`;
+        and not exists (select 1 from ${teamRoles} where ${teamRoles.hostId} = ${events.hostId} and ${teamRoles.userId} = ${users.id} and ${teamRoles.endedAt} is null))`;
 
 // The loves that count, a row each (user_id, event_id, host_id): on a published public event of a visible host that's over,
 // by an account whose love counts (canLove).
