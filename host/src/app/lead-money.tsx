@@ -1,10 +1,12 @@
 // An Event lead's Money (EVENT13, plan NB31; board LeadMoney, approved 8 Dec), from Money on their event's page: the
 // event's Earned, How it adds up (launch/lead.ts, the server's amounts only) and when its payout opens, which an Admin
-// requests. Never Request, the bank or the fee plan. From GET /events/:id/money (API1); until that's deployed it
-// answers 404, and the page shows its plain failed state.
+// requests. Never Request, the bank or the fee plan. Hide amounts is here too: a lead has no Money tab, so without it
+// they couldn't bring back amounts an Admin hid on this phone. From GET /events/:id/money (API1); until that's deployed
+// it answers 404, and the page shows its plain failed state.
 import type { EventMoney } from '@orbit/contract';
+import { useAmounts } from '@orbit/mobile/amounts';
 import { useLoad } from '@orbit/mobile/load';
-import { Figures, Header, layout, styles as ui } from '@orbit/mobile/parts';
+import { Amount, Figures, Header, layout, styles as ui } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -13,12 +15,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addsUp, leadSums, payoutLine } from '../launch/lead';
 import { api } from '../session';
-import { Section } from '../station/ui';
+import { HideAmounts, Section } from '../station/ui';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function LeadMoney() {
   const insets = useSafeAreaInsets();
+  const { said } = useAmounts();
   const { id } = useLocalSearchParams<{ id: string }>();
   const load = useLoad<EventMoney>(id ? `eventMoney|${id}` : null, () => api.authed<EventMoney>('GET', `/events/${id}/money`));
   const m = load.data;
@@ -36,6 +39,7 @@ export default function LeadMoney() {
         }}
       >
         <Header title="Money" onBack={back} />
+        <HideAmounts />
         {!m && !load.error ? (
           <Loading label="Loading the money" style={s.body}>
             <Skeleton width={160} height={52} />
@@ -45,32 +49,34 @@ export default function LeadMoney() {
           <Failed title="Couldn’t load this event’s money" onRetry={load.reload} />
         ) : (
           <>
-            <View style={s.hero} accessible accessibilityLabel={`${sums.earned} earned, ${m.eventTitle}`}>
-              <Text style={s.big}>{sums.earned}</Text>
+            <View style={s.hero} accessible accessibilityLabel={said(`${sums.earned} earned, ${m.eventTitle}`)}>
+              <Amount big style={s.big}>
+                {sums.earned}
+              </Amount>
               <Text style={s.heroSub}>{`Earned · ${m.eventTitle}`}</Text>
             </View>
 
             <Section title="How it adds up" />
             <View style={s.lines}>
               {sums.rows.map((r) => (
-                <View key={r.label} style={s.line} accessible accessibilityLabel={`${r.label}${r.note ? `, ${r.note}` : ''}, ${r.amount}`}>
+                <View key={r.label} style={s.line} accessible accessibilityLabel={said(`${r.label}${r.note ? `, ${r.note}` : ''}, ${r.amount}`)}>
                   <View style={s.text}>
                     <Text style={s.label}>{r.label}</Text>
                     {!!r.note && <Text style={s.note}>{r.note}</Text>}
                   </View>
-                  <Text style={[s.amount, r.off && s.muted]}>{r.amount}</Text>
+                  <Amount style={[s.amount, r.off && s.muted]}>{r.amount}</Amount>
                 </View>
               ))}
               <View style={s.total}>
                 <Text style={s.totalLabel}>Earned</Text>
-                <Text style={s.totalValue}>{sums.earned}</Text>
+                <Amount style={s.totalValue}>{sums.earned}</Amount>
               </View>
             </View>
 
             {opens && (
               <>
                 <Section title="Payout" />
-                <View style={[s.line, s.side]} accessible accessibilityLabel={`Payout, ${opens}, an Admin requests it, ${sums.earned}`}>
+                <View style={[s.line, s.side]} accessible accessibilityLabel={said(`Payout, ${opens}, an Admin requests it, ${sums.earned}`)}>
                   <View style={s.text}>
                     <View style={s.when}>
                       <View style={s.dot} />
@@ -80,7 +86,7 @@ export default function LeadMoney() {
                     </View>
                     <Text style={[s.note, s.indent]}>An Admin requests it</Text>
                   </View>
-                  <Text style={s.amount}>{sums.earned}</Text>
+                  <Amount style={s.amount}>{sums.earned}</Amount>
                 </View>
               </>
             )}

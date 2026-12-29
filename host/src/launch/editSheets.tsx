@@ -42,14 +42,15 @@ export function Group({ children, style }: { children: ReactNode; style?: object
   );
 }
 
-/** A row that opens something: its label, its value at the right (grey; "Add" in full colour when `add`), and a >. */
+/** A row that opens something: its label, its value at the right (grey; "Add" in full colour when `add`), and a >. Only
+ * the editor's, so a price in it is one being set: Hide amounts leaves it. */
 export function OpenRow({ label, value, add = false, onPress, expanded }: { label: string; value: string; add?: boolean; onPress?: () => void; expanded?: boolean }) {
   const shown = add && !value ? 'Add' : value;
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={`${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, pressed && s.pressed]}>
       <Text style={s.label}>{label}</Text>
       <Text style={[s.value, add && !value && s.add]} numberOfLines={1}>
-        <Figures>{shown}</Figures>
+        <Figures show>{shown}</Figures>
       </Text>
       {onPress && <Image source={CHEVRON} style={s.chevron} />}
     </Pressable>
@@ -659,18 +660,18 @@ export function TicketSheet({ ticket, team, fees, onClose, onSave, onRemove }: {
         {team && <SwitchRow label="Team ticket" on={teams} onChange={setTeams} />}
       </Group>
       {team && teams && <Text style={s.note}><Figures>{teamTicketLine(team)}</Figures></Text>}
-      {paise === null && <Text style={s.note}><Figures>A price is whole rupees, up to ₹10,00,000.</Figures></Text>}
+      {paise === null && <Text style={s.note}><Figures show>A price is whole rupees, up to ₹10,00,000.</Figures></Text>}
       {math && (
         <View style={s.math}>
           <View style={s.half}>
             <Text style={s.big}>{math.buyers}</Text>
             <Text style={s.mathLabel}>Buyers pay</Text>
-            <Text style={s.note}><Figures>{math.buyersMath}</Figures></Text>
+            <Text style={s.note}><Figures show>{math.buyersMath}</Figures></Text>
           </View>
           <View style={s.half}>
             <Text style={s.big}>{math.keep}</Text>
             <Text style={s.mathLabel}>You keep</Text>
-            <Text style={s.note}><Figures>{math.keepMath}</Figures></Text>
+            <Text style={s.note}><Figures show>{math.keepMath}</Figures></Text>
           </View>
         </View>
       )}

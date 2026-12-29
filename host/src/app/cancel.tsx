@@ -114,7 +114,7 @@ export default function Cancel() {
         />
       </View>
       {error && <FailedLine>{error}</FailedLine>}
-      <Wide label={busy ? 'Cancelling…' : cancelLabel(armedAt !== null, st.paid.backPaise)} onPress={() => void go()} disabled={!ok || busy} />
+      <Wide show label={busy ? 'Cancelling…' : cancelLabel(armedAt !== null, st.paid.backPaise)} onPress={() => void go()} disabled={!ok || busy} />
     </Sheet>
   );
 }
@@ -129,7 +129,7 @@ function Statement({ group }: { group: Group }) {
             <Text style={s.label}>{r.label}</Text>
             {!!r.note && (
               <Text style={s.note}>
-                <Figures>{r.note}</Figures>
+                <Figures show>{r.note}</Figures>
               </Text>
             )}
           </View>
