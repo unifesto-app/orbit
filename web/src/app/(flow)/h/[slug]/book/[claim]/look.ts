@@ -4,7 +4,7 @@ import { type Refusal, refusal, UNREACHED } from "../../../../../(home)/h/[slug]
 import type { Paid } from "../../../../checkout";
 import type { Said } from "../../../../event/[slug]/book/next";
 import { statusOf, verifyPaid } from "../../../../pay.ts";
-import { canLetGo, canPay, isClear, type Money, moneyOf, stateOf, tried } from "./slot.ts";
+import { BACK_CHANGED, canLetGo, canPay, isClear, type Money, moneyOf, notCancelled, stateOf, tried } from "./slot.ts";
 
 // What a hold's page asks the API, and in what order (WEB53): the slot, then its money, then an order. The Server Actions
 // (actions.ts) hand in `call`, null when nobody's signed in, so slot.test.ts runs every money case here on Node.
@@ -23,8 +23,9 @@ export async function mySlot(call: Call, hostId: string, claim: string): Promise
 export type Mine = { orderId: string; paid: boolean };
 /** The slot and its money, as one answer. `order`: what Pay opens, only when nothing was taken on any it knows of. `no`:
  * why there's none. `on`: the order that isn't clear. `tried`: what the last try at paying came to, when nothing was
- * taken. `back`: why money went back. `said` false: checkout said paid, but its signature didn't match. */
-export type Look = { slot: MySlot; money: Money; order?: PayOrder; no?: Refusal; on?: string; tried?: Said; back?: string; said?: boolean };
+ * taken. `back`: why money went back. `said` false: checkout said paid, but its signature didn't match.
+ * `cancelled`: the API took a cancel of theirs (WEB54). */
+export type Look = { slot: MySlot; money: Money; order?: PayOrder; no?: Refusal; on?: string; tried?: Said; back?: string; said?: boolean; cancelled?: boolean };
 export type Out = { out: true } | { gone: true } | null;
 type Asked = Awaited<ReturnType<typeof statusOf>>;
 
@@ -134,4 +135,30 @@ export async function letGo(call: Call, hostId: string, claim: string): Promise<
   const r = await call<null>("DELETE", `/venues/${hostId}/holds/${claim}`);
   if (!r) return { out: true };
   return r.ok || r.status === 404 ? { gone: true } : refusal(r.status, r.error);
+}
+
+/** Cancels a booked slot (WEB54), then where it stands: that is what's drawn, never the cancel's own answer, which can be
+ * lost, or come second to another tab's. Read first too, so nothing is sent for one that's over already, or when what
+ * comes back isn't what they agreed to (`backPaise`). `no`: why it's still booked. Past the cut-off it's sent all the
+ * same: the API's refusal says when that was. */
+export async function cancel(call: Call, hostId: string, claim: string, mine: Mine | null, backPaise: number): Promise<Look | Refusal | Out> {
+  const was = await mySlot(call, hostId, claim);
+  if (!was || !("slot" in was)) return was;
+  const { slot } = was;
+  const booked = stateOf(slot) === "booked";
+  const changed = booked && slot.cancelUntil !== null && (slot.paid?.backPaise ?? 0) !== backPaise;
+  const r = booked && !changed ? await call<{ refundPaise: number }>("POST", `/venues/${hostId}/holds/${claim}/cancel`) : undefined;
+  if (r === null) return { out: true };
+  const now = await look(call, hostId, claim, mine);
+  if (now && !("slot" in now)) return now;
+  if (r?.ok) {
+    if (now) return { ...now, cancelled: true };
+    // Done, but it can't be read: as the API's cancel leaves it. `on` keeps a payment still being followed.
+    const paid = slot.paid && { ...slot.paid, backPaise: 0, askedBackPaise: slot.paid.askedBackPaise + r.data.refundPaise };
+    return { slot: { ...slot, status: paid ? "refunded" : "released", qr: null, code: null, cancelUntil: null, paid }, money: "clear", on: mine?.orderId, cancelled: true };
+  }
+  const no = r ? notCancelled(r.status, r.error) : changed ? BACK_CHANGED : undefined;
+  if (!now) return no ?? null;
+  const state = stateOf(now.slot);
+  return state === "booked" || state === "in" ? { ...now, no } : now;
 }
