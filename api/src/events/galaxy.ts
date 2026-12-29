@@ -14,6 +14,7 @@ import { startNoticeJobs } from "../notifications.ts";
 import { latestAsk } from "../slots/asks.ts";
 import { cancelling, cancelRefused, sawOther, sendBack, tellHolders, toTeamEvent, toTicket } from "./routes.ts";
 import { kindColumns, UNPUBLISHED } from "./rules.ts";
+import { seriesOne } from "./series.ts";
 
 // Galaxy's Events (X1), for holders of Hosts: every host's events, one with its tickets, and staff's two moves on a
 // published one: back to draft while nobody has booked, or cancel with a reason (the host's own cancel, `cancelling`, paid
@@ -76,7 +77,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     const tiers = await db.select().from(ticketTypes).where(eq(ticketTypes.eventId, e.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
     const sold = await seatsTaken(db, tiers.map((t) => t.id));
     const [booked] = await db.select({ n: count() }).from(bookings).where(eq(bookings.eventId, e.id));
-    const { onlineLink: _private, ...event } = toTeamEvent(e, h.visibility, null, await latestAsk(db, e.id)); // for ticket holders only
+    const { onlineLink: _private, ...event } = toTeamEvent(e, h.visibility, null, await latestAsk(db, e.id), await seriesOne(db, e)); // for ticket holders only
     const out: StaffEvent = {
       event,
       host: { id: h.id, name: h.name, slug: h.slug },
@@ -153,8 +154,9 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
   });
 
   // POST /galaxy/events/:id/questions/:questionId/remove {reason}: a question Orbit shouldn't ask (EVENT18) goes, with every
-  // answer to it on a booking or an order (dropQuestion). Answers the event's questions; staff never read an answer.
-  // ponytail: this event only (a series' other dates keep theirs), and the host isn't told.
+  // answer to it on a booking or an order, from this event and every other date of its series (dropQuestion). Answers the
+  // event's questions; staff never read an answer. Logged once, with how many dates it came off.
+  // ponytail: the host isn't told.
   app.post("/galaxy/events/:id/questions/:questionId/remove", auth, eventsOnly, async (c) => {
     const b = await parse(c, StaffReason);
     if (!b) return invalid(c);
@@ -164,11 +166,11 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     if (await onHost(db, found.hostId, c.var.user, now())) return ownHost(c);
     const run = () => db.transaction(async (tx) => {
       const r = await dropQuestion(tx, id, c.req.param("questionId"));
-      if (r) await tx.insert(auditLog).values({ actorId: c.var.actor.id, action: "events.question", targetHost: found.hostId, reason: b.reason, data: { eventId: id, ask: r.question.ask }, at: at() });
+      if (r) await tx.insert(auditLog).values({ actorId: c.var.actor.id, action: "events.question", targetHost: found.hostId, reason: b.reason, data: { eventId: id, ask: r.ask, dates: r.dates, ...(r.seriesId && { seriesId: r.seriesId }) }, at: at() });
       return r;
     });
     const done = await run().catch((e) => (pgCode(e) === "40P01" ? run() : Promise.reject(e))); // a deadlock (dropQuestion): Postgres rolled it all back
-    return done ? c.json({ questions: done.event.questions }) : nothing(c);
+    return done ? c.json({ questions: done.questions }) : nothing(c);
   });
 
   // PATCH /galaxy/events/:id/details: what the category's page shows, the meetup's inRoom switch (start lock or not:

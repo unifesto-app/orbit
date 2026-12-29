@@ -6,7 +6,9 @@
 // - a pill for the refund asks that are the host's to answer, which opens their sheet (src/app/refund.tsx, EVENT11);
 // - Tickets sold: the running total since sales opened, its moments marked, or By day (the last 14); Sold a day alone
 //   without a total (one day, no sales, an API without moments);
+// - once its door has closed, the share of people who loved it and the reasons they picked (EVENT32), between Tickets and Money;
 // - Tickets per type, then Money (the Money tab) and Messages (src/app/messages.tsx).
+// Between them, Answers (src/app/answers.tsx, EVENT18) once a buyer has answered the host's questions.
 // From GET /events/:id, /events/:id/stats and /events/:id/tickets, /hosts/:id/money (this event's entry),
 // /hosts/:id/refund-requests?event= and /events/:id/announcements.
 // An Event lead's own event (EVENT13; board LeadEvent and EventMore role lead, approved 8 Dec) is where they land: their
@@ -14,7 +16,7 @@
 // own statement (src/app/lead-money.tsx, from GET /events/:id/money), no refund asks (the host's), and the Inbox circle.
 // A draft has no page yet: an Admin sent here (a venue's yes or no to its ask, src/notices.ts) goes on to its editor.
 // Until API1 is deployed a lead's reads answer 404: the page's failed state.
-import { type EventAnnouncements, type EventMoney, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, soldTotal, type TeamEvent, type TicketType } from '@orbit/contract';
+import { type EventAnnouncements, type EventAnswers, type EventMoney, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, soldTotal, type TeamEvent, type TicketType } from '@orbit/contract';
 import { useAmounts } from '@orbit/mobile/amounts';
 import { Bars, TotalChart } from '@orbit/mobile/charts';
 import { clock, dayLabel, plural, rupeesWhole, whole } from '@orbit/mobile/format';
@@ -35,6 +37,8 @@ import { InboxButton } from '../../inboxButton';
 import { PushAsk } from '../../push';
 import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticketRow, todayCount } from '../../launch/cancel';
 import { adminHosts, eventSeats, toEditor } from '../../launch/hosts';
+import { lovedView } from '../../launch/loved';
+import { answersLine } from '../../launch/questions';
 import { api, useSession } from '../../session';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
@@ -62,12 +66,19 @@ export default function EventPage() {
   const asks = useLoad<RefundAsk[]>(hostId ? `asks|${hostId}|${id}` : null, () => api.authed<RefundAsk[]>('GET', `/hosts/${hostId}/refund-requests?event=${id}`));
   const money = useHostMoney(hostId); // read again on focus by itself
   const own = useLoad<EventMoney>(lead && id ? `eventMoney|${id}` : null, () => api.authed<EventMoney>('GET', `/events/${id}/money`));
+  // The Answers row's line alone; the answers aren't kept here. Not in `all`: a failed read leaves the row as it
+  // was, nothing else. Not read where the event says it has no questions, stopped ones too; one that doesn't say is asked.
+  const told = useLoad<string>(e && e.questions?.length !== 0 ? `answers|${id}` : null, async () => {
+    const r = await api.authed<EventAnswers>('GET', `/events/${id}/answers`);
+    return r.ok ? { ok: true, data: answersLine(r.data) } : r;
+  });
   const [menu, setMenu] = useState(false);
 
   const all = [event, stats, tickets, notes, asks, own];
   const reloadAll = () => {
     for (const l of all) l.reload();
     money.reload();
+    told.reload();
   };
   // Back from Edit, Cancel or Messages, what changed shows; the first view is the load itself.
   const seen = useRef(false);
@@ -138,7 +149,7 @@ export default function EventPage() {
         ) : (
           <>
             {broken.length > 0 && (offline ? <NoSignal asOf={oldest} /> : <Failed title="Couldn’t load this event" line={oldest ? `As of ${clock(oldest)}` : ''} onRetry={retry} />)}
-            <Body e={e} st={st} tickets={tickets.data ?? []} asks={asks.data} entry={lead ? own.data : money.data?.events.find((m) => m.eventId === e.id)} notes={notes.data} now={now} lead={!!lead} />
+            <Body e={e} st={st} tickets={tickets.data ?? []} asks={asks.data} entry={lead ? own.data : money.data?.events.find((m) => m.eventId === e.id)} notes={notes.data} told={told.status === 404 ? null : told.data} now={now} lead={!!lead} />
           </>
         )}
       </ScrollView>
@@ -180,6 +191,7 @@ function Body({
   asks,
   entry,
   notes,
+  told,
   now,
   lead,
 }: {
@@ -189,6 +201,7 @@ function Body({
   asks: RefundAsk[] | null;
   entry: Pick<HostEventMoney, 'earningsPaise' | 'opensAt'> | null | undefined;
   notes: EventAnnouncements | null;
+  told: string | null;
   now: number;
   lead: boolean;
 }) {
@@ -206,6 +219,7 @@ function Body({
   const moneySub = entry ? `${rupeesWhole(entry.earningsPaise)} earned${opens ? ` · payout opens ${indiaDay(opens)}` : ''}` : '';
   const on = notes ? Object.values(notes.autoMessages).filter(Boolean).length : 0;
   const messagesSub = notes ? `${on} automatic on · ${notes.items.length} sent` : '';
+  const loved = lovedView(st.loved);
 
   return (
     <>
@@ -282,8 +296,35 @@ function Body({
         </>
       )}
 
+      {loved && (
+        <View style={s.loved}>
+          <View style={s.lovedHead} accessible accessibilityLabel={loved.spoken}>
+            <Text style={s.lovedShare}>{loved.share}</Text>
+            <Text style={s.sub}>
+              <Figures>{loved.words}</Figures>
+            </Text>
+          </View>
+          {loved.reasons.length > 0 && (
+            <View style={s.rows}>
+              {loved.reasons.map((r) => (
+                <View key={r.label} style={s.ticket} accessible accessibilityLabel={`${r.label}, picked by ${whole(r.count)}`}>
+                  <View style={s.rowText}>
+                    <Text style={s.rowTitle}>{r.label}</Text>
+                  </View>
+                  <View style={s.mini}>
+                    <View style={[s.fill, { width: `${r.share * 100}%` }]} />
+                  </View>
+                  <Text style={[s.value, s.lovedCount]}>{whole(r.count)}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
+
       <View style={[s.rows, s.more]}>
         <Opens title="Money" sub={moneySub} onPress={() => (lead ? router.push({ pathname: '/lead-money', params: { id: e.id } }) : router.dismissTo('/earnings'))} />
+        {!!told && <Opens title="Answers" sub={told} onPress={() => router.push({ pathname: '/answers', params: { id: e.id } })} />}
         <Opens title="Messages" sub={messagesSub} onPress={() => router.push({ pathname: '/messages', params: { id: e.id, title: e.title } })} />
       </View>
     </>
@@ -366,6 +407,10 @@ const s = StyleSheet.create({
   chartTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
   rows: { gap: layout.block },
   more: { marginTop: layout.section },
+  loved: { marginTop: layout.section, gap: layout.block },
+  lovedHead: { marginHorizontal: layout.side, gap: space.small },
+  lovedCount: { width: 48 }, // counts alone, so the reason gets the room
+  lovedShare: { ...figures, fontSize: 40, lineHeight: 40, letterSpacing: -1.2, color: color.text },
   ticket: { paddingHorizontal: layout.side, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16 },
   mini: { width: 72, height: 6, borderRadius: 3, backgroundColor: color.track, overflow: 'hidden' },
   value: { ...figures, width: 80, textAlign: 'right', fontSize: 16, lineHeight: 22, color: color.text },

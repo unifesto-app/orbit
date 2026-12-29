@@ -134,7 +134,8 @@ As built (Q1), for the clients:
 
 - Send `ask` with every answer. If the host has reworded the question since, the API answers 409 `answers`.
 - Event Partner and the Console send their own `id` for a new question, so a retried save doesn't add it twice.
-- Any order still holding answers locks a question, up to 2 days for one never paid. HQ's Remove covers one date of a series.
+- Any order still holding answers locks a question, up to 2 days for one never paid. HQ's Remove takes the question and its answers
+  off every date of a series, past and cancelled ones too (owner, 29 Dec).
 
 ## Build, after approval
 

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql, type SQLWrapper } from "drizzle-orm";
 import { type Answer, type Answers, type EditQuestions, type EventAnswers, isAsked, type Question, questionsFor, YES_NO } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { bookings, events, payments, users } from "./db/schema.ts";
+import { allDates } from "./events/series.ts";
 import type { Tx } from "./http.ts";
 import { cantAsk, objectionable } from "./words.ts";
 
@@ -82,21 +83,29 @@ export async function eventAnswers(db: Db, eventId: string, questions: Question[
   };
 }
 
-/** HQ takes a question off an event, with every answer to it (events/galaxy.ts): the event as it was, or null when it
- * doesn't ask that. The orders go first, before the event is held: money landing holds its order, then the event. Then
- * again under it, for one made in between.
+/** HQ takes a question off an event and every other date of its series, with every answer to it (events/galaxy.ts). Null
+ * when this date doesn't ask it. A series' dates share a question's id; a plain copy has it too, and isn't touched.
+ * The orders go first, before the dates are held (allDates): money landing holds its order, then the event. Then again
+ * under them, for one made in between. A date being added holds the series' row, so it's seen here or copied without it.
+ * A host's edit can take it off this date, or reword it, before the dates are held: it still goes from the others, as a
+ * question worth removing should, and `ask` is the words as held, or as first read when this date has lost it.
  * Money landing on an order made in that gap can still deadlock with this (40P01): the route tries again once, and the
  * webhook and the poller settle money that lost. */
 export async function dropQuestion(tx: Tx, eventId: string, id: string) {
   const has = (col: typeof payments.answers | typeof bookings.answers) => sql`${col} @> ${JSON.stringify([{ q: id }])}::jsonb`;
   const less = (col: typeof payments.answers | typeof bookings.answers) => sql`(select coalesce(jsonb_agg(a order by n), '[]'::jsonb) from jsonb_array_elements(${col}) with ordinality x(a, n) where a ->> 'q' <> ${id})`;
-  const orders = () => tx.update(payments).set({ answers: less(payments.answers) }).where(and(eq(payments.eventId, eventId), has(payments.answers)));
-  await orders();
-  const [e] = await tx.select().from(events).where(eq(events.id, eventId)).for("update");
-  const q = e?.questions.find((x) => x.id === id);
-  if (!e || !q) return null;
-  await orders();
-  await tx.update(bookings).set({ answers: less(bookings.answers) }).where(and(eq(bookings.eventId, eventId), has(bookings.answers)));
-  const [row] = await tx.update(events).set({ questions: e.questions.filter((x) => x.id !== id) }).where(eq(events.id, eventId)).returning();
-  return { event: row!, question: q };
+  const [e] = await tx.select().from(events).where(eq(events.id, eventId));
+  const read = e?.questions.find((x) => x.id === id);
+  if (!e || !read) return null;
+  const orders = (ids: SQLWrapper | string[]) => tx.update(payments).set({ answers: less(payments.answers) }).where(and(inArray(payments.eventId, ids), has(payments.answers)));
+  await orders(tx.select({ id: events.id }).from(events).where(e.seriesId ? eq(events.seriesId, e.seriesId) : eq(events.id, e.id)));
+  const dates = await allDates(tx, e);
+  const asking = dates.filter((d) => d.questions.some((x) => x.id === id));
+  if (!asking.length) return null; // no date asks it any more: another remove got here first
+  const ids = dates.map((d) => d.id);
+  await orders(ids);
+  await tx.update(bookings).set({ answers: less(bookings.answers) }).where(and(inArray(bookings.eventId, ids), has(bookings.answers)));
+  for (const d of asking) await tx.update(events).set({ questions: d.questions.filter((x) => x.id !== id) }).where(eq(events.id, d.id));
+  const held = dates.find((d) => d.id === e.id)!;
+  return { questions: held.questions.filter((x) => x.id !== id), ask: (held.questions.find((x) => x.id === id) ?? read).ask, dates: asking.length, seriesId: held.seriesId };
 }
