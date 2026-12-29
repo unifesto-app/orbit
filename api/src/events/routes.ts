@@ -914,10 +914,10 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
 
   // ---------- Series (EVENT16, plan F42 B14) ----------
 
-  // PUT /events/:id/repeat: a draft's repeat, weekly or monthly, until a date or for 2 to 52 dates, counted from its own
-  // day and hours (date 0). Its host's Admins only. Writes the draft's series, or changes it. Neither this nor DELETE
-  // touches a series with other dates: they're out, and this draft is one staff unpublished.
+  // Neither PUT nor DELETE repeat touches a series with other dates: they're out, and this draft is one staff unpublished.
   const seriesOut = (c: Context) => fail(c, 409, "seriesOut", "This date's series is already out, so its repeat can't change. Publish this date again on its own.");
+  // PUT /events/:id/repeat: a draft's repeat, weekly or monthly, until a date or for 2 to 52 dates, counted from its own
+  // day and hours (date 0). Its host's Admins only. Writes the draft's series, or changes it.
   app.put("/events/:id/repeat", auth, async (c) => {
     const b = await parse(c, Repeat);
     if (!b) return invalid(c);
@@ -1057,9 +1057,9 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
           done.push(r);
         }
         // "Add dates" carries the move on: the start's change, and the length of the date it was made from (always above
-        // 0, as each event's own is). A draft's series is set again at publish.
+        // 0, as each event's own is). A series' first publish sets both again.
         const edited = done[0]!.row!;
-        if (head.seriesId && head.status !== "draft" && (ds !== null || de !== null) && edited.startsAt && edited.endsAt)
+        if (head.seriesId && (ds !== null || de !== null) && edited.startsAt && edited.endsAt)
           await tx
             .update(eventSeries)
             .set({ shiftMs: sql`${eventSeries.shiftMs} + ${ds ?? 0}`, lengthMs: edited.endsAt.getTime() - edited.startsAt.getTime(), updatedAt: at() })
@@ -1082,13 +1082,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
 
   // GET /events/:id/rest: Cancel the rest's preview (RestPreview), for Admins: the dates POST /events/:id/cancel-rest would
   // cancel now, each with what goes back and the charge on it (cancelMoney, as the cancel works them out), and the totals
-  // that cancel checks (API27). Refused as that cancel would be.
+  // that cancel checks (API27). Refused as that cancel would be. A date staff sent back to draft isn't one of them.
   app.get("/events/:id/rest", auth, async (c) => {
     const got = await seatOn(c.req.param("id"), c.var.user.id, ADMIN_ONLY);
     if (!got) return nothing(c);
-    const dates = await db.select().from(events).where(restWhere(got.event, now())).orderBy(asc(events.startsAt), asc(events.id));
-    const no = restRefused(c, dates, got.event);
+    const rest = await db.select().from(events).where(restWhere(got.event, now())).orderBy(asc(events.startsAt), asc(events.id));
+    const no = restRefused(c, rest, got.event);
     if (no) return no;
+    const dates = rest.filter((d) => d.status !== "draft");
     const paid = await db.select().from(payments).where(and(inArray(payments.eventId, dates.map((d) => d.id)), eq(payments.status, "paid")));
     const asked = await refundsOf(db, paid.map((p) => p.id));
     const out: RestPreview = { dates: [], tickets: 0, backPaise: 0, chargePaise: 0 };
@@ -1120,17 +1121,18 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const run = () =>
       db.transaction(async (tx) => {
         const when = at();
-        const dates = await restOf(tx, got.event, when.getTime());
+        const rest = await restOf(tx, got.event, when.getTime());
         const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.event.hostId)); // share-locked by restOf
         if (!changeable(host!)) return closed(c);
         if (!(await adminSeat(tx, host!.id, userId))) return nothing(c);
         const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)); // locked by restOf
-        const no = restRefused(c, dates, cur!);
+        const no = restRefused(c, rest, cur!);
         if (no) return no;
+        const dates = rest.filter((d) => d.status !== "draft"); // one staff unpublished stays a draft, never booked
         const done = { rows: [] as Event[], back: [] as string[], jobs: [] as string[], backPaise: 0, chargePaise: 0, tickets: 0 };
         for (const d of dates) {
           const r = await cancelling(tx, d, userId, "host", b.reason, when);
-          // restOf gives dates that haven't ended or been cancelled, and a series' only draft is its first: can't happen.
+          // restOf gives dates that haven't ended or been cancelled, and drafts are out: can't happen.
           if ("error" in r) throw new Error(`cancel-rest: ${d.id} ${r.error}`);
           const [row] = await tx.update(events).set({ ...r.set, updatedAt: when }).where(eq(events.id, d.id)).returning();
           done.rows.push(row!);

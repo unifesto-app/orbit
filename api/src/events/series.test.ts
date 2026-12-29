@@ -539,3 +539,24 @@ test("a date staff unpublished from a series that's out: its repeat can't change
   assert.equal((await publish(a, last.id)).status, 200);
   assert.equal((await datesOf(s.seriesId)).length, 12);
 });
+
+test("a date staff unpublished: an edit of the rest from it carries on to Add dates, and Cancel the rest leaves it a draft", async () => {
+  const a = await join(), st = await join();
+  await t.db.insert(staffGrants).values({ userId: st.me.id, roleId: t.roles.hosts, addedBy: st.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  const s = await series(a, 14);
+  const was = await datesOf(s.seriesId);
+  assert.equal((await as(st)("POST", `/galaxy/events/${was[5]!.id}/unpublish`, { reason: "Checked with the host" })).status, 200);
+  const moved = await as(a)("PATCH", `/events/${was[5]!.id}/rest`, { startsAt: new Date(was[5]!.startsAt!.getTime() + HOUR).toISOString() });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  const [ser] = await t.db.select().from(eventSeries).where(eq(eventSeries.id, s.seriesId));
+  assert.deepEqual([ser!.shiftMs, ser!.lengthMs], [HOUR, HOUR]);
+
+  const live = [3, 4, 6, 7, 8, 9, 10, 11].map((k) => was[k]!.id);
+  const seen = await as(a)("GET", `/events/${was[3]!.id}/rest`);
+  assert.deepEqual(seen.body.dates.map((d: { id: string }) => d.id), live);
+  const r = await as(a)("POST", `/events/${was[3]!.id}/cancel-rest`, { reason: "Hall shut", dateIds: live });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual((await datesOf(s.seriesId)).map((e) => e.status), [...Array(3).fill("published"), "cancelled", "cancelled", "draft", ...Array(6).fill("cancelled")]);
+  // From the draft itself there's nothing to cancel.
+  assert.equal((await as(a)("POST", `/events/${was[5]!.id}/cancel-rest`, { reason: "Hall shut" })).body.error, "notNow");
+});
