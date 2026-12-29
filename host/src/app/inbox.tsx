@@ -8,6 +8,7 @@
 // (notices.ts pushHref): in Event Partner, on one of the account's own hosts, picked first so the tabs show it; the rest
 // stay here. Event Partner's board has no Settings pill: its Admins have Notifications in the Host tab (settingsPill).
 // ponytail: a ScrollView suits the first page of 30; a SectionList when more pages load.
+import { useAmounts } from '@orbit/mobile/amounts';
 import { ORB } from '@orbit/mobile/orbitSays';
 import { Header, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
 import { Failed, FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
@@ -87,6 +88,7 @@ export default function Inbox() {
 
 function MessageRow({ m }: { m: Message }) {
   const me = useSession()?.me;
+  const { seen, said } = useAmounts();
   const at = timeLabel(m.at);
   const look = rowLook(thisApp.word, m);
   const who = `${m.from} · ${look.word}`;
@@ -101,13 +103,13 @@ function MessageRow({ m }: { m: Message }) {
         else router.push(to.href as Href);
       }}
       accessibilityRole="button"
-      accessibilityLabel={`${m.read ? '' : 'New. '}${m.text}. ${who}. ${at}`}
+      accessibilityLabel={said(`${m.read ? '' : 'New. '}${m.text}. ${who}. ${at}`)}
       accessibilityHint={m.read ? undefined : 'Marks it read'}
       style={({ pressed }) => [styles.row, pressed && ui.pressed]}
     >
       <Picture of={look.picture} />
       <View style={styles.lines}>
-        <Text style={[styles.text, !m.read && styles.unread]}>{m.text}</Text>
+        <Text style={[styles.text, !m.read && styles.unread]}>{seen(m.text)}</Text>
         <Text style={styles.who} numberOfLines={1}>
           {who}
         </Text>

@@ -5,6 +5,7 @@
 // nothing, never filing a crew message as another app's.
 // Laid out as the Event Request's steps (request.tsx Frame): the back circle, the title, the box, Send at the foot.
 import { type MySupport, SUPPORT_BODY_MAX, type SupportApp } from '@orbit/contract';
+import { useAmounts } from '@orbit/mobile/amounts';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { color } from '@orbit/mobile/theme';
@@ -35,6 +36,7 @@ export default function Help() {
 
 function Conversation({ app }: { app: SupportApp }) {
   const me = useSession()?.me.id;
+  const { seen, voice } = useAmounts();
   const load = useLoad<MySupport>(me ? `support|${me}|${app}` : null, () => api.authed<MySupport>('GET', `/me/support?app=${app}`));
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -71,9 +73,10 @@ function Conversation({ app }: { app: SupportApp }) {
         <>
           <Section title="Your messages" />
           <Card>
-            {messages.map((m) => (
-              <Row key={m.id} label={m.body} note={m.from === 'person' ? 'You' : m.name && m.name !== 'Orbit' ? `${m.name} from Orbit` : 'Orbit'} />
-            ))}
+            {messages.map((m) => {
+              const from = m.from === 'person' ? 'You' : m.name && m.name !== 'Orbit' ? `${m.name} from Orbit` : 'Orbit';
+              return <Row key={m.id} label={seen(m.body)} note={from} spoken={voice(`${m.body}, ${from}`)} />;
+            })}
           </Card>
         </>
       )}

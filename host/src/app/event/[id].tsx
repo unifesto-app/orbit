@@ -15,12 +15,13 @@
 // A draft has no page yet: an Admin sent here (a venue's yes or no to its ask, src/notices.ts) goes on to its editor.
 // Until API1 is deployed a lead's reads answer 404: the page's failed state.
 import { type EventAnnouncements, type EventMoney, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, soldTotal, type TeamEvent, type TicketType } from '@orbit/contract';
+import { useAmounts } from '@orbit/mobile/amounts';
 import { Bars, TotalChart } from '@orbit/mobile/charts';
 import { clock, dayLabel, plural, rupeesWhole, whole } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { markOf } from '@orbit/mobile/mark';
-import { Figures, GraphCard, Header, layout, PagePill, Section, Segments, styles as ui } from '@orbit/mobile/parts';
+import { Amount, Figures, GraphCard, Header, layout, PagePill, Section, Segments, styles as ui } from '@orbit/mobile/parts';
 import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -191,6 +192,7 @@ function Body({
   now: number;
   lead: boolean;
 }) {
+  const { seen, said } = useAmounts();
   const sold = soldOf(st.types);
   const cap = capacityOf(st.types);
   const today = todayCount(st.days, now);
@@ -260,15 +262,15 @@ function Body({
             {st.types.map((t) => {
               const r = ticketRow(t, price.get(t.id));
               return (
-                <View key={t.id} style={s.ticket} accessible accessibilityLabel={`${t.name}, ${r.price ? `${r.price}, ` : ''}${r.value}`}>
+                <View key={t.id} style={s.ticket} accessible accessibilityLabel={said(`${t.name}, ${r.price ? `${r.price}, ` : ''}${r.value}`)}>
                   <View style={s.rowText}>
                     <Text style={s.rowTitle} numberOfLines={1}>
-                      {t.name}
+                      {seen(t.name)}
                     </Text>
                     {!!r.price && (
-                      <Text style={s.sub} numberOfLines={1}>
-                        <Figures>{r.price}</Figures>
-                      </Text>
+                      <Amount style={s.sub} numberOfLines={1}>
+                        {r.price}
+                      </Amount>
                     )}
                   </View>
                   <View style={s.mini}>{r.share !== null && <View style={[s.fill, { width: `${r.share * 100}%` }]} />}</View>
@@ -304,14 +306,15 @@ function You({ id, name }: { id: string; name: string | null }) {
 
 // A row that opens a page: its title, its line in figures, and a >.
 function Opens({ title, sub, onPress }: { title: string; sub: string; onPress: () => void }) {
+  const { said } = useAmounts();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={sub ? `${title}, ${sub}` : title} style={({ pressed }) => [s.row, pressed && ui.pressed]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={said(sub ? `${title}, ${sub}` : title)} style={({ pressed }) => [s.row, pressed && ui.pressed]}>
       <View style={s.rowText}>
         <Text style={s.rowTitle}>{title}</Text>
         {!!sub && (
-          <Text style={s.sub} numberOfLines={1}>
-            <Figures>{sub}</Figures>
-          </Text>
+          <Amount style={s.sub} numberOfLines={1}>
+            {sub}
+          </Amount>
         )}
       </View>
       <Image source={CHEVRON} style={s.chevron} />

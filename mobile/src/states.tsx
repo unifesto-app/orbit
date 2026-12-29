@@ -6,6 +6,7 @@ import { functional } from '@orbit/tokens';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { AccessibilityInfo, Animated, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
+import { useAmounts } from './amounts';
 import { clock } from './format';
 import { Glass, useAccessibility } from './glass';
 import { Figures, layout } from './parts';
@@ -51,7 +52,7 @@ export function Loading({ label, children, style }: { label: string; children: R
 
 // The board's nudge: an amber dot, a title and its line, and Try again when there's something to try.
 function Notice({ title, line, onRetry }: { title: string; line?: string; onRetry?: () => void }) {
-  useSay(line ? `${title}. ${line}` : title);
+  useSay(useAmounts().said(line ? `${title}. ${line}` : title));
   return (
     <View style={s.notice}>
       <View style={s.dot} />

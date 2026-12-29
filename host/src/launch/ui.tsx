@@ -9,7 +9,6 @@ import { router } from 'expo-router';
 import { Children, Fragment, type ReactNode } from 'react';
 import { Image, type ImageSourcePropType, Pressable, type StyleProp, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native';
 
-import { figParts } from '../figs';
 import { useSession } from '../session';
 import { adminHosts, type Host } from './host';
 
@@ -22,13 +21,6 @@ const EXTERNAL = require('../../assets/tabs/external.png');
 const VERIFIED = require('../../assets/tabs/verified.png');
 const CARET = require('../../assets/tabs/caret.png');
 const GLOW = require('../../assets/tabs/glow.png');
-
-/**
- * A short line's numbers in Inverter (owner, 16 Dec 2026), its words as they were: each number figParts finds (an amount,
- * a time, "3%", "3:4") becomes a `figures` span nested in the line's own Text. Printed text unchanged. Never give it a
- * name or other typed text.
- */
-export const nums = (line: string) => figParts(line).map((x, i) => (i % 2 ? <Text key={i} style={figures}>{x}</Text> : x));
 
 /** The host's colour from the top of the screen, fading into the page by 320pt: a wash behind the page, never text. */
 export function Glow({ tint }: { tint: string }) {

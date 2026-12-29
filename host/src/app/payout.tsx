@@ -9,9 +9,9 @@
 // ask with no answer is looked for in the money read again, never sent again by itself; every ask carries its key
 // (src/money.ts askKey, API33), so one sent again from a sheet opened anew is a repeat if the first landed, and a
 // repeat says so instead of On its way. What it shows is
-// src/money.ts's payoutView. Orbit transfers it by hand and sends the UTR. Admins only.
+// src/money.ts's payoutView, its amounts always shown (Hide amounts is for the pages, not for what's being asked). Orbit transfers it by hand and sends the UTR. Admins only.
 import { type HostAgreement, type HostMoney, isRepeat, type PayoutAsked } from '@orbit/contract';
-import { Figures, PagePill, Wide } from '@orbit/mobile/parts';
+import { Amount, Figures, PagePill, Wide } from '@orbit/mobile/parts';
 import { Failed, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -135,15 +135,17 @@ export default function Payout() {
             />
           </View>
           <Text style={st.under}>
-            <Figures>{`Up to ${rupees(v.available)}`}</Figures>
+            <Figures show>{`Up to ${rupees(v.available)}`}</Figures>
           </Text>
         </View>
       ) : (
         <View style={st.head}>
           <View style={st.grow}>
-            <Text style={st.big}>{v.big}</Text>
+            <Amount big show style={st.big}>
+              {v.big}
+            </Amount>
             <Text style={st.under}>
-              <Figures>{v.under}</Figures>
+              <Figures show>{v.under}</Figures>
             </Text>
           </View>
           {v.change && (
@@ -166,10 +168,10 @@ export default function Payout() {
               <PagePill label={r.sign} onPress={() => router.replace({ pathname: '/agreement', params: { hostId } })} />
             ) : (
               <View style={st.end}>
-                <Text style={st.value}>{r.words ? r.value : <Figures>{r.value ?? ''}</Figures>}</Text>
+                <Text style={st.value}>{r.words ? r.value : <Figures show>{r.value ?? ''}</Figures>}</Text>
                 {r.note && (
                   <Text style={st.note}>
-                    <Figures>{r.note}</Figures>
+                    <Figures show>{r.note}</Figures>
                   </Text>
                 )}
               </View>
@@ -181,7 +183,7 @@ export default function Payout() {
       {sent !== null ? (
         <Wide label="Done" onPress={close} />
       ) : (
-        <Wide label={v.label} disabled={v.disabled} onPress={() => void send()} />
+        <Wide show label={v.label} disabled={v.disabled} onPress={() => void send()} />
       )}
     </Sheet>
   );
