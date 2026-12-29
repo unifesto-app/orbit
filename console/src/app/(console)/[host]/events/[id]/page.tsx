@@ -1,9 +1,9 @@
-import type { EventMoney, EventStats, HostMoney, RefundAsk } from "@orbit/contract";
+import { type EventMoney, type EventStats, type HostMoney, type RefundAsk, soldTotal } from "@orbit/contract";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call } from "../../../../../api";
-import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, repeatsOf, soldBars, soldTotal, tiles, whenLine, whereLines } from "../../../../../event";
+import { eventLink, leadPayout, moneyRows, PAGE_ROLES, payoutLine, repeatsOf, soldBars, tiles, whenLine, whereLines } from "../../../../../event";
 import { waiting } from "../../../../../home";
 import ui from "../../../../ui.module.css";
 import { Figs } from "../../figs";

@@ -19,6 +19,7 @@ export * from "./audit.ts";
 export * from "./slots.ts";
 export * from "./week.ts";
 export * from "./venueAsk.ts";
+export * from "./soldTotal.ts";
 export * from "./user.ts";
 export * from "./pm.ts";
 export * from "./visit.ts";

@@ -2,7 +2,7 @@ import { type AnalyticsStats, type DashboardStats, hasPage } from '@orbit/contra
 import { BANDS, Bars, Gauge, HeatGrid, LineChart } from '@orbit/mobile/charts';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
-import { ChangePill, Figures, GraphCard, Header, MEDIUM, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
+import { ChangePill, Figures, GraphCard, Header, MEDIUM, Pill, Section, Segments, layout, styles as ui } from '@orbit/mobile/parts';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -126,23 +126,7 @@ function GraphBlock({ graph }: { graph: Graph }) {
         <View style={s.graphHead}>
           <Text style={s.graphTitle}>{graph.title}</Text>
           {week ? (
-            <View style={s.toggle} accessibilityRole="radiogroup" accessibilityLabel="Range">
-              {(['Week', 'Month'] as const).map((r) => {
-                const on = (r === 'Week') === weekOn;
-                return (
-                  <Pressable
-                    key={r}
-                    onPress={() => setWeekOn(r === 'Week')}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: on }}
-                    hitSlop={{ top: 8, bottom: 8 }}
-                    style={[s.range, on && s.rangeOn]}
-                  >
-                    <Text style={[s.rangeText, on && s.rangeTextOn]}>{r}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <Segments label="Range" options={['Week', 'Month']} value={weekOn ? 'Week' : 'Month'} onChange={(r) => setWeekOn(r === 'Week')} />
           ) : !right ? null : 'text' in right ? (
             <Text style={s.sub}>
               <Figures>{right.text}</Figures>
@@ -280,11 +264,6 @@ const s = StyleSheet.create({
   graphRight: { flexDirection: 'row', alignItems: 'center', gap: space.small },
   graphValue: { ...figures, fontSize: 16, lineHeight: 22, color: color.text },
   gaugeNote: { marginTop: 16, marginHorizontal: layout.side },
-  toggle: { padding: 3, borderWidth: 1, borderColor: color.border, borderRadius: 999, flexDirection: 'row' },
-  range: { paddingVertical: 4, paddingHorizontal: 14, borderRadius: 999 },
-  rangeOn: { backgroundColor: stoneAt(0.12) },
-  rangeText: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
-  rangeTextOn: { fontFamily: font.label, color: color.text },
   platforms: { marginTop: layout.block, marginHorizontal: layout.side, gap: 16 },
   split: { height: 6, flexDirection: 'row', gap: 4 },
   splitPart: { flexBasis: 0, borderRadius: 3 },
