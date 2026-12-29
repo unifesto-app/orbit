@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { CLIP_WHY, type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPerson, typedClip } from "@orbit/contract";
+import { CLIP_WHY, type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPerson, saveRoles, typedClip } from "@orbit/contract";
 import { galaxy } from "../../api";
 import { languagesBody } from "./events/languages";
 
@@ -251,22 +251,14 @@ export async function setEventActs(_: Done, f: FormData) {
 
 // ─── Staff ───
 // What Change roles showed as changing: the grants to end and the roles to add, never the whole set, so a role someone
-// else gave meanwhile isn't ended. Ends go first, so a save that stops halfway never leaves someone with more than was
-// meant; the page then reads again and the panel shows only what's left.
+// else gave meanwhile isn't ended. A save that stops halfway reads the page again and the panel shows only what's left.
 export async function changeRoles(_: Done, f: FormData): Promise<Done> {
   const add = list(f, "add", isId), end = list(f, "end", isId);
   if (!add || !end) return BROKEN;
   if (!add.length && !end.length) return { error: "Tick or untick a role first." };
-  const reason = text(f, "reason");
-  for (const id of end) {
-    const r = await galaxy("DELETE", `/galaxy/staff/grants/${encodeURIComponent(id)}`, { reason });
-    if (r.ok || r.error.error === "notOpen") continue; // ended already is done
-    refresh();
-    return { error: r.error.message };
-  }
-  const r = add.length ? await galaxy("POST", "/galaxy/staff/grants", { userId: text(f, "userId"), roleIds: add, reason }) : null;
-  refresh();
-  return r && !r.ok ? { error: r.error.message } : { ok: Date.now() };
+  const { error } = await saveRoles(galaxy, text(f, "userId"), add, end, text(f, "reason"));
+  refresh(); // refused too: some of it may have landed, or someone else changed them first
+  return error ? { error: error.message } : { ok: Date.now() };
 }
 // Roles are the platform owner's to make, edit and retire; the API refuses anyone else.
 const role = (f: FormData) => ({ name: text(f, "name"), permissions: f.getAll("permission").map(String), reason: text(f, "reason") });

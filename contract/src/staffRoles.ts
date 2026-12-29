@@ -1,5 +1,6 @@
 import { pageGroups } from "./hqNav.ts";
 import type { StaffGrant, StaffRole } from "./roles.ts";
+import type { ApiError } from "./user.ts";
 
 // Staff access as HQ web's Staff page and the HQ app's show and change it (HQ50): each person once with their roles, and
 // one save of what was ticked and unticked. Pure, so both say the same thing; the rules are the API's (api/src/roles).
@@ -39,6 +40,14 @@ export function staffPeople(grants: readonly StaffGrant[]): StaffMember[] {
 export const tickedRoles = (theirs: readonly StaffGrant[], chosen: Readonly<Record<string, boolean>>) =>
   [...new Set([...theirs.map((g) => g.role.id), ...Object.keys(chosen)])].filter((id) => chosen[id] ?? true);
 
+/** The choices after a tick: one put back to what they hold is dropped, not kept, so that role follows whatever someone
+ * else does to it meanwhile. */
+export const chooseRole = (theirs: readonly StaffGrant[], chosen: Readonly<Record<string, boolean>>, id: string, on: boolean) => {
+  const next = { ...chosen, [id]: on };
+  if (on === theirs.some((g) => g.role.id === id)) delete next[id];
+  return next;
+};
+
 export type RoleChanges = { add: StaffRole[]; end: StaffGrant[] };
 
 /** What a save would change, from their open grants, waiting ones too (unticking one cancels it), and the ticks. Only a
@@ -51,22 +60,50 @@ export const roleChanges = (theirs: readonly StaffGrant[], ticked: readonly stri
 const names = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
 
 /** What saving will do and who is told, as the API does it: the platform owner's adds start at once, anyone else's wait
- * for a second holder of Staff; an end or a cancel is at once and tells the person too. '' when nothing changes. */
-export function roleChangeLine({ name, add, end, owner }: RoleChanges & { name: string | null; owner: boolean }) {
+ * for a second holder of Staff; an end or a cancel is at once and tells the person too. Ending their last started role
+ * with Staff cancels what they added that's still waiting (dropAddsOf in api/src/roles/routes.ts); a role added with it
+ * in the same save doesn't keep them, as the ends go first. `grants`: everyone's. '' when nothing changes. */
+export function roleChangeLine({ who, grants, add, end, owner }: RoleChanges & { who: Pick<StaffMember, "userId" | "name">; grants: readonly StaffGrant[]; owner: boolean }) {
+  if (!add.length && !end.length) return "";
   const s = (xs: readonly unknown[]) => (xs.length === 1 ? "s" : "");
+  const first = who.name?.trim().split(/\s+/)[0];
   const adds = add.map((r) => r.name);
   const ends = end.filter((g) => g.status === "active").map((g) => g.role.name);
   const cancels = end.filter((g) => g.status !== "active").map((g) => g.role.name);
-  if (!add.length && !end.length) return "";
   const starting = adds.length ? `${names(adds)} start${s(adds)}` : "";
   const ending = ends.length ? `${names(ends)} end${s(ends)}` : "";
-  const told = end.length ? `${name?.trim().split(/\s+/)[0] || "They"} and everyone with Staff get the reason by email.` : "Everyone with Staff gets the reason by email.";
+  const givesStaff = (g: StaffGrant) => g.userId === who.userId && g.status === "active" && g.role.permissions.includes("staff");
+  const losesStaff = end.some(givesStaff) && !grants.some((g) => givesStaff(g) && !end.some((e) => e.id === g.id));
+  const dropped = losesStaff ? grants.filter((g) => g.addedBy === who.userId && g.status !== "active").length : 0;
   return [
     starting && !owner && `${starting} once someone else with Staff confirms ${adds.length === 1 ? "it" : "them"}.`,
     (ending || (starting && owner)) && `${[owner && starting, ending].filter(Boolean).join(" and ")} at once.`,
     cancels.length > 0 && `${names(cancels)} won’t start.`,
-    told,
+    dropped === 1 && `The role ${first ?? "they"} added that’s still waiting is cancelled.`,
+    dropped > 1 && `The ${dropped} roles ${first ?? "they"} added that are still waiting are cancelled.`,
+    end.length ? `${first ?? "They"} and everyone with Staff get the reason by email.` : "Everyone with Staff gets the reason by email.",
   ]
     .filter(Boolean)
     .join(" ");
+}
+
+/** POST /galaxy/staff/grants's answer: each new grant, started or waiting. */
+export type Granted = { id: string; roleId: string; status: "active" | "waitingConfirm" };
+type Send = <T>(method: "POST" | "DELETE", path: string, body: unknown) => Promise<{ ok: true; data: T } | { ok: false; error: ApiError }>;
+
+/** Change roles' save, by ids, all with one reason: the ends one by one, then the adds together, so a save that stops
+ * halfway never leaves someone with more than was meant. One already ended (`notOpen`) is done; any other refusal stops
+ * it and is `error`. Answers what landed, and `stale` when a refusal says the roles shown aren't how they are now. */
+export async function saveRoles(send: Send, userId: string, add: readonly string[], end: readonly string[], reason: string) {
+  const done: { ended: string[]; given: Granted[]; stale: boolean; error: ApiError | null } = { ended: [], given: [], stale: false, error: null };
+  for (const id of end) {
+    const r = await send("DELETE", `/galaxy/staff/grants/${encodeURIComponent(id)}`, { reason });
+    if (!r.ok && r.error.error !== "notOpen") return { ...done, error: r.error };
+    if (!r.ok) done.stale = true;
+    done.ended.push(id);
+  }
+  if (!add.length) return done;
+  const r = await send<Granted[]>("POST", "/galaxy/staff/grants", { userId, roleIds: add, reason });
+  if (r.ok) return { ...done, given: r.data };
+  return { ...done, error: r.error, stale: done.stale || r.error.error === "hasRole" || r.error.error === "noRole" };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { roleChangeLine, roleChanges, rolePages, type StaffGrant, type StaffMember, staffPeople, type StaffRole, tickedRoles } from "@orbit/contract";
+import { chooseRole, roleChangeLine, roleChanges, rolePages, type StaffGrant, type StaffMember, staffPeople, type StaffRole, tickedRoles } from "@orbit/contract";
 import { useState } from "react";
 import { Badge, day, ui } from "../../ui";
 import { Panel } from "../act";
@@ -51,13 +51,14 @@ export function People({ grants, roles, self, owner }: { grants: StaffGrant[]; r
           </tbody>
         </table>
       )}
-      {who && <ChangeRoles key={who.userId} who={who} theirs={grants.filter((g) => g.userId === who.userId)} roles={roles} owner={owner} onClose={() => setWho(null)} />}
+      {who && <ChangeRoles key={who.userId} who={who} grants={grants} roles={roles} owner={owner} onClose={() => setWho(null)} />}
     </>
   );
 }
 
-function ChangeRoles({ who, theirs, roles, owner, onClose }: { who: Who; theirs: StaffGrant[]; roles: StaffRole[]; owner: boolean; onClose: () => void }) {
+function ChangeRoles({ who, grants, roles, owner, onClose }: { who: Who; grants: StaffGrant[]; roles: StaffRole[]; owner: boolean; onClose: () => void }) {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const theirs = grants.filter((g) => g.userId === who.userId);
   const ticked = tickedRoles(theirs, chosen);
   const { add, end } = roleChanges(theirs, ticked, roles);
   const side = (r: StaffRole) => {
@@ -73,7 +74,7 @@ function ChangeRoles({ who, theirs, roles, owner, onClose }: { who: Who; theirs:
       label="Save roles"
       action={changeRoles}
       ready={add.length + end.length > 0}
-      line={roleChangeLine({ name: who.name, add, end, owner })}
+      line={roleChangeLine({ who, grants, add, end, owner })}
       reasonBelow
       onClose={onClose}
     >
@@ -82,7 +83,7 @@ function ChangeRoles({ who, theirs, roles, owner, onClose }: { who: Who; theirs:
       <input type="hidden" name="end" value={JSON.stringify(end.map((g) => g.id))} />
       <TickRows title="Roles" quiet>
         {roles.map((r) => (
-          <TickRow key={r.id} title={r.name} sub={rolePages(r.permissions)} side={side(r)} checked={ticked.includes(r.id)} onChange={(e) => setChosen({ ...chosen, [r.id]: e.target.checked })} />
+          <TickRow key={r.id} title={r.name} sub={rolePages(r.permissions)} side={side(r)} checked={ticked.includes(r.id)} onChange={(e) => setChosen(chooseRole(theirs, chosen, r.id, e.target.checked))} />
         ))}
       </TickRows>
     </Panel>

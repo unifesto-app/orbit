@@ -3,9 +3,10 @@
 // after a role is saved on the role screen, as Galaxy's page reads again after a write; a sent invite comes back as its
 // row (staff.ts onStaffSaved), with no read. A tap on a waiting role offers what the API allows them (staff.ts): Confirm
 // and Cancel access, with a reason (POST /galaxy/staff/grants/:id/confirm, DELETE /galaxy/staff/grants/:id). A tap on a
-// person opens Change roles, which adds and ends in one save (staff.ts saveRoles). An open invite offers Withdraw (POST …/invites/:id/withdraw), and for a phone Share
+// person opens Change roles, which adds and ends in one save (contract's saveRoles); if that
+// finds the roles aren't how the list has them, the lists are read again. An open invite offers Withdraw (POST …/invites/:id/withdraw), and for a phone Share
 // link. Roles open the role editor for the platform owner only.
-import { type ApiError, ONBOARDING_LINK, roleChangeLine, roleChanges, rolePages, type StaffGrant, type StaffInvite, type StaffMember, type StaffRole, tickedRoles } from '@orbit/contract';
+import { type ApiError, chooseRole, ONBOARDING_LINK, roleChangeLine, roleChanges, rolePages, saveRoles, type StaffGrant, type StaffInvite, type StaffMember, type StaffRole, tickedRoles } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, Pill, Section, styles as ui } from '@orbit/mobile/parts';
@@ -34,7 +35,6 @@ import {
   onStaffSaved,
   people,
   roleRow,
-  saveRoles,
   type StaffLists,
 } from '../../../../staff';
 import { Empty, Failed, Loading } from '../../../../states';
@@ -189,16 +189,18 @@ function Staff() {
         <ChangeRoles
           key={member.userId}
           member={member}
-          theirs={lists.grants.filter((g) => g.userId === member.userId)}
+          grants={lists.grants}
           roles={lists.roles}
           owner={owner}
           onClose={close}
-          onSave={(changes, reason) =>
-            saveRoles(api.authed, member.userId, changes, reason, {
-              ended: (id) => change((l) => afterEnd(l, id)),
-              given: (made) => change((l) => afterGrant(l, made, member, self, Date.now())),
-            })
-          }
+          onSave={async ({ add, end }, reason) => {
+            const r = await saveRoles(api.authed, member.userId, add.map((x) => x.id), end.map((g) => g.id), reason);
+            change((l) => afterGrant(r.ended.reduce(afterEnd, l), r.given, member, self, Date.now()));
+            // What landed shows at once. Stale: someone else changed them too, so this once the lists are read again, the
+            // sheet staying up over them if it was refused.
+            if (r.stale) reload();
+            return r.error;
+          }}
         />
       )}
       {invite && (
@@ -267,20 +269,21 @@ function People({ waiting, members, onPick }: ReturnType<typeof people> & { onPi
 // moved on, and it shows only what's left.
 function ChangeRoles({
   member,
-  theirs,
+  grants,
   roles,
   owner,
   onClose,
   onSave,
 }: {
   member: StaffMember;
-  theirs: StaffGrant[];
+  grants: StaffGrant[]; // everyone's
   roles: StaffRole[];
   owner: boolean;
   onClose: () => void;
   onSave: (changes: ReturnType<typeof roleChanges>, reason: string) => Promise<ApiError | null>;
 }) {
   const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const theirs = grants.filter((g) => g.userId === member.userId);
   const ticked = tickedRoles(theirs, chosen);
   const changes = roleChanges(theirs, ticked, roles);
   return (
@@ -292,7 +295,7 @@ function ChangeRoles({
       confirm="Save roles"
       ready={changes.add.length + changes.end.length > 0}
       onConfirm={(reason) => onSave(changes, reason)}
-      under={roleChangeLine({ name: member.name, owner, ...changes })}
+      under={roleChangeLine({ who: member, grants, owner, ...changes })}
       minHeight={52}
       shrink
     >
@@ -311,7 +314,7 @@ function ChangeRoles({
                 right={!!word && <Text style={[s.word, word === 'Adding' && s.adding, word === 'Taking away' && s.ending]}>{word}</Text>}
                 checked={on}
                 chevron={false}
-                onPress={() => setChosen({ ...chosen, [r.id]: !on })}
+                onPress={() => setChosen(chooseRole(theirs, chosen, r.id, !on))}
               />
             </Fragment>
           );

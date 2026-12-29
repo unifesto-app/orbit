@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { ApiError, Staff, StaffGrant, StaffInvite, StaffRole } from '@orbit/contract';
+import type { Staff, StaffGrant, StaffInvite, StaffRole } from '@orbit/contract';
 
 import {
   afterConfirm,
@@ -25,7 +25,6 @@ import {
   roleBody,
   roleMissing,
   roleTold,
-  saveRoles,
   staffPapers,
   toggle,
 } from './staff.ts';
@@ -123,32 +122,6 @@ test('People: the roles waiting, with Confirm where it’s yours to give; then e
       ['Priya Menon', 'Support, Money waiting', false],
     ],
   );
-});
-
-test('Change roles ends first, then adds; one already ended is done, any other refusal stops it', async () => {
-  const run = async (refuse: Record<string, string>) => {
-    const sent: unknown[] = [];
-    const told: string[] = [];
-    const send = async (method: string, path: string, body: unknown) => {
-      sent.push([method, path, body]);
-      const error = refuse[path];
-      return error ? { ok: false as const, error: { error, message: error } as ApiError } : { ok: true as const, data: [{ id: 'n1', roleId: 'r2', status: 'waitingConfirm' }] as never };
-    };
-    const changes = { add: [role('r2', 'Money')], end: [grant(), grant({ id: 'g2' })] };
-    const e = await saveRoles(send, 'u1', changes, 'Moved', { ended: (id) => told.push(id), given: (made) => told.push(...made.map((m) => m.id)) });
-    return { sent, told, e: e?.error ?? null };
-  };
-  const all = await run({});
-  assert.deepEqual(all.sent, [
-    ['DELETE', '/galaxy/staff/grants/g1', { reason: 'Moved' }],
-    ['DELETE', '/galaxy/staff/grants/g2', { reason: 'Moved' }],
-    ['POST', '/galaxy/staff/grants', { userId: 'u1', roleIds: ['r2'], reason: 'Moved' }],
-  ]);
-  assert.deepEqual([all.told, all.e], [['g1', 'g2', 'n1'], null]);
-  assert.deepEqual((await run({ '/galaxy/staff/grants/g1': 'notOpen' })).told, ['g1', 'g2', 'n1']);
-  const stopped = await run({ '/galaxy/staff/grants/g2': 'forbidden' });
-  assert.deepEqual([stopped.sent.length, stopped.told, stopped.e], [2, ['g1'], 'forbidden']);
-  assert.deepEqual(await run({ '/galaxy/staff/grants': 'hasRole' }).then((r) => [r.told, r.e]), [['g1', 'g2'], 'hasRole']);
 });
 
 test('a grant given joins the lists as the API would list it', () => {

@@ -4,12 +4,11 @@
 // nor is its person (confirmRule); Cancel and Change roles for anyone but its person (endRule, addRule); Withdraw, while
 // the invite is open, for anyone but the person it's for (withdrawRule). The page's guard already asks for Staff.
 import {
-  type ApiError,
   type DocList,
+  type Granted,
   hasPage,
   type InviteState,
   type MyPapers,
-  type RoleChanges,
   rolePages,
   type Staff,
   type StaffGrant,
@@ -134,8 +133,6 @@ export const afterEnd = (l: StaffLists, id: string): StaffLists => {
     }),
   };
 };
-/** POST /galaxy/staff/grants's answer: each new grant, started or waiting. */
-export type Granted = { id: string; roleId: string; status: 'active' | 'waitingConfirm' };
 // The grants just given, on top as the API lists them, each raising its role's holders.
 export const afterGrant = (l: StaffLists, made: readonly Granted[], who: Pick<StaffMember, 'userId' | 'name'>, addedBy: string, now: number): StaffLists => ({
   ...l,
@@ -151,28 +148,6 @@ export const afterGrant = (l: StaffLists, made: readonly Granted[], who: Pick<St
   roles: l.roles.map((r) => (made.some((m) => m.roleId === r.id) ? { ...r, holders: r.holders + 1 } : r)),
 });
 
-type Send = <T>(method: 'POST' | 'DELETE', path: string, body: unknown) => Promise<{ ok: true; data: T } | { ok: false; error: ApiError }>;
-/** Change roles' save, as Galaxy's changeRoles: the ends first, one by one, then the adds together, all with one reason, so
- * a save that stops halfway never leaves someone with more than was meant. One already ended (`notOpen`) is done. Each
- * write that lands is told to `ended` or `given`; the first refusal stops it and is the answer. */
-export async function saveRoles(
-  send: Send,
-  userId: string,
-  { add, end }: RoleChanges,
-  reason: string,
-  on: { ended: (id: string) => void; given: (made: Granted[]) => void },
-): Promise<ApiError | null> {
-  for (const g of end) {
-    const r = await send('DELETE', `/galaxy/staff/grants/${encodeURIComponent(g.id)}`, { reason });
-    if (!r.ok && r.error.error !== 'notOpen') return r.error;
-    on.ended(g.id);
-  }
-  if (!add.length) return null;
-  const r = await send<Granted[]>('POST', '/galaxy/staff/grants', { userId, roleIds: add.map((x) => x.id), reason });
-  if (!r.ok) return r.error;
-  on.given(r.data);
-  return null;
-}
 export const afterWithdraw = (l: StaffLists, id: string): StaffLists => ({ ...l, invites: l.invites.map((i) => (i.id === id ? { ...i, state: 'withdrawn' } : i)) });
 
 /** A sent invite as GET /galaxy/staff/invites would list it, built from what the Invite screen held, so the Staff page
