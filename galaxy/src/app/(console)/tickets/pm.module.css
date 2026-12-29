@@ -144,6 +144,19 @@
   border-radius: calc((var(--orbit-radius) + var(--space-m)) * var(--squircle));
 }
 
+/* On a phone it opens in the page, on a row of its own: floating, it ran past the edge. */
+@media (max-width: 767px) {
+  .popover[open] {
+    flex-basis: 100%;
+  }
+
+  .popoverForm {
+    position: static;
+    width: auto;
+    margin-top: var(--space-s);
+  }
+}
+
 .field {
   display: flex;
   flex-direction: column;
@@ -174,6 +187,11 @@
   color: var(--color-text-body-default);
   border: var(--border-divider-section-width) solid var(--color-border-card);
   border-radius: var(--border-radius-container);
+}
+
+/* The page doesn't scroll behind the dialog. */
+:root:has(.dialog[open]) {
+  overflow: hidden;
 }
 
 .dialog::backdrop {
