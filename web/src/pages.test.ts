@@ -59,6 +59,9 @@ test("only the hold action makes a hold, and only the two buttons' files name it
   const who = (re: RegExp) => src.filter(([, s]) => re.test(s)).map(([f]) => f).sort();
   assert.deepEqual(who(/\/holds`/), ["(home)/h/[slug]/actions.ts"]);
   assert.deepEqual(who(/import \{[^}]*\bhold\b[^}]*\} from "[^"]*actions"/), ["(flow)/h/[slug]/book/[claim]/hold.tsx", "(home)/h/[slug]/booker.tsx"]);
+  // Nor an order (WEB53): hold.tsx asks for a slot's once it's open, and only its first draw is the server's.
+  assert.deepEqual(who(/\/pay`/), ["(flow)/event/[slug]/book/actions.ts", "(flow)/h/[slug]/book/[claim]/look.ts"]);
+  assert.deepEqual(who(/import \{[^}]*\blook\b[^}]*\} from/), ["(flow)/h/[slug]/book/[claim]/hold.tsx"]);
 });
 
 // The web reports a view of every page it shows (app/visit.tsx), and the API keeps only paths in the contract's PAGES:

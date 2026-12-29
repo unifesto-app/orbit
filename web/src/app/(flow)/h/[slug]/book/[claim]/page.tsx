@@ -12,8 +12,8 @@ import { Hold } from "./hold";
 
 // A slot held or booked at a venue, /h/<slug>/book/<claim> (WEB52; the Venue boards' states 6, 7 and 9, 17 Dec 2026), for
 // whoever holds it, signed in (proxy.ts sends a signed-out visitor to sign in and back). Loading it only reads: a hold is
-// made by a tap (../../../../../(home)/h/[slug]/actions.ts), never here. hold.tsx draws it. Priced slots are paid for in
-// the app until WEB53.
+// made by a tap (../../../../../(home)/h/[slug]/actions.ts), and a priced one's order asked for once hold.tsx, which draws
+// it, is on screen (WEB53): neither here.
 
 export const metadata: Metadata = { title: "Book a slot", robots: { index: false, follow: false } };
 
@@ -56,7 +56,8 @@ async function HoldPage({ params }: { params: PageProps<"/h/[slug]/book/[claim]"
     <Hold
       host={{ id: host.id, slug: host.slug, name: host.name }}
       where={w ? { area: w.area, address: w.address, lat: w.lat, lng: w.lng } : null}
-      me={{ name: me.data.name, reach: me.data.email ?? me.data.phone }}
+      me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }}
+      station={read && read !== "missing" ? read.stations.find((x) => x.id === r.slot.stationId) : undefined}
       drawn={r.slot}
     />
   );
