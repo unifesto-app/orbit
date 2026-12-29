@@ -5,6 +5,7 @@ import { ask, isOut } from "../../../../../account";
 import { API_URL } from "../../../../api";
 import { now } from "../../../../(home)/event/[slug]/event";
 import { type Result } from "../../../../../session";
+import { statusOf, verifyPaid } from "../../../pay";
 import type { Tier } from "./book";
 import { type Asked, seatsOf } from "./names";
 import { afterClosed, afterPaid, CONFIRMING, have, type Next, paise, reopen, SIGNED_OUT, type Step } from "./next";
@@ -13,11 +14,8 @@ import { bookOf, heldOf } from "./tiers";
 // Booking an event on the web (heyorbit.in redesign, 7 Dec 2026: the Book artboard; P10.7): the app's booking API, as
 // whoever is signed in. proxy.ts renews the session for this page's posts. What a browser sends is anyone's to make up,
 // so every id is checked before it goes into a path, and the API checks the rest (seats, prices, who owns the order).
-// What each answer means is next.ts.
+// The two payment checks are a venue slot's too ((flow)/pay.ts); what each answer means is next.ts.
 
-const ORDER = /^order_[A-Za-z0-9]{1,40}$/;
-const PAYMENT = /^pay_[A-Za-z0-9]{1,40}$/;
-const SIGNATURE = /^[a-f0-9]{64}$/;
 const BAD: Next = { say: "Something went wrong. Reload the page and try again." };
 // Signed out, or a session the API no longer takes: null.
 async function asked<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<Result<T> | null> {
@@ -51,16 +49,14 @@ export async function register(eventId: string, ticketTypeId: string, quantity: 
 // Razorpay's checkout said paid: the API checks the signature and asks Razorpay before it gives a ticket. Ids not as
 // Razorpay writes them: where the order stands instead.
 export async function verify(orderId: string, paymentId: string, signature: string, amountPaise?: number): Promise<Next> {
-  if (!ORDER.test(orderId)) return BAD;
-  if (!PAYMENT.test(paymentId) || !SIGNATURE.test(signature)) return check(orderId, false, amountPaise);
-  return ticket(afterPaid(await asked<Verified>("POST", `/payments/${orderId}/verify`, { paymentId, signature }), paise(amountPaise)));
+  const r = await verifyPaid(asked, orderId, { paymentId, signature });
+  return r === "bad" ? BAD : ticket(afterPaid(r, paise(amountPaise)));
 }
 
 // Where the order stands: after checkout closed without saying paid (`closed`), or on Check again while confirming.
 export async function check(orderId: string, closed: boolean, amountPaise?: number): Promise<Next> {
-  if (!ORDER.test(orderId)) return BAD;
-  const r = await asked<Verified>("GET", `/payments/${orderId}`);
-  return ticket(closed ? afterClosed(r, paise(amountPaise)) : afterPaid(r, paise(amountPaise)));
+  const r = await statusOf(asked, orderId);
+  return r === "bad" ? BAD : ticket(closed ? afterClosed(r, paise(amountPaise)) : afterPaid(r, paise(amountPaise)));
 }
 
 // The ticket types as they stand now, read again when an order ends with nothing booked (W30), so one that sold out

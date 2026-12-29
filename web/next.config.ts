@@ -43,11 +43,12 @@ const nextConfig: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
-      // Someone's own hold or booking (WEB52): signed in only, and same-origin for its Server Actions as above.
+      // Someone's own hold or booking (WEB52): signed in only. Other sites get heyorbit.in and never the address, as they do
+      // from event Book: Razorpay only takes payments from the website it knows (WEB53).
       {
         source: "/h/:slug/book/:claim",
         headers: [
-          { key: "Referrer-Policy", value: "same-origin" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },

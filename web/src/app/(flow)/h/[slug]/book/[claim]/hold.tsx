@@ -1,8 +1,9 @@
 "use client";
 
-import { formatPrice, type MySlot } from "@orbit/contract";
+import { formatPrice, type MySlot, type PayOrder, type StationRow } from "@orbit/contract";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Script from "next/script";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { calendarLink, day, directions, timeUp } from "../../../../../format";
@@ -13,19 +14,24 @@ import { Figures } from "../../../../../(home)/figures";
 import { hold } from "../../../../../(home)/h/[slug]/actions";
 import { forget, remember, remembered } from "../../../../../(home)/h/[slug]/held.ts";
 import { hoursOf, type Refusal, units, UNREACHED, whenLine } from "../../../../../(home)/h/[slug]/venue.ts";
+import { CHECKOUT_JS, openCheckout, type Paid } from "../../../../checkout";
 import { Line, Status } from "../../../../event/[slug]/book/book";
 import b from "../../../../event/[slug]/book/book.module.css";
+import { review } from "../../../../event/[slug]/book/fee";
 import { onLeave } from "../../../../leave";
 import { Qr } from "../../../../t/[link]/qr";
 import t from "../../../../t/[link]/ticket.module.css";
-import { book, letGo, mySlot } from "./actions";
+import { book, letGo, look, paidFor } from "./actions";
 import { Down } from "./down";
 import s from "./hold.module.css";
-import { canHoldAgain, canLetGo, clock, ended, leftMs, spoken, stateOf, STATUS } from "./slot.ts";
+import type { Look, Mine } from "./look";
+import { cancelLine, canLetGo, clock, doOf, hoursIn, isClear, leftMs, lineOf, mathOf, mineAfter, type Money, sameTerms, sentBack, spoken, stateOf, STATUS, WAITS } from "./slot.ts";
 
 // A slot held for 10 minutes, then booked (WEB52). Everything here is what the API last said (slot.ts); the page only
 // counts down between its answers, and asks again whenever that could be out of date: on showing, on coming back to the
-// front, after the laptop slept, and at zero, before it says the hold ran out.
+// front, after the laptop slept, and at zero, before it says the hold ran out. A priced one is paid for here (WEB53): its
+// statement is the API's order's, Pay asks where it all stands once more before Razorpay's checkout opens, and what
+// checkout says is only a reason to ask again. While money may be on its way there's no Pay, Let go or Hold again.
 
 // A moment, on both of the device's clocks. The monotonic one stops while a Mac sleeps and the other can be set back, so
 // the time since is the larger: wrong, it only makes us ask the API early.
@@ -36,16 +42,24 @@ const since = (m: Mark | null) => (m ? Math.max(Date.now() - m.date, performance
 type Props = {
   host: { id: string; slug: string; name: string };
   where: { area: string; address: string; lat: number; lng: number } | null;
-  me: { name: string | null; reach: string | null };
+  me: { name: string | null; email: string | null; phone: string | null };
+  station?: StationRow; // its prices now, for the statement's maths
   drawn: MySlot; // as the server read it
 };
 
-export function Hold({ host, where, me, drawn }: Props) {
+export function Hold({ host, where, me, station, drawn }: Props) {
   const router = useRouter();
   const [slot, setSlot] = useState(drawn);
   const [left, setLeft] = useState(() => leftMs(drawn, 0)); // whole seconds, so it draws once a second
   const [busy, setBusy] = useState(false);
   const [say, setSay] = useState<Refusal | null>(null); // what the last tap came to, when nothing
+  const [money, setMoney] = useState<Money>(drawn.order ? "asking" : "clear");
+  const [order, setOrder] = useState<PayOrder | null>(null); // the statement, and what Pay opens
+  const [asking, setAsking] = useState(true); // until the first answer about the order
+  const [no, setNo] = useState<Refusal | null>(null); // why the API gave no order, as of its last answer
+  const [on, setOn] = useState<string>(); // the order whose money isn't clear
+  const [twice, setTwice] = useState(false); // booked, and this page's payment was a second one: it went back
+  const [why, setWhy] = useState<string>(); // why the money went back, when the API says
   const [failed, setFailed] = useState(false); // at zero, and the API can't be asked
   const [back, setBack] = useState(""); // the pick to go back to the venue with
   // A page Next or the browser kept, shown again: whose it is isn't known until the API answers, as someone else may have
@@ -75,31 +89,56 @@ export function Hold({ host, where, me, drawn }: Props) {
     setLeft(Math.floor(ms / 1000) * 1000);
     return ms;
   };
+  const mine = useRef<Mine | null>(null); // the order checkout was opened on, until the API says nothing was taken
   const take = (next: MySlot, sent: Mark | null) => {
     at.current = { slot: next, sent };
     setSlot(next);
     count();
   };
+  // An answer about the slot and its money, all of it at once.
+  const draw = (r: Look, sent: Mark | null) => {
+    take(r.slot, sent);
+    setMoney(r.money);
+    mine.current = mineAfter(mine.current, r);
+    setOn(r.on);
+    setNo(r.no ?? null);
+    if (r.order) setOrder(r.order);
+    if (r.back !== undefined) {
+      setWhy(r.back);
+      setTwice(r.back === "booked");
+    }
+    setAsking(false);
+    setFailed(false);
+    setUnsure(null);
+  };
   const login = `/login?next=${encodeURIComponent(`${venue}/book/${claim}`)}`;
 
   // Asks the API where it stands. One at a time and a second apart, unless they tapped or the page has just been shown. A
-  // read that fails changes nothing, but for a tap that asked, a page not sure whose it is, or once the time's up.
+  // read that fails changes nothing, but for a tap that asked, a page not sure whose it is, money not asked about yet, or
+  // once the time's up. Signed out after paying, only a tap or a new showing asks: the line that says so stays till then.
   const check = async (why?: "show" | "tap") => {
-    if (reading.current || acting.current || leaving.current) return;
+    if (reading.current || acting.current || leaving.current || (!why && money === "signedOut")) return;
     if (!why && asked.current !== null && performance.now() - asked.current < 1000) return;
     const my = ++turn.current;
     const sent = mark();
     reading.current = true;
     asked.current = sent.mono;
-    const r = await mySlot(host.id, claim).catch(() => null);
+    const r = await look(host.id, claim, mine.current).catch(() => null);
     if (my !== turn.current) return;
     reading.current = false;
     if (r && "slot" in r) {
-      if (stateOf(r.slot) !== stateOf(at.current.slot)) setSay(null);
-      take(r.slot, sent);
+      // What was said last stays while nothing has changed, but not over an answer they asked for.
+      // How a payment waited for ended is said; one that couldn't be checked may never have been made, unless this page did.
+      const paidHere = mine.current || money !== "unknown";
+      if (r.tried && paidHere && WAITS[money] && stateOf(r.slot) === "held") setSay({ no: "kept", title: r.tried[0]!, line: r.tried[1] });
+      else if (why === "tap" || r.no || stateOf(r.slot) !== stateOf(at.current.slot) || !isClear(r.money)) setSay(null);
+      return draw(r, sent);
+    }
+    // Never over a booking: someone signed out sees no ticket.
+    if (r && "out" in r && why !== "show" && mine.current?.paid && !isClear(money)) {
+      setSay(null);
       setFailed(false);
-      setUnsure(null);
-      return;
+      return setMoney("signedOut");
     }
     if (r) {
       leaving.current = true;
@@ -107,6 +146,8 @@ export function Hold({ host, where, me, drawn }: Props) {
       if ("gone" in r) return router.refresh(); // someone else signed in: the server answers it
       return router.replace(login); // not a step to go back to: this page would only send them on again
     }
+    setAsking(false);
+    setMoney((m) => (m === "asking" ? "unknown" : m));
     if (unsure) setUnsure("down");
     else if (stateOf(at.current.slot) === "held" && msLeft() <= 0) setFailed(true);
     else if (why === "tap") setSay(UNREACHED);
@@ -128,6 +169,7 @@ export function Hold({ host, where, me, drawn }: Props) {
     if (!here || next === "opening") return;
     acting.current = false;
     setBusy(false);
+    setAsking(next === "read"); // a first read this tap cut short
     if (next === "read") void check("tap");
   };
   const open = (href: string) => {
@@ -151,11 +193,69 @@ export function Hold({ host, where, me, drawn }: Props) {
         setSay(r);
       },
     );
+  // Pay: where it all stands first. The hold may have run out or been made again in another tab, a payment may be open
+  // there, and the price may have changed; checkout opens only on what the page shows. Everything stays off until it's
+  // closed and its answer is in.
+  const pay = () => {
+    const sent = mark();
+    return act(
+      () => look(host.id, claim, mine.current).then((r) => r ?? UNREACHED),
+      (r, here) => {
+        if (!here) return;
+        if ("out" in r) return out();
+        if ("gone" in r) return "read";
+        if (!("slot" in r)) return setSay(r);
+        const was = order && { order, cancelUntil: slot.cancelUntil };
+        draw(r, sent);
+        if (!r.order || !was) return;
+        const now = { order: r.order, cancelUntil: r.slot.cancelUntil };
+        if (!sameTerms(was, now))
+          return setSay({ no: "kept", title: was.cancelUntil === now.cancelUntil ? "The price just changed" : "When you can cancel just changed", line: "Check it, then pay." });
+        const o = r.order;
+        mine.current = { orderId: o.orderId, paid: false };
+        const not = openCheckout(o, `${slot.station.name}, ${host.name}`, me, { paid: (p) => void finish(o.orderId, p), closed: () => void finish(o.orderId, null) });
+        if (!not) return "opening";
+        mine.current = null;
+        setSay({ no: "kept", title: not[0]!, line: not[1] });
+      },
+    );
+  };
+  // Checkout is done: the API's word on it. Never dropped for a read or a tap on its way, as this is the one that counts.
+  const finish = async (orderId: string, paid: Paid | null) => {
+    if (!paid && mine.current?.paid && mine.current.orderId === orderId) return; // it said paid first
+    mine.current = { orderId, paid: !!paid };
+    const my = ++turn.current;
+    const sent = mark();
+    reading.current = false;
+    acting.current = true;
+    setBusy(true);
+    setSay(null);
+    if (paid) {
+      setMoney("confirming");
+      setOn(orderId);
+    }
+    const r = await paidFor(host.id, claim, orderId, paid).catch(() => null);
+    if (my !== turn.current) return;
+    acting.current = false;
+    setBusy(false);
+    if (!shown.current) return; // they've left: it's read when they're back
+    if (r && "slot" in r) {
+      draw(r, sent);
+      if (r.tried && stateOf(r.slot) === "held") setSay({ no: "kept", title: r.tried[0]!, line: r.tried[1] });
+    } else if (r && "out" in r) out();
+    else if (r && "gone" in r) router.refresh();
+    else {
+      if (r) mine.current = mineAfter(mine.current, r);
+      setMoney(r ? r.money : paid ? "confirming" : "unknown");
+      setOn(orderId);
+      setUnsure((u) => u && "down"); // back again before this answered, and whose page it is still isn't known
+    }
+  };
   const again = () =>
     act(
       () => {
         holding.current = true;
-        return hold(host.id, { stationId: slot.stationId, start: slot.start, hours: hours(slot), count: slot.count });
+        return hold(host.id, { stationId: slot.stationId, start: slot.start, hours: hoursIn(slot), count: slot.count });
       },
       (r, here) => {
         holding.current = false;
@@ -244,7 +344,7 @@ export function Hold({ host, where, me, drawn }: Props) {
   }, []);
 
   // The corner's X lets the slot go too, only while that's safe.
-  const loose = !unsure && canLetGo(slot);
+  const loose = !unsure && canLetGo(slot, money);
   const onX = useEffectEvent(() => void drop());
   useEffect(() => (loose ? onLeave(() => onX()) : undefined), [loose]);
 
@@ -261,8 +361,8 @@ export function Hold({ host, where, me, drawn }: Props) {
 
   const { unit, whole, name } = slot.station;
   const howMany = units(unit, slot.count);
-  const long = hoursOf(hours(slot));
-  const when = whenLine(Date.parse(slot.start), hours(slot), Date.parse(slot.now), whole ? undefined : howMany);
+  const long = hoursOf(hoursIn(slot));
+  const when = whenLine(Date.parse(slot.start), hoursIn(slot), Date.parse(slot.now), whole ? undefined : howMany);
   const band = (
     <Band title={host.name}>
       <p className={b.when}>
@@ -309,6 +409,7 @@ export function Hold({ host, where, me, drawn }: Props) {
             </div>
           </section>
           <div className={t.rest}>
+            {twice && order && <Status className="" text={sentBack(order.amountPaise, "booked")} />}
             <div className={t.facts}>
               <Fact big value={timeUp(slot.start)} label={<Figures text={`${day(slot.start)} · till ${timeUp(slot.end)}`} />} />
               <Fact value={host.name} label={where?.address} />
@@ -341,38 +442,49 @@ export function Hold({ host, where, me, drawn }: Props) {
   }
 
   const live = state === "held";
+  const gone = state === "sentBack"; // the money is back: only that, and another time
+  const waits = !gone && !!WAITS[money];
   const to = free ? "left to confirm" : "left to pay";
-  const total = formatPrice(slot.totalPaise);
-  // One thing to do: ask again, book it, pay in the app (until WEB53), or hold it again; else pick another time.
-  const over = say && say.no !== "kept"; // no use trying this one again
-  const does = failed
-    ? { label: "Try again", go: retry }
-    : over
-      ? null
-      : live
-        ? free && { label: "Book slot", short: "Book", go: confirm }
-        : canHoldAgain(slot) && { label: "Hold again", go: again };
+  // The order's own statement, unless the one that may still be paid is another: then that one's amount alone. Else the
+  // slot's price.
+  const bill = !free && order && !gone && (!waits || !on || on === order.orderId) ? review(order, 1) : null;
+  const sum = free ? 0 : (bill?.total ?? (waits && slot.order ? slot.order.amountPaise : null));
+  const shows = { slot, money, say, no, failed, order: !!order, asking, why };
+  const what = doOf(shows);
+  const line = lineOf(shows);
+  const paying = what === "pay";
+  const DOES = {
+    retry: { label: "Try again", go: retry },
+    check: { label: "Check again", go: retry },
+    signIn: { label: "Sign in", go: out },
+    book: { label: "Book slot", go: confirm },
+    pay: { label: order ? `Pay ${formatPrice(order.amountPaise)}` : "Pay", go: pay },
+    again: { label: "Hold again", go: again },
+  };
+  const does = what && what !== "another" ? DOES[what] : null;
   const button = (className: string, short?: boolean) =>
-    does ? (
-      <button type="button" disabled={busy} aria-label={does.label} className={`button ${className}`} onClick={() => void does.go()}>
-        {short && "short" in does ? does.short : does.label}
+    does && (
+      <button type="button" disabled={busy || (paying && (!order || money === "asking"))} aria-label={does.label} className={`button ${className}`} onClick={() => void does.go()}>
+        {short && what === "book" ? "Book" : paying ? short || !order ? "Pay" : <span>Pay <span className="num">{formatPrice(order.amountPaise)}</span></span> : does.label}
       </button>
-    ) : live && !over ? (
-      <a href="/app" aria-label="Book in the app" className={`button ${className}`}>
-        {short ? "Book" : "Book in the app"}
-      </a>
-    ) : null;
-  const line = failed ? { title: "Couldn’t check your hold", line: "Try again in a minute." } : (say ?? (live ? (free ? null : { title: "This slot needs paying for." }) : ended(slot)));
-  const act1 = button(b.cta!);
+    );
+  const action = button(b.cta!);
+  const paidUp = money === "confirming" || money === "signedOut";
+  const math = bill ? mathOf(slot, station, bill.price) : undefined;
+  const reach = me.email ?? me.phone;
   return (
     <>
       {band}
       <div className={b.bk}>
-        <div role="timer" aria-label={`${live ? spoken(left) : "No time"} ${to}`} className={live ? `${b.step} ${b.on}` : b.step}>
-          <span className="num">{live ? clock(left) : "0:00"}</span>
-          <span>{to}</span>
-        </div>
-        <div className={b.grid}>
+        {/* None once it's paid for, or the money is back */}
+        {!gone && !paidUp && (
+          <div role="timer" aria-label={`${live ? spoken(left) : "No time"} ${to}`} className={live ? `${b.step} ${b.on}` : b.step}>
+            <span className="num">{live ? clock(left) : "0:00"}</span>
+            <span>{to}</span>
+          </div>
+        )}
+        {!free && live && <Script src={CHECKOUT_JS} strategy="lazyOnload" />}
+        <div className={gone || paidUp ? `${b.grid} ${b.flat}` : b.grid}>
           <section aria-label="Your booking" className={b.main}>
             <ul role="list" className={`${b.list} ${s.rows}`}>
               <li className={b.fact}>
@@ -387,7 +499,7 @@ export function Hold({ host, where, me, drawn }: Props) {
               <li className={b.fact}>
                 <span className={b.name}>{me.name ?? "You"}</span>
                 <span className={b.line}>
-                  Booking as you{me.reach ? ` · ${me.reach}` : ""} ·{" "}
+                  Booking as you{reach ? ` · ${reach}` : ""} ·{" "}
                   <Link href="/account" prefetch={false} className={b.u}>
                     Not you?
                   </Link>
@@ -397,17 +509,32 @@ export function Hold({ host, where, me, drawn }: Props) {
           </section>
 
           <aside aria-label="Your order" className={b.col}>
-            {!free && <Line label="Slot" amount={total} />}
-            <div className={free ? `${b.total} ${s.only}` : b.total}>
-              <span>Total</span>
-              <span className="num">{total}</span>
-            </div>
-            <Status className={s.said!} text={line ? (line.line ? [line.title, line.line] : line.title) : undefined} />
-            {act1}
-            {!act1 && say?.no !== "closed" && another}
-            {does && does.go === confirm && (
+            {!free && !gone && (bill || sum === null) && (
+              <Line label="Slot" note={bill && math ? <Figures text={math} /> : undefined} amount={formatPrice(bill?.price ?? slot.totalPaise)} />
+            )}
+            {bill &&
+              (order!.breakdown.feeIncluded ? (
+                <Line label="Booking fee" note="Nothing on top" amount="Included" mute />
+              ) : (
+                bill.fee !== null && <Line label="Booking fee" math={bill.pct !== null ? `${bill.pct}% of ${formatPrice(bill.price)}` : undefined} amount={formatPrice(bill.fee)} mute />
+              ))}
+            {sum !== null && !gone && (
+              <div className={bill ? b.total : `${b.total} ${s.only}`}>
+                <span>Total</span>
+                <span className="num">{formatPrice(sum)}</span>
+              </div>
+            )}
+            {paying && order && (
               <p className={b.terms}>
-                By booking you agree to Orbit’s <Link href="/terms">Terms</Link>.
+                <Figures text={cancelLine(slot, order)} />
+              </p>
+            )}
+            <Status className={gone ? "" : s.said!} text={line ? (line.line ? [line.title, line.line] : line.title) : undefined} />
+            {action}
+            {what === "another" && another}
+            {(paying || what === "book") && (
+              <p className={b.terms}>
+                {paying ? "Paid through Razorpay. By paying you agree" : "By booking you agree"} to Orbit’s <Link href="/terms">Terms</Link>.
               </p>
             )}
             {loose && (
@@ -418,11 +545,16 @@ export function Hold({ host, where, me, drawn }: Props) {
           </aside>
         </div>
       </div>
-      {act1 && (
+      {action && (
         <BuyBar
           region="Order total"
-          price={<span className={s.fig}>{total}</span>}
-          when={live ? <>Total · <span className="num">{clock(left)}</span> left</> : state === "lapsed" ? "Total · hold ran out" : "Total · let go"}
+          price={<span className={s.fig}>{formatPrice(sum ?? slot.totalPaise)}</span>}
+          when={
+            <>
+              {sum === null ? "Slot" : "Total"}
+              {paidUp ? null : live ? <> · <span className="num">{clock(left)}</span> left</> : state === "lapsed" ? " · hold ran out" : " · let go"}
+            </>
+          }
           act={button(barGo!, true)}
         />
       )}
@@ -430,4 +562,3 @@ export function Hold({ host, where, me, drawn }: Props) {
   );
 }
 
-const hours = (s: MySlot) => (Date.parse(s.end) - Date.parse(s.start)) / 3_600_000;

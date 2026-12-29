@@ -18,8 +18,8 @@ import s from "./venue.module.css";
 import { ahead, MAX_HOURS, noStarts, offWhy, pickedStart, pickOf, pickQuery, type Picks, plural, railDays, type Refusal, settle, startOf, units, UNREACHED, whenLine, withPick } from "./venue.ts";
 
 /** Book a slot: what, which day, a start, how long and how many, then the total. `first`: the day the page was drawn
- * with; another day is read when it's picked. The pick rides in the address. A free slot is held here, on the tap of Book
- * slot and never otherwise (WEB52); a priced one opens the app until WEB53. */
+ * with; another day is read when it's picked. The pick rides in the address. A slot is held here, on the tap of Book slot
+ * and never otherwise (WEB52); a priced one is paid for on the page that opens (WEB53). */
 export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: string; slug: string; first: PublicSlots; now: number; share: React.ReactNode }) {
   const [slots, setSlots] = useState(first); // the last day read: still drawn, but off, while another is on its way
   // The address's pick, on a day that can be booked; the server draws with it too.
@@ -161,7 +161,6 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
   const picked = says || late ? null : pickedStart(picks, slots, now);
   const paise = picked && slotPrice(st, picked.at, hours, count);
   const total = paise === null ? "₹0" : formatPrice(paise);
-  const free = picked ? paise === 0 : st.pricePaise === 0;
   const when = picked ? whenLine(picked.at, hours, now, st.whole ? undefined : units(st.unit, count)) : "Pick a start";
 
   // The address says the pick once it's settled, and says none when there's none; never while a day is on its way, or before
@@ -204,20 +203,11 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
     if (said) line.current?.scrollIntoView({ block: "nearest" });
   }, [said]);
 
-  const go = (label: string, className: string) =>
-    free ? (
-      <button type="button" disabled={!picked || busy || holding} aria-label="Book slot" className={`button ${holding ? "" : s.off} ${className}`} onClick={() => void book()}>
-        {label}
-      </button>
-    ) : picked && !busy ? (
-      <a href="/app" aria-label="Book in the app" className={`button ${className}`}>
-        {label}
-      </a>
-    ) : (
-      <button type="button" disabled aria-label="Book in the app" className={`button ${s.off} ${className}`}>
-        {label}
-      </button>
-    );
+  const go = (label: string, className: string) => (
+    <button type="button" disabled={!picked || busy || holding} aria-label="Book slot" className={`button ${holding ? "" : s.off} ${className}`} onClick={() => void book()}>
+      {label}
+    </button>
+  );
 
   // Closed while they were on the page (state 5): only that, where the picker was.
   const shut = said?.no === "closed";
@@ -345,7 +335,7 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
           </>
         )}
         <div className={s.acts}>
-          {!shut && go(free ? "Book slot" : "Book in the app", s.book!)}
+          {!shut && go("Book slot", s.book!)}
           <span className={h.rounds}>{share}</span>
         </div>
       </div>

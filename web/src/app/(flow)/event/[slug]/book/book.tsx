@@ -1,7 +1,6 @@
 "use client";
 
 import { type Answer, ANSWER_MAX, type EventFees, formatPrice, MAX_NAME, type PayOrder, questionsFor, TEAM_NAME_MAX } from "@orbit/contract";
-import { palette } from "@orbit/tokens";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Script from "next/script";
@@ -9,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../../icons";
 import { barGo, BuyBar } from "../../../../(home)/detail";
 import { Figures } from "../../../../(home)/figures";
+import { CHECKOUT_JS, openCheckout } from "../../../checkout";
 import f from "../../../login/login.module.css";
 import { check, fresh, order, register, verify } from "./actions";
 import s from "./book.module.css";
@@ -37,12 +37,6 @@ import { CONFIRMING, have, type Next, type Said, waitOn } from "./next";
 // `held`: their ticket's link, a type they hold (tiers.ts heldOf).
 export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; team: boolean; min: number; max: number; off: boolean; held?: string };
 type Me = { name: string | null; email: string | null; phone: string | null };
-type Rzp = { open(): void };
-declare global {
-  interface Window {
-    Razorpay?: new (o: object) => Rzp;
-  }
-}
 
 export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me; fees: EventFees | null; aged: boolean; askNames: boolean; questions: Asked[]; host: string; refunds: string | null }) {
   const router = useRouter();
@@ -136,28 +130,16 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     if (step === "tickets" && !one) return free ? setStep("review") : void act(() => order(p.eventId, pick.id, pick.n, send, teamName, answers));
     if (free) return void act(() => register(p.eventId, pick.id, pick.n, send, teamName, answers));
     if (!paying) return;
-    if (!window.Razorpay) return setSay({ text: ["Razorpay’s checkout hasn’t loaded", "Check your connection and try again."] });
     const o = paying;
     setBusy(true);
     setSay(null);
-    const checkout = new window.Razorpay({
-      key: o.keyId,
-      order_id: o.orderId,
-      amount: o.amountPaise,
-      currency: "INR",
-      name: "Orbit",
-      description: p.title,
-      prefill: { name: p.me.name ?? undefined, email: p.me.email ?? undefined, contact: p.me.phone ?? undefined },
-      theme: { color: palette.indigo },
-      handler: (r: { razorpay_payment_id: string; razorpay_signature: string }) => void act(() => verify(o.orderId, r.razorpay_payment_id, r.razorpay_signature, o.amountPaise), true),
-      modal: { ondismiss: () => void act(() => check(o.orderId, true, o.amountPaise)) },
+    const not = openCheckout(o, p.title, p.me, {
+      paid: (r) => void act(() => verify(o.orderId, r.paymentId, r.signature, o.amountPaise), true),
+      closed: () => void act(() => check(o.orderId, true, o.amountPaise)),
     });
-    try {
-      checkout.open();
-    } catch {
-      setBusy(false);
-      setSay({ text: ["Razorpay’s checkout didn’t open", "Try again in a minute."] });
-    }
+    if (!not) return;
+    setBusy(false);
+    setSay({ text: not });
   };
 
   // Review's statement is the order's own (fee.ts), so its total is what Razorpay is asked for; before an order, the pick.
@@ -231,7 +213,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
 
   return (
     <div ref={root} className={s.bk}>
-      {!one && !free && <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />}
+      {!one && !free && <Script src={CHECKOUT_JS} strategy="lazyOnload" />}
       {said(s.top)}
       {/* Explore's When rail as the two steps: the one you're on carries the Lilac bar. Review can go back, unless a
           payment is being confirmed. */}
@@ -458,7 +440,7 @@ const Step = ({ n, name }: { n: number; name: string }) => (
 
 // (Line and Status are the slot's hold page's too, h/[slug]/book.)
 // A statement line: what, its maths (amounts, so .num) or a note under it, and the amount.
-export function Line({ label, math, note, amount, mute }: { label: string; math?: string; note?: string; amount: string; mute?: boolean }) {
+export function Line({ label, math, note, amount, mute }: { label: string; math?: string; note?: React.ReactNode; amount: string; mute?: boolean }) {
   return (
     <div className={mute ? `${s.row} ${s.mute}` : s.row}>
       <span>
