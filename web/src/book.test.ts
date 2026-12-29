@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { feeTerms, type MyTickets, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
+import { couponPrice, type CouponTerms, feeTerms, formatPrice, type FreeByCoupon, type MyTickets, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { ahead, feePercent, feesOf, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
 import { answersOf, answerTo, type Asked, namesOf, others, seatsOf, teamNameOf, unanswered, withAnswer } from "./app/(flow)/event/[slug]/book/names.ts";
+import { keepCode, keptCode } from "./app/(flow)/event/[slug]/book/kept.ts";
 import { bookOf, heldOf, teamLine } from "./app/(flow)/event/[slug]/book/tiers.ts";
-import { afterClosed, afterPaid, ALREADY, CONFIRMING, FAILED_LATE, have, paise, refunded, reopen, SIGNED_OUT, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, ALREADY, because, codeAfterBook, codeKept, CONFIRMING, dropsCode, FAILED_LATE, have, keepsOrder, moves, type Next, paise, refunded, refusal, reopen, replacing, SIGNED_OUT, UNREACHED, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
 // on a bad signature, and an order someone is already paying never opens twice.
@@ -150,6 +151,134 @@ test("Review's statement adds up to the amount Razorpay is asked for", () => {
   assert.equal(r.fee, 1490);
   assert.equal(r.pct, null);
   assert.equal(r.total, 49500 + 1490);
+});
+
+// A coupon on Review (EVENT19): the plan's sums, ₹399 × 2 with 20% off, on each plan. The lines add up to what Razorpay is
+// asked for, and the fee's math is on the price after it.
+test("Review with a coupon: full price, what comes off, the fee on what's left, and Pay's own total", () => {
+  const of = (terms: CouponTerms, plan: "3+2" | "5+0", inc: boolean): PayOrder => {
+    const t = feeTerms(couponPrice(39900, terms), 2, plan, inc);
+    return { orderId: "order_A", amountPaise: t.amountPaise, keyId: "rzp_test_x", already: false,
+      breakdown: { pricePaise: t.pricePaise, feePaise: inc ? 0 : t.buyerFeePaise, feeIncluded: inc, amountPaise: t.amountPaise, fullPaise: 79800, coupon: { code: "ROAST20", offPaise: 79800 - t.pricePaise, percent: terms.percent } } };
+  };
+  for (const [plan, inc, fee, pct, total] of [["5+0", false, 3192, 5, "₹670.32"], ["3+2", false, 1916, null, "₹657.56"], ["5+0", true, null, null, "₹638.40"], ["3+2", true, null, null, "₹638.40"]] as const) {
+    const order = of({ percent: 20, offPaise: null }, plan, inc);
+    const r = review(order, 2, plan);
+    assert.deepEqual([r.unit, r.full, r.coupon?.code, r.coupon?.math, r.coupon?.offPaise, r.price], [39900, 79800, "ROAST20", "20% off, 2 × ₹79.80", 15960, 63840]);
+    assert.deepEqual([r.fee, r.pct, formatPrice(r.total)], [fee, pct, total]);
+    assert.equal(r.full - r.coupon!.offPaise + (r.fee ?? 0), r.total);
+    assert.equal(r.total, order.amountPaise);
+  }
+  assert.equal(review(of({ percent: null, offPaise: 10000 }, "5+0", false), 2, "5+0").coupon?.math, "2 × ₹100");
+  assert.equal(review(o, 1).coupon, null);
+  assert.equal(review(o, 1).full, 10000);
+  const free: FreeByCoupon = { free: true, breakdown: { pricePaise: 0, feePaise: 0, feeIncluded: false, amountPaise: 0, fullPaise: 79800, coupon: { code: "ONUS", offPaise: 79800, percent: 100 } } };
+  const r = review(free, 2, "5+0");
+  assert.deepEqual([r.full, r.coupon?.offPaise, r.coupon?.math, r.fee, r.total, formatPrice(r.total)], [79800, 79800, "100% off, 2 × ₹399", null, 0, "Free"]);
+});
+
+const COUPON_ERRORS = ["couponUnknown", "couponEnded", "couponUsedUp", "couponFew", "couponNotFor", "couponFreeFew", "couponChanged", "couponPays", "tooManyCodes"];
+
+// What a refusal does. Apply keeps the order on Review for the code's own refusals and for a busy API; an answer about the
+// event (`off`) takes Review back, as its order would only be refunded.
+test("a code's refusal is only about the code; the event's own go as before", () => {
+  const of = (status: number, error: string) => refusal(status, { error, message: "Why." });
+  for (const e of COUPON_ERRORS) assert.deepEqual(of(e === "tooManyCodes" ? 429 : 409, e), { code: "Why." }, e);
+  for (const e of ["cancelled", "ended", "closed", "changed", "tooMany", "onTeam"]) assert.deepEqual(of(409, e), { say: "Why.", off: true }, e);
+  assert.deepEqual([of(404, "notFound"), of(403, "tooYoung"), of(400, "free")], Array(3).fill({ say: "Why.", off: true }));
+  for (const [s, e] of [[0, "offline"], [429, "tooMany"], [502, "paymentsDown"], [503, "paymentsOff"], [500, "server"]] as const) assert.deepEqual(of(s, e), { say: "Why." }, e);
+  for (const e of ["teamTaken", "notAllowed"]) assert.deepEqual(of(409, e), { say: "Why.", back: true }, e);
+  assert.deepEqual(of(409, "answers"), { say: "Why.", back: true, reread: true });
+  for (const e of ["fewLeft", "teamSize"]) assert.deepEqual(of(409, e), { say: "Why.", restart: true }, e);
+
+  // The order on Review while a code goes on or off: it can still be paid after these, and not after those.
+  for (const e of COUPON_ERRORS) assert.ok(keepsOrder(of(e === "tooManyCodes" ? 429 : 409, e)), e);
+  for (const [s, e] of [[0, "offline"], [429, "tooMany"], [502, "paymentsDown"], [503, "paymentsOff"], [500, "server"]] as const) assert.ok(keepsOrder(of(s, e)), e);
+  for (const e of ["changed", "cancelled", "ended", "closed", "fewLeft", "teamSize", "answers", "teamTaken", "notAllowed", "tooMany"]) assert.ok(!keepsOrder(of(409, e)), e);
+  for (const [s, e] of [[404, "notFound"], [403, "tooYoung"], [400, "free"]] as const) assert.ok(!keepsOrder(of(s, e)), e);
+  // One that went back, or was opened in another tab.
+  assert.ok(!keepsOrder({ say: refunded("fewLeft"), restart: true }) && keepsOrder({ say: ALREADY }));
+});
+
+test("booking a free one that's refused: the code stays only while it still takes something off", () => {
+  for (const e of COUPON_ERRORS) assert.deepEqual(codeAfterBook(e, "ONUS"), { ask: true, code: e === "couponPays" ? "ONUS" : undefined }, e);
+  for (const e of ["cancelled", "fewLeft", "booked", "answers", "changed", "offline", ""]) assert.deepEqual(codeAfterBook(e, "ONUS"), { ask: false }, e);
+});
+
+test("a refusal about the event leaves Tickets as before, and takes Review back; the code's own moves nothing", () => {
+  const gone = refusal(409, { error: "cancelled", message: "Why." });
+  assert.deepEqual(moves(gone, false), { back: false, reread: false }); // no order up: said, and nothing else
+  assert.deepEqual(moves(gone, true), { back: true, reread: true });
+  for (const up of [true, false]) {
+    for (const r of [{ code: "Why." }, { say: UNREACHED }, { say: ALREADY }, { order: o }, { wait: CONFIRMING }, { link: "abc" }] as Next[]) assert.deepEqual(moves(r, up), { back: false, reread: false }, JSON.stringify(r));
+    assert.deepEqual(moves({ say: "Why.", restart: true }, up), { back: true, reread: true });
+    assert.deepEqual(moves({ say: "Why.", back: true, reread: true }, up), { back: true, reread: true });
+  }
+  assert.deepEqual(moves({ say: "Why.", back: true }, false), { back: true, reread: false });
+});
+
+const roast: Next = { order: { ...o, breakdown: { ...o.breakdown, fullPaise: 12500, coupon: { code: "ROAST20", offPaise: 2500, percent: 20 } } } };
+test("the kept code is Review's, goes once booked, and stays through every other answer", () => {
+  assert.equal(codeKept(roast), "ROAST20");
+  assert.equal(codeKept({ order: o }, "ROAST20"), undefined); // off
+  assert.equal(codeKept({ link: "abc" }, "ROAST20"), undefined); // booked
+  for (const r of [{ code: "Why." }, { say: UNREACHED }, { say: "Why.", restart: true }, { say: "Theirs", link: "abc", restart: true }, { wait: CONFIRMING }] as Next[]) assert.equal(codeKept(r, "ROAST20"), "ROAST20", JSON.stringify(r));
+});
+
+test("only a code that was on is dropped for full price, and the reason said is why Review shows what it does", () => {
+  assert.equal(dropsCode({ code: "Why." }, "ROAST20"), true);
+  assert.equal(dropsCode({ code: "Why." }, "ROAST20", true), false); // just typed: Review stays
+  assert.equal(dropsCode({ code: "Why." }), false); // nothing to drop: never asks forever
+  assert.equal(dropsCode({ say: "Why.", off: true }, "ROAST20"), false);
+  assert.deepEqual(because("pays", roast), { ...roast, why: "pays" });
+  // /book: couponPays; then /pay: couponUsedUp, so it's at full price because the code is used up.
+  assert.deepEqual(because("pays", because("used up", { order: o })), { order: o, why: "used up" });
+  const free: Next = { order: { free: true, breakdown: { ...o.breakdown, amountPaise: 0 } } };
+  assert.deepEqual(because("pays", free), free);
+  assert.deepEqual(because("pays", { say: ALREADY }), { say: ALREADY });
+});
+
+// Apply or Remove after checkout was opened on Review's order, which may still have a UPI request out.
+test("an order still being paid is never replaced by a code going on or off", () => {
+  for (const s of ["pending", "confirming"] as const) assert.deepEqual(replacing(ok(s)), { say: ALREADY }, s);
+  assert.ok(keepsOrder({ say: ALREADY }));
+  for (const s of ["created", "failed", "expired"] as const) assert.equal(replacing(ok(s)), null, s);
+  assert.deepEqual(replacing(ok("paid", "b1")), { ticket: "b1" });
+  assert.deepEqual(replacing(ok("paid")), { wait: CONFIRMING });
+  for (const s of ["refunded", "refundPending"] as const) assert.deepEqual(replacing(ok(s, null, "fewLeft"), 10300), afterClosed(ok(s, null, "fewLeft"), 10300), s);
+  assert.deepEqual(replacing(null), { out: true });
+  for (const e of [err("offline", 0), err("tooMany", 429), err("paymentsDown", 502)]) assert.deepEqual(replacing(e), { say: UNREACHED }); // not known: not replaced
+});
+
+// Apply's answer was lost, and it's tapped again: the open order is this page's own.
+test("a code put on again is never told someone's already paying, unless they are", () => {
+  assert.deepEqual(reopen(o, ok("created"), true), { order: o });
+  for (const r of [err("offline", 0), err("tooMany", 429), err("paymentsDown", 502)]) assert.deepEqual(reopen(o, r, true), { say: UNREACHED });
+  assert.deepEqual(reopen(o, ok("pending"), true), { say: ALREADY });
+});
+
+test("the code that's on is kept for its own event, and storage that's off still keeps it till a reload", () => {
+  const all = new Map<string, string>();
+  const was = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  const put = (value: unknown) => Object.defineProperty(globalThis, "sessionStorage", { value, configurable: true });
+  try {
+    put({ getItem: (k: string) => all.get(k) ?? null, setItem: (k: string, v: string) => void all.set(k, v), removeItem: (k: string) => void all.delete(k) });
+    keepCode("asha", "e1", "ROAST20");
+    assert.deepEqual([keptCode("asha", "e1"), keptCode("asha", "e2"), keptCode("ravi", "e1")], ["ROAST20", undefined, undefined]);
+    keepCode("asha", "e1", undefined);
+    assert.equal(keptCode("asha", "e1"), undefined);
+    assert.equal(all.size, 0);
+    all.set("orbit.coupon.asha.e3", "ONUS"); // from before a reload
+    assert.equal(keptCode("asha", "e3"), "ONUS");
+    put(undefined);
+    keepCode("asha", "e1", "ROAST20");
+    assert.deepEqual([keptCode("asha", "e1"), keptCode("ravi", "e1")], ["ROAST20", undefined]);
+    keepCode("asha", "e1", undefined);
+    assert.equal(keptCode("asha", "e1"), undefined);
+  } finally {
+    if (was) Object.defineProperty(globalThis, "sessionStorage", was);
+    else Reflect.deleteProperty(globalThis, "sessionStorage");
+  }
 });
 
 // The host's fee plan on the public event (W32). The web can go out before the API that sends it, so without it (or with
@@ -318,6 +447,9 @@ test("what a browser sends to book is checked again", () => {
   assert.deepEqual(seatsOf(e, t, 1, []), { ticketTypeId: t, quantity: 1, names: [] });
   for (const names of [["Asha"], ["Asha", ""], ["Asha", "x".repeat(61)], ["Asha", "a\nb"], ["Asha", 5], "Asha"]) assert.equal(seatsOf(e, t, 3, names), null, String(names));
   for (const n of [0, 11, 1.5, "2"]) assert.equal(seatsOf(e, t, n, undefined), null, String(n));
+  assert.equal(seatsOf(e, t, 1, undefined, undefined, undefined, "ROAST20")?.coupon, "ROAST20"); // EVENT19
+  assert.ok(!("coupon" in seatsOf(e, t, 1, undefined)!));
+  for (const code of ["", " ", 5, null, "A\nB", "x".repeat(101)]) assert.equal(seatsOf(e, t, 1, undefined, undefined, undefined, code), null, String(code));
   assert.equal(seatsOf("../me", t, 1, undefined), null);
   assert.equal(seatsOf(e, "x", 1, undefined), null);
 });

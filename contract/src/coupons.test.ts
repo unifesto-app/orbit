@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { couponPrice, EditCoupon, NewCoupon } from "./coupons.ts";
+import { codeOf, codeRefused, couponMath, couponPrice, type CouponTerms, EditCoupon, NewCoupon } from "./coupons.ts";
 import { feeTerms, PayRequest } from "./money.ts";
 
 const pct = (percent: number) => ({ percent, offPaise: null });
@@ -46,4 +46,23 @@ test("NewCoupon, EditCoupon and PayRequest.coupon", () => {
   assert.deepEqual(PayRequest.parse({ ...seat, names: ["Riya"], coupon: " roast20 " }), { ...seat, names: ["Riya"], coupon: "roast20" });
   assert.equal(PayRequest.safeParse({ ...seat, names: ["Riya", "Dev"] }).success, false); // a booking's own rules still hold
   assert.equal(PayRequest.safeParse({ ...seat, coupon: " " }).success, false);
+});
+
+test("a buyer's code: how it's sent, which refusals are its own, and Review's line", () => {
+  assert.deepEqual([" roast20 ", "Roast 20", "  ", "कोड"].map(codeOf), ["ROAST20", "ROAST20", "", ""]);
+  for (const e of ["couponUnknown", "couponEnded", "couponUsedUp", "couponFew", "couponNotFor", "couponFreeFew", "couponChanged", "couponPays", "tooManyCodes"]) assert.ok(codeRefused(e), e);
+  for (const e of ["changed", "cancelled", "ended", "fewLeft", "booked", "answers", "free", "tooMany", "paymentsOff", "offline"]) assert.ok(!codeRefused(e), e);
+
+  // As the API answers /pay, two tickets at `full` each.
+  const of = (full: number, terms: CouponTerms) => {
+    const t = feeTerms(couponPrice(full, terms), 2, "5+0", false);
+    return { pricePaise: t.pricePaise, feePaise: t.buyerFeePaise, feeIncluded: false, amountPaise: t.amountPaise, fullPaise: full * 2, coupon: { code: "ROAST20", offPaise: full * 2 - t.pricePaise, percent: terms.percent } };
+  };
+  assert.equal(couponMath(of(39_900, pct(20)), 2), "20% off, 2 × ₹79.80");
+  assert.equal(couponMath(of(39_900, pct(100)), 2), "100% off, 2 × ₹399");
+  assert.equal(couponMath(of(39_900, off(10_000)), 2), "2 × ₹100");
+  assert.equal(couponMath(of(40_000, off(10_000)), 2), "2 × ₹100"); // a whole percent too, but not how the host set it
+  assert.equal(couponMath(of(12_350, pct(1)), 2), "1% off, 2 × ₹1.24");
+  const { coupon: _, fullPaise: __, ...plain } = of(39_900, pct(20));
+  assert.equal(couponMath(plain, 2), undefined);
 });

@@ -1,4 +1,4 @@
-import { type Answer, Names, NewBooking, type Question, TeamName, YES_NO } from "@orbit/contract";
+import { type Answer, Names, PayRequest, type Question, TeamName, YES_NO } from "@orbit/contract";
 import { isId } from "../../../../../session.ts";
 
 // The names of a fest group (APP18): everyone but the booker, asked for only where the event says `askNames`; and a
@@ -42,5 +42,5 @@ export const unanswered = (asked: readonly Asked[], typed: readonly Answer[]): A
 };
 
 /** What a browser sent to book, checked by the API's own rules, or null. */
-export const seatsOf = (eventId: unknown, ticketTypeId: unknown, quantity: unknown, names: unknown, teamName?: unknown, answers?: unknown) =>
-  isId(eventId) ? (NewBooking.safeParse({ ticketTypeId, quantity, names, ...(teamName !== undefined && { teamName }), ...(answers !== undefined && { answers }) }).data ?? null) : null;
+export const seatsOf = (eventId: unknown, ticketTypeId: unknown, quantity: unknown, names: unknown, teamName?: unknown, answers?: unknown, coupon?: unknown) =>
+  isId(eventId) ? (PayRequest.safeParse({ ticketTypeId, quantity, names, ...(teamName !== undefined && { teamName }), ...(answers !== undefined && { answers }), ...(coupon !== undefined && { coupon }) }).data ?? null) : null;
