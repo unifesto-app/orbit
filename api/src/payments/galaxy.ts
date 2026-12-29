@@ -819,7 +819,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const rows = await db
       .select({
         b: bookings, userName: users.name, eventTitle: events.title, hostId: hosts.id, hostName: hosts.name, ticketTypeName: ticketTypes.name,
-        pricePaise: ticketTypes.pricePaise, pay: { id: payments.id, status: payments.status, amountPaise: payments.amountPaise },
+        pricePaise: sql<number>`case when ${bookings.couponId} is null then ${ticketTypes.pricePaise} else 0 end`, pay: { id: payments.id, status: payments.status, amountPaise: payments.amountPaise },
       })
       .from(bookings)
       .innerJoin(users, eq(users.id, bookings.userId))

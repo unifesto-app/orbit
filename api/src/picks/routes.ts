@@ -77,7 +77,8 @@ async function profileOf(db: Db, u: User): Promise<Profile> {
     // Cancelled and refunded ones too: they still say what someone wanted. A seat a friend's link gave wasn't booked by them.
     db
       .select({
-        hostId: events.hostId, category: events.category, at: bookings.createdAt, startsAt: events.startsAt, price: ticketTypes.pricePaise,
+        hostId: events.hostId, category: events.category, at: bookings.createdAt, startsAt: events.startsAt,
+        price: sql<number>`case when ${bookings.couponId} is null then ${ticketTypes.pricePaise} else 0 end`, // free by a coupon is free
         claimed: sql<boolean>`(${bookings.parentId} is not null or exists (select 1 from ${bookings} b where b.passed_to = ${bookings.id}))`,
       })
       .from(bookings)
