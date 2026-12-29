@@ -62,7 +62,7 @@ export default function LeadMoney() {
                 <View key={r.label} style={s.line} accessible accessibilityLabel={said(`${r.label}${r.note ? `, ${r.note}` : ''}, ${r.amount}`)}>
                   <View style={s.text}>
                     <Text style={s.label}>{r.label}</Text>
-                    {!!r.note && <Text style={s.note}>{r.note}</Text>}
+                    {!!r.note && <Amount style={s.note}>{r.note}</Amount>}
                   </View>
                   <Amount style={[s.amount, r.off && s.muted]}>{r.amount}</Amount>
                 </View>

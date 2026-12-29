@@ -20,7 +20,7 @@ export function leadSums(m: EventMoney): { rows: Sum[]; earned: string } {
     rows: [
       {
         label: 'Ticket sales',
-        note: '',
+        note: m.couponPaise ? `After ${inr(m.couponPaise)} in coupons` : '', // EVENT19: already off the sales
         amount: inr(m.salesPaise),
         off: false,
       },
