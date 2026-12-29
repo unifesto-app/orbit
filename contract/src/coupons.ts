@@ -6,6 +6,7 @@ import { Line } from "./text.ts";
 // discount is the host's: the fee and commission are worked out on the price after it.
 
 export const MAX_COUPONS = 20; // on one event
+export const MAX_FREE_BY_COUPON = 5; // tickets coupons can make free at one event, over all of them
 
 /** What a coupon takes off each ticket: a percent, or an amount in paise. Exactly one is set. */
 export type CouponTerms = { percent: number | null; offPaise: number | null };
@@ -46,8 +47,8 @@ export const StopCoupon = z.object({ later: z.boolean().default(false) });
 
 /** A coupon as the host's Admins and the event's lead read it. `used`: tickets held on it now, by someone paying too
  * ("12 of 50 used"). It can pass `uses`: a failed try and the order that replaced it
- * both count for up to 30 minutes, and money that lands late books even when the code is used up. `tookOffPaise`: off the paid tickets held now. `locked`: an
- * order was made on it, even an unpaid one, so its code and what it takes off are fixed, and it can't be deleted.
+ * both count for up to 30 minutes, and money that lands late books even when the code is used up. `tookOffPaise`: off the tickets held now, the
+ * whole price of one it made free. `locked`: a booking or an order was made on it, even an unpaid one, so its code and what it takes off are fixed, and it can't be deleted.
  * `tickets`: [] once every ticked type is gone, and it's stopped until others are ticked. */
 export type TeamCoupon = CouponTerms & {
   id: string; code: string; uses: number | null; endsAt: string | null; tickets: string[] | null;
