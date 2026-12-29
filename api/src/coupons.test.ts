@@ -148,7 +148,7 @@ test("the sums on each plan, frozen on the order, on the reused one, in the host
     assert.deepEqual([p.unitPricePaise, p.couponOffPaise, p.buyerFeePaise, p.commissionPaise, p.amountPaise], [31_920, 7_980, fee, commission, amount]);
     assert.equal((await pay(a, o.body)).status, "paid");
     const m = (await as(e.host)("GET", `/events/${e.id}/money`)).body as EventMoney;
-    assert.deepEqual([m.salesPaise, m.couponPaise, m.commissionPaise, m.includedPaise, m.earningsPaise], [63_840, 15_960, commission, included ? fee : 0, host]);
+    assert.deepEqual([m.salesPaise, m.tickets, m.couponPaise, m.commissionPaise, m.includedPaise, m.earningsPaise], [63_840, 2, 15_960, commission, included ? fee : 0, host]);
     assert.equal((await as(e.host)("GET", `/hosts/${e.hostId}/money`)).body.events[0].couponPaise, 15_960);
     const hq = (await as(s)("GET", `/galaxy/money/payments/${p.id}`)).body as PaymentDetail;
     assert.deepEqual([hq.payment.couponCode, hq.payment.couponOffPaise, "couponId" in hq.payment], [CODE, 7_980, false]);
@@ -638,6 +638,34 @@ test("free by a code: /pay says so with the sums and writes nothing, /book books
   }
 });
 
+test("money on the old order around a free booking: refunded whole while they hold it, a paid ticket once they've cancelled it", async () => {
+  const e = await publish();
+  await free(e);
+  const a = await join();
+  const was = (await full(a, e)).body;
+  await failed(was.orderId); // a failed try can still be paid
+  const tk = (await book(a, e)).body as Ticket;
+  assert.deepEqual([(await pay(a, was)).reason, await mineOf(a)], ["booked", [["confirmed", 1, true]]]);
+
+  const b = await join();
+  const old = (await full(b, e)).body;
+  const freed = (await book(b, e)).body as Ticket;
+  assert.equal((await as(b)("POST", `/me/tickets/${freed.id}/cancel`)).status, 200);
+  assert.equal((await pay(b, old)).status, "paid");
+  assert.deepEqual((await mineOf(b)).filter(([s]) => s === "confirmed"), [["confirmed", 1, false]]);
+  assert.equal(tk.ticketType.pricePaise, 0);
+});
+
+test("a ticket type removed while its order is being made: 409, nothing written", async () => {
+  const e = await publish();
+  await coupon(e);
+  const vip = (await as(e.host)("POST", `/events/${e.id}/tickets`, { name: "VIP", pricePaise: 90_000 })).body.id as string;
+  const a = await join();
+  rzState.ordering = async () => assert.equal((await as(e.host)("DELETE", `/events/${e.id}/tickets/${vip}`)).status, 204);
+  assert.deepEqual(no(await order(a, e, 1, CODE, vip)).slice(0, 2), [409, "changed"]);
+  assert.equal((await t.db.select().from(payments).where(eq(payments.userId, a.me.id))).length, 0);
+});
+
 test("booking free: refused without a code, with one that leaves something to pay, on a free type, and as /pay refuses a code", async () => {
   const e = await publish(), none = await publish(0);
   const front = (await as(e.host)("POST", `/events/${e.id}/tickets`, { name: "Front row", pricePaise: 90_000 })).body.id as string;
@@ -756,7 +784,7 @@ test("a free one goes by a free ticket's rules, but isn't passed on whole; its u
   assert.equal(no(await as(b)("POST", `/me/tickets/${seat1.id}/claim-link`))[1], "notFree");
   assert.equal(((await as(a)("GET", `/me/tickets/${tk.id}`)).body as Ticket).claimable, 0); // their own last seat
   assert.equal((await as(a)("POST", `/me/tickets/${tk.id}/claims/${seat1.id}/take-back`)).status, 200);
-  assert.deepEqual([(await mineOf(a)).at(-1), await uses()], [["confirmed", 2, true], [3, 2]]);
+  assert.deepEqual([(await mineOf(a)).find(([s]) => s === "confirmed"), await uses()], [["confirmed", 2, true], [3, 2]]);
   // The booker goes: the friend keeps their seat and its use, then can cancel it themselves.
   assert.equal((await as(a)("POST", `/me/tickets/${tk.id}/cancel`)).status, 200);
   assert.deepEqual([await mineOf(c), await uses()], [[["confirmed", 1, true]], [1, 4]]);
@@ -767,7 +795,7 @@ test("a free one goes by a free ticket's rules, but isn't passed on whole; its u
   const link = (await as(a)("POST", `/me/tickets/${again.id}/claim-link`)).body.claimLink;
   const seat3 = (await as(b)("POST", "/me/claims", { link })).body as Ticket;
   assert.equal((await as(b)("POST", `/me/tickets/${seat3.id}/cancel`)).status, 200);
-  assert.deepEqual([(await mineOf(a)).at(-1), await uses()], [["confirmed", 2, true], [2, 3]]);
+  assert.deepEqual([(await mineOf(a)).find(([s]) => s === "confirmed"), await uses()], [["confirmed", 2, true], [2, 3]]);
 });
 
 test("a hackathon team and a fest's names, free by a code", async () => {

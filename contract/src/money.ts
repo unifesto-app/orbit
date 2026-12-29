@@ -249,12 +249,13 @@ export type PayoutRow = {
 // cancelled it, its host or Orbit ("cancelled by Orbit"); null if it wasn't, or before B50. Both optional: APIs before
 // B50 send neither.
 // `couponPaise` (EVENT19): what coupons took off these sales. `salesPaise` is after it, so the two add up to tickets ×
-// price. A ticket a coupon made free isn't a sale, so it's in neither. Absent with none.
+// price. A ticket a coupon made free isn't a sale, so it's in neither. `tickets`: how many these sales are,
+// for the line under them ("32 tickets, after ₹957.60 in coupons"). Both absent when no coupon was used.
 export type EventEarnings = {
   eventId: string | null; eventTitle: string | null; hostId: string; hostName: string;
   salesPaise: number; commissionPaise: number; includedPaise: number; refundedPaise: number;
   earningsPaise: number; paidOutPaise: number; requestedPaise: number; availablePaise: number;
-  chargePaise?: number; cancelledAs?: "host" | "orbit" | null; couponPaise?: number;
+  chargePaise?: number; cancelledAs?: "host" | "orbit" | null; couponPaise?: number; tickets?: number;
 };
 // A Venue's slot money (X4), as EventEarnings, with when it can be asked for: a slot's money 3 days after it ends
 // (`waitingPaise` till then, the last of it by `opensAt`), and a host's ask at most once a week (`nextAskAt`, null: now).
