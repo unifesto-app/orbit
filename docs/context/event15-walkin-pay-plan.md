@@ -29,7 +29,7 @@ Partner canvas (https://claude.ai/artifact/2TvNLdikrfTNuGJ9Si8smR).
 1. **The QR opens `heyorbit.in/door/<link>`, made for this one walk-in.** Crew pick the ticket and how many first, so the page
    only has to be paid. *Alternative:* one printed QR for the whole door. Simpler, but the Door can't tell who has paid.
 2. **It can be opened for 10 minutes, by one payer.** The first person to tap Pay has it; anyone else reads "This QR has been
-   used. Ask at the door for a new one." Once they've tapped Pay they have 30 minutes, as any order.
+   used. Ask at the door for a new one." Whoever took it can start a payment, or try again, until 20 minutes after it was made.
 3. **They sign in, as for any ticket**: a code by email, Google, Apple or a passkey. New to Orbit, they add a name and date of
    birth. What it is and what it costs show before signing in. *Alternative:* pay as a guest. Quicker at a queue, but tickets,
    refunds and age checks all hang on an account, so it's a much larger build.
@@ -40,8 +40,9 @@ Partner canvas (https://claude.ai/artifact/2TvNLdikrfTNuGJ9Si8smR).
    Crew just counted them.
 6. **Closing the QR**: before anyone taps Pay, X ends it. After that X only puts it aside: Crew scan others, and the walk-in's
    ticket is scanned when it comes.
-7. **Money that lands over 30 minutes after the QR was made goes back whole**, fee too. Online, late money still books. Here
-   it would leave someone who has gone home with a ticket nobody can refund.
+7. **Money that lands 30 minutes or more after the QR was made goes back whole**, fee too. Razorpay ends an abandoned attempt
+   after about 10 minutes, so a payment started within the 20 lands in time. Online, late money still books. Here it would leave
+   someone who has gone home with a ticket nobody can refund.
 8. **Several people, one payment**: up to the ticket's own limit, on one ticket in the payer's name. A fest still asks for the
    others' names. Hackathon team tickets aren't sold at the door.
 9. **Same price and fee as online.** The host's plan, Money and payouts don't change. *Left out:* a different door price.

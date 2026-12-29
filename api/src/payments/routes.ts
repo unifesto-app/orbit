@@ -10,7 +10,7 @@ import type { Db } from "../db/index.ts";
 import { bookings, doorSales, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, stations, ticketTypes, users, venues } from "../db/schema.ts";
 import { NAME_IT, seatCheck, tokens } from "../bookings.ts";
 import { type Coupon, couponNo, couponOn, couponStill, freeNo } from "../coupons.ts";
-import { doorLate, doorOn, takeDoor } from "../door.ts";
+import { doorLate, doorOn, stateFor, takeDoor } from "../door.ts";
 import { ANSWERS, answersFor, stillAsked } from "../questions.ts";
 import { scrub } from "../instrument.ts";
 import { namesFor } from "../seats.ts";
@@ -349,7 +349,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
   // go back in days. Razorpay is asked about those from the last hour, 10 times a minute a person, and only when there are any.
   // ponytail: asked outside any lock, so a payment started on another phone in that moment slips through.
   // With a `door` (EVENT15; door.ts): on the Door's QR, which the first order written on it takes. An open order for the
-  // same is used again and tied to it; given back without one, it's untied.
+  // same is used again and tied to it. Given back without one, it stays tied while the QR can take an order, so the Door hears.
   app.post("/events/:id/pay", auth, async (c) => {
     if (!rz) return off(c);
     const id = c.req.param("id");
@@ -364,7 +364,6 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     // The order's time (EVENT17's "ordered before the move") is read under seatCheck's lock on the event, which a move
     // waits for: a move committed before it was seen by the check, one after it comes later than this.
     let at = new Date(now());
-    const sent = b.answers ?? (b.door ? [] : undefined); // no page the QR opens is from before the questions
     const checked = await mine(db, c, userId, async (tx) => {
       const door = b.door ? await doorOn(tx, b.door, { eventId: id, userId, ...b }, now()) : undefined;
       if (door === null) return nothing(c);
@@ -374,7 +373,9 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       if (ok.team && !b.teamName) return fail(c, 409, "teamName", NAME_IT);
       if (ok.team && (await nameTaken(tx, id, b.teamName!))) return fail(c, 409, "teamTaken", TAKEN); // and again as the money lands (paidName)
       const teamName = ok.team ? b.teamName! : null;
-      const answers = answersFor(ok.e.questions, ok.tier.id, sent);
+      const open = await openOf(tx, ok.tier.id);
+      // No page the QR opens is from before the questions: with none sent, the open order's stand, or they're missing.
+      const answers = answersFor(ok.e.questions, ok.tier.id, b.answers ?? (door && (open?.answers ?? [])));
       if (!answers) return fail(c, 409, "answers", ANSWERS);
       at = new Date(now());
       const [h] = await tx.select({ plan: hosts.feePlan, included: hosts.feeIncluded }).from(hosts).where(eq(hosts.id, ok.e.hostId));
@@ -384,7 +385,6 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       const offPaise = ok.tier.pricePaise - price;
       const terms = feeTerms(price, b.quantity, h!.plan, h!.included);
       const names = await namesFor(tx, festNames, ok.e, b.names);
-      const open = await openOf(tx, ok.tier.id);
       // An order made before the event moved (EVENT17) was for the old date, and would carry its change refund: a new one.
       const [ev] = await tx.select({ movedAt: events.movedAt }).from(events).where(eq(events.id, ok.e.id));
       const fresh = !ev?.movedAt || (open && open.createdAt.getTime() >= ev.movedAt.getTime());
@@ -421,15 +421,17 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       // one below, and held before the event (stillAsked), as settle holds them.
       const was = checked.open!;
       const { door } = checked;
-      if (door || was.doorSaleId || JSON.stringify(was.names) !== JSON.stringify(checked.names) || was.teamName !== checked.teamName || (sent && !isDeepStrictEqual(was.answers, checked.answers))) {
+      if (door || was.doorSaleId || JSON.stringify(was.names) !== JSON.stringify(checked.names) || was.teamName !== checked.teamName || (b.answers && !isDeepStrictEqual(was.answers, checked.answers))) {
         const no = await db.transaction(async (tx) => {
-          const [held] = await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.id, was.id), eq(payments.status, "created"))).for("update");
+          const [held] = await tx.select({ doorSaleId: payments.doorSaleId }).from(payments).where(and(eq(payments.id, was.id), eq(payments.status, "created"))).for("update");
           if (!held) return door ? changed() : null;
           if (door) await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("key share"); // the QR's row will name them: before the event, as below
           if (!(await stillAsked(tx, id, checked.answers))) return fail(c, 409, "answers", ANSWERS);
           const used = door && (await takeDoor(tx, door.id, userId, now()));
           if (used) return fail(c, 409, used.error, used.message);
-          await tx.update(payments).set({ names: checked.names, teamName: checked.teamName, ...(sent && { answers: checked.answers }), doorSaleId: door?.id ?? null, updatedAt: new Date(now()) }).where(eq(payments.id, was.id));
+          const [on] = !door && held.doorSaleId ? await tx.select().from(doorSales).where(eq(doorSales.id, held.doorSaleId)) : [];
+          const tied = on && stateFor(on, userId, now()) === "open" ? on : null;
+          await tx.update(payments).set({ names: checked.names, teamName: checked.teamName, ...(b.answers && { answers: checked.answers }), doorSaleId: door?.id ?? tied?.id ?? null, updatedAt: new Date(now()) }).where(eq(payments.id, was.id));
           return null;
         });
         if (no) return no;
@@ -452,7 +454,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       const open = await openOf(db, checked.tier.id);
       if (!open) return null;
       const same = open.couponId === (coupon?.id ?? null) && open.couponOffPaise === checked.offPaise && open.quantity === terms.quantity
-        && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded && open.doorSaleId === (door?.id ?? null);
+        && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded && (!door || open.doorSaleId === door.id);
       return same ? c.json(orderOf(open, rz.keyId, true, coupon)) : changed();
     };
     try {

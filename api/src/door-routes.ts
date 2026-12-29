@@ -27,6 +27,7 @@ const HOUR = 3600_000;
 const AN_HOUR = 60; // QRs a person makes
 const ASK_AFTER = 20_000; // an order's age before the Door's read asks Razorpay about it
 const ASK_EVERY = 10_000;
+const ASK_UNTIL = DOOR_PAY_FOR + 5 * 60_000; // from when the QR was made; the poller goes on
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 
 export function doorRoutes({ db, store, notify, secret, razorpay: rz, now = Date.now, festNames }: Deps) {
@@ -38,7 +39,8 @@ export function doorRoutes({ db, store, notify, secret, razorpay: rz, now = Date
   const orderOn = async (id: string) => (await db.select().from(payments).where(eq(payments.doorSaleId, id)).orderBy(desc(payments.createdAt)).limit(1))[0];
 
   // A QR as the Door reads it. Read without locks: one settling meanwhile reads right at the next read.
-  const saleOut = async (id: string): Promise<DoorSale> => {
+  // Null once it went with its ticket type.
+  const saleOut = async (id: string): Promise<DoorSale | null> => {
     const [r] = await db
       .select({ s: doorSales, e: events, h: hosts, tier: ticketTypes, payer: users.name })
       .from(doorSales)
@@ -47,20 +49,26 @@ export function doorRoutes({ db, store, notify, secret, razorpay: rz, now = Date
       .innerJoin(ticketTypes, eq(ticketTypes.id, doorSales.ticketTypeId))
       .leftJoin(users, eq(users.id, doorSales.userId))
       .where(eq(doorSales.id, id));
-    const { s, e, h, tier } = r!;
+    if (!r) return null;
+    const { s, e, h, tier } = r;
     const p = await orderOn(s.id);
     const [b] = s.bookingId ? await db.select().from(bookings).where(eq(bookings.id, s.bookingId)) : [];
     const base = {
       id: s.id, link: s.link, ticketType: { id: tier.id, name: tier.name }, quantity: s.quantity,
       breakdown: p ? breakdownOf(p) : tier.pricePaise ? breakdownOf(feeTerms(tier.pricePaise, s.quantity, h.feePlan, h.feeIncluded)) : null,
     };
-    const payer = firstName(r!.payer);
-    if (b?.status === "confirmed") return { ...base, state: "paid", guest: atDoor(b, r!.payer) };
+    const payer = firstName(r.payer);
+    if (b?.status === "confirmed") return { ...base, state: "paid", guest: atDoor(b, r.payer) };
     // Its money went back: no seat, too late, or the ticket was cancelled since.
     if (p && (p.status === "refundPending" || p.status === "refunded")) return { ...base, state: "refunded", payer, reason: await reasonOf(db, p.id) };
-    if (b || over(s, now()) || (!s.userId && (e.status !== "published" || h.status !== "live" || doorClosed(e, now())))) return { ...base, state: "ended" };
+    if (b || over(s, now(), DOOR_PAY_FOR) || (!s.userId && (e.status !== "published" || h.status !== "live" || doorClosed(e, now())))) return { ...base, state: "ended" };
     if (!s.userId) return { ...base, state: "waiting" };
     return { ...base, state: p?.status === "failed" ? "failed" : "paying", payer };
+  };
+
+  const answer = async (c: Context, id: string, status: 200 | 201 = 200) => {
+    const out = await saleOut(id);
+    return out ? c.json(out, status) : nothing(c);
   };
 
   // GET /hosts/:hostId/events/:eventId/door-tickets: what a walk-in can take. A type whose online sales have ended is in; one
@@ -90,7 +98,6 @@ export function doorRoutes({ db, store, notify, secret, razorpay: rz, now = Date
     const t = await door(c, c.req.param("eventId"), true);
     if (t instanceof Response) return t;
     const userId = c.var.user.id;
-    if ((await store.incr(`doorsale:${userId}`, HOUR)) > AN_HOUR) return fail(c, 429, "tooMany", "Too many QRs. Try again in an hour.");
     const made = await db.transaction(async (tx) => {
       // The row names who made it. Taken here, before the event: their own booking or pay holds them (mine) as it waits for it.
       await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("key share");
@@ -119,23 +126,28 @@ export function doorRoutes({ db, store, notify, secret, razorpay: rz, now = Date
               eq(doorSales.ticketTypeId, tier.id), isNull(doorSales.closedAt), isNull(doorSales.bookingId),
               or(
                 and(isNull(doorSales.userId), gt(doorSales.createdAt, new Date(now() - DOOR_OPEN_FOR))),
-                and(isNotNull(doorSales.userId), gt(doorSales.createdAt, new Date(now() - DOOR_PAY_FOR))),
+                // Taken: only while their newest order for this ticket is on it (not since moved to another QR) and hasn't gone back.
+                and(
+                  isNotNull(doorSales.userId), gt(doorSales.createdAt, new Date(now() - DOOR_PAY_FOR)),
+                  sql`(select p.door_sale_id = ${doorSales.id} and p.status not in ('refundPending', 'refunded') from payments p
+                    where p.event_id = ${doorSales.eventId} and p.ticket_type_id = ${doorSales.ticketTypeId} and p.user_id = ${doorSales.userId} order by p.created_at desc limit 1)`,
+                ),
               ),
-              // Not one whose money went back.
-              sql`coalesce((select p.status from payments p where p.door_sale_id = ${doorSales.id} order by p.created_at desc limit 1), '') not in ('refundPending', 'refunded')`,
             ),
           );
         const free = left - others!.n;
         if (free < b.quantity)
           return fail(c, 409, "beingPaid", free > 0 ? `Only ${free} left. Others are being paid for.` : left === 1 ? "The last one is being paid for." : `The last ${left} are being paid for.`, { left: Math.max(free, 0) });
       }
+      // Last, so a refusal isn't counted; one count, so many at once can't pass it.
+      if ((await store.incr(`doorsale:${userId}`, HOUR)) > AN_HOUR) return fail(c, 429, "tooMany", "Too many QRs. Try again in an hour.");
       const [s] = await tx
         .insert(doorSales)
         .values({ eventId: e.id, ticketTypeId: tier.id, quantity: b.quantity, link: token(), madeBy: userId, createdAt: new Date(now()) })
         .returning({ id: doorSales.id });
       return s!.id;
     });
-    return made instanceof Response ? made : c.json(await saleOut(made), 201);
+    return made instanceof Response ? made : answer(c, made, 201);
   });
 
   // The QR in the path, for someone who works its event's door.
@@ -150,7 +162,7 @@ export function doorRoutes({ db, store, notify, secret, razorpay: rz, now = Date
   // A lost webhook would leave the walk-in standing there till the poller, so the Door's read asks Razorpay itself, across
   // all its phones once in ASK_EVERY, and settles as the webhook would. It never fails the read.
   const ask = async (s: Row) => {
-    if (!rz || !s.userId || s.bookingId) return;
+    if (!rz || !s.userId || s.bookingId || now() >= s.createdAt.getTime() + ASK_UNTIL) return;
     try {
       const p = await orderOn(s.id);
       if (!p || !["created", "failed", "expired"].includes(p.status) || now() - p.createdAt.getTime() <= ASK_AFTER) return;
@@ -167,7 +179,7 @@ export function doorRoutes({ db, store, notify, secret, razorpay: rz, now = Date
     const s = await own(c, false);
     if (s instanceof Response) return s;
     await ask(s);
-    return c.json(await saleOut(s.id));
+    return answer(c, s.id);
   });
 
   // DELETE /hosts/:hostId/door-sales/:id: nobody can take it any more. Once someone has, it's theirs: nothing changes.
@@ -176,7 +188,7 @@ export function doorRoutes({ db, store, notify, secret, razorpay: rz, now = Date
     if (s instanceof Response) return s;
     // One statement, which waits for a Pay holding the row, then looks at it again.
     await db.update(doorSales).set({ closedAt: new Date(now()) }).where(and(eq(doorSales.id, s.id), isNull(doorSales.userId), isNull(doorSales.closedAt)));
-    return c.json(await saleOut(s.id));
+    return answer(c, s.id);
   });
 
   // POST /public/door {link}: what the QR's page shows, before signing in too. An unknown link is a 404, as is one of an

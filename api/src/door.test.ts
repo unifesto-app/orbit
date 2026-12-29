@@ -1,7 +1,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { DoorPage, DoorSale, DoorTickets } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { bookings, coupons, doorSales, events, hosts, payments, refunds, teamRoles, ticketTypes, users } from "./db/schema.ts";
@@ -12,16 +12,22 @@ import { testApp } from "./testkit.ts";
 // A walk-in pays at the door on their own phone (EVENT15; door.ts). Razorpay is a fake fetch, as in payments.test.ts.
 
 const KEY = { keyId: "rzp_test_abc", keySecret: "key-secret-for-tests", webhookSecret: "hook-secret-for-tests" };
-const rzState = { orders: 0, refunds: [] as RzRefund[], captured: new Map<string, RzPayment[]>(), down: false, calls: [] as string[] };
+const rzState = { orders: 0, refunds: [] as RzRefund[], captured: new Map<string, RzPayment[]>(), down: false, calls: [] as string[], beforeOrder: async () => {} };
 const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
   const path = new URL(String(url)).pathname.replace(/^\/v1/, "");
   const method = init?.method ?? "GET";
   rzState.calls.push(`${method} ${path}`);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const body = init?.body ? JSON.parse(String(init.body)) : null;
-  if (method === "POST" && path === "/orders") return json({ id: `order_${++rzState.orders}`, amount: body.amount });
+  if (method === "POST" && path === "/orders") {
+    const id = `order_${++rzState.orders}`;
+    await rzState.beforeOrder();
+    return json({ id, amount: body.amount });
+  }
   let m = path.match(/^\/orders\/([^/]+)\/payments$/);
   if (m) return rzState.down ? json({ error: { code: "SERVER_ERROR" } }, 500) : json({ items: rzState.captured.get(m[1]!) ?? [] });
+  m = path.match(/^\/payments\/([^/]+)$/);
+  if (m) return json([...rzState.captured.values()].flat().find((x) => x.id === m![1]));
   m = path.match(/^\/payments\/([^/]+)\/refunds$/);
   if (m) return json({ items: rzState.refunds.filter((r) => r.payment_id === m![1]) });
   m = path.match(/^\/payments\/([^/]+)\/refund$/);
@@ -163,9 +169,10 @@ test("a walk-in pays: waiting, paying, paid; then the Door's own admit and undo"
   const inside = await read(crew, e, s);
   assert.ok(inside.state === "paid" && inside.guest.admitted === 2);
   assert.equal((await act("undo", 2, 0)).body.admitted, 0);
-  // The event cancelled since: the Door never offers to let them in.
-  await t.db.update(bookings).set({ status: "cancelledByHost" }).where(eq(bookings.id, b!.id));
-  assert.equal((await read(crew, e, s)).state, "ended");
+  // Its host cancels the event: the Door never offers to let them in, and says their money is on its way back.
+  assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain" })).status, 200);
+  const off = await read(crew, e, s);
+  assert.deepEqual([off.state, off.payer, off.reason], ["refunded", "Neha", undefined]);
 });
 
 test("two people on one QR at once: one gets the order, the other reads used and has none", async () => {
@@ -231,6 +238,25 @@ test("a QR counts the others still waiting, until they're closed, run out, booke
   assert.equal((await make(a, e)).body.message, "The last 3 are being paid for.");
 });
 
+test("a taken QR counts only while its payer's order is on it: one who moved to a second QR counts once", async () => {
+  const a = await join(), w = await join();
+  const e = await publish(a, { quantity: 4 });
+  const first = await qr(a, e, 2);
+  const o = (await pay(w, e, first)).body;
+  const second = await qr(a, e, 2);
+  assert.equal((await make(a, e)).body.error, "beingPaid"); // 2 taken, 2 waiting
+  assert.equal((await pay(w, e, second)).body.orderId, o.orderId); // the same order, moved
+  const third = await qr(a, e, 2);
+  assert.equal((await make(a, e)).body.error, "beingPaid");
+  await close(a, e, third);
+  // Another count, so a new order: the old one, still tied to the second QR, doesn't count beside it.
+  const one = await qr(a, e);
+  t.tick(1000);
+  assert.equal((await pay(w, e, one)).status, 201);
+  await qr(a, e, 3);
+  assert.equal((await make(a, e)).body.message, "The last 4 are being paid for.");
+});
+
 test("after online sales closed, and after the end until the door closes: the QR pays and settles; without it, refused", async () => {
   const a = await join();
   const HOURS = 3 * HOUR;
@@ -267,17 +293,23 @@ test("after online sales closed, and after the end until the door closes: the QR
   assert.equal((await make(a, e)).body.message, "Check-in for this event has closed.");
 });
 
-test("money just under 30 minutes after the QR was made books; at 30 it goes back; a QR someone took is theirs for 30", async () => {
+test("whoever took a QR can start a payment until 20 minutes after it was made; money lands until 30, then goes back", async () => {
   const a = await join(), w = await join(), x = await join();
   const e = await publish(a);
   const s = await qr(a, e), s2 = await qr(a, e);
-  const o = (await pay(w, e, s)).body, o2 = (await pay(x, e, s2)).body;
-  t.tick(30 * MIN - 1);
+  const failed = (await pay(w, e, s)).body, o2 = (await pay(x, e, s2)).body;
+  await hook("payment.failed", capture(failed, "failed"));
+  t.tick(20 * MIN - 1000); // 19:59
   assert.equal((await page(s, w)).state, "open");
-  assert.equal((await pay(w, e, s)).body.orderId, o.orderId);
-  await land(o);
-  assert.equal((await bookedBy(w)).length, 1);
-  t.tick(1);
+  const o = await pay(w, e, s);
+  assert.equal(o.status, 201, JSON.stringify(o.body));
+  t.tick(1000); // 20:00
+  assert.deepEqual([(await page(s, w)).state, (await pay(w, e, s)).body.error, (await read(a, e, s)).state], ["ended", "doorEnded", "paying"]);
+  t.tick(10 * MIN - 1000); // 29:59
+  assert.equal((await read(a, e, s2)).state, "paying");
+  await land(o.body);
+  assert.deepEqual([(await bookedBy(w)).length, (await page(s, w)).state, (await read(a, e, s)).state], [1, "paid", "paid"]);
+  t.tick(1000);
   assert.deepEqual([(await page(s2, x)).state, (await read(a, e, s2)).state, (await pay(x, e, s2)).body.error], ["ended", "ended", "doorEnded"]);
   await land(o2);
   await wentBack(x, o2, "doorLate");
@@ -320,6 +352,18 @@ test("no webhook: the Door's read asks Razorpay once in 10 seconds and settles i
   t.tick(MIN);
   await read(a, e, s);
   assert.equal(asked(), 2); // booked: nothing left to ask
+  // An unpaid one is asked about until 5 minutes after its 30, and not from then.
+  await t.db.update(ticketTypes).set({ quantity: 2 }).where(eq(ticketTypes.id, e.tier));
+  const y = await join();
+  const old = await qr(a, e);
+  const left = (await pay(y, e, old)).body;
+  const n = () => rzState.calls.filter((c) => c === `GET /orders/${left.orderId}/payments`).length;
+  t.tick(35 * MIN - 1);
+  assert.equal((await read(a, e, old)).state, "ended");
+  assert.equal(n(), 1);
+  t.tick(MIN);
+  await read(a, e, old);
+  assert.equal(n(), 1);
   // Settled there with no seat left, the refund goes out too.
   await t.db.update(ticketTypes).set({ quantity: 2 }).where(eq(ticketTypes.id, e.tier));
   const s2 = await qr(a, e);
@@ -364,7 +408,7 @@ test("who works the door: Admin, lead, Desk and Crew; Crew of another event, a s
   assert.equal((await pay(stranger, e, { ...s, link: "x".repeat(32) })).status, 404);
 });
 
-test("an open online order is used again and tied to the QR, then untied by an ordinary pay", async () => {
+test("an open online order is used again and tied to the QR; an ordinary pay keeps the tie for the QR's 20 minutes, then drops it", async () => {
   const a = await join(), w = await join(), x = await join();
   const e = await publish(a);
   const first = (await pay(w, e)).body;
@@ -373,10 +417,12 @@ test("an open online order is used again and tied to the QR, then untied by an o
   assert.deepEqual([tied.status, tied.body.orderId, tied.body.already], [200, first.orderId, true]);
   assert.deepEqual([(await paymentOf(first.orderId)).doorSaleId, (await rowOf(s)).userId], [s.id, w.me.id]);
   assert.equal((await read(a, e, s)).state, "paying");
+  t.tick(20 * MIN - 1);
+  assert.equal((await pay(w, e)).body.orderId, first.orderId);
+  assert.equal((await paymentOf(first.orderId)).doorSaleId, s.id); // so the Door still hears it's paid
+  t.tick(1);
   assert.equal((await pay(w, e)).body.orderId, first.orderId);
   assert.equal((await paymentOf(first.orderId)).doorSaleId, null);
-  assert.equal((await pay(w, e, s)).body.orderId, first.orderId); // still their QR
-  assert.equal((await paymentOf(first.orderId)).doorSaleId, s.id);
   // Someone else's QR leaves their own order as it was.
   const mine = (await pay(x, e)).body;
   assert.equal((await pay(x, e, s)).body.error, "doorUsed");
@@ -418,6 +464,55 @@ test("a needed question must be answered, sent or not; a refusal takes nothing",
   const answers = [{ q: must.id, ask: must.ask, answer: "JNTU" }];
   assert.equal((await pay(x, e, s, { answers })).status, 201);
   assert.equal((await book(x, free, f, { answers })).status, 201);
+});
+
+test("an open online order keeps its answers on a QR that sent none; sent, they replace; a needed one on neither is refused", async () => {
+  const a = await join(), w = await join(), x = await join();
+  const must = { id: randomUUID(), kind: "text" as const, ask: "Your college?", must: true, tickets: null };
+  const more = { ...must, id: randomUUID(), ask: "Anything else?", must: false };
+  const e = await publish(a, {}, { questions: [must, more] });
+  const answer = (q: typeof must, text: string) => ({ q: q.id, ask: q.ask, answer: text });
+  const kept = [answer(must, "JNTU"), answer(more, "Veg")];
+  const o = (await pay(w, e, undefined, { answers: kept })).body;
+  const s = await qr(a, e);
+  assert.equal((await pay(w, e, s)).body.orderId, o.orderId);
+  let row = await paymentOf(o.orderId);
+  assert.deepEqual([row.doorSaleId, row.answers], [s.id, kept]);
+  assert.equal((await pay(w, e, s, { answers: [answer(must, "OU")] })).status, 200);
+  assert.deepEqual((await paymentOf(o.orderId)).answers, [answer(must, "OU")]);
+  // From an app before the questions: an order with none.
+  const bare = (await pay(x, e)).body;
+  const s2 = await qr(a, e);
+  assert.equal((await pay(x, e, s2)).body.error, "answers");
+  row = await paymentOf(bare.orderId);
+  assert.deepEqual([row.doorSaleId, (await rowOf(s2)).userId], [null, null]);
+});
+
+test("an open coupon order, then the QR: a new full-price order, tied, the same amount on the page, the Door and the order", async () => {
+  const a = await join(), w = await join();
+  const e = await publish(a);
+  await t.db.insert(coupons).values({ eventId: e.id, code: "ROAST20", percent: 20, createdBy: a.me.id, createdAt: at(0), updatedAt: at(0) });
+  const cheap = (await pay(w, e, undefined, { coupon: "ROAST20" })).body;
+  const s = await qr(a, e);
+  const o = await pay(w, e, s);
+  assert.equal(o.status, 201, JSON.stringify(o.body));
+  assert.ok(o.body.amountPaise > cheap.amountPaise);
+  assert.deepEqual([(await paymentOf(cheap.orderId)).status, (await paymentOf(o.body.orderId)).doorSaleId], ["expired", s.id]);
+  const sum = { pricePaise: 30_000, feePaise: 900, feeIncluded: false, amountPaise: 30_900 };
+  assert.deepEqual([o.body.breakdown, (await page(s, w)).breakdown, (await read(a, e, s)).breakdown], [sum, sum, sum]);
+});
+
+test("/verify on a door order after online sales closed books", async () => {
+  const a = await join(), w = await join();
+  const e = await publish(a);
+  const s = await qr(a, e);
+  const o = (await pay(w, e, s)).body;
+  await t.db.update(ticketTypes).set({ salesEndAt: at(-1) }).where(eq(ticketTypes.id, e.tier));
+  const p = capture(o);
+  const signature = createHmac("sha256", KEY.keySecret).update(`${o.orderId}|${p.id}`).digest("hex");
+  const v = await as(w)("POST", `/payments/${o.orderId}/verify`, { paymentId: p.id, signature });
+  assert.deepEqual([v.status, v.body.status], [200, "paid"], JSON.stringify(v.body));
+  assert.equal((await read(a, e, s)).state, "paid");
 });
 
 test("the wrong ticket, count or event, or a coupon with a QR, is refused", async () => {
@@ -479,8 +574,12 @@ test("no QR: too early, closed, a draft, cancelled, a paused host, a team ticket
   assert.equal(await why(paused), "hostClosed");
   const b = await join();
   const mine = await publish(b);
-  for (let i = 0; i < 60; i++) assert.equal((await make(b, mine)).status, 201);
-  assert.equal((await make(b, mine)).status, 429);
+  for (let i = 0; i < 5; i++) assert.equal((await make(b, mine, 10)).status, 201);
+  await t.db.update(ticketTypes).set({ perPersonLimit: 9 }).where(eq(ticketTypes.id, mine.tier));
+  for (let i = 0; i < 10; i++) assert.equal((await make(b, mine, 10)).body.error, "tooMany"); // a refusal isn't counted
+  for (let i = 0; i < 45; i++) assert.equal((await make(b, mine)).status, 201);
+  const burst = await Promise.all(Array.from({ length: 20 }, () => make(b, mine))); // the last 10 of 60, at once
+  assert.deepEqual([201, 429].map((x) => burst.filter((r) => r.status === x).length), [10, 10]);
 });
 
 test("a ticket type with QRs but no orders can be deleted; a cancelled event ends its QRs and refunds what lands; a deleted account", async () => {
@@ -535,4 +634,102 @@ test("taking a QR waits its turn: it's the last lock, so money landing on anothe
   ]);
   for (const r of rs) if (r && "status" in r) assert.ok([200, 201, 409].includes(r.status as number), JSON.stringify(r));
   for (const s of sales) assert.equal((await read(a, e, s)).state, "paid");
+});
+
+// ---------- Locks: a row held by another transaction, and two requests seen waiting behind it before it lets go ----------
+
+const blocked = async (n: number) => {
+  for (const until = Date.now() + 5000; Date.now() < until; await new Promise((r) => setTimeout(r, 20))) {
+    const [r] = (await t.db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)) as unknown as { n: number }[];
+    if (r!.n >= n) return;
+  }
+  assert.fail(`never saw ${n} waiting`);
+};
+type Held = typeof ticketTypes | typeof doorSales;
+// Holds the row for update while `run` goes on, and always lets go. `run` answers the requests it started, awaited after.
+const holding = async <T extends unknown[]>(table: Held, id: string, run: () => Promise<{ [K in keyof T]: Promise<T[K]> }>): Promise<T> => {
+  let free!: () => void, got!: () => void;
+  const gate = new Promise<void>((r) => (free = r)), held = new Promise<void>((r) => (got = r));
+  const side = t.db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from ${table} where ${table.id} = ${id} for update`);
+    got();
+    await gate;
+  });
+  await Promise.race([held, side]);
+  let started: { [K in keyof T]: Promise<T[K]> };
+  try {
+    // A limit on it all, as a wrong lock order leaves a request in `run` waiting for the row this holds.
+    let late!: NodeJS.Timeout;
+    started = await Promise.race([run(), new Promise<never>((_, no) => (late = setTimeout(() => no(new Error("stuck behind the held row")), 10_000)))]).finally(() => clearTimeout(late));
+  } finally {
+    free();
+    await side;
+  }
+  return (await Promise.all(started)) as T;
+};
+type Res = Awaited<ReturnType<typeof pay>>;
+// A pay stopped as Razorpay makes its order, past its first checks; `go` lets it on to write the order.
+const paused = async (u: P, e: E, s: DoorSale) => {
+  let go!: () => void, there!: () => void;
+  const gate = new Promise<void>((r) => (go = r)), at = new Promise<void>((r) => (there = r));
+  rzState.beforeOrder = async () => { there(); await gate; };
+  const answer = pay(u, e, s);
+  await Promise.race([at, answer]);
+  rzState.beforeOrder = async () => {};
+  return { answer, go };
+};
+
+test("locks: money landing and another person's pay on one QR, behind the ticket type's row or the QR's, in both orders", async () => {
+  for (const [name, table] of [["ticket", ticketTypes], ["QR", doorSales]] as const)
+    for (const first of ["money", "pay"] as const) {
+      const what = `${name} held, ${first} first`;
+      const a = await join(), w = await join(), x = await join();
+      const e = await publish(a);
+      const s = await qr(a, e);
+      const p = await paused(x, e, s); // it saw the QR open
+      const o = (await pay(w, e, s)).body; // and w took it
+      const [, no] = await holding<[void, Res]>(table, name === "ticket" ? e.tier : s.id, async () => {
+        let money: Promise<void>;
+        if (first === "money") { money = land(o); await blocked(1); p.go(); }
+        else { p.go(); await blocked(1); money = land(o); }
+        await blocked(2);
+        // Waiting for the ticket type, neither holds the QR: it's the last lock.
+        if (name === "ticket") await t.db.transaction((tx) => tx.execute(sql`select 1 from door_sales where id = ${s.id} for update nowait`));
+        return [money, p.answer];
+      });
+      assert.deepEqual([no.status, no.body.error], [409, "doorUsed"], what);
+      assert.equal((await read(a, e, s)).state, "paid", what);
+      assert.deepEqual([(await bookedBy(w)).length, (await bookedBy(x)).length], [1, 0], what);
+      assert.equal((await t.db.select().from(payments).where(eq(payments.userId, x.me.id))).length, 0, what);
+    }
+});
+
+test("locks: a pay and a close on one QR: whichever got there first has it", async () => {
+  for (const first of ["pay", "close"] as const) {
+    const a = await join(), w = await join();
+    const e = await publish(a);
+    const s = await qr(a, e);
+    const [paid, shut] = await holding<[Res, Res]>(doorSales, s.id, async () => {
+      const one = first === "pay" ? pay(w, e, s) : close(a, e, s);
+      await blocked(1);
+      const two = first === "pay" ? close(a, e, s) : pay(w, e, s);
+      await blocked(2);
+      return first === "pay" ? [one, two] : [two, one];
+    });
+    const row = await rowOf(s);
+    if (first === "pay") assert.deepEqual([paid.status, shut.status, shut.body.state, row.userId, row.closedAt], [201, 200, "paying", w.me.id, null]);
+    else assert.deepEqual([paid.body.error, shut.status, shut.body.state, row.userId], ["doorEnded", 200, "ended", null]);
+  }
+  // Behind the ticket type's row only the pay waits: the close goes through, so the pay finds it closed.
+  const a = await join(), w = await join();
+  const e = await publish(a);
+  const s = await qr(a, e);
+  const p = await paused(w, e, s);
+  const [no] = await holding<[Res]>(ticketTypes, e.tier, async () => {
+    p.go();
+    await blocked(1);
+    assert.equal((await close(a, e, s)).body.state, "ended");
+    return [p.answer];
+  });
+  assert.deepEqual([no.body.error, (await rowOf(s)).userId], ["doorEnded", null]);
 });

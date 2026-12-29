@@ -14,14 +14,17 @@ type Row = typeof doorSales.$inferSelect;
 
 const MIN = 60_000;
 export const DOOR_OPEN_FOR = 10 * MIN; // to be taken
-export const DOOR_PAY_FOR = 30 * MIN; // from when it was made, for whoever took it
+// All from when it was made, for whoever took it: to start a payment or try again, then for its money to land. Razorpay
+// ends an abandoned attempt after about 10 minutes, so one started in time lands in time.
+export const DOOR_ORDER_FOR = 20 * MIN;
+export const DOOR_PAY_FOR = 30 * MIN;
 
-// Exactly at its limit, it's over.
-export const over = (s: Row, now: number) => s.closedAt !== null || now >= s.createdAt.getTime() + (s.userId ? DOOR_PAY_FOR : DOOR_OPEN_FOR);
+// Exactly at its limit, it's over: `taken`, the limit once someone has it.
+export const over = (s: Row, now: number, taken: number) => s.closedAt !== null || now >= s.createdAt.getTime() + (s.userId ? taken : DOOR_OPEN_FOR);
 export const doorLate = (s: Row, now: number) => now >= s.createdAt.getTime() + DOOR_PAY_FOR;
-/** What a QR is to this person, or to someone signed out. */
+/** What a QR is to this person, or to someone signed out. `open`: it can take their order. */
 export const stateFor = (s: Row, userId: string | undefined, now: number): DoorPage["state"] =>
-  s.userId && s.userId !== userId ? "used" : s.bookingId ? "paid" : over(s, now) ? "ended" : "open";
+  s.userId && s.userId !== userId ? "used" : s.bookingId ? "paid" : over(s, now, DOOR_ORDER_FOR) ? "ended" : "open";
 
 const NO = {
   doorUsed: "This QR has been used. Ask at the door for a new one.",
