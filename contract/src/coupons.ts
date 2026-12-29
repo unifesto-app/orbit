@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { When } from "./events.ts";
+import { formatPrice, type PayOrder } from "./money.ts";
 import { Line } from "./text.ts";
 
 // Coupons (EVENT19): the host makes a code on an event, and a buyer applies one a booking (PayRequest.coupon). The
@@ -15,6 +16,19 @@ export type CouponTerms = { percent: number | null; offPaise: number | null };
 export function couponPrice(pricePaise: number, c: CouponTerms): number {
   const left = pricePaise - (c.percent !== null ? Math.floor((pricePaise * c.percent + 50) / 100) : c.offPaise!);
   return left <= 0 ? 0 : Math.max(left, 100);
+}
+
+// A buyer's code, in the Orbit app and on the web.
+/** A typed code as it's sent: codes are letters and numbers, in capitals. */
+export const codeOf = (typed: string) => typed.replace(/[^a-z0-9]/gi, "").toUpperCase();
+/** Whether a refusal of /pay or /book is about the coupon alone, so it books at full price. */
+export const codeRefused = (error: string) => error.startsWith("coupon") || error === "tooManyCodes";
+/** The coupon line's math on Review: "20% off, 2 × ₹79.80", or "2 × ₹100" when it's no whole percent of the price. The API
+ * doesn't say which kind it is, so an amount that is a whole percent reads as one too. */
+export function couponMath(o: PayOrder["breakdown"], count: number): string | undefined {
+  if (!o.coupon || !o.fullPaise) return undefined;
+  const percent = (o.coupon.offPaise * 100) / o.fullPaise;
+  return `${Number.isInteger(percent) ? `${percent}% off, ` : ""}${count} × ${formatPrice(o.coupon.offPaise / count)}`;
 }
 
 const Code = Line(4, 20).transform((s) => s.toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{4,20}$/, "4 to 20 letters and numbers"));
