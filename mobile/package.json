@@ -17,7 +17,8 @@
     "./parts": "./src/parts.tsx",
     "./states": "./src/states.tsx",
     "./charts": "./src/charts.tsx",
-    "./format": "./src/format.ts"
+    "./format": "./src/format.ts",
+    "./amounts": "./src/amounts.ts"
   },
   "scripts": {
     "test": "node --test \"src/**/*.test.ts\""

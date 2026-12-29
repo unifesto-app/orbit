@@ -7,6 +7,7 @@
 // with Mark all read and a gear for Settings (Account › Notifications) at its right; with nothing in it, the outline of
 // the rows that will be there. It fills even with push off.
 // The messages are the API's (src/inboxStore.ts): read again on opening and on a pull, the next 30 near the end.
+import { EmptyInbox } from '@orbit/mobile/states';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -68,7 +69,7 @@ export default function Inbox() {
         </View>
       }>
       {days.length === 0 ? (
-        loaded && <Empty />
+        loaded && <EmptyInbox />
       ) : (
         days.map((d, i) => (
           <View key={d.day}>
@@ -115,34 +116,6 @@ function MessageRow({ m, whole, onPress }: { m: Message; whole: boolean; onPress
   );
 }
 
-// Nothing yet, drawn as the outline of what will be there.
-function Empty() {
-  return (
-    <View style={styles.empty}>
-      <View style={styles.ghosts} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {GHOSTS.map(([width, opacity]) => (
-          <View key={width} style={[styles.row, { opacity }]}>
-            <View style={styles.ghostPicture} />
-            <View style={styles.ghostLines}>
-              <View style={[styles.ghostLine, { width }]} />
-              <View style={[styles.ghostLine, styles.ghostKind, { width: width - 56 }]} />
-            </View>
-          </View>
-        ))}
-      </View>
-      <Text style={styles.emptyTitle} accessibilityRole="header">
-        Nothing here yet
-      </Text>
-      <Text style={styles.aside}>all quiet</Text>
-    </View>
-  );
-}
-const GHOSTS = [
-  [168, 1],
-  [140, 0.6],
-  [156, 0.3],
-] as const; // each row's width and how faint it is
-
 // The API's picture (me-notifications.ts): the event's 3:4 poster, the host's 1:1 mark, or Orbit's orb for a message
 // from Orbit (or about something no longer public).
 // ponytail: a host draws as its monogram, as on its own page, until real logos are drawn there too.
@@ -167,12 +140,4 @@ const styles = StyleSheet.create({
   side: { width: 12, alignItems: 'center' },
   dot: { width: 8, height: 8, borderCurve: 'continuous', borderRadius: 4, backgroundColor: color.accent }, // unread: a dot, never accent text
   orb: { width: PICTURE, height: PICTURE, borderCurve: 'continuous', borderRadius: PICTURE / 2 },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 20, paddingHorizontal: 20, paddingBottom: space.big },
-  ghosts: { width: 230, gap: 20 },
-  ghostPicture: { width: PICTURE, height: PICTURE, borderRadius: PICTURE / 2, borderWidth: 1.5, borderStyle: 'dashed', borderColor: stoneAt(0.42) },
-  ghostLines: { gap: 10 },
-  ghostLine: { height: 8, borderRadius: 4, backgroundColor: stoneAt(0.14) },
-  ghostKind: { backgroundColor: stoneAt(0.1) },
-  emptyTitle: { marginTop: space.small, fontFamily: font.headline, fontSize: 24, lineHeight: 30, color: color.text, textAlign: 'center' },
-  aside: { marginTop: -14, fontFamily: font.script, fontSize: 34, color: color.secondary }, // no lineHeight: it would clip the script
 });

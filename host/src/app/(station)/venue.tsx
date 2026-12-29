@@ -12,6 +12,7 @@
 // Changes that would strand a booking are refused in the sheet, naming the bookings (Play). Desk never comes here.
 // It's the API's venue and team (state.tsx useLiveVenue); a venue not set up yet shows only how to start.
 import { type HostPage, VenueBusy } from '@orbit/contract';
+import { useAmounts } from '@orbit/mobile/amounts';
 import { useLoad } from '@orbit/mobile/load';
 import { OrbitSays } from '@orbit/mobile/orbitSays';
 import { Card, Figures, PagePill, Pill, Section, layout, styles as ui } from '@orbit/mobile/parts';
@@ -229,13 +230,14 @@ function Under({ children }: { children: ReactNode }) {
  * (the walk-ins switch), beside the row's own Pressable so a screen reader reaches each. As Event
  * Partner's Host tab. */
 function Line({ label, value, onPress, right }: { label: string; value?: string; onPress?: () => void; right?: ReactNode }) {
+  const { said } = useAmounts();
   return (
     <View style={ui.row}>
       <Pressable
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : 'text'}
-        accessibilityLabel={value && !right ? `${label}, ${value}` : label}
+        accessibilityLabel={said(value && !right ? `${label}, ${value}` : label)}
         hitSlop={{ top: layout.pad / 2, bottom: layout.pad / 2 }}
         style={({ pressed }) => [st.line, pressed && ui.pressed]}
       >
