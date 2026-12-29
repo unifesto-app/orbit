@@ -69,7 +69,7 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
     <span className={ui.status}>
       <span aria-hidden="true" className={`${ui.dot} ${ui[tone]}`} />
-      {children}
+      <span>{children}</span>
     </span>
   );
 }

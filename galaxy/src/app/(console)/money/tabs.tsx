@@ -39,7 +39,7 @@ export const STATUS_TONES: Record<PaymentStatus, "success" | "info" | "warning" 
 };
 
 const KINDS = { auto: "Automatic", staff: "Staff", request: "Asked for" } as const;
-const TONES = { requested: "neutral", sent: "info", processed: "success", failed: "error" } as const;
+const TONES = { requested: "info", sent: "info", processed: "success", failed: "error" } as const;
 
 // Refunds as a table, on Refunds and on one payment; `retry` adds Send again for failed ones. `payments`: the viewer holds
 // Payments, so the payment links. A flag, not PageLink: client files import this one, and PageLink reads cookies.

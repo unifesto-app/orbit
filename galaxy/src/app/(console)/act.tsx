@@ -56,7 +56,7 @@ export function Act({
     if (box.current) box.current.open = false;
     done();
   }, [state.ok]);
-  // Closed from inside, so focus goes back to the button that opened it rather than being lost with the form.
+  // Off while the action is on its way: it can't be called back. Closed from inside, so focus goes back to the button that opened it rather than being lost with the form.
   const notNow = () => {
     if (!box.current) return;
     box.current.open = false;
@@ -101,7 +101,7 @@ export function Act({
           <button className={`${ui.btn} ${ui.primary}`} aria-label={title} disabled={pending}>
             {label}
           </button>
-          <button type="button" className={ui.btnLink} onClick={notNow}>
+          <button type="button" className={ui.btnLink} onClick={notNow} disabled={pending}>
             Not now
           </button>
         </div>

@@ -278,7 +278,8 @@ textarea.input {
 }
 
 /* The browser's own arrow sits against the pill's curve, so it's drawn here, inside the padding. */
-select.input {
+select.input,
+select.input:disabled {
   padding-right: 44px;
   appearance: none;
   background:
@@ -308,13 +309,12 @@ select.input {
 /* A status: a dot and the word, never the colour alone. On: a Lilac dot. Waiting: a Lilac ring. Bad: red. Off: grey. */
 .status {
   display: inline-flex;
-  align-items: center;
   gap: var(--space-xs);
-  white-space: nowrap;
 }
 
 .dot {
   flex: none;
+  margin-top: calc((1lh - 8px) / 2); /* the middle of the first line, when the words wrap */
   width: 8px;
   height: 8px;
   border-radius: 50%;

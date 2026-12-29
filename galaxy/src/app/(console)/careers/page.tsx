@@ -34,7 +34,7 @@ export default function Careers() {
   );
 }
 
-const TONE = { draft: "neutral", open: "success", closed: "warning" } as const;
+const TONE = { draft: "neutral", open: "success", closed: "neutral" } as const;
 
 async function List() {
   const r = await read<OpeningList>("/galaxy/openings");

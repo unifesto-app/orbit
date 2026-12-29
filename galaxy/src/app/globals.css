@@ -391,3 +391,9 @@ a:hover {
 *::after {
   corner-shape: squircle;
 }
+
+/* The browser's own ticks, in Lilac. */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--orbit-accent);
+}
