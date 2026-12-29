@@ -365,4 +365,5 @@ export type StaffBooking = {
   id: string; status: BookingStatus; quantity: number; createdAt: string; cancelledAt: string | null;
   userId: string; userName: string | null; eventId: string; eventTitle: string; hostId: string; hostName: string;
   ticketTypeName: string; pricePaise: number; payment: { id: string; status: PaymentStatus; amountPaise: number } | null;
+  couponCode?: string; // EVENT19: the code it was booked with: `pricePaise` 0 is free by it, else it's the ticket's price before it. Only with one
 };

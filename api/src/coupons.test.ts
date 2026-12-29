@@ -153,6 +153,8 @@ test("the sums on each plan, frozen on the order, on the reused one, in the host
     const hq = (await as(s)("GET", `/galaxy/money/payments/${p.id}`)).body as PaymentDetail;
     assert.deepEqual([hq.payment.couponCode, hq.payment.couponOffPaise, "couponId" in hq.payment], [CODE, 7_980, false]);
     assert.deepEqual([(await only(e)).used, (await only(e)).tookOffPaise], [2, 15_960]);
+    const [row] = (await as(s)("GET", `/galaxy/bookings?event=${e.id}`)).body;
+    assert.deepEqual([row.couponCode, row.pricePaise, row.payment.amountPaise], [CODE, 39_900, amount]); // the price is before the code
   }
   const plain = await publish(), b = await join();
   const o = (await full(b, plain)).body;
@@ -160,6 +162,7 @@ test("the sums on each plan, frozen on the order, on the reused one, in the host
   await pay(b, o);
   assert.equal("couponPaise" in (await as(b)("GET", "/me/payments")).body[0] || "couponPaise" in (await as(plain.host)("GET", `/events/${plain.id}/money`)).body, false);
   assert.equal("couponCode" in (await as(s)("GET", `/galaxy/money/payments/${(await ordered(o.orderId)).id}`)).body.payment, false);
+  assert.equal("couponCode" in (await as(s)("GET", `/galaxy/bookings?event=${plain.id}`)).body[0], false);
 });
 
 test("an amount off stops at ₹1", async () => {
@@ -634,7 +637,7 @@ test("free by a code: /pay says so with the sums and writes nothing, /book books
     const m = (await as(e.host)("GET", `/events/${e.id}/money`)).body as EventMoney;
     assert.deepEqual([m.salesPaise, m.earningsPaise, "couponPaise" in m], [0, 0, false]);
     const [hq] = (await as(s)("GET", `/galaxy/bookings?event=${e.id}`)).body;
-    assert.deepEqual([hq.pricePaise, hq.payment], [0, null]);
+    assert.deepEqual([hq.pricePaise, hq.payment, hq.couponCode], [0, null, GUEST]);
   }
 });
 

@@ -820,7 +820,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const rows = await db
       .select({
         b: bookings, userName: users.name, eventTitle: events.title, hostId: hosts.id, hostName: hosts.name, ticketTypeName: ticketTypes.name,
-        pricePaise: sql<number>`case when ${bookings.couponId} is null then ${ticketTypes.pricePaise} else 0 end`, pay: { id: payments.id, status: payments.status, amountPaise: payments.amountPaise },
+        pricePaise: sql<number>`case when ${bookings.couponId} is null then ${ticketTypes.pricePaise} else 0 end`, couponCode: coupons.code, pay: { id: payments.id, status: payments.status, amountPaise: payments.amountPaise },
       })
       .from(bookings)
       .innerJoin(users, eq(users.id, bookings.userId))
@@ -828,13 +828,14 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .innerJoin(hosts, eq(hosts.id, events.hostId))
       .innerJoin(ticketTypes, eq(ticketTypes.id, bookings.ticketTypeId))
       .leftJoin(payments, eq(payments.bookingId, bookings.id))
+      .leftJoin(coupons, sql`${coupons.id} = coalesce(${bookings.couponId}, ${payments.couponId})`)
       .where(who || what ? and(who, what) : isNull(users.review))
       .orderBy(desc(bookings.createdAt))
       .limit(100);
     await db.insert(auditLog).values({ actorId: c.var.actor.id, action: "bookings.search", data: { by, event: !!event, results: rows.map((r) => r.b.id) }, at: at() });
-    const out: StaffBooking[] = rows.map(({ b, pay, ...r }) => ({
+    const out: StaffBooking[] = rows.map(({ b, pay, couponCode, ...r }) => ({
       id: b.id, status: b.status, quantity: b.quantity, createdAt: b.createdAt.toISOString(), cancelledAt: b.cancelledAt?.toISOString() ?? null,
-      userId: b.userId, eventId: b.eventId, ...r, payment: pay?.id ? pay : null,
+      userId: b.userId, eventId: b.eventId, ...r, payment: pay?.id ? pay : null, ...(couponCode && { couponCode }),
     }));
     return c.json(out);
   });
