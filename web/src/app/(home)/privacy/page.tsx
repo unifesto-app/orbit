@@ -134,6 +134,11 @@ const SECTIONS = [
           or when the booking is cancelled. We don’t contact them or make them an account.
         </p>
         <p>
+          A host can ask a few questions when you book. Your answers go to the host’s Admins and the person running that
+          event, who can download them. We delete ours 30 days after the event, when the booking is cancelled, or when you
+          delete your account. We can’t delete a copy a host has downloaded.
+        </p>
+        <p>
           Payments go through Razorpay. The app gives Razorpay your name, email and phone number to fill in its checkout, and
           you type your card, UPI or bank details into Razorpay, never into Orbit. We keep the amount, what it paid for and
           Razorpay’s references for each payment and refund. Payment methods you save in the app stay on your phone, and
@@ -392,7 +397,7 @@ const SECTIONS = [
       <>
         <p>
           Your account, and what’s only yours in it, until you delete it, as above. Bookings and payments, 8 years, as our
-          books of account. The names of people you bring to a fest, 30 days after it, or until you cancel. Your inbox, what we sent you, Ask Orbit’s latest question and answer, visit counts and the access
+          books of account. The names of people you bring to a fest, 30 days after it, or until you cancel. Your answers to a host’s questions, 30 days after the event, or until you cancel. Your inbox, what we sent you, Ask Orbit’s latest question and answer, visit counts and the access
           log, up to 180 days. Push addresses, 270 days after we last see them. The days you use Orbit, 90 days. What For you
           this week showed you and what you opened, 90 days; an event you hide from it, 90 days after it. Sign-in codes, 10
           minutes. Job applications, as above.

@@ -90,7 +90,8 @@ error reports.
 
 **Needs the owner**, before the switch goes on:
 
-- The privacy page: a new paragraph under Bookings and payments, and a clause in How long we keep it. Draft: "A host can ask
+- The privacy page: a new paragraph under Bookings and payments, and a clause in How long we keep it. Approved by the
+  owner and added, 29 Dec 2026; the lawyer still reads it. "A host can ask
   a few questions when you book. Your answers go to the host's Admins and the person running that event, who can download
   them. We delete ours 30 days after the event, when the booking is cancelled, or when you delete your account. We can't
   delete a copy a host has downloaded."
