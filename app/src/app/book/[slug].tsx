@@ -30,7 +30,7 @@ import { CodeField } from '../../codeField';
 import { FactCard, MoneyLine } from '../../fact';
 import { type Event, eventsApi, toEvent } from '../../events';
 import { useLoad } from '../../load';
-import { bookRefused, checkoutCancelled, codeOf, codeReady, couponMath, feeMath, feeSays, orderNext, PAY_SAYS, type PayDone, paidNext, payLabel, paymentsApi, payReady, prefillOf, type Priced, RAZORPAY_KEY } from '../../pay';
+import { bookRefused, checkoutCancelled, codeOf, codeReady, couponMath, feeMath, feeSays, orderNext, PAY_SAYS, type PayDone, paidNext, payLabel, paymentsApi, payReady, prefillOf, type Priced, RAZORPAY_KEY, replaceNext } from '../../pay';
 import { NameFields } from '../../nameFields';
 import { QuestionFields } from '../../questionFields';
 import { openCheckout, razorpay } from '../../checkout';
@@ -76,6 +76,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   const [codeTyped, setCodeTyped] = useState('');
   const [codeSaid, setCodeSaid] = useState<string>(); // why a code didn't go on, or came off
   const ours = useRef(new Set<string>()); // orders this sheet made: reused without "You're already paying"
+  const opened = useRef(new Set<string>()); // orders checkout was opened on, or may have been before this sheet: money may be on its way
   const [confirming, setConfirming] = useState(false); // paid, Razorpay still confirming: the bar goes to the tickets
   const sendingNow = useRef(false); // the guard itself: a second tap in the same frame sees it at once
   const open = useRef(true); // the sheet's still up: a late answer after it closes asks and says nothing
@@ -192,15 +193,23 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   // from before is said once and then used. A refusal is said and Pay asks again.
   // One at a time, and Review stays up until it's answered (go).
   // `coupon` goes with it. `by` Apply: it was just typed, so the order without it stays until this one is in.
+  // Apply and Remove replace the order, so one that may still be paid is checked first, and kept if it may (replaceNext).
   const getOrder = async (coupon: string | undefined, by?: 'apply' | 'remove'): Promise<void> => {
     if (orderingNow.current || !open.current) return;
     const trying = by === 'apply';
     const who = meNow();
     orderingNow.current = true;
     setOrdering(true);
-    if (!trying) setOrder(undefined); // the last pick's: gone before the server takes this one's names
     let r;
     try {
+      const was = by && order && order.who === who && !('free' in order.o) ? order.o.orderId : undefined;
+      if (was && opened.current.has(was)) {
+        const instead = replaceNext(await paymentsApi(api).status(was));
+        if (!open.current) return;
+        if (instead) return act(instead);
+      }
+      if (by === 'remove') setCode(undefined);
+      if (!trying) setOrder(undefined); // the last pick's: gone before the server takes this one's names
       r = await paymentsApi(api).order(live.id, tiers[at]!.id, qty[at]!, names, teamName, answers, coupon);
     } finally {
       orderingNow.current = false;
@@ -220,7 +229,10 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
       setCode(coupon);
       setCodeTyped('');
     }
-    if (!('free' in got.order)) ours.current.add(got.order.orderId);
+    if (!('free' in got.order)) {
+      if (got.order.already && !ours.current.has(got.order.orderId)) opened.current.add(got.order.orderId);
+      ours.current.add(got.order.orderId);
+    }
     if (got.next === 'already') say(got.say);
     // The new total, after anything still being said; a screen reader sent to it (toTotal) reads it there.
     const news = trying ? `${coupon} applied` : !by && (live.coupons || coupon) ? `Total ${formatPrice(got.order.breakdown.amountPaise)}` : undefined;
@@ -237,7 +249,6 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
   // Review's order. A hook, so above the waitlist's early return.
   useEffect(() => {
     if (!orderKey || !me || ready) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the last pick's order goes as this one is asked for
     void getOrder(code);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `orderKey` says when
   }, [orderKey]);
@@ -313,6 +324,7 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
       try {
         const o = order?.key === key && order.who === meNow() ? order.o : undefined; // whoever just signed in may not be who it was made for
         if (!o || 'free' in o) return void (await getOrder(code));
+        opened.current.add(o.orderId);
         let paid;
         let closed: 'dismissed' | 'failed' | undefined;
         try {
@@ -356,7 +368,6 @@ function Booking({ e, live, now, reload }: { e: Event; live: PublicEvent; now: n
     if (confirming || sendingNow.current || orderingNow.current) return;
     setSaid(undefined);
     setCodeSaid(undefined);
-    setCode(undefined);
     void getOrder(undefined, 'remove');
   };
 

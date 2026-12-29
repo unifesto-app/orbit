@@ -232,6 +232,12 @@ export function paidNext(r: Result<Verified>, closed?: 'dismissed' | 'failed'): 
   return confirming;
 }
 
+/** Before Apply or Remove replaces an order checkout was opened on: a UPI request can still be approved after checkout
+ * closed, and two orders could both be paid. Its status: null once nothing was taken, so go on; else what to do instead, as
+ * after a close (waiting, or a status we couldn't get, keeps it). */
+export const replaceNext = (r: Result<Verified>): PayDone | null =>
+  r.ok && (r.data.status === 'created' || r.data.status === 'failed' || r.data.status === 'expired') ? null : paidNext(r, 'dismissed');
+
 /** Whether Razorpay's checkout closed because the payer closed it (no money tried): code 0 on Android, 2 on iOS, and
  * either says "cancel" in its reason. Anything else is a failed payment. */
 export function checkoutCancelled(err: unknown, os: string): boolean {

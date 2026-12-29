@@ -5,7 +5,7 @@ import { readdirSync } from 'node:fs';
 
 import { couponPrice, type CouponTerms, type FeePlan, feeTerms, formatPrice } from '@orbit/contract';
 
-import { bookRefused, checkoutCancelled, cleanVpa, codeOf, codeReady, codeTyping, couponMath, directFinal, directOf, feeMath, feeSays, upiOnPhone, handleHints, vpaApp, isVpa, orderNext, PAY_SAYS, paidNext, payKey, payLabel, payName, payReady, prefillOf, refundSays, refundWord, UPI_APPS, verifyUpiId, WALLETS } from './pay.ts';
+import { bookRefused, checkoutCancelled, cleanVpa, codeOf, codeReady, codeTyping, couponMath, directFinal, directOf, feeMath, feeSays, upiOnPhone, handleHints, vpaApp, isVpa, orderNext, PAY_SAYS, paidNext, payKey, payLabel, payName, payReady, prefillOf, refundSays, refundWord, replaceNext, UPI_APPS, verifyUpiId, WALLETS } from './pay.ts';
 
 test('every UPI app and wallet has its logo file in assets/pay', () => {
   const have = new Set(readdirSync(new URL('../assets/pay', import.meta.url)).map((f) => f.replace(/\.\w+$/, '')));
@@ -89,6 +89,17 @@ test('Razorpay says whose a UPI ID is, that there is none, or nothing', async ()
   } finally {
     globalThis.fetch = real;
   }
+});
+
+test('Apply and Remove replace an order only when nothing was taken on it', () => {
+  const v = (status: string, bookingId: string | null = null) => replaceNext({ ok: true, data: { status, bookingId } as never });
+  for (const s of ['created', 'failed', 'expired']) assert.equal(v(s), null, s);
+  assert.deepEqual(v('pending'), { next: 'again', say: PAY_SAYS.pending }); // the order stays on Review
+  assert.deepEqual(v('confirming'), { next: 'confirming', say: PAY_SAYS.confirming });
+  assert.deepEqual(v('paid', 'b1'), { next: 'ticket', bookingId: 'b1' });
+  assert.deepEqual(v('paid'), { next: 'confirming', say: PAY_SAYS.confirming });
+  for (const s of ['refundPending', 'refunded']) assert.deepEqual(v(s), { next: 'refunded', say: refundSays() }, s);
+  for (const status of [0, 429, 502]) assert.deepEqual(replaceNext({ ok: false, status, error: { error: 'x', message: 'No.' } }), { next: 'again', say: PAY_SAYS.unknown });
 });
 
 test('checkout: a closed sheet is not a failure; the pick opens its method; refund words', () => {
