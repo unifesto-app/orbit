@@ -182,7 +182,7 @@ export const lastsLabel = (min: number) => (min % 60 ? `${Math.floor(min / 60)} 
 
 // What Publish still needs, in the API's own order and by its own checks (api/src/events/routes.ts, publish).
 export function missingOf(
-  e: Pick<TeamEvent, 'poster' | 'title' | 'startsAt' | 'endsAt' | 'place' | 'online' | 'onlineLink' | 'category'> & Partial<Pick<TeamEvent, 'venueAsk'>>,
+  e: Pick<TeamEvent, 'poster' | 'title' | 'startsAt' | 'endsAt' | 'place' | 'online' | 'onlineLink' | 'category'> & Partial<Pick<TeamEvent, 'venueAsk' | 'venueWaits'>>,
   tickets: number,
   now: number,
 ): PublishMissing[] {
@@ -193,7 +193,8 @@ export function missingOf(
     where: !!e.place || (e.online && !!e.onlineLink),
     category: !!e.category,
     tickets: tickets > 0,
-    venue: !ask || ask.status === 'held' || e.place?.venue !== ask.venueName || e.place?.address !== ask.address, // asked an Orbit venue: its yes (API3)
+    // Asked an Orbit venue: its yes (API3). The API says so itself (API25); one that doesn't yet goes by the place's text.
+    venue: e.venueWaits !== undefined ? !e.venueWaits : !ask || ask.status === 'held' || e.place?.venue !== ask.venueName || e.place?.address !== ask.address,
   };
   return PUBLISH_MISSING.filter((m) => !has[m]);
 }

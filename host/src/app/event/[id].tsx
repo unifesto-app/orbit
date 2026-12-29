@@ -6,6 +6,7 @@
 // - a pill for the refund asks that are the host's to answer, which opens their sheet (src/app/refund.tsx, EVENT11);
 // - Tickets sold: the running total since sales opened, its moments marked, or By day (the last 14); Sold a day alone
 //   without a total (one day, no sales, an API without moments);
+// - once its door has closed, the share of people who loved it and the reasons they picked (EVENT32), between Tickets and Money;
 // - Tickets per type, then Money (the Money tab) and Messages (src/app/messages.tsx).
 // Between them, Answers (src/app/answers.tsx, EVENT18) once a buyer has answered the host's questions.
 // From GET /events/:id, /events/:id/stats and /events/:id/tickets, /hosts/:id/money (this event's entry),
@@ -36,6 +37,7 @@ import { InboxButton } from '../../inboxButton';
 import { PushAsk } from '../../push';
 import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticketRow, todayCount } from '../../launch/cancel';
 import { adminHosts, eventSeats, toEditor } from '../../launch/hosts';
+import { lovedView } from '../../launch/loved';
 import { answersLine } from '../../launch/questions';
 import { api, useSession } from '../../session';
 
@@ -217,6 +219,7 @@ function Body({
   const moneySub = entry ? `${rupeesWhole(entry.earningsPaise)} earned${opens ? ` · payout opens ${indiaDay(opens)}` : ''}` : '';
   const on = notes ? Object.values(notes.autoMessages).filter(Boolean).length : 0;
   const messagesSub = notes ? `${on} automatic on · ${notes.items.length} sent` : '';
+  const loved = lovedView(st.loved);
 
   return (
     <>
@@ -291,6 +294,32 @@ function Body({
             })}
           </View>
         </>
+      )}
+
+      {loved && (
+        <View style={s.loved}>
+          <View style={s.lovedHead} accessible accessibilityLabel={loved.spoken}>
+            <Text style={s.lovedShare}>{loved.share}</Text>
+            <Text style={s.sub}>
+              <Figures>{loved.words}</Figures>
+            </Text>
+          </View>
+          {loved.reasons.length > 0 && (
+            <View style={s.rows}>
+              {loved.reasons.map((r) => (
+                <View key={r.label} style={s.ticket} accessible accessibilityLabel={`${r.label}, picked by ${whole(r.count)}`}>
+                  <View style={s.rowText}>
+                    <Text style={s.rowTitle}>{r.label}</Text>
+                  </View>
+                  <View style={s.mini}>
+                    <View style={[s.fill, { width: `${r.share * 100}%` }]} />
+                  </View>
+                  <Text style={[s.value, s.lovedCount]}>{whole(r.count)}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
       )}
 
       <View style={[s.rows, s.more]}>
@@ -378,6 +407,10 @@ const s = StyleSheet.create({
   chartTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
   rows: { gap: layout.block },
   more: { marginTop: layout.section },
+  loved: { marginTop: layout.section, gap: layout.block },
+  lovedHead: { marginHorizontal: layout.side, gap: space.small },
+  lovedCount: { width: 48 }, // counts alone, so the reason gets the room
+  lovedShare: { ...figures, fontSize: 40, lineHeight: 40, letterSpacing: -1.2, color: color.text },
   ticket: { paddingHorizontal: layout.side, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16 },
   mini: { width: 72, height: 6, borderRadius: 3, backgroundColor: color.track, overflow: 'hidden' },
   value: { ...figures, width: 80, textAlign: 'right', fontSize: 16, lineHeight: 22, color: color.text },

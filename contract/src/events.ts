@@ -3,6 +3,7 @@ import { categories, type CategorySlug } from "./categories.ts";
 import { CityName } from "./roles.ts";
 import { SERIES_AHEAD } from "./series.ts";
 import type { TeamSize } from "./bookings.ts";
+import type { LoveTag } from "./interests.ts";
 import { type EventFees, RefundCutoff } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
 import { EditQuestions, type Question, TeamQuestion } from "./questions.ts";
@@ -335,6 +336,7 @@ export const TeamEvent = z.object({
   cancelReason: z.string().nullable(),
   saved: z.number().nullable(), // how many saved it, from 10 up, else null (Saved doc, P9.3); set on the team's own read only
   venueAsk: VenueAsk.nullable().default(null), // the latest ask to an Orbit venue (B51); defaulted, as older APIs don't send it
+  venueWaits: z.boolean().optional(), // API25: a draft at the Orbit venue it asked, which isn't holding its hours (or a copy that hasn't asked): PUBLISH_MISSING's "venue"; older APIs don't send it
   series: Series.nullable().default(null), // EVENT16; defaulted, as older APIs don't send it
   createdAt: Iso,
   updatedAt: Iso,
@@ -400,6 +402,11 @@ export type EventStats = {
     earningsPaise?: number; chargePaise?: number; earningsAfterPaise?: number;
   };
   waitlist?: { people: number; tickets: number }; // NB26: who's waiting and for how many in all; optional: APIs before it don't send it
+  // API35: of the `of` accounts checked in, how many loved it, and how many of those picked each of LOVE_TAGS (all sent,
+  // 0 included; one person can pick several). Totals only, never who. Null until its door closes (3 hours after the end) and 10 love it, and
+  // on a cancelled event; optional: older APIs
+  // don't send it.
+  loved?: { people: number; of: number; tags: Record<LoveTag, number> } | null;
 };
 
 // GET /hosts/:id/events: drafts, upcoming and past.
