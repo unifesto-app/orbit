@@ -12,7 +12,6 @@
 // own statement (src/app/lead-money.tsx, from GET /events/:id/money), no refund asks (the host's), and the Inbox circle.
 // A draft has no page yet: an Admin sent here (a venue's yes or no to its ask, src/notices.ts) goes on to its editor.
 // Until API1 is deployed a lead's reads answer 404: the page's failed state.
-// ponytail: Bars always names its last day Today; an ended event's last day is its end (needs a label prop in mobile/).
 import { type EventAnnouncements, type EventMoney, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, type TeamEvent, type TicketType } from '@orbit/contract';
 import { Bars } from '@orbit/mobile/charts';
 import { clock, dayLabel, plural, rupeesWhole, whole } from '@orbit/mobile/format';
@@ -241,13 +240,8 @@ function Body({
       {days.length > 0 && (
         <View style={s.chart}>
           <GraphCard>
-            <View style={s.chartHead}>
-              <Text style={s.chartTitle}>Sold a day</Text>
-              <Text style={s.sub}>
-                <Figures>{`${today} today`}</Figures>
-              </Text>
-            </View>
-            <Bars days={days} label={`Tickets sold a day since ${dayLabel(days[0]!.day)}, ${today} today`} />
+            <Text style={s.chartTitle}>Sold a day</Text>
+            <Bars days={days} label={`Tickets sold a day since ${dayLabel(days[0]!.day)}`} />
           </GraphCard>
         </View>
       )}
@@ -358,8 +352,7 @@ const s = StyleSheet.create({
   facts: { marginTop: 16, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
   pills: { marginTop: 16, marginHorizontal: layout.side, flexDirection: 'row', gap: space.small },
   chart: { marginTop: layout.block, marginHorizontal: layout.side },
-  chartHead: { marginBottom: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  chartTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
+  chartTitle: { marginBottom: 16, fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
   rows: { gap: layout.block },
   more: { marginTop: layout.section },
   ticket: { paddingHorizontal: layout.side, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16 },

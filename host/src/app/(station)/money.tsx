@@ -177,7 +177,7 @@ export default function Money() {
                     <Figures>{`${signed(earned.total)} in ${earned.bars.length} days`}</Figures>
                   </Text>
                 </View>
-                <Bars days={earned.bars} label={`Earned a day for the last ${earned.bars.length} days: ${signed(earned.total)} in all, ${signed(earned.today)} today`} />
+                <Bars days={earned.bars} show={signed} label={`Earned a day for the last ${earned.bars.length} days: ${signed(earned.total)} in all`} />
               </GraphCard>
             </View>
           )}

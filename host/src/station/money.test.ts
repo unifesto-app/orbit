@@ -183,7 +183,6 @@ test('Earned a day: the 30 days add up to the total shown, today last', () => {
   assert.equal(e.bars.length, 30);
   assert.equal(e.total, days.reduce((s, d) => s + d.earningsPaise, 0));
   assert.equal(e.total, 7 * (612000 + 748000 + 0 + 1234050) + 612000 + 748000);
-  assert.equal(e.today, days[29]!.earningsPaise);
   assert.deepEqual(e.bars[3], { day: '2026-11-04', count: 1234050 });
 });
 

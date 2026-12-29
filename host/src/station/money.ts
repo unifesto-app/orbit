@@ -75,12 +75,11 @@ export function addsUp(v: VenueMoney, plan: Plan, feeIncluded: boolean) {
   };
 }
 
-/** Earned a day: the API's 30 days as bars (oldest first, today last), their total, and today's. */
+/** Earned a day: the API's 30 days as bars (oldest first, today last), and their total. */
 export function earnedDays(days: VenueMoney['days']) {
   return {
     bars: days.map((d) => ({ day: d.day, count: d.earningsPaise })),
     total: days.reduce((s, d) => s + d.earningsPaise, 0),
-    today: days[days.length - 1]?.earningsPaise ?? 0,
   };
 }
 

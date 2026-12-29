@@ -157,7 +157,7 @@ function GraphBlock({ graph }: { graph: Graph }) {
         {week ? (
           <LineChart id="section" days={weekOn ? week.days : graph.days} label={weekOn ? week.label : graph.label} />
         ) : (
-          <Bars days={graph.days} pair={graph.pair} label={graph.label} />
+          <Bars days={graph.days} pair={graph.pair} show={graph.show} label={graph.label} />
         )}
       </GraphCard>
     </View>

@@ -24,7 +24,8 @@ export function money(d: DashboardStats): SectionModel {
         title: 'Paid a day',
         ...(today && { right: { text: today } }),
         days: last14(revenue.days),
-        label: `Rupees paid a day for the last 14 days${today ? `, ${today}` : ''}`,
+        show: rupeesWhole,
+        label: 'Rupees paid a day for the last 14 days',
       },
     }),
     blocks: factsBlock('To do', [

@@ -76,7 +76,8 @@ test('Money from a full answer', () => {
   assert.deepEqual(m.hero, { value: '₹1,84,300', sub: 'Paid this week · ₹9,215 in fees', change: { now: 18_430_000, last: 15_600_000 } });
   assert.deepEqual(m.graph?.right, { text: '₹26,300 today' });
   assert.equal(m.graph?.title, 'Paid a day');
-  assert.equal(m.graph?.label, 'Rupees paid a day for the last 14 days, ₹26,300 today');
+  assert.equal(m.graph?.show?.(26_300_00), '₹26,300'); // the days are paise
+  assert.equal(m.graph?.label, 'Rupees paid a day for the last 14 days');
   assert.deepEqual(m.blocks, [
     {
       kind: 'facts',
@@ -159,7 +160,7 @@ test('Money: today from the last day when the answer has no today, else no right
   const { today: _, ...noToday } = full.revenue!;
   const m = money({ revenue: { ...noToday, days: [...days.slice(0, 29), { day: '2026-11-30', count: 2_630_000 }] } });
   assert.deepEqual(m.graph?.right, { text: '₹26,300 today' });
-  assert.equal(m.graph?.label, 'Rupees paid a day for the last 14 days, ₹26,300 today');
+  assert.equal(m.graph?.label, 'Rupees paid a day for the last 14 days');
   const bare = money({ revenue: { week: 0, prevWeek: 0, orbitWeek: 0 } });
   assert.equal(bare.graph, undefined); // no days, no graph
   assert.ok(bare.hero);
@@ -217,7 +218,7 @@ test('Content from a full answer', () => {
   assert.equal(m.graph?.title, 'Sent a day');
   assert.deepEqual(m.graph?.right, { text: '1,510 today' });
   assert.deepEqual(m.graph?.days, days.slice(-14));
-  assert.equal(m.graph?.label, 'Notifications sent a day for the last 14 days, 1,510 today');
+  assert.equal(m.graph?.label, 'Notifications sent a day for the last 14 days');
   assert.deepEqual(m.blocks, []);
   assert.deepEqual(m.pages, { Notifications: '97% delivered' });
 });

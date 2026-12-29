@@ -19,12 +19,14 @@ export type Hero = { value: string; sub: string; change?: Change };
 
 /** The graph card: its title, what sits at its right (a value with its change, or a line of text), and its days: bars of
  * the last 14, or with `week` a line of the last 30 and a Week | Month toggle (Month first; `week` the last 7). `pair`: a
- * second series on the same days, drawn beside each day's bar (Company's opened and closed). */
+ * second series on the same days, drawn beside each day's bar (Company's opened and closed). `show`: how the bars'
+ * figure is written, when it isn't a plain count (Money's paise). */
 export type Graph = {
   title: string;
   right?: { value: string; change: Change } | { text: string };
   days: DayCount[];
   pair?: DayCount[];
+  show?: (n: number) => string;
   label: string;
   week?: { days: DayCount[]; label: string };
 };
