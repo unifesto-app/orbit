@@ -10,7 +10,7 @@ import { cancelBooking, type FoundBookings, searchBookings } from "../actions";
 import { boughtLine, ticketPrice } from "../paid";
 import { inr, when } from "../tabs";
 
-const BOOKED: Record<BookingStatus, "success" | "neutral" | "warning"> = { confirmed: "success", cancelled: "neutral", cancelledByHost: "warning" };
+const BOOKED: Record<BookingStatus, "success" | "neutral" | "error"> = { confirmed: "success", cancelled: "neutral", cancelledByHost: "error" };
 
 // The newest bookings, or found by person (with People) or event, then cancel one. After a cancel the same search runs
 // again so the row shows it. `first`: the newest, read with the page.

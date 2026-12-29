@@ -40,7 +40,7 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
         <Pairs
           pairs={[
             ["Status", <HostStatus key="s" status={h.status} />],
-            ["Verified", h.verified ? <Badge tone="info">Since <span className="num">{day(h.verified.at)}</span></Badge> : "No"],
+            ["Verified", h.verified ? <Badge tone="success">Since <span className="num">{day(h.verified.at)}</span></Badge> : "No"],
             ["Kind", HOST_KINDS[h.kind as keyof typeof HOST_KINDS] ?? h.kind],
             ["City", h.city],
             ["Followers", <span key="f" className="num">{h.followers.toLocaleString("en-IN")}</span>],

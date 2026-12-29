@@ -64,7 +64,7 @@ async function Search({ searchParams }: Pick<PageProps<"/hosts">, "searchParams"
                     <td>
                       <HostStatus status={h.status} />
                     </td>
-                    <td>{h.verified ? <Badge tone="info">Verified</Badge> : <span className={ui.secondary}>No</span>}</td>
+                    <td>{h.verified ? <Badge tone="success">Verified</Badge> : <span className={ui.secondary}>No</span>}</td>
                   </tr>
                 ))}
               </tbody>

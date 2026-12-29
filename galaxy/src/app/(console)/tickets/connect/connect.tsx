@@ -121,7 +121,7 @@ export function Connect({ url, tokens }: { url: string; tokens: PmToken[] }) {
                       <Badge tone="success">Active</Badge>
                     ) : (
                       // Made by someone who's no longer the platform owner: it fails until revoked.
-                      <Badge tone="warning">Inactive</Badge>
+                      <Badge tone="error">Inactive</Badge>
                     )}
                   </td>
                   <td>
