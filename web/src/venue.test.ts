@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PublicSlots, StationRow, Week } from "@orbit/contract";
-import { ahead, hoursFact, noStarts, offPeakLine, offWhy, openLine, pickedStart, pickOf, pickQuery, plural, priceFact, railDays, refusal, settle, startOf, units, whenLine, withPick } from "./app/(home)/h/[slug]/venue.ts";
+import { ahead, hoursFact, isGone, noStarts, offPeakLine, offWhy, openLine, pickedStart, pickOf, pickQuery, plural, priceFact, railDays, refusal, settle, startOf, units, whenLine, withPick } from "./app/(home)/h/[slug]/venue.ts";
 
 // The venue page's words and rules (WEB51). Thu 17 Dec 2026 is the boards' today.
 
@@ -139,9 +139,23 @@ test("settle keeps the start only while it can be booked, on another day too", (
   assert.equal(settle({ ...p, station: "b", count: 9 }, day, now).count, 4);
   assert.equal(settle({ ...p, count: 3 }, day, now).count, 1); // booked whole
   assert.equal(settle(p, day, ist(SAT, "20:30")).start, null);
-  assert.equal(settle({ ...p, station: "gone" }, day, now).station, "a");
+  assert.deepEqual(settle({ ...p, station: "gone" }, day, now), { ...p, station: "a", start: null }); // 8 PM is free there, but isn't what they picked
   const sun = slots([st([["20:00", 1]], {}, "2026-12-20")], "2026-12-20");
   assert.equal(pickedStart(settle(p, sun, now), sun, now)!.at, ist("2026-12-20", "20:00"));
+});
+
+test("isGone: an address's pick that's full, past, on a station or a day that's gone", () => {
+  const now = thu("12:00");
+  const day = slots([st([["20:00", 1], ["21:00", 0]]), st([["20:00", 2]], { id: "b", whole: false, count: 4 })]);
+  const came = (x: Partial<typeof picks> = {}, on = SAT) => ({ day: on, picks: { ...picks, ...x } });
+  const picks = { station: "a", hours: 1, count: 1, start: startOf(day, ist(SAT, "20:00")) };
+  assert.equal(isGone(came(), day, now), false);
+  assert.equal(isGone(came({ count: 3 }), day, now), false); // booked whole
+  assert.equal(isGone(came({ start: startOf(day, ist(SAT, "21:00")) }), day, now), true); // full
+  assert.equal(isGone(came({ station: "b", count: 3 }), day, now), true); // 2 free
+  assert.equal(isGone(came(), day, ist(SAT, "20:30")), true); // past
+  assert.equal(isGone(came({ station: "gone" }), day, now), true);
+  assert.equal(isGone(came({}, "2026-12-01"), day, now), true); // its day isn't in the rail, so another was read
 });
 
 test("whenLine: one AM or PM where they match, the start's own day, what's counted", () => {

@@ -1,4 +1,4 @@
-import { CLIP_ON, HOST_KINDS, type PublicHost, readClip } from "@orbit/contract";
+import { CLIP_ON, HOST_KINDS, type PublicHost, type PublicSlots, readClip } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -15,9 +15,10 @@ import { now as clock } from "../../event/[slug]/event";
 import { Share } from "../../event/[slug]/share";
 import { Player } from "../../player";
 import { Follow, FollowNote, Follows, FollowWho } from "./follow";
-import { host } from "./host";
+import { host, readSlots } from "./host";
 import s from "./host.module.css";
 import { cardDay, siteLabel } from "./parts";
+import { hostDescription, hostLd } from "./seo";
 import { Name, Venue } from "./venue.tsx";
 
 // A host's page (plan F52 W34; the Host boards, Take 1, 16 Dec 2026): Home's band with the logo, name and kind, then the
@@ -33,7 +34,7 @@ export async function generateMetadata({ params }: PageProps<"/h/[slug]">): Prom
   // Couldn't read it: this "can't load" page stays out of search, and isn't taken for the homepage.
   if (!r) return { title: "Host", alternates: { canonical: `/h/${slug}` }, robots: { index: false } };
   const { h } = r;
-  const description = (h.about?.trim() || `${HOST_KINDS[h.kind]} · ${h.city}`).replace(/\s+/g, " ").trim().slice(0, 160);
+  const description = hostDescription(h, await slotsOf(h));
   const url = `/h/${h.slug}`;
   // Its share image (plan NB25 WZ4), or the site's when its name can't be drawn.
   const share = hostShare(h);
@@ -64,7 +65,7 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
   if (h.kind === "venue")
     return (
       <>
-        <JsonLd h={h} />
+        <JsonLd h={h} slots={await slotsOf(h)} />
         <Venue h={h} upcoming={upcoming} />
       </>
     );
@@ -203,19 +204,13 @@ async function HostPage({ params }: { params: PageProps<"/h/[slug]">["params"] }
   );
 }
 
-// Who the host is, for search engines and AI answers (schema.org, 8 Dec 2026). Only a public host's page opens (host.ts),
-// so every one drawn is public. Its words are the host's, so `<` is escaped. Its own website is its sameAs.
-function JsonLd({ h }: { h: PublicHost }) {
-  const ld = {
-    "@context": "https://schema.org",
-    "@type": "Organization",
-    name: h.name,
-    url: `${SITE}/h/${h.slug}`,
-    ...(h.logo && { logo: h.logo }),
-    ...(h.banner && { image: h.banner }),
-    ...(h.about && { description: h.about.slice(0, 5000) }),
-    ...(h.city && { address: { "@type": "PostalAddress", addressLocality: h.city, addressCountry: "IN" } }),
-    ...(h.website && { sameAs: [h.website] }),
-  };
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />;
+// For search engines and AI answers (seo.ts). Its words are the host's, so `<` is escaped.
+const JsonLd = ({ h, slots }: { h: PublicHost; slots?: PublicSlots | null }) => (
+  <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(hostLd(h, slots)).replace(/</g, "\\u003c") }} />
+);
+
+// A venue's slots (host.ts); none for any other host, or when it isn't taking bookings or can't be read.
+async function slotsOf(h: PublicHost) {
+  const r = h.kind === "venue" ? await readSlots(h.id) : null;
+  return r === "missing" ? null : r;
 }

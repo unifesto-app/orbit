@@ -118,7 +118,7 @@ export function pickedStart(p: Picks, slots: PublicSlots, now: number) {
   if (!st || p.start === null) return null;
   return ahead(st, p.hours, now).find((s) => s.at === midnight(slots.day) + p.start! && s.free >= p.count) ?? null;
 }
-export const startOf = (slots: PublicSlots, at: number) => at - midnight(slots.day);
+export const startOf = (slots: Pick<PublicSlots, "day">, at: number) => at - midnight(slots.day);
 
 // The pick in the page's address, so signing in, a reload and Home's times (WEB55) open it picked:
 // ?s=<station>&d=<the opening's day>&t=<minutes past that day's India midnight, past 1440 after it>&h=<hours>&n=<how many>.
@@ -128,6 +128,10 @@ const KEYS = ["s", "d", "t", "h", "n"] as const;
 /** A pick as its query, "?s=…"; "" with no start picked. */
 export const pickQuery = (p: Picks, day: string) =>
   p.start === null ? "" : `?${new URLSearchParams({ s: p.station, d: day, t: String(p.start / 60_000), h: String(p.hours), n: String(p.count) })}`;
+
+/** A venue's page with this start picked, for one hour and one: Home's times. `day` is the opening it's in. */
+export const startHref = (slug: string, day: string, { at, station }: { at: string; station: string }) =>
+  `/h/${slug}${pickQuery({ station, hours: 1, count: 1, start: startOf({ day }, Date.parse(at)) }, day)}`;
 
 /** The pick an address carries, or null when any of it is missing or not as pickQuery writes it. */
 export function pickOf(q: { get(key: string): string | null }): { day: string; picks: Picks } | null {
@@ -152,6 +156,7 @@ export function withPick(search: string, pick: string): string {
  * was out of date; `kept`, nothing's wrong with the pick. */
 export type Refusal = { no: "full" | "closed" | "again" | "kept"; title: string; line?: string };
 export const UNREACHED: Refusal = { no: "kept", title: "Can’t reach Orbit right now", line: "Try again in a minute." };
+export const GONE: Refusal = { no: "full", title: "That time is no longer free", line: "Pick another start." }; // an address's pick
 
 /** What the API's refusal means here, in its own words but for the ones the boards write. "tooMany" is two things: 409,
  * more than the venue has; 429, too many holds this hour. So the status decides. "payOpen" (API38) is about their last
@@ -165,12 +170,16 @@ export function refusal(status: number, e: ApiError): Refusal {
 }
 
 /** The picks as this day allows them: a station it has, no more than there are, and the start only while it can still be
- * booked. */
+ * booked, never on a station they didn't pick. */
 export function settle(p: Picks, slots: PublicSlots, now: number): Picks {
   const st = slots.stations.find((s) => s.id === p.station) ?? slots.stations[0]!;
   const next = { ...p, station: st.id, count: st.whole ? 1 : Math.min(p.count, st.count) };
-  return pickedStart(next, slots, now) ? next : { ...next, start: null };
+  return st.id === p.station && pickedStart(next, slots, now) ? next : { ...next, start: null };
 }
+
+/** Whether an address's pick can't be booked any more, by a fresh read: of its day, or of another when its own isn't one
+ * that can be booked. */
+export const isGone = (p: { day: string; picks: Picks }, slots: PublicSlots, now: number) => slots.day !== p.day || settle(p.picks, slots, now).start === null;
 
 export const hoursOf = (n: number) => `${n} hour${n === 1 ? "" : "s"}`;
 
