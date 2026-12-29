@@ -49,7 +49,8 @@ test("a claim link's page is never indexed and sends its address to no other sit
 
 test("a held or booked slot's page is never indexed and sends its address to no other site", async () => {
   const rule = (await config.headers!()).find((r) => r.source === "/h/:slug/book/:claim")!;
-  assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow" });
+  // The site's name alone goes with a request to another, as Razorpay only takes payments from the website it knows (WEB53).
+  assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "strict-origin-when-cross-origin", "X-Robots-Tag": "noindex, nofollow" });
 });
 
 // Every hold counts toward 3 an hour and ends the one before, so a page that loads must never make one (WEB52).
@@ -61,7 +62,7 @@ test("only the hold action makes a hold, and only the two buttons' files name it
   assert.deepEqual(who(/import \{[^}]*\bhold\b[^}]*\} from "[^"]*actions"/), ["(flow)/h/[slug]/book/[claim]/hold.tsx", "(home)/h/[slug]/booker.tsx"]);
   // Nor an order (WEB53): hold.tsx asks for a slot's once it's open, and only its first draw is the server's.
   assert.deepEqual(who(/\/pay`/), ["(flow)/event/[slug]/book/actions.ts", "(flow)/h/[slug]/book/[claim]/look.ts"]);
-  assert.deepEqual(who(/import \{[^}]*\blook\b[^}]*\} from/), ["(flow)/h/[slug]/book/[claim]/hold.tsx"]);
+  assert.deepEqual(who(/\b(?:look|paidFor)\(/), ["(flow)/h/[slug]/book/[claim]/actions.ts", "(flow)/h/[slug]/book/[claim]/hold.tsx", "(flow)/h/[slug]/book/[claim]/look.ts"]);
 });
 
 // The web reports a view of every page it shows (app/visit.tsx), and the API keeps only paths in the contract's PAGES:

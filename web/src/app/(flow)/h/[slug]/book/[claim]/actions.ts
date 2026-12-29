@@ -17,7 +17,7 @@ const call = async <T,>(method: "GET" | "POST" | "DELETE", path: string, body?: 
 };
 
 export const mySlot = async (hostId: string, claim: string): Promise<{ slot: MySlot } | asks.Out> => asks.mySlot(call, hostId, claim);
-export const look = async (hostId: string, claim: string, paid?: string | null): Promise<asks.Look | asks.Out> => asks.look(call, hostId, claim, paid);
+export const look = async (hostId: string, claim: string, mine: asks.Mine | null): Promise<asks.Look | asks.Out> => asks.look(call, hostId, claim, mine);
 export const paidFor = async (hostId: string, claim: string, orderId: string, paid: Paid | null) => asks.paidFor(call, hostId, claim, orderId, paid);
 export const letGo = async (hostId: string, claim: string) => asks.letGo(call, hostId, claim);
 

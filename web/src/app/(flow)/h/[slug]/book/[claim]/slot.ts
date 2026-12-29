@@ -1,7 +1,7 @@
 import { formatPrice, indiaDay, type MySlot, type PayOrder, refundWhy, type StationRow, slotPrice, type Verified } from "@orbit/contract";
 import type { Result } from "../../../../../../session";
 import { timeUp } from "../../../../../format.ts";
-import { hoursOf, units } from "../../../../../(home)/h/[slug]/venue.ts";
+import { hoursOf, type Refusal, units, UNREACHED } from "../../../../../(home)/h/[slug]/venue.ts";
 import { afterClosed, afterPaid, CONFIRMING, FAILED_LATE, type Said } from "../../../../event/[slug]/book/next.ts";
 
 // What a slot's page says, from the API's answers alone (WEB52): no React and no clock of its own, so slot.test.ts runs it
@@ -39,13 +39,14 @@ export const isClear = (m: Money) => m === "clear" || m === "failed";
 /** The API's word on an order (GET /payments/:orderId, or verify's), by event Book's rules (next.ts). `paid`: checkout said
  * the money went, so only the API saying it didn't clears it. "settled": it booked the slot or went back, and the slot's
  * own read says which. Event Book can't be asked that, as it takes paid with no booking id for "still confirming", and
- * a slot's never has one. */
+ * a slot's never has one. Nor about an expired one checkout said was paid: a price change expires a slot's order at once
+ * (another tab's Pay makes the new one), so that says no more about the money than "created" does. */
 export function moneyOf(r: Result<Verified>, paid: boolean): Money | "settled" {
   if (r.ok && (r.data.status === "paid" || r.data.status === "refundPending" || r.data.status === "refunded")) return "settled";
-  if ("wait" in (paid ? afterPaid(r) : afterClosed(r))) return "confirming";
+  if ((paid && r.ok && r.data.status === "expired") || "wait" in (paid ? afterPaid(r) : afterClosed(r))) return "confirming";
   if (!r.ok) return "unknown";
   if (r.data.status === "pending") return "pending";
-  return paid || r.data.status === "failed" ? "failed" : "clear";
+  return r.data.status === "failed" ? "failed" : "clear";
 }
 
 /** What a try at paying came to when nothing was taken, in event Book's words; null when it isn't known, or money may be
@@ -66,11 +67,18 @@ export const WAITS: Partial<Record<Money, readonly [string, string]>> = {
 };
 
 /** Money that came back with no slot for it, or beside one they had (settle's reason, api/src/payments/routes.ts). "full"
- * is also a venue that paused, or a start gone by: the board's words stay (plan NB33). */
+ * is also a venue that paused, or a start gone by: the board's words stay (plan NB33). No reason yet: none is given. */
 export function sentBack(amountPaise: number, reason?: string): readonly [string, string] {
-  const why =
-    reason === "booked" ? "That slot was already yours." : reason === "demo" ? refundWhy(reason) : reason && reason !== "full" ? "We couldn’t book that slot." : "Your hold ran out before the payment landed, and the time was taken.";
-  return [`${formatPrice(amountPaise)} refunded in full`, `${why} Your bank usually shows it in 5–7 working days.`];
+  const why = !reason
+    ? undefined
+    : reason === "full"
+      ? "Your hold ran out before the payment landed, and the time was taken."
+      : reason === "booked"
+        ? "That slot was already yours."
+        : reason === "demo"
+          ? refundWhy(reason)
+          : "We couldn’t book that slot.";
+  return [`${formatPrice(amountPaise)} refunded in full`, [why, "Your bank usually shows it in 5–7 working days."].filter(Boolean).join(" ")];
 }
 
 /** Whether an order may be asked for: a live hold with a price and no money on its way. */
@@ -91,6 +99,36 @@ export function ended(s: MySlot, m: Money): { title: string; line?: string } | n
 
 /** Whether leaving may let the slot go: a live hold with no money on its way. */
 export const canLetGo = (s: MySlot, m: Money) => stateOf(s) === "held" && isClear(m);
+
+/** What a slot not booked yet shows. `say`: what the last tap or try at paying came to. `no`: why the API gives no order.
+ * `failed`: at zero, and it can't be asked. `order`: there's one to pay. `asking`: the first answer isn't in. */
+export type Shows = { slot: MySlot; money: Money; say?: Refusal | null; no?: Refusal | null; failed?: boolean; order?: boolean; asking?: boolean; why?: string };
+/** The one thing to do about it; "another": pick another time; null: only the X, or an answer on its way. */
+export type Do = "retry" | "check" | "signIn" | "book" | "pay" | "again" | "another" | null;
+
+export function doOf({ slot: s, money, say, no, failed, order, asking }: Shows): Do {
+  const state = stateOf(s);
+  if (state === "sentBack") return "another";
+  if (failed) return "retry";
+  if (WAITS[money]) return money === "signedOut" ? "signIn" : "check";
+  if (money === "asking") return state === "held" && s.totalPaise > 0 ? "pay" : null; // off until there's an order
+  const refused = (say ?? no)?.no ?? "kept";
+  // The venue takes none now: a live hold can ask again, as it may open; else there's nothing to go back to.
+  if (refused === "closed") return canPay(s, money) ? "retry" : null;
+  if (refused !== "kept") return "another";
+  if (state === "held") return s.totalPaise === 0 ? "book" : order || asking ? "pay" : "retry";
+  return canHoldAgain(s, money) ? "again" : "another";
+}
+
+/** The line over it. */
+export function lineOf(x: Shows): { title: string; line?: string } | null {
+  const { slot: s, money, say, no, failed } = x;
+  const pair = ([title, line]: readonly [string, string]) => ({ title, line });
+  if (stateOf(s) === "sentBack") return pair(sentBack(s.paid!.amountPaise, x.why));
+  if (failed) return { title: "Couldn’t check your hold", line: "Try again in a minute." };
+  const w = WAITS[money];
+  return say ?? (w ? pair(w) : (no ?? (doOf(x) === "retry" ? UNREACHED : ended(s, money))));
+}
 
 /** Until when it can be cancelled once paid, and what comes back, said above Pay. The booking fee stays; one inside the
  * price isn't named in the order, so then no amount is. */
