@@ -155,7 +155,7 @@
 }
 
 /* The running total (pattern 24): labels in the row over the line, a dashed stem down to each ring. A label shows from
-   the chart's width it fits at (event.ts WIDTHS). */
+   the chart's width it fits at (contract's soldTotal.ts WIDTHS). */
 .total {
   container-type: inline-size;
   position: relative;

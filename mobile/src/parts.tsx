@@ -118,6 +118,29 @@ export function GraphCard({ children }: { children: ReactNode }) {
   return <View style={styles.graphCard}>{children}</View>;
 }
 
+/** A graph's small switch, in its card's head: Week | Month, Total | By day. One is always on. */
+export function Segments<T extends string>({ label, options, value, onChange }: { label: string; options: readonly T[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <View style={styles.segments} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      {options.map((o) => {
+        const on = o === value;
+        return (
+          <Pressable
+            key={o}
+            onPress={() => onChange(o)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            hitSlop={{ top: 8, bottom: 8 }}
+            style={[styles.segment, on && styles.segmentOn]}
+          >
+            <Text style={[styles.segmentText, on && styles.segmentTextOn]}>{o}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Every button: frosted glass, a Stone label, fully round. Small is the 32pt pill; `dark` floats over the page; `muted`
  * greys the label of one that waits (Resend in 0:24). */
 export function Pill({ label, onPress, dark = false, muted = false, spoken }: { label: string; onPress?: () => void; dark?: boolean; muted?: boolean; spoken?: string }) {
@@ -209,6 +232,11 @@ export const styles = StyleSheet.create({
   pagePillCount: { ...figures, fontSize: 14, color: color.text },
   pagePillText: { fontFamily: font.text, fontSize: 14, color: color.text },
   graphCard: { padding: layout.pad, borderRadius: layout.corner, borderCurve: 'continuous', borderWidth: EDGE, borderColor: color.border },
+  segments: { padding: 3, borderWidth: 1, borderColor: color.border, borderRadius: 999, flexDirection: 'row' },
+  segment: { paddingVertical: 4, paddingHorizontal: 14, borderRadius: 999 },
+  segmentOn: { backgroundColor: stoneAt(0.12) },
+  segmentText: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
+  segmentTextOn: { fontFamily: font.label, color: color.text },
   pill: { height: 32, paddingHorizontal: 12, borderRadius: 16, justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
   pillText: { fontFamily: font.title, fontSize: 13, color: color.text },
   out: { marginTop: space.big, marginHorizontal: layout.side, flexDirection: 'row' }, // a lone Sign out pill below the content

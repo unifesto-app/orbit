@@ -1,7 +1,7 @@
 // Home's graphs (hq-canvas/Home.dc.html): 30-day charts in a carousel with page dots, and the sections' sparklines; and
 // the section screens' bars, dials and heat grid (Community, Hosts, Money, Insights .dc.html). The maths is in
 // chartPath.ts and hq's sections/insights.ts.
-import type { DayCount } from '@orbit/contract';
+import type { DayCount, SoldTotal } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -10,7 +10,7 @@ import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 're
 import { barHeights, gaugeTicks, isToday, pairHeights, plot, tagAt } from './chartPath';
 import { dayLabel, whole } from './format';
 import { Glass } from './glass';
-import { GraphCard, MEDIUM, layout } from './parts';
+import { Figures, GraphCard, MEDIUM, layout } from './parts';
 import { color, figures, font, stoneAt } from './theme';
 
 /** A heat-grid row: its Monday's label and its 7 days, each a band 0 (low) to 2 (high), or null for no day. */
@@ -75,6 +75,62 @@ export function LineChart({ id, days, label }: { id: string; days: DayCount[]; l
           <Text style={s.small}>Today</Text>
         </View>
       )}
+    </>
+  );
+}
+
+const TOTAL_H = 160; // the running total's height, 1 to 1 with its maths' box
+const WORDS = 28; // room over it for its moments' words
+const RING = 12;
+
+/** An event's running ticket total as a plain line, as the Console's (contract's soldTotal): each moment a ring on it and
+ * a dashed stem up to its words, which are left off where the chart is too narrow for them. Its first and last dates
+ * under it, read as one image that names every moment. */
+export function TotalChart({ total }: { total: SoldTotal }) {
+  const { marks } = total;
+  const [width, setWidth] = useState(0);
+  const x = (m: (typeof marks)[number], inset: number) => Math.min(width - inset, Math.max(inset, (m.x / 100) * width));
+  return (
+    <>
+      <View
+        style={marks.length > 0 && s.moments}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={total.label}
+      >
+        <Svg width="100%" height={TOTAL_H} viewBox={`0 0 600 ${TOTAL_H}`} preserveAspectRatio="none">
+          <Path d={total.path} fill="none" stroke={color.text} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        </Svg>
+        {width > 0 && marks.length > 0 && (
+          <>
+            {/* Lines in an Svg, not borders: Android draws a dashed border on one side badly. */}
+            <Svg style={s.stems} width={width} height={WORDS + TOTAL_H}>
+              {marks.map((m) => (
+                <Line key={m.x} x1={x(m, 0.5)} x2={x(m, 0.5)} y1={WORDS - 6} y2={WORDS + m.y - RING / 2} stroke={stoneAt(0.35)} strokeWidth={1} strokeDasharray="3 3" />
+              ))}
+            </Svg>
+            {marks.map((m) => (
+              <View key={m.x} style={[s.ring, { left: (m.x / 100) * width - RING / 2, top: WORDS + m.y - RING / 2 }]} />
+            ))}
+            {marks.map(
+              (m) =>
+                m.from !== null &&
+                m.from <= width && (
+                  // The maths guesses each label's width at 12, so it doesn't grow with the phone's text size; the
+                  // chart's own label says it in full.
+                  <Text key={m.x} style={[s.moment, { left: x(m, m.half) }]} numberOfLines={1} maxFontSizeMultiplier={1}>
+                    <Figures>{m.label}</Figures>
+                  </Text>
+                ),
+            )}
+          </>
+        )}
+      </View>
+      <View style={s.axis}>
+        <Text style={[s.small, s.figures]}>{total.first}</Text>
+        <Text style={[s.small, total.last !== 'Today' && s.figures]}>{total.last}</Text>
+      </View>
     </>
   );
 }
@@ -277,6 +333,10 @@ const s = StyleSheet.create({
   figures, // the axis's and the heat grid's dates, over small's DM Sans
   dot: { position: 'absolute', right: -DOT / 2, width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2, borderColor: color.ground, backgroundColor: color.text },
   axis: { marginTop: 8, flexDirection: 'row', justifyContent: 'space-between' },
+  moments: { paddingTop: WORDS },
+  stems: { position: 'absolute', top: 0, left: 0 },
+  ring: { position: 'absolute', width: RING, height: RING, borderRadius: RING / 2, borderWidth: 2.5, borderColor: color.accent, backgroundColor: color.ground },
+  moment: { position: 'absolute', top: 0, transform: [{ translateX: '-50%' }], fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.text },
   dots: { marginTop: 8, flexDirection: 'row', justifyContent: 'center', gap: 6 },
   pageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: stoneAt(0.24) },
   pageDotOn: { width: 18, backgroundColor: color.text },
