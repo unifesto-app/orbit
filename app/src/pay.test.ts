@@ -91,10 +91,10 @@ test('Razorpay says whose a UPI ID is, that there is none, or nothing', async ()
   }
 });
 
-test('Apply and Remove replace an order only when nothing was taken on it', () => {
+test('another pick or a code replaces an order only when nothing was taken on it', () => {
   const v = (status: string, bookingId: string | null = null) => replaceNext({ ok: true, data: { status, bookingId } as never });
   for (const s of ['created', 'failed', 'expired']) assert.equal(v(s), null, s);
-  assert.deepEqual(v('pending'), { next: 'again', say: PAY_SAYS.pending }); // the order stays on Review
+  assert.deepEqual(v('pending'), { next: 'again', say: PAY_SAYS.payOpen }); // Review stays
   assert.deepEqual(v('confirming'), { next: 'confirming', say: PAY_SAYS.confirming });
   assert.deepEqual(v('paid', 'b1'), { next: 'ticket', bookingId: 'b1' });
   assert.deepEqual(v('paid'), { next: 'confirming', say: PAY_SAYS.confirming });
@@ -137,6 +137,9 @@ test('paying: what the sheet does with each answer', () => {
     assert.deepEqual(orderNext(r, new Set(), true), { next: 'kept', say: 'Why.' }, e);
     assert.equal(bookRefused(e, 'ONUS'), e === 'couponPays' ? 'reprice' : 'off', e);
   }
+  // Their last payment for the event is still open (API39): Review stays, the event isn't read again, and a typed code leaves the order.
+  assert.deepEqual(orderNext(no(409, 'payOpen', PAY_SAYS.payOpen), new Set()), { next: 'again', say: PAY_SAYS.payOpen });
+  assert.deepEqual(orderNext(no(409, 'payOpen', PAY_SAYS.payOpen), new Set(), true), { next: 'kept', say: PAY_SAYS.payOpen });
   // With a code just typed: trouble that isn't the event's leaves the order too; the event's loses it, code or none.
   assert.deepEqual(orderNext(no(0, 'offline', 'Can’t reach Orbit.'), new Set(), true), { next: 'kept', say: 'Can’t reach Orbit.' });
   assert.deepEqual(orderNext(no(503, 'paymentsOff'), new Set(), true), { next: 'kept', say: PAY_SAYS.off });
