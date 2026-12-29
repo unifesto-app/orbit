@@ -3,6 +3,7 @@ import type { Result } from "../../../../../../session";
 import { timeUp } from "../../../../../format.ts";
 import { hoursOf, type Refusal, units, UNREACHED } from "../../../../../(home)/h/[slug]/venue.ts";
 import { afterClosed, afterPaid, CONFIRMING, FAILED_LATE, type Said } from "../../../../event/[slug]/book/next.ts";
+import type { Look, Mine } from "./look";
 
 // What a slot's page says, from the API's answers alone (WEB52): no React and no clock of its own, so slot.test.ts runs it
 // on Node. Every time here is the API's, `now` too: a wrong clock on the device changes nothing. Two answers decide it
@@ -48,6 +49,11 @@ export function moneyOf(r: Result<Verified>, paid: boolean): Money | "settled" {
   if (r.data.status === "pending") return "pending";
   return r.data.status === "failed" ? "failed" : "clear";
 }
+
+/** What's left to follow of the order checkout was opened on, after an answer: nothing once it's clear, and not that
+ * checkout said paid once its signature didn't match. */
+export const mineAfter = (mine: Mine | null, r: Pick<Look, "money" | "on" | "said">): Mine | null =>
+  !mine || (isClear(r.money) && !r.on) ? null : r.said === false ? { ...mine, paid: false } : mine;
 
 /** What a try at paying came to when nothing was taken, in event Book's words; null when it isn't known, or money may be
  * on its way. */

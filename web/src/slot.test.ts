@@ -5,7 +5,7 @@ import { CONFIRMING, FAILED_LATE } from "./app/(flow)/event/[slug]/book/next.ts"
 import { onLeave, leaving } from "./app/(flow)/leave.ts";
 import { forget, remember, remembered } from "./app/(home)/h/[slug]/held.ts";
 import { letGo, look, paidFor } from "./app/(flow)/h/[slug]/book/[claim]/look.ts";
-import { cancelLine, canHoldAgain, canLetGo, canPay, clock, doOf, ended, isClear, leftMs, lineOf, mathOf, type Money, moneyOf, sameTerms, sentBack, type Shows, spoken, stateOf, STATUS, tried, WAITS } from "./app/(flow)/h/[slug]/book/[claim]/slot.ts";
+import { cancelLine, canHoldAgain, canLetGo, canPay, clock, doOf, ended, isClear, leftMs, lineOf, mathOf, mineAfter, type Money, moneyOf, sameTerms, sentBack, type Shows, spoken, stateOf, STATUS, tried, WAITS } from "./app/(flow)/h/[slug]/book/[claim]/slot.ts";
 import { statusOf, verifyPaid } from "./app/(flow)/pay.ts";
 import type { Refusal } from "./app/(home)/h/[slug]/venue.ts";
 import type { Result } from "./session.ts";
@@ -91,6 +91,7 @@ test("what it offers: always a way on, and never Pay, Let go or Hold again with 
             if (what === null) assert.ok(money === "asking" || (say ?? no)?.no === "closed", at);
             // Pay is there but off only until the first answer; a page with no order and none coming says why
             if (what === "pay" && !order) assert.ok(asking || money === "asking", at);
+            if (WAITS[money] && !failed && state !== "sentBack") assert.equal(what, money === "signedOut" ? "signIn" : "check", at);
             if (what === "retry" || what === "check" || what === "signIn") assert.ok(line, at);
             if (/^Nothing was charged/.test(line?.line ?? "")) assert.equal(money, "clear", at);
           }
@@ -267,6 +268,21 @@ test("the venue pauses, payments are off or Razorpay is down: the reason, no ord
   }
 });
 
+test("a try that failed is still said when no order comes after it", async () => {
+  const failed = ["Payment failed", "Try again, or pay another way."];
+  for (const x of [{ slots: [withOrder], pay: no(502, "paymentsDown") }, { slots: [lapsed] }]) {
+    const r = await paidFor(api({ ...x, status: [says("failed")] }).call, HOST, CLAIM, "order_1", null);
+    assert.ok(r && "slot" in r && !r.order);
+    assert.deepEqual(r.tried, failed);
+  }
+});
+
+test("Pay refused though the hold still reads as live: the API's words, and another time", async () => {
+  const r = await look(api({ slots: [live], pay: no(409, "notHeld") }).call, HOST, CLAIM);
+  assert.ok(r && "slot" in r && r.no?.no === "again");
+  assert.equal(doOf({ slot: r.slot, money: r.money, no: r.no }), "another");
+});
+
 test("the price changes during a hold: the new order's total", async () => {
   const r = await look(api({ slots: [withOrder], status: [says("created")], pay: ok(orderOf({ orderId: "order_2", amountPaise: 309000 })) }).call, HOST, CLAIM);
   assert.ok(r && "slot" in r && r.order?.amountPaise === 309000 && !sameTerms({ order: orderOf(), cancelUntil: null }, { order: r.order, cancelUntil: null }));
@@ -310,6 +326,9 @@ test("the price changes in another tab while this one's money is on its way: the
   // The other way round: this one's is clear, the newer one is being paid
   const b = await look(api({ slots: [newer], status: { order_1: says("expired"), order_2: says("pending") } }).call, HOST, CLAIM, { orderId: "order_1", paid: false });
   assert.ok(b && "slot" in b && b.money === "pending" && b.on === "order_2" && !b.order);
+  // This one was said to be paid and failed, the newer one is clear: only the first is held to that word, and it's what's said
+  const d = await look(api({ slots: [newer], status: { order_1: says("failed"), order_2: says("created") }, pay: ok(orderOf({ orderId: "order_2", already: true })) }).call, HOST, CLAIM, { orderId: "order_1", paid: true });
+  assert.ok(d && "slot" in d && d.order?.orderId === "order_2" && d.money === "failed" && d.tried === FAILED_LATE);
   // Both clear: the newer one
   const c = await look(api({ slots: [newer], status: { order_1: says("failed"), order_2: says("created") }, pay: ok(orderOf({ orderId: "order_2", amountPaise: 309000, already: true })) }).call, HOST, CLAIM, { orderId: "order_1", paid: false });
   assert.ok(c && "slot" in c && c.order?.orderId === "order_2" && c.money === "failed");
@@ -342,6 +361,27 @@ test("checkout said paid: booked though there's no booking id; confirming until 
   assert.ok(late && "slot" in late && late.order && late.tried === FAILED_LATE);
 });
 
+test("the order a page paid on is followed until it's clear, and as unpaid once its signature didn't match", () => {
+  const mine = { orderId: "order_1", paid: true };
+  assert.equal(mineAfter(null, { money: "pending", on: "order_1" }), null);
+  for (const m of MONEY) assert.deepEqual(mineAfter(mine, { money: m, on: isClear(m) ? undefined : "order_1" }), isClear(m) ? null : mine, m);
+  assert.deepEqual(mineAfter(mine, { money: "clear", on: "order_1" }), mine); // booked on another, this one still on its way
+  assert.deepEqual(mineAfter(mine, { money: "unknown", on: "order_1", said: false }), { orderId: "order_1", paid: false });
+  assert.deepEqual(mineAfter(mine, { money: "confirming", on: "order_1", said: true }), mine);
+});
+
+test("booked on another order while this page's is on its way: followed till it's back", async () => {
+  const mine = { orderId: "order_2", paid: true };
+  for (const p of [says("confirming"), says("created"), says("expired"), no(502, "paymentsDown")]) {
+    const r = await look(api({ slots: [booked], status: [p] }).call, HOST, CLAIM, mine);
+    assert.ok(r && "slot" in r && r.money === "clear" && r.on === "order_2" && r.back === undefined);
+  }
+  for (const p of [says("paid"), says("failed"), says("refunded", "booked")]) {
+    const r = await look(api({ slots: [booked], status: [p] }).call, HOST, CLAIM, mine);
+    assert.ok(r && "slot" in r && r.on === undefined);
+  }
+});
+
 test("paid twice: booked, and the second one said to be back, then or on Check again", async () => {
   const x = { slots: [booked], verify: says("refundPending", "booked"), status: { order_2: says("refundPending", "booked") } };
   for (const r of [await paidFor(api(x).call, HOST, CLAIM, "order_2", PAID), await look(api(x).call, HOST, CLAIM, { orderId: "order_2", paid: true })])
@@ -354,8 +394,11 @@ test("a signature that doesn't match: where the order stands decides, not that",
     const r = await paidFor(a.call, HOST, CLAIM, "order_1", PAID);
     assert.ok(r && "slot" in r);
     assert.deepEqual(a.log.slice(0, 3), ["verify", "read", "status order_1"]);
+    assert.equal(r.said, false); // and the page stops taking it as paid
     return [r.money, r.tried?.[0], !!r.order];
   };
+  const good = await paidFor(api({ slots: [withOrder], verify: says("confirming"), status: [says("created")] }).call, HOST, CLAIM, "order_1", PAID);
+  assert.ok(good && "slot" in good && good.said === true);
   assert.deepEqual(await at(says("confirming")), ["confirming", undefined, false]);
   assert.deepEqual(await at(no(502, "paymentsDown")), ["unknown", undefined, false]);
   assert.deepEqual(await at(says("created")), ["clear", "Payment not completed", true]);
@@ -400,6 +443,7 @@ test("let go: never with money on its way, whatever the page thought", async () 
   assert.deepEqual(await drop(booked), [{ stale: true }, false]);
   assert.deepEqual(await drop({ ...live, ...over }), [{ gone: true }, false]);
   assert.deepEqual(await letGo(api({ slots: [withOrder], status: [null] }).call, HOST, CLAIM), { out: true });
+  assert.deepEqual(await drop({ ...live, order: { orderId: "not one", amountPaise: 1 } }), [{ stale: true }, false]); // never asked about, so never clear
 });
 
 test("only ids written as Razorpay's and Orbit's go into a path", async () => {

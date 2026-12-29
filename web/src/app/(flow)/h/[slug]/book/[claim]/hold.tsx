@@ -25,7 +25,7 @@ import { book, letGo, look, paidFor } from "./actions";
 import { Down } from "./down";
 import s from "./hold.module.css";
 import type { Look, Mine } from "./look";
-import { cancelLine, canLetGo, clock, doOf, hoursIn, isClear, leftMs, lineOf, mathOf, type Money, sameTerms, sentBack, spoken, stateOf, STATUS, WAITS } from "./slot.ts";
+import { cancelLine, canLetGo, clock, doOf, hoursIn, isClear, leftMs, lineOf, mathOf, mineAfter, type Money, sameTerms, sentBack, spoken, stateOf, STATUS, WAITS } from "./slot.ts";
 
 // A slot held for 10 minutes, then booked (WEB52). Everything here is what the API last said (slot.ts); the page only
 // counts down between its answers, and asks again whenever that could be out of date: on showing, on coming back to the
@@ -99,7 +99,7 @@ export function Hold({ host, where, me, station, drawn }: Props) {
   const draw = (r: Look, sent: Mark | null) => {
     take(r.slot, sent);
     setMoney(r.money);
-    if (isClear(r.money)) mine.current = null;
+    mine.current = mineAfter(mine.current, r);
     setOn(r.on);
     setNo(r.no ?? null);
     if (r.order) setOrder(r.order);
@@ -128,12 +128,15 @@ export function Hold({ host, where, me, station, drawn }: Props) {
     reading.current = false;
     if (r && "slot" in r) {
       // What was said last stays while nothing has changed, but not over an answer they asked for.
-      if (r.tried && WAITS[money] && stateOf(r.slot) === "held") setSay({ no: "kept", title: r.tried[0]!, line: r.tried[1] }); // it was waited for
+      // How a payment waited for ended is said; one that couldn't be checked may never have been made, unless this page did.
+      const paidHere = mine.current || money !== "unknown";
+      if (r.tried && paidHere && WAITS[money] && stateOf(r.slot) === "held") setSay({ no: "kept", title: r.tried[0]!, line: r.tried[1] });
       else if (why === "tap" || r.no || stateOf(r.slot) !== stateOf(at.current.slot) || !isClear(r.money)) setSay(null);
       return draw(r, sent);
     }
     if (r && "out" in r && why !== "show" && mine.current?.paid) {
       setSay(null);
+      setFailed(false);
       return setMoney("signedOut");
     }
     if (r) {

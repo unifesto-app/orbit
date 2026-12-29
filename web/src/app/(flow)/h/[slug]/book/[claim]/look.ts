@@ -23,8 +23,8 @@ export async function mySlot(call: Call, hostId: string, claim: string): Promise
 export type Mine = { orderId: string; paid: boolean };
 /** The slot and its money, as one answer. `order`: what Pay opens, only when nothing was taken on any it knows of. `no`:
  * why there's none. `on`: the order that isn't clear. `tried`: what the last try at paying came to, when nothing was
- * taken. `back`: why money went back. */
-export type Look = { slot: MySlot; money: Money; order?: PayOrder; no?: Refusal; on?: string; tried?: Said; back?: string };
+ * taken. `back`: why money went back. `said` false: checkout said paid, but its signature didn't match. */
+export type Look = { slot: MySlot; money: Money; order?: PayOrder; no?: Refusal; on?: string; tried?: Said; back?: string; said?: boolean };
 export type Out = { out: true } | { gone: true } | null;
 type Asked = Awaited<ReturnType<typeof statusOf>>;
 
@@ -39,8 +39,13 @@ export async function look(call: Call, hostId: string, claim: string, mine?: Min
   const r = await mySlot(call, hostId, claim);
   if (!r || !("slot" in r)) return r;
   const { slot } = r;
-  // Booked, or over: only whether this page's payment was a second one, which went back.
-  if (slot.status !== "held") return { slot, money: "clear", back: mine ? backOf(await statusOf(call, mine.orderId)) : undefined };
+  // Booked, or over: only whether this page's payment was a second one, which goes back. Still on its way, it's asked about
+  // again next time.
+  if (slot.status !== "held") {
+    const p = mine ? await statusOf(call, mine.orderId) : "bad";
+    const m = p && p !== "bad" ? moneyOf(p, !!mine?.paid) : "clear";
+    return { slot, money: "clear", back: backOf(p), on: m === "settled" || isClear(m) ? undefined : mine!.orderId };
+  }
 
   let money: Money = "clear";
   let says: Said | undefined;
@@ -101,7 +106,8 @@ export async function paidFor(call: Call, hostId: string, claim: string, orderId
     said = p === "bad" || p.ok || p.error.error !== "badSignature";
   }
   const r = await look(call, hostId, claim, { orderId, paid: said });
-  return paid && r && "out" in r ? { money: "signedOut" } : r;
+  if (!paid || !r) return r;
+  return "out" in r ? { money: "signedOut" } : "slot" in r ? { ...r, said } : r;
 }
 
 /** Lets a live hold go. One that's over already is gone just the same. `stale`: money may be on its way for it, or it's
