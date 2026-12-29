@@ -1,29 +1,30 @@
 // Staff (Staff3; Galaxy's /staff): People, Roles and Invites. GET /galaxy/staff, /galaxy/staff/roles and
 // /galaxy/staff/invites together, on open and on a pull only (the people and invites reads are each logged), and again
 // after a role is saved on the role screen, as Galaxy's page reads again after a write; a sent invite comes back as its
-// row (staff.ts onStaffSaved), with no read. A tap on a person offers what the API allows them (staff.ts): Confirm and
-// Cancel access on a waiting grant, Take away on a started one, each with a reason (POST /galaxy/staff/grants/:id/confirm,
-// DELETE /galaxy/staff/grants/:id). An open invite offers Withdraw (POST …/invites/:id/withdraw), and for a phone Share
+// row (staff.ts onStaffSaved), with no read. A tap on a waiting role offers what the API allows them (staff.ts): Confirm
+// and Cancel access, with a reason (POST /galaxy/staff/grants/:id/confirm, DELETE /galaxy/staff/grants/:id). A tap on a
+// person opens Change roles, which adds and ends in one save (staff.ts saveRoles). An open invite offers Withdraw (POST …/invites/:id/withdraw), and for a phone Share
 // link. Roles open the role editor for the platform owner only.
-import { type ApiError, ONBOARDING_LINK, type StaffGrant, type StaffInvite, type StaffRole } from '@orbit/contract';
+import { type ApiError, ONBOARDING_LINK, roleChangeLine, roleChanges, rolePages, type StaffGrant, type StaffInvite, type StaffMember, type StaffRole, tickedRoles } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, Pill, Section, styles as ui } from '@orbit/mobile/parts';
-import { color, space } from '@orbit/mobile/theme';
+import { color, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { initials } from '../../../../account';
-import { Chips } from '../../../../edit';
-import { Button, Buttons, Face, ListRow } from '../../../../lines';
+import { Chips, Tick } from '../../../../edit';
+import { BAD, Button, Buttons, Face, Line, ListRow } from '../../../../lines';
 import { Page } from '../../../../page';
 import { api, useSession } from '../../../../session';
 import { ReasonSheet } from '../../../../sheet';
 import {
   afterConfirm,
   afterEnd,
+  afterGrant,
   afterInvite,
   afterWithdraw,
   canEditRoles,
@@ -33,6 +34,7 @@ import {
   onStaffSaved,
   people,
   roleRow,
+  saveRoles,
   type StaffLists,
 } from '../../../../staff';
 import { Empty, Failed, Loading } from '../../../../states';
@@ -61,7 +63,7 @@ async function readAll(): Promise<Result<StaffLists>> {
 
 // The row tapped, as it was: its sheet holds this snapshot, so a write that changes the lists doesn't unmount it and a
 // refusal stays up in it (slot-holds.tsx does the same).
-type Picked = { kind: 'grant'; grant: StaffGrant } | { kind: 'invite'; invite: StaffInvite };
+type Picked = { kind: 'grant'; grant: StaffGrant } | { kind: 'member'; member: StaffMember } | { kind: 'invite'; invite: StaffInvite };
 
 function Staff() {
   const insets = useSafeAreaInsets();
@@ -106,10 +108,13 @@ function Staff() {
   const share = () => void Share.share({ message: ONBOARDING_LINK }).catch(() => {});
 
   const grant = picked?.kind === 'grant' ? picked.grant : undefined;
+  const member = picked?.kind === 'member' ? picked.member : undefined;
   const invite = picked?.kind === 'invite' ? picked.invite : undefined;
   const acts = grant ? grantActs(staff, self, grant) : null;
   const gPath = grant && `/galaxy/staff/grants/${encodeURIComponent(grant.id)}`;
   const close = () => setPicked(null);
+
+  const v = lists && people(lists.grants, staff, self);
 
   return (
     <View style={ui.page}>
@@ -118,13 +123,13 @@ function Staff() {
         refreshControl={<RefreshControl refreshing={pulled} onRefresh={pull} tintColor={color.secondary} />}
       >
         <Header title="Staff" onBack={back} right={<Pill label="Invite" onPress={() => router.push('/staff/invite')} />} />
-        {!lists ? (
+        {!lists || !v ? (
           read.error && !pulled ? <Failed text="Couldn’t load staff." error={read.error} onRetry={pull} /> : <Loading />
         ) : (
           <>
             <Chips
               options={[
-                { key: 'people', label: 'People' },
+                { key: 'people', label: 'People', count: v.members.length },
                 { key: 'roles', label: 'Roles', count: lists.roles.length },
                 { key: 'invites', label: 'Invites', count: lists.invites.length },
               ]}
@@ -132,7 +137,7 @@ function Staff() {
               onChange={setChip}
             />
             {read.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
-            {chip === 'people' && <People lists={lists} onPick={(g) => setPicked({ kind: 'grant', grant: g })} />}
+            {chip === 'people' && <People {...v} onPick={setPicked} />}
             {chip === 'roles' &&
               (lists.roles.length === 0 ? (
                 <Empty text="No roles yet." />
@@ -175,9 +180,25 @@ function Staff() {
             ? {
                 confirm: 'Confirm',
                 onConfirm: write('POST', `${gPath}/confirm`, (l) => afterConfirm(l, grant.id, Date.now())),
-                other: acts.end ? { label: acts.end, bad: true, onConfirm: write('DELETE', gPath, (l) => afterEnd(l, grant.id), 'notOpen') } : undefined,
+                other: acts.end ? { label: CANCEL, bad: true, onConfirm: write('DELETE', gPath, (l) => afterEnd(l, grant.id), 'notOpen') } : undefined,
               }
-            : { confirm: acts.end!, bad: true, onConfirm: write('DELETE', gPath, (l) => afterEnd(l, grant.id), 'notOpen') })}
+            : { confirm: CANCEL, bad: true, onConfirm: write('DELETE', gPath, (l) => afterEnd(l, grant.id), 'notOpen') })}
+        />
+      )}
+      {member && lists && (
+        <ChangeRoles
+          key={member.userId}
+          member={member}
+          theirs={lists.grants.filter((g) => g.userId === member.userId)}
+          roles={lists.roles}
+          owner={owner}
+          onClose={close}
+          onSave={(changes, reason) =>
+            saveRoles(api.authed, member.userId, changes, reason, {
+              ended: (id) => change((l) => afterEnd(l, id)),
+              given: (made) => change((l) => afterGrant(l, made, member, self, Date.now())),
+            })
+          }
         />
       )}
       {invite && (
@@ -200,35 +221,112 @@ function Staff() {
   );
 }
 
-function People({ lists, onPick }: { lists: StaffLists; onPick: (grant: StaffGrant) => void }) {
+const CANCEL = 'Cancel access';
+
+function People({ waiting, members, onPick }: ReturnType<typeof people> & { onPick: (p: Picked) => void }) {
   const me = useSession()?.me;
-  const staff = me?.staff ?? null;
-  const self = me?.id ?? '';
-  const v = people(lists.grants, lists.roles, staff, self);
-  if (!v.waiting.length && !v.byRole.length) return <Empty text="Nobody on staff yet." />;
-  const row = (r: (typeof v.waiting)[number]) => {
-    const a = grantActs(staff, self, r.grant);
-    return <ListRow key={r.grant.id} lead={<Face initials={initials(r.grant.name)} />} title={r.title} sub={r.sub} tag={r.tag} onPress={a.confirm || a.end ? () => onPick(r.grant) : undefined} />;
-  };
+  if (!waiting.length && !members.length) return <Empty text="Nobody on staff yet." />;
   return (
     <>
-      {v.waiting.length > 0 && (
+      {waiting.length > 0 && (
         <>
-          <Section title="To confirm" />
-          <View style={s.list}>{v.waiting.map(row)}</View>
+          <Section title="Waiting" />
+          <View style={s.list}>
+            {waiting.map((r) => {
+              const a = grantActs(me?.staff ?? null, me?.id ?? '', r.grant);
+              return <ListRow key={r.grant.id} lead={<Face initials={initials(r.grant.name)} />} title={r.title} sub={r.sub} tag={r.tag} onPress={a.confirm || a.end ? () => onPick({ kind: 'grant', grant: r.grant }) : undefined} />;
+            })}
+          </View>
         </>
       )}
-      {v.byRole.map(({ role, rows }) => (
-        <View key={role.id}>
-          <Section title={role.name} />
-          <View style={s.list}>{rows.map(row)}</View>
-        </View>
-      ))}
+      {members.length > 0 && (
+        <>
+          <Section title="People" />
+          <View style={s.list}>
+            {members.map((r) => (
+              // Your own does nothing: the API refuses changing your own roles.
+              <ListRow
+                key={r.member.userId}
+                lead={<Face initials={initials(r.member.name)} />}
+                title={r.title}
+                sub={r.sub}
+                wrap
+                chevron={!r.mine}
+                onPress={r.mine ? undefined : () => onPick({ kind: 'member', member: r.member })}
+              />
+            ))}
+          </View>
+        </>
+      )}
     </>
+  );
+}
+
+// Change roles: the roles ticked as they hold them now, waiting ones too, and one save of what was changed. The ticks are
+// kept here, above the sheet, so locking the app loses none of them; after a save that stopped halfway the lists have
+// moved on, and it shows only what's left.
+function ChangeRoles({
+  member,
+  theirs,
+  roles,
+  owner,
+  onClose,
+  onSave,
+}: {
+  member: StaffMember;
+  theirs: StaffGrant[];
+  roles: StaffRole[];
+  owner: boolean;
+  onClose: () => void;
+  onSave: (changes: ReturnType<typeof roleChanges>, reason: string) => Promise<ApiError | null>;
+}) {
+  const [chosen, setChosen] = useState<Record<string, boolean>>({});
+  const ticked = tickedRoles(theirs, chosen);
+  const changes = roleChanges(theirs, ticked, roles);
+  return (
+    <ReasonSheet
+      open
+      onClose={onClose}
+      title={member.name ? `${member.name}’s roles` : 'Their roles'}
+      placeholder="Why this changes"
+      confirm="Save roles"
+      ready={changes.add.length + changes.end.length > 0}
+      onConfirm={(reason) => onSave(changes, reason)}
+      under={roleChangeLine({ name: member.name, owner, ...changes })}
+      minHeight={52}
+      shrink
+    >
+      <ScrollView style={s.roles} keyboardShouldPersistTaps="handled">
+        {roles.map((r, i) => {
+          const held = theirs.find((g) => g.role.id === r.id);
+          const on = ticked.includes(r.id);
+          const word = on && !held ? 'Adding' : !on && held ? 'Taking away' : held && held.status !== 'active' ? 'Waiting' : '';
+          return (
+            <Fragment key={r.id}>
+              {i > 0 && <View style={s.rule} />}
+              <Line
+                label={r.name}
+                sub={rolePages(r.permissions)}
+                lead={<Tick on={on} />}
+                right={!!word && <Text style={[s.word, word === 'Adding' && s.adding, word === 'Taking away' && s.ending]}>{word}</Text>}
+                checked={on}
+                chevron={false}
+                onPress={() => setChosen({ ...chosen, [r.id]: !on })}
+              />
+            </Fragment>
+          );
+        })}
+      </ScrollView>
+    </ReasonSheet>
   );
 }
 
 const s = StyleSheet.create({
   list: { marginHorizontal: layout.side, gap: 20 },
   first: { marginTop: layout.block },
+  roles: { flexGrow: 0, marginHorizontal: -16 }, // a Line's own margin, so the lines run the sheet's width
+  rule: { marginHorizontal: 16, height: 1, backgroundColor: stoneAt(0.12) },
+  word: { fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  adding: { color: color.accent },
+  ending: { color: BAD },
 });
