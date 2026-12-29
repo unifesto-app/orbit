@@ -199,7 +199,7 @@ export function missingOf(
   return PUBLISH_MISSING.filter((m) => !has[m]);
 }
 const LEFT: Record<PublishMissing, string> = { poster: 'a poster', when: 'a date', where: 'a place', category: 'a category', tickets: 'a ticket', venue: 'the venue’s yes' };
-const and = (w: string[]) => (w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`);
+export const and = (w: string[]) => (w.length < 2 ? w.join('') : `${w.slice(0, -1).join(', ')} and ${w.at(-1)}`);
 // The one line over Publish: "Add a poster and a date to publish". Also says Publish's 409 `missing`. `passed`: the
 // event has a date that's over, so "when" asks for a new one.
 export function leftLine(missing: readonly string[], passed = false) {
