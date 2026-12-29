@@ -655,6 +655,7 @@ test("what keeps an event at its venue, and what takes it away", async () => {
     const cases: [string, object | null, boolean, object?][] = [
       ["name in other case, spaces and marks", { ...at9, venue: " KICKOFF-arena. ", address: "Elsewhere Road" }, true],
       ["the venue's placeId under another name", { ...at9, venue: "The Turf", placeId: "kickoff-1" }, true],
+      ["the same name with its own placeId", { ...at9, placeId: "kickoff-2" }, false],
       ["a real move", botanical, false],
       ["a neighbour at the same address", { ...at9, venue: "Kickoff Cafe", placeId: "cafe-1" }, false],
       ["no place", null, false],
@@ -716,7 +717,7 @@ test("moving away and back waits for the venue again; a venue never asked doesn'
   }
 });
 
-test("a decline, a withdrawal, new hours and a repeat all leave Publish waiting; a copy isn't the venue's", async () => {
+test("a decline, a withdrawal, new hours and a repeat all leave Publish waiting, and so does a copy", async () => {
   const w = await world();
   try {
     const no = await w.event("Declined");
@@ -742,9 +743,19 @@ test("a decline, a withdrawal, new hours and a repeat all leave Publish waiting;
     const dates = await w.t.db.select().from(events).where(eq(events.seriesId, src!.seriesId!));
     assert.deepEqual(dates.map((d) => d.venueHostId), [null, null, null]);
 
+    // A copy never asked, and waits for a yes of its own; taken elsewhere it doesn't.
     const copy = await w.as(w.runner)("POST", `/events/${back.id}/copy`);
-    assert.deepEqual([copy.status, copy.body.venueWaits], [201, false]);
-    assert.equal((await w.t.db.select().from(events).where(eq(events.id, copy.body.id)))[0]!.venueHostId, null);
+    assert.deepEqual([copy.status, copy.body.venueAsk, copy.body.venueWaits], [201, null, true]);
+    const cid = copy.body.id as string;
+    assert.equal((await w.as(w.runner)("PATCH", `/events/${cid}`, { startsAt: iso(w.start), endsAt: iso(w.end) })).status, 200);
+    await w.t.db.update(events).set({ poster: "https://api.test/media/events/x.webp" }).where(eq(events.id, cid));
+    assert.equal((await place(w, cid, { ...at9, address: "Plot 9A" })).body.venueWaits, true);
+    await waits(w, cid, true, "a copy");
+    w.t.tick(1000);
+    assert.equal((await w.answer((await w.ask(cid)).body.venueAsk.id, true)).status, 200);
+    assert.equal((await w.publish(cid)).status, 200);
+    const away = (await w.as(w.runner)("POST", `/events/${back.id}/copy`)).body.id as string;
+    assert.equal((await place(w, away, botanical)).body.venueWaits, false);
   } finally {
     await w.t.close();
   }
@@ -878,6 +889,8 @@ test("the migration's backfill finds the venue of events that asked before it", 
       [await make("The live one of two at one instant", {}, [[O, "withdrawn", 0], [w.V, "asked", 0]]), w.V],
       [await make("Moved away", { venue: "Botanical Garden" }, [[w.V, "ended", 0]]), null],
       [await make("At the venue before last", {}, [[w.V, "ended", 5], [O, "ended", 0]]), null],
+      [await make("Another place of the same name", { venue: "Turf Park", placeId: "turf-2" }, [[O, "declined", 0]]), null],
+      [await make("Cancelled", { status: "cancelled", cancelledAt: new Date(t.now()) }, [[w.V, "ended", 0]]), w.V],
       [await make("Never asked", {}, []), null],
     ]);
     // The UPDATE is the migration's last statement, found by its name so it still runs once renumbered.
@@ -885,6 +898,114 @@ test("the migration's backfill finds the venue of events that asked before it", 
     const file = readFileSync(new URL(readdirSync(dir).find((f) => f.endsWith("_venue_binding.sql"))!, dir), "utf8");
     await t.db.execute(sql.raw(file.split("--> statement-breakpoint").at(-1)!));
     for (const e of await t.db.select().from(events)) assert.equal(e.venueHostId, want.get(e.id), e.title);
+  } finally {
+    await t.close();
+  }
+});
+
+test("the venue pauses or archives before publish: refused while it holds; archived for good, nothing to wait for", async () => {
+  const w = await world();
+  const act = (what: string) => w.as(w.venueAdmin)("POST", `/hosts/${w.V}/${what}`);
+  try {
+    const { id } = await heldEvent(w);
+    for (const [shut, open] of [["pause", "resume"], ["archive", "restore"]] as const) {
+      assert.equal((await act(shut)).status, 200);
+      const r = await w.publish(id);
+      assert.deepEqual([r.status, r.body.error, r.body.message], [409, "venueClosed", "Kickoff Arena isn't taking events right now."], shut);
+      assert.equal((await act(open)).status, 200);
+    }
+    // Racing: the pause sees the live event, or the publish sees the pause.
+    for (let i = 0; i < 3; i++) {
+      const e = await heldEvent(w, `Race ${i}`, [`${w.box}:1`]);
+      const [p, pub] = await Promise.all([act("pause"), w.publish(e.id)]);
+      assert.deepEqual([p.status, pub.status].sort(), [200, 409], `${p.status} ${pub.status}`);
+      if (p.status === 200) assert.equal((await act("resume")).status, 200);
+      const del = pub.status === 200 ? await w.as(w.runner)("POST", `/events/${e.id}/cancel`, { reason: "Next" }) : await w.as(w.runner)("DELETE", `/events/${e.id}/venue-ask`);
+      assert.equal(del.status, 200);
+    }
+
+    const no = await w.event("Declined");
+    w.t.tick(HOUR);
+    assert.equal((await w.answer((await w.ask(no, [`${w.box}:1`])).body.venueAsk.id, false)).status, 200);
+    const copy = (await w.as(w.runner)("POST", `/events/${no}/copy`)).body.id as string;
+    assert.equal((await act("pause")).status, 200);
+    await waits(w, no, true, "paused");
+    assert.equal((await act("archive")).status, 200);
+    await waits(w, no, false, "archived");
+    assert.equal((await w.as(w.runner)("GET", `/events/${copy}`)).body.venueWaits, false);
+    assert.equal((await w.publish(no)).status, 200);
+  } finally {
+    await w.t.close();
+  }
+});
+
+test("a live event can't move onto the venue that isn't holding it; one there already corrects its address", async () => {
+  const w = await world();
+  const { t } = w;
+  const slugOf = async (id: string) => (await t.db.select().from(events).where(eq(events.id, id)))[0]!.slug;
+  const words = "Kickoff Arena isn't holding these hours, so a live event can't move there.";
+  try {
+    const id = await w.event();
+    assert.equal((await w.answer((await w.ask(id)).body.venueAsk.id, false)).status, 200);
+    assert.equal((await place(w, id, botanical)).status, 200);
+    assert.equal((await w.publish(id)).status, 200);
+    const slug = await slugOf(id);
+    const r = await place(w, id, at9, { slug: "run-club-new-link" });
+    assert.deepEqual([r.status, r.body.error, r.body.message], [409, "venueNotHeld", words]);
+    assert.equal(await slugOf(id), slug);
+    const s = await w.as(w.runner)("PATCH", `/events/${id}/rest`, { place: at9 });
+    assert.deepEqual([s.status, s.body.error, s.body.eventId], [409, "venueNotHeld", id]);
+    assert.ok(s.body.message.endsWith(`: ${words}`), s.body.message);
+    assert.equal(await slugOf(id), slug);
+    assert.equal((await place(w, id, { ...botanical, address: "Kondapur Road" })).status, 200);
+    // Live there from before the column (the backfill's): it stays, and its address can change.
+    await t.db.update(events).set({ ...at9, venueHostId: w.V }).where(eq(events.id, id));
+    assert.equal((await place(w, id, { ...at9, address: "Plot 9A" })).status, 200);
+    assert.equal((await t.db.select().from(events).where(eq(events.id, id)))[0]!.venueHostId, w.V);
+  } finally {
+    await t.close();
+  }
+});
+
+test("an archived host's live event doesn't trap the venue", async () => {
+  const w = await world();
+  try {
+    const { id, askId } = await heldEvent(w);
+    assert.equal((await w.publish(id)).status, 200);
+    assert.equal((await release(w, askId)).body.error, "published");
+    assert.equal((await w.as(w.runner)("POST", `/hosts/${w.H}/archive`)).status, 200);
+    assert.equal((await w.as(w.venueAdmin)("GET", `/hosts/${w.V}/closing`)).body.busy, false);
+    assert.equal((await setup(w, { week: Array(7).fill([10, 24]) })).status, 200);
+    assert.equal((await w.as(w.venueAdmin)("POST", `/hosts/${w.V}/pause`)).status, 200);
+    // Its station waits for the release, as with a draft's hold: now the venue can.
+    const archive = () => w.as(w.venueAdmin)("PATCH", `/venues/${w.V}/stations/${w.football}`, { archived: true });
+    assert.equal((await archive()).body.message, "An event is held on this station. Let it go in Events first.");
+    assert.equal((await release(w, askId)).status, 200);
+    assert.equal((await w.blocks(askId)).length, 0);
+    assert.equal((await archive()).status, 200);
+  } finally {
+    await w.t.close();
+  }
+});
+
+test("unpublished by staff, the hold can be let go and publish waits; two live events in the way are both named", async () => {
+  const w = await world();
+  const { t } = w;
+  try {
+    const one = await heldEvent(w, "Run 1", [`${w.football}:1`]);
+    const two = await heldEvent(w, "Run 2", [`${w.football}:2`]);
+    for (const e of [one, two]) assert.equal((await w.publish(e.id)).status, 200);
+    const r = await setup(w, { week: Array(7).fill([10, 24]) });
+    assert.equal(r.body.error, "eventHold");
+    assert.match(r.body.message, /^2 live events need the old hours\. Ask their hosts or Orbit to cancel them first: Run \d, 1 × 5-a-side football, 6:00 AM to 8:00 AM; Run \d, /);
+    assert.equal(r.body.bookings.length, 2);
+
+    const st = await w.join("Staff Person");
+    await t.db.insert(staffGrants).values({ userId: st.me.id, roleId: t.roles.hosts, addedBy: st.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+    const un = await w.as(st)("POST", `/galaxy/events/${one.id}/unpublish`, { reason: "Wrong poster" });
+    assert.deepEqual([un.status, un.body.venueWaits], [200, false], JSON.stringify(un.body));
+    assert.equal((await release(w, one.askId)).status, 200);
+    await waits(w, one.id, true, "unpublished, then released");
   } finally {
     await t.close();
   }

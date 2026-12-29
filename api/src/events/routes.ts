@@ -5,7 +5,7 @@ import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   AskVenue, CancelEvent, CancelRest, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, hiddenFrom, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type Question, type RestPreview,
-  Repeat, type Series, SetEventActs, type TeamEvent, type TicketType, type VenueAsk, type WideSaved,
+  Repeat, type Series, SetEventActs, type TeamEvent, type TicketType, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
@@ -24,7 +24,7 @@ import { changeable, eventAs, teamOf } from "../roles/access.ts";
 import { ADMIN_ONLY, type EventRole, LEAD_TOO } from "../roles/rules.ts";
 import { savedCount } from "../saves.ts";
 import { HOUR } from "../slots/rules.ts";
-import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type LatestAsk, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
+import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type Asked, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
 import { notAllowed } from "../words.ts";
 import { addDates, anchorOf, copyInto, copyPictures, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, sameTickets, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
@@ -45,6 +45,7 @@ const MAX_LINKS = 10; // links (slugs) an event may have had
 const MAX_TICKETS = 20; // ticket types an event may have
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const closed = (c: Context) => fail(c, 409, "hostClosed", "This host can't change anything right now.");
+const venueClosed = (c: Context, name: string) => fail(c, 409, "venueClosed", `${name} isn't taking events right now.`);
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 // A date as a refusal names it: "Fri, 11 Dec".
 const dayName = (d: Date | null) => d?.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) ?? "A date";
@@ -96,14 +97,14 @@ const TOO_BIG = "That image is over 5 MB.";
 // What the team reads of an event; the place is one object, or null when it has none. A private host's events read as
 // link-only whatever they stored (Hosts flow: "every event link-only"); the event keeps its own choice for if the host
 // goes public again. Discover and the public read must check the host too (a later task): they never read this.
-export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null = null, venueAsk: VenueAsk | null = null, series: Series | null = null): TeamEvent => ({
+export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null = null, asked: Asked | null = null, series: Series | null = null): TeamEvent => ({
   id: e.id, hostId: e.hostId, slug: e.slug, status: e.status, visibility: effectiveVisibility(host, e.visibility), title: e.title, category: e.category,
   startsAt: iso(e.startsAt), endsAt: iso(e.endsAt), movedFrom: iso(e.movedFrom), timezone: e.timezone,
   place: e.venue === null ? null : { venue: e.venue, address: e.address!, area: e.area!, city: e.city!, lat: e.lat, lng: e.lng, placeId: e.placeId },
   online: e.online, onlineLink: e.onlineLink, about: e.about, agenda: e.agenda, faq: e.faq, terms: e.terms, vibes: e.vibes,
   details: e.details, inRoom: e.inRoom, minAge: e.minAge, languages: e.languages,
   poster: e.poster, wide: e.wide, wideEdge: e.wideEdge, tone: toneOf(e),
-  publishedAt: iso(e.publishedAt), cancelledAt: iso(e.cancelledAt), cancelReason: e.cancelReason, saved, venueAsk, venueWaits: venueWaits(e, venueAsk), series,
+  publishedAt: iso(e.publishedAt), cancelledAt: iso(e.cancelledAt), cancelReason: e.cancelReason, saved, venueAsk: asked?.ask ?? null, venueWaits: venueWaits(e, asked), series,
   createdAt: e.createdAt.toISOString(), updatedAt: e.updatedAt.toISOString(),
 });
 
@@ -114,17 +115,17 @@ const rowColumns = {
   seriesId: events.seriesId, seriesIndex: events.seriesIndex, venueHostId: events.venueHostId,
 };
 
-// A draft at an Orbit venue it asked waits until that venue holds its hours (API25). `ask`: the event's latest one; a
-// held one always is, as asking again ends it.
-const venueWaits = (e: Pick<Event, "status" | "venueHostId">, ask?: LatestAsk | null) =>
-  e.status === "draft" && e.venueHostId !== null && !(ask?.status === "held" && ask.venueHostId === e.venueHostId);
+// A draft at an Orbit venue it asked waits until that venue holds its hours (API25), or is archived. `asked`: its latest
+// ask; a held one always is, as asking again ends it. A copy is bound with no ask of its own.
+const venueWaits = (e: Pick<Event, "status" | "venueHostId">, asked?: Asked | null) =>
+  e.status === "draft" && e.venueHostId !== null && !asked?.gone && !(asked?.ask?.status === "held" && asked.ask.venueHostId === e.venueHostId);
 
 // What Publish refuses a draft for, in PUBLISH_MISSING's order: the publish route and the host's list both ask, so they
 // never disagree. `types`: how many ticket types it has.
-// `ask`: the event's latest ask to an Orbit venue (asksOf), if any.
+// `asked`: the event's latest ask to an Orbit venue (asksOf).
 export function missingOf(
   e: Pick<Event, "poster" | "title" | "startsAt" | "endsAt" | "venue" | "address" | "online" | "onlineLink" | "category" | "status" | "venueHostId">, types: number, now: number,
-  ask?: LatestAsk,
+  asked?: Asked,
 ) {
   const missing: PublishMissing[] = [];
   if (!e.poster) missing.push("poster");
@@ -132,7 +133,7 @@ export function missingOf(
   if (e.venue === null && !(e.online && e.onlineLink)) missing.push("where");
   if (!e.category) missing.push("category");
   if (!types) missing.push("tickets");
-  if (venueWaits(e, ask)) missing.push("venue");
+  if (venueWaits(e, asked)) missing.push("venue");
   return missing;
 }
 
@@ -308,8 +309,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   const at = () => new Date(now());
   // What the team reads, with the refund cut-off (EVENT21) only while its control is on: Event Partner and the Console
   // hide the control without it. The questions asked at booking (EVENT18) likewise. `locked`: left out where the caller doesn't say.
-  const teamEvent = (e: Event, host: HostVisibility, saved?: number | null, ask?: VenueAsk | null, series?: Series | null, locked?: Locked): TeamEvent => ({
-    ...toTeamEvent(e, host, saved, ask, series), ...(refundCutoff && { refundCutoffHours: e.refundCutoffHours, refundCutoffLocked: locked?.cutoff }),
+  const teamEvent = (e: Event, host: HostVisibility, saved?: number | null, asked?: Asked | null, series?: Series | null, locked?: Locked): TeamEvent => ({
+    ...toTeamEvent(e, host, saved, asked, series), ...(refundCutoff && { refundCutoffHours: e.refundCutoffHours, refundCutoffLocked: locked?.cutoff }),
     ...(questions && { questions: e.questions.map((q) => ({ ...q, ...(locked && { answered: locked.answered.has(q.id) }) })) }),
   });
   type Locked = { cutoff?: boolean; answered: Set<string> };
@@ -395,7 +396,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
             const when = at();
             // ponytail: agenda items keep the source's instants, so on a new date the times of day carry over but the days
             // don't; a series date (EVENT16) moves them, a copy has no date to move them to.
-            const e = await newDraft(tx, host, { id, ...pageOf(src, null), ...pictureColumns(src, pics.get(id)!) }, userId, when);
+            const e = await newDraft(tx, host, { id, ...pageOf(src, null), ...pictureColumns(src, pics.get(id)!), venueHostId: src.venueHostId }, userId, when); // at the same venue, it waits for a yes of its own
             // Ticket types without their sales window, which is dates; the acts; no seats.
             const { questions } = await copyInto(tx, src, id, { shift: null, seats: false, userId, when });
             return { e: { ...e, questions }, host: host.visibility };
@@ -414,7 +415,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       await unused();
       return noRoom(c, done);
     }
-    return c.json(teamEvent(done.e, done.host), 201);
+    return c.json(teamEvent(done.e, done.host, null, await latestAsk(db, id)), 201);
   });
 
   // GET /hosts/:id/events: Admins read the host's drafts, upcoming and past.
@@ -528,7 +529,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const redated =
       ("startsAt" in b && (b.startsAt ? Date.parse(b.startsAt) : null) !== ms(cur.startsAt)) ||
       ("endsAt" in b && (b.endsAt ? Date.parse(b.endsAt) : null) !== ms(cur.endsAt));
-    const moved = redated || (b.place !== undefined && Object.entries(placeColumns(b.place)).some(([k, v]) => v !== cur[k as keyof ReturnType<typeof placeColumns>]));
+    const replaced = b.place !== undefined && Object.entries(placeColumns(b.place)).some(([k, v]) => v !== cur[k as keyof ReturnType<typeof placeColumns>]);
+    const moved = redated || replaced;
     const [ask] = moved
       ? await tx.select({ status: venueAsks.status, name: hosts.name }).from(venueAsks).innerJoin(hosts, eq(hosts.id, venueAsks.venueHostId))
           .where(and(eq(venueAsks.eventId, cur.id), inArray(venueAsks.status, LIVE)))
@@ -547,6 +549,17 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       ...(b.place !== undefined ? placeColumns(b.place) : {}),
     });
     if (role === "lead" && change.refund) return { error: "leadPlace" } as const;
+    // API25: whether the new place is the venue it last asked (a copy: the one it's bound to). It leaves that venue only
+    // by really going elsewhere, and is its again if it comes back. On sale it can't come to one that isn't holding its
+    // hours; one bound there already can still correct its address. Before the link is written: a refusal commits.
+    const asked = b.place !== undefined ? (await latestAsk(tx, cur.id)).ask : null;
+    const venueId = b.place !== undefined ? (asked?.venueHostId ?? cur.venueHostId) : null;
+    let there = false;
+    if (venueId) {
+      const [v] = await tx.select({ venue: hosts.name, placeId: venues.placeId }).from(venues).innerJoin(hosts, eq(hosts.id, venues.hostId)).where(eq(venues.hostId, venueId));
+      there = stillAt(b.place!, v!, cur.venueHostId === venueId ? cur : null);
+      if (there && replaced && cur.status !== "draft" && cur.venueHostId !== venueId && asked?.status !== "held") return { error: "venueNotHeld", name: v!.venue } as const;
+    }
     // Payouts open 3 days after the end (X4), so once anyone has paid or is paying, the end can only move later: an
     // earlier end would open the window early.
     if (b.endsAt !== undefined && cur.endsAt && (!b.endsAt || Date.parse(b.endsAt) < cur.endsAt.getTime()) && (await paidOrPaying(tx, cur.id, now())))
@@ -590,14 +603,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (b.endsAt !== undefined) set.endsAt = b.endsAt ? new Date(b.endsAt) : null;
     if (b.timezone !== undefined) set.timezone = b.timezone;
     if (b.place !== undefined) Object.assign(set, placeColumns(b.place));
-    // It leaves the venue it last asked only by really going elsewhere, and is that venue's again if it comes back: a
-    // corrected address there still waits for its hold. Its stored name is the venue's only while it's bound.
-    const last = b.place !== undefined ? await latestAsk(tx, cur.id) : null;
-    if (last) {
-      const [v] = await tx.select({ placeId: venues.placeId }).from(venues).where(eq(venues.hostId, last.venueHostId));
-      const was = cur.venueHostId === last.venueHostId ? cur.venue : null;
-      set.venueHostId = stillAt(b.place!, { name: last.venueName, placeId: v!.placeId }, was) ? last.venueHostId : null;
-    }
+    if (venueId) set.venueHostId = there ? venueId : null;
     if (b.online !== undefined) set.online = b.online;
     if (b.onlineLink !== undefined) set.onlineLink = b.onlineLink;
     if (b.visibility !== undefined) set.visibility = b.visibility;
@@ -623,6 +629,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const no = (status: 400 | 403 | 409, error: string, message: string) =>
       on ? fail(c, status, error, `${dayName(on.startsAt)}: ${message}`, { eventId: on.id }) : fail(c, status, error, message);
     if (r.error === "venueHeld") return no(409, "venueHeld", `${r.name} is holding these hours for your guests, so the day, hours and place can't change.`);
+    if (r.error === "venueNotHeld") return no(409, "venueNotHeld", `${r.name} isn't holding these hours, so a live event can't move there.`);
     if (r.error === "leadDates") return no(403, "adminOnly", "This event is on sale, so an Admin changes its day and hours.");
     if (r.error === "leadPlace") return no(403, "adminOnly", "A new place lets holders take a full refund, so an Admin changes it.");
     if (r.error === "leadAsk") return no(403, "adminOnly", `An Admin asked ${r.name} to hold this event's hours, so an Admin changes its day, hours and place.`);
@@ -745,8 +752,15 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         done = await moveRow(c, async (cur, tx) => {
           if (cur.status !== "draft") return fail(c, 409, "notNow", `You can't publish an event that is ${cur.status}.`);
           const [tiers] = await tx.select({ n: count() }).from(ticketTypes).where(eq(ticketTypes.eventId, cur.id));
-          const missing = missingOf(cur, tiers!.n, now(), (await asksOf(tx, [cur.id])).get(cur.id));
+          const asked = await latestAsk(tx, cur.id);
+          const missing = missingOf(cur, tiers!.n, now(), asked);
           if (missing.length) return fail(c, 409, "notReady", "This event isn't ready to publish yet.", { missing });
+          // The venue holding its hours must be open. Its row is locked after the event's: a pause or archive at the same
+          // moment is either seen here, or waits and counts this event (closingOf).
+          if (asked.ask?.status === "held") {
+            const [v] = await tx.select({ name: hosts.name, status: hosts.status }).from(hosts).where(eq(hosts.id, asked.ask.venueHostId)).for("share");
+            if (v!.status !== "live") return venueClosed(c, v!.name);
+          }
           // The repeat is checked again here: the draft's start may have moved past its end since PUT.
           const [ser] = cur.seriesId ? await tx.select().from(eventSeries).where(eq(eventSeries.id, cur.seriesId)) : [];
           if (ser && datesOf(cur.startsAt!, cur.endsAt!, ser, 0, 2).length < 2) return oneDate(c);
@@ -847,7 +861,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       if (cur.startsAt.getTime() <= now()) return fail(c, 409, "started", "This event has started, so it's too late to ask a venue.");
       const [v] = await tx.select({ host: hosts, venue: venues }).from(venues).innerJoin(hosts, eq(hosts.id, venues.hostId)).where(eq(venues.hostId, b.venueHostId));
       if (!v || v.host.kind !== "venue") return fail(c, 404, "notVenue", "That place isn't an Orbit venue.");
-      if (v.host.status !== "live") return fail(c, 409, "venueClosed", `${v.host.name} isn't taking events right now.`);
+      if (v.host.status !== "live") return venueClosed(c, v.host.name);
       const picked = unitsOn(await tx.select().from(stations).where(eq(stations.hostId, v.host.id)), b.unitIds);
       if (!picked) return fail(c, 400, "badUnits", `Pick what you need at ${v.host.name} again: something there changed.`);
       const [live] = await tx.select().from(venueAsks).where(and(eq(venueAsks.eventId, cur.id), inArray(venueAsks.status, LIVE))).for("update");
@@ -873,7 +887,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       await tellAdmins(tx, notify, v.host.id, "venueAsked", {
         askId: ask!.id, hostId: v.host.id, eventHostId: host.id, hostName: host.name, venueName: v.host.name, title: cur.title, start: cur.startsAt.toISOString(), end: cur.endsAt.toISOString(),
       }, ask!.id);
-      return teamEvent(row!, host.visibility, null, askOut(ask!, v.host.name, v.venue.address));
+      return teamEvent(row!, host.visibility, null, { ask: askOut(ask!, v.host.name, v.venue.address), gone: false });
     });
     return done instanceof Response ? done : c.json(done);
   });

@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { type NoticeKind, type VenueAsk, venueUnits } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import type { Notify, Tx } from "../http.ts";
-import { hosts, stationClaims, stations, teamRoles, venueAsks, venues } from "../db/schema.ts";
+import { events, hosts, stationClaims, stations, teamRoles, venueAsks, venues } from "../db/schema.ts";
 import { claimsFrom, stationRule, toClaim } from "./hold.ts";
 import { fits, MIN } from "./rules.ts";
 
@@ -27,29 +28,28 @@ export const askOut = (a: Ask, venueName: string, address: string): VenueAsk => 
 // Newest first; at one instant (a replaced ask and its replacement) the live one first.
 const newest = [desc(venueAsks.askedAt), desc(sql`${venueAsks.status} in ('asked', 'held')`)];
 
-// The event's latest ask, as its host reads it on TeamEvent; null when it never asked.
-export async function latestAsk(q: Db | Tx, eventId: string): Promise<VenueAsk | null> {
-  const [r] = await q
-    .select({ a: venueAsks, name: hosts.name, address: venues.address })
-    .from(venueAsks)
-    .innerJoin(hosts, eq(hosts.id, venueAsks.venueHostId))
-    .innerJoin(venues, eq(venues.hostId, venueAsks.venueHostId))
-    .where(eq(venueAsks.eventId, eventId))
-    .orderBy(...newest)
-    .limit(1);
-  return r ? askOut(r.a, r.name, r.address) : null;
-}
-// Each event's latest ask in one query: what publish's "venue" check reads.
-export type LatestAsk = Pick<Ask, "status" | "venueHostId">;
-export async function asksOf(q: Db | Tx, eventIds: string[]): Promise<Map<string, LatestAsk>> {
+// Each event's latest ask, as its host reads it on TeamEvent (null when it never asked), and whether the venue it's bound
+// to is archived, so it can never answer: what venueWaits (events/routes.ts) reads.
+export type Asked = { ask: VenueAsk | null; gone: boolean };
+export async function asksOf(q: Db | Tx, eventIds: string[]): Promise<Map<string, Asked>> {
   if (!eventIds.length) return new Map();
+  const bound = alias(hosts, "bound");
   const rows = await q
-    .selectDistinctOn([venueAsks.eventId], { eventId: venueAsks.eventId, status: venueAsks.status, venueHostId: venueAsks.venueHostId })
-    .from(venueAsks)
-    .where(inArray(venueAsks.eventId, eventIds))
-    .orderBy(venueAsks.eventId, ...newest);
-  return new Map(rows.map(({ eventId, ...r }) => [eventId, r]));
+    .selectDistinctOn([events.id], { id: events.id, a: venueAsks, name: hosts.name, address: venues.address, status: bound.status })
+    .from(events)
+    .leftJoin(venueAsks, eq(venueAsks.eventId, events.id))
+    .leftJoin(hosts, eq(hosts.id, venueAsks.venueHostId))
+    .leftJoin(venues, eq(venues.hostId, venueAsks.venueHostId))
+    .leftJoin(bound, eq(bound.id, events.venueHostId))
+    .where(inArray(events.id, eventIds))
+    .orderBy(events.id, ...newest);
+  return new Map(rows.map((r) => [r.id, { ask: r.a && askOut(r.a, r.name!, r.address!), gone: r.status === "archived" }]));
 }
+export const latestAsk = async (q: Db | Tx, eventId: string): Promise<Asked> => (await asksOf(q, [eventId])).get(eventId) ?? { ask: null, gone: false };
+
+// An event whose hold the venue can't let go: published, by a host that can still cancel it. An archived host can't, so
+// its event doesn't keep the venue from closing.
+export const keepsHold = and(eq(events.status, "published"), sql`not exists (select 1 from ${hosts} eh where eh.id = ${events.hostId} and eh.status = 'archived')`);
 
 /**
  * The picked units, by station: how many of each, and their names. Null when one isn't on a live station of `list` (the

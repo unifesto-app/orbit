@@ -138,10 +138,16 @@ export const placeColumns = (place: Place | null) => ({
 });
 
 const nameKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
-// Whether a place is still the Orbit venue an event asked (API25): the venue's own placeId, or its name as it is now or as
-// the event has it, whatever the address says. No distance rule: a neighbour in the same building is another place.
-export const stillAt = (to: Place | null, venue: { name: string; placeId: string | null }, was: string | null) =>
-  !!to && ((!!to.placeId && to.placeId === venue.placeId) || [venue.name, was ?? venue.name].some((n) => nameKey(n) === nameKey(to.venue)));
+// Whether a place is the Orbit venue an event asked (API25), whatever the address says: by placeId when both have one,
+// else by name. `was`: the event's own place while it's bound there, as the venue may have changed its name or placeId
+// since. No distance rule: a neighbour in the same building is another place.
+type At = { venue: string | null; placeId: string | null };
+export function stillAt(to: Place | null, venue: At, was: At | null) {
+  if (!to) return false;
+  if (to.placeId && to.placeId === was?.placeId) return true;
+  if (to.placeId && venue.placeId) return to.placeId === venue.placeId;
+  return [venue.venue, was?.venue].some((n) => !!n && nameKey(n) === nameKey(to.venue));
+}
 
 type OnSale = { left: number | null; salesStartAt: string | null; salesEndAt: string | null };
 // Whether an event's ticket types (as TierCard) can be bought now: "free", one on sale has a seat; "later", the only

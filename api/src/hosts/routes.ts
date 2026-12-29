@@ -14,6 +14,7 @@ import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { demoHost, isReview, realHost, seesDemo } from "../auth/review.ts";
 import { lovesOf } from "../events/public.ts";
 import { agreementOf } from "../sign/routes.ts";
+import { keepsHold } from "../slots/asks.ts";
 import { OPEN_ASK } from "../payments/refund-requests.ts";
 
 // Hosts without events: profile, owner status, follows and the public read, and Galaxy's host tools
@@ -41,7 +42,7 @@ export async function sayStaff(
 // What stands between the owner and pausing or archiving (pause and archive's `busy`, and GET /hosts/:id/closing):
 // published events with a confirmed booking that haven't ended, a venue's paid slot bookings still ahead (checked in
 // and not ended is someone playing now; a hold paid after the pause is refused and refunded, slots/hold.ts), the
-// published events it holds hours for (API25; its own booked ones are counted already), refunds not yet processed
+// published events it holds hours for (API25; its own booked ones are counted already, an archived host's never), refunds not yet processed
 // and refund asks not yet answered (B9), and payouts asked for. Each kind of booking gives its three soonest; the merge keeps three.
 export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<HostClosing> {
   const ev = and(eq(events.hostId, hostId), eq(events.status, "published"), gt(events.endsAt, now));
@@ -68,7 +69,7 @@ export async function closingOf(q: Db | Tx, hostId: string, now: Date): Promise<
     .limit(3);
   const [slAll] = await q.select({ n: count(), last: max(stationClaims.endsAt) }).from(stationClaims).innerJoin(stations, eq(stations.id, stationClaims.stationId)).where(sl);
   const held = and(
-    eq(venueAsks.venueHostId, hostId), eq(venueAsks.status, "held"), eq(events.status, "published"), gt(events.endsAt, now),
+    eq(venueAsks.venueHostId, hostId), eq(venueAsks.status, "held"), keepsHold, gt(events.endsAt, now),
     or(ne(events.hostId, hostId), sql`not exists (select 1 from ${bookings} where ${bookings.eventId} = ${events.id} and ${bookings.status} = 'confirmed')`),
   );
   const heldFirst = await q
