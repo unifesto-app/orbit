@@ -1372,11 +1372,11 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     return dates;
   };
 
-  // GET /events/:id/coupons: TeamCoupon each, oldest first.
+  // GET /events/:id/coupons: TeamCoupon each, oldest first; a new date's, made at once, by code.
   app.get("/events/:id/coupons", auth, async (c) => {
     const got = await couponSeat(c);
     if (got instanceof Response) return got;
-    return c.json(await toTeamCoupons(db, await db.select().from(coupons).where(eq(coupons.eventId, got.event.id)).orderBy(asc(coupons.createdAt), asc(coupons.id)), now()));
+    return c.json(await toTeamCoupons(db, await db.select().from(coupons).where(eq(coupons.eventId, got.event.id)).orderBy(asc(coupons.createdAt), asc(coupons.code)), now()));
   });
 
   // POST /events/:id/coupons {NewCoupon}: `later` makes it on the later dates too, all or nothing; a date that refuses is

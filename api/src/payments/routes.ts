@@ -107,7 +107,7 @@ export async function refundPaid(tx: Tx, where: SQL, reason: string, at: Date) {
 // locks (the person, the event, the ticket type) and its checks again. Null for an order that isn't ours.
 // It never looks at the coupon (EVENT19): money that lands late books at the price paid, even past the code's last use.
 // Lock order: payment before person and event. Nothing holding a person or an event waits on an open payment: /pay
-// expires an old order only after its own locks are gone; event cancel and account deletion lock only paid payments,
+// expires an old order holding it before the event, once its check's locks are gone; event cancel and account deletion lock only paid payments,
 // which settle never waits on the person or event for.
 export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick<RzPayment, "id" | "fee" | "tax">, now: number): Promise<Settled | null> {
   const at = new Date(now);
