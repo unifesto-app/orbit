@@ -9,7 +9,7 @@ import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { bookings, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { NAME_IT, seatCheck, tokens } from "../bookings.ts";
-import { couponNo, couponOn, couponStill, freeNo } from "../coupons.ts";
+import { type Coupon, couponNo, couponOn, couponStill, freeNo } from "../coupons.ts";
 import { ANSWERS, answersFor, stillAsked } from "../questions.ts";
 import { scrub } from "../instrument.ts";
 import { namesFor } from "../seats.ts";
@@ -56,14 +56,14 @@ const off = (c: Context) => fail(c, 503, "paymentsOff", "Paying isn't working ri
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 
 // `code`: its coupon's, on an order made with one.
-const orderOf = (p: Pay, keyId: string, already: boolean, code?: string): PayOrder => ({
+const orderOf = (p: Pay, keyId: string, already: boolean, coupon?: Pick<Coupon, "code" | "percent"> | null): PayOrder => ({
   orderId: p.razorpayOrderId,
   amountPaise: p.amountPaise,
   keyId,
   already,
   breakdown: {
     pricePaise: p.unitPricePaise * p.quantity, feePaise: p.feeIncluded ? 0 : p.buyerFeePaise, feeIncluded: p.feeIncluded, amountPaise: p.amountPaise,
-    ...(code && { fullPaise: (p.unitPricePaise + p.couponOffPaise) * p.quantity, coupon: { code, offPaise: p.couponOffPaise * p.quantity } }),
+    ...(coupon && { fullPaise: (p.unitPricePaise + p.couponOffPaise) * p.quantity, coupon: { code: coupon.code, offPaise: p.couponOffPaise * p.quantity, percent: coupon.percent } }),
   },
 });
 
@@ -376,7 +376,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       if (no) return fail(c, 409, no.error, no.message, { left: no.left });
       if (coupon && price === 0) {
         const fullPaise = offPaise * b.quantity;
-        return c.json({ free: true, breakdown: { pricePaise: 0, feePaise: 0, feeIncluded: terms.feeIncluded, amountPaise: 0, fullPaise, coupon: { code: coupon.code, offPaise: fullPaise } } } satisfies FreeByCoupon);
+        return c.json({ free: true, breakdown: { pricePaise: 0, feePaise: 0, feeIncluded: terms.feeIncluded, amountPaise: 0, fullPaise, coupon: { code: coupon.code, offPaise: fullPaise, percent: coupon.percent } } } satisfies FreeByCoupon);
       }
       return { hostId: ok.e.hostId, tier: ok.tier, terms, names, teamName, answers, coupon, offPaise, stale: open?.id };
     });
@@ -396,7 +396,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
         });
         if (!ok) return fail(c, 409, "answers", ANSWERS);
       }
-      return c.json(orderOf(was, rz.keyId, true, checked.coupon?.code));
+      return c.json(orderOf(was, rz.keyId, true, checked.coupon));
     }
     // The order is made outside the transaction, so no lock waits on Razorpay.
     const paymentId = randomUUID();
@@ -415,7 +415,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       if (!open) return null;
       const same = open.couponId === (coupon?.id ?? null) && open.couponOffPaise === checked.offPaise && open.quantity === terms.quantity
         && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded;
-      return same ? c.json(orderOf(open, rz.keyId, true, coupon?.code)) : changed();
+      return same ? c.json(orderOf(open, rz.keyId, true, coupon)) : changed();
     };
     const changed = () => fail(c, 409, "changed", "Your order just changed. Try again.");
     try {
@@ -448,7 +448,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
         return row!;
       });
       if (!row) return (await theirs()) ?? changed();
-      return row instanceof Response ? row : c.json(orderOf(row, rz.keyId, false, coupon?.code), 201);
+      return row instanceof Response ? row : c.json(orderOf(row, rz.keyId, false, coupon), 201);
     } catch (e) {
       const other = taken(e) ? await theirs() : null;
       if (other) return other;
