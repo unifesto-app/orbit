@@ -724,7 +724,8 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
       );
     if (!orders.length) return "no";
     if ((await store.incr(`holdask:${userId}`, MIN)) > 10) return "tooMany";
-    return stillOpen(rz, orders.map((o) => o.id), "[slots] hold");
+    const open = await stillOpen(rz, orders.map((o) => o.id), "[slots] hold");
+    return typeof open === "object" ? "open" : open;
   };
 
   // POST /venues/:hostId/holds: any signed-in person holds a slot for 10 minutes while they pay (hold.ts). No seat needed.
