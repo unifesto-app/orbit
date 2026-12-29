@@ -256,7 +256,57 @@ button.step:disabled {
 }
 
 .statement {
+  order: -3;
+}
+
+/* A coupon's code under the total (EVENT19), and why one didn't go on under that; the column draws both above the rest */
+.code {
+  order: -2;
+  margin-top: 28px;
+}
+
+.code form {
+  display: flex;
+  gap: 8px;
+}
+
+.code input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  text-transform: uppercase; /* codes are capitals however they're typed */
+}
+
+.code input::placeholder {
+  color: var(--orbit-text-2);
+  text-transform: none;
+}
+
+.code button {
+  min-height: 48px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.code form button {
+  padding: 0 24px;
+}
+
+.code form button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.codeSaid {
   order: -1;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.codeSaid:not(:empty),
+.col:has(> .code) > .codeSaid {
+  min-height: 20px; /* held for it, so nothing moves */
+  margin: 8px 20px 0;
 }
 
 .top {
@@ -326,6 +376,11 @@ button.step:disabled {
 
 .row + .row {
   margin-top: 20px;
+}
+
+.row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere; /* a long code */
 }
 
 .math {

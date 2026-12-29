@@ -1,6 +1,6 @@
 "use server";
 
-import { type Answer, EventSlug, type MyTickets, type PayOrder, type PublicEvent, type Ticket, type Verified } from "@orbit/contract";
+import { type Answer, EventSlug, type FreeByCoupon, type MyTickets, type PayOrder, type PublicEvent, type Ticket, type Verified } from "@orbit/contract";
 import { ask, isOut } from "../../../../../account";
 import { API_URL } from "../../../../api";
 import { now } from "../../../../(home)/event/[slug]/event";
@@ -8,7 +8,7 @@ import { type Result } from "../../../../../session";
 import { statusOf, verifyPaid } from "../../../pay";
 import type { Tier } from "./book";
 import { type Asked, seatsOf } from "./names";
-import { afterClosed, afterPaid, CONFIRMING, have, type Next, paise, reopen, SIGNED_OUT, type Step } from "./next";
+import { afterClosed, afterPaid, CONFIRMING, have, type Next, paise, refusal, reopen, SIGNED_OUT, type Step } from "./next";
 import { bookOf, heldOf } from "./tiers";
 
 // Booking an event on the web (heyorbit.in redesign, 7 Dec 2026: the Book artboard; P10.7): the app's booking API, as
@@ -26,23 +26,35 @@ async function asked<T>(method: "GET" | "POST", path: string, body?: unknown): P
 // Continue on a paid pick: the order, made on the host's fee plan, so Review shows the fee and total before Pay.
 // `names`: a fest group's (names.ts), only when the event asks; changed after Back, the API puts them on the same order. `teamName`: a hackathon team's (APP23), and
 // `answers`: to the host's questions, [] too, only when the event has any (EVENT18), the same way. An
-// order already open (another tab, or before a reload) opens only if nothing has been taken on it.
-export async function order(eventId: string, ticketTypeId: string, quantity: number, names?: string[], teamName?: string, answers?: Answer[]): Promise<Next> {
-  const seats = seatsOf(eventId, ticketTypeId, quantity, names, teamName, answers);
+// order already open (another tab, or before a reload) opens only if nothing has been taken on it. `coupon` (EVENT19): a
+// code just typed (`trying`) that's refused says why, and Review keeps the order it has; one that was on already and no
+// longer fits is left out, so the answer is the order at full price, and why. One that makes the tickets free is no order.
+export async function order(eventId: string, ticketTypeId: string, quantity: number, names?: string[], teamName?: string, answers?: Answer[], coupon?: string, trying = false): Promise<Next> {
+  const seats = seatsOf(eventId, ticketTypeId, quantity, names, teamName, answers, coupon);
   if (!seats) return BAD;
-  const r = await asked<PayOrder>("POST", `/events/${eventId}/pay`, seats);
-  if (!r?.ok) return refused(r, eventId, ticketTypeId);
-  if (!r.data.already) return { order: r.data };
+  const r = await asked<PayOrder | FreeByCoupon>("POST", `/events/${eventId}/pay`, seats);
+  if (!r?.ok) {
+    const no = await refused(r, eventId, ticketTypeId);
+    return "code" in no && coupon && !trying ? because(no.code, await order(eventId, ticketTypeId, quantity, names, teamName, answers)) : no;
+  }
+  if ("free" in r.data || !r.data.already) return { order: r.data };
   const s = await ticket(reopen(r.data, await asked<Verified>("GET", `/payments/${r.data.orderId}`)));
   return "wait" in s ? { ...s, orderId: r.data.orderId, amountPaise: r.data.amountPaise } : s; // Check again needs the order, which Book never held
 }
 
-// Register: a free ticket, booked at once.
-export async function register(eventId: string, ticketTypeId: string, quantity: number, names?: string[], teamName?: string, answers?: Answer[]): Promise<Next> {
-  const seats = seatsOf(eventId, ticketTypeId, quantity, names, teamName, answers);
+const because = (why: string, r: Next): Next => ("order" in r ? { ...r, why } : r);
+
+// Register: a free ticket, booked at once. With the `coupon` that made it free (EVENT19); if it can't any more, the
+// booking's order, still on that code when it only takes less off now, and why.
+export async function register(eventId: string, ticketTypeId: string, quantity: number, names?: string[], teamName?: string, answers?: Answer[], coupon?: string): Promise<Next> {
+  const seats = seatsOf(eventId, ticketTypeId, quantity, names, teamName, answers, coupon);
   if (!seats) return BAD;
   const r = await asked<Ticket>("POST", `/events/${eventId}/book`, seats);
-  if (!r?.ok) return refused(r, eventId, ticketTypeId);
+  if (!r?.ok) {
+    const no = await refused(r, eventId, ticketTypeId);
+    if (!("code" in no)) return no;
+    return because(no.code, await order(eventId, ticketTypeId, quantity, names, teamName, answers, r?.error.error === "couponPays" ? coupon : undefined));
+  }
   return r.data.link ? { link: r.data.link } : BAD;
 }
 
@@ -84,17 +96,11 @@ async function ticket(s: Step): Promise<Next> {
 }
 
 // Not booked: signed out, or the API's own line. Already holding this ticket type (W31, BookHave): which, and its link
-// too, so they can open it; that order is done, so Book reads the types again and marks it. A name it won't take is
-// changed where it's typed.
+// too, so they can open it; that order is done, so Book reads the types again and marks it. Every other line is next.ts's.
 async function refused(r: Result<unknown> | null, eventId: string, ticketTypeId: string): Promise<Next> {
   if (!r) return { out: true };
   if (r.ok) return BAD;
-  if (["teamTaken", "notAllowed"].includes(r.error.error)) return { say: r.error.message, back: true };
-  // The host changed their questions: they're read again, and what still answers them is kept (EVENT18).
-  if (r.error.error === "answers") return { say: r.error.message, back: true, reread: true };
-  // Fewer left, or another team size, than the page shows: the types are read again.
-  if (["fewLeft", "teamSize"].includes(r.error.error)) return { say: r.error.message, restart: true };
-  if (r.error.error !== "booked") return { say: r.error.message };
+  if (r.error.error !== "booked") return refusal(r.status, r.error);
   const mine = await asked<MyTickets>("GET", "/me/tickets");
   const held = mine?.ok ? mine.data.upcoming.find((t) => t.event.id === eventId && t.ticketType.id === ticketTypeId && t.link) : undefined;
   return { say: held ? have(held.ticketType.name) : r.error.message, link: held?.link ?? undefined, restart: true };

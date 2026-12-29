@@ -1,4 +1,4 @@
-import { formatPrice, type PayOrder, refundWhy, type Verified } from "@orbit/contract";
+import { type ApiError, codeRefused, formatPrice, type FreeByCoupon, type PayOrder, refundWhy, type Verified } from "@orbit/contract";
 import type { Result } from "../../../../../session";
 
 // What Book does next, from the API's answers (actions.ts asks, book.tsx acts on it). The app's rules (app/src/pay.ts,
@@ -11,8 +11,9 @@ import type { Result } from "../../../../../session";
 export type Said = string | readonly [bold: string, quiet: string];
 export type Next =
   | { link: string } // the ticket: go to heyorbit.in/t/<link>
-  | { order: PayOrder } // Review's lines, and what Pay opens
-  | { say: Said; link?: string; restart?: true; back?: true; reread?: true } // a line; `link`: a ticket they hold; `restart`: that order is done, pick again; `back`: to Tickets, the pick and what's typed kept; `reread`: the event read again too
+  | { order: PayOrder | FreeByCoupon; why?: string } // Review's lines, and what Pay opens, or Register books; `why`: the code sent with it was refused, so this is without it (EVENT19)
+  | { code: string } // a code just typed was refused, and nothing else: Review stays as it was
+  | { say: Said; link?: string; restart?: true; back?: true; reread?: true; off?: true } // a line; `link`: a ticket they hold; `restart`: that order is done, pick again; `back`: to Tickets, the pick and what's typed kept; `reread`: the event read again too; `off`: the event won't take this booking, so an order for it on Review isn't paid
   | { wait: Said; orderId?: string; amountPaise?: number } // paid, still being confirmed: never pay again, Check again (on `orderId` and its amount if Book doesn't hold that order)
   | { out: true }; // signed out: sign in and come back
 export type Step = Next | { ticket: string }; // a booking whose link actions.ts reads
@@ -73,6 +74,19 @@ export const waitOn = (r: { orderId?: string; amountPaise?: number }, was?: { or
   orderId: r.orderId ?? was?.orderId ?? paying?.orderId,
   amountPaise: r.amountPaise ?? was?.amountPaise ?? paying?.amountPaise,
 });
+
+/** Why the API won't book or price a pick, but "booked", whose ticket actions.ts looks up. Only an answer about the event
+ * or the pick is `off`: a busy or unreachable API says nothing about the order on Review. */
+export function refusal(status: number, e: ApiError): Exclude<Next, { order: unknown }> {
+  if (codeRefused(e.error)) return { code: e.message };
+  // A name it won't take is changed where it's typed.
+  if (["teamTaken", "notAllowed"].includes(e.error)) return { say: e.message, back: true };
+  // The host changed their questions: they're read again, and what still answers them is kept (EVENT18).
+  if (e.error === "answers") return { say: e.message, back: true, reread: true };
+  // Fewer left, or another team size, than the page shows: the types are read again.
+  if (["fewLeft", "teamSize"].includes(e.error)) return { say: e.message, restart: true };
+  return { say: e.message, ...([400, 403, 404, 409].includes(status) && { off: true as const }) };
+}
 
 // Paid: the ticket. Money that came with no seat went back, and a payment that failed late took nothing: pick again.
 // Anything else is still being confirmed. A refund on a payment that had a booking is one asked for later, maybe in

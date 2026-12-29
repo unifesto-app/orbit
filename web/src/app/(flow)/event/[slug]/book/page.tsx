@@ -78,7 +78,7 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
   return (
     <>
       {band}
-      <Book eventId={e.id} slug={e.slug} title={e.title} tiers={tiers} me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }} fees={feesOf(e)} aged={!!e.minAge} askNames={!!e.askNames} questions={e.questions ?? []} host={e.host.name} refunds={refundLine(e, e.host.name, now())} />
+      <Book eventId={e.id} slug={e.slug} title={e.title} tiers={tiers} me={{ name: me.data.name, email: me.data.email, phone: me.data.phone }} fees={feesOf(e)} aged={!!e.minAge} askNames={!!e.askNames} questions={e.questions ?? []} coupons={!!e.coupons} host={e.host.name} refunds={refundLine(e, e.host.name, now())} />
     </>
   );
 }

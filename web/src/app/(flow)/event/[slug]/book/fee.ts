@@ -1,4 +1,4 @@
-import { EventFees, FeePlan, feeTerms, type PayOrder } from "@orbit/contract";
+import { couponMath, EventFees, FeePlan, feeTerms, type FreeByCoupon, type PayOrder } from "@orbit/contract";
 
 /** The host's fee plan from the public event (W32), or null from an API before W32, which sends none (or a plan this web
  * doesn't know). Without it Book works as before: Tickets says "fee at Review", and Review finds the % from the fee. */
@@ -23,15 +23,17 @@ export function feePercent(unitPaise: number, quantity: number, feePaise: number
 
 /** Review's statement from the API's order: the tickets (`unit` × `n`), the fee on top (null when there is none or it is
  * included) with its % when exact, and the total, which is the order's amount, the number Razorpay's checkout charges.
- * `plan`: the host's, from the event, when the API sent it. */
-export function review(o: PayOrder, n: number, plan?: FeePlan) {
+ * With a coupon on (EVENT19) the tickets are `full`, `coupon` is what comes off them, and `price`, which the fee is on, is
+ * what's left. Free by coupon: no fee line, and 0. `plan`: the host's, from the event, when the API sent it. */
+export function review(o: PayOrder | FreeByCoupon, n: number, plan?: FeePlan) {
   const price = o.breakdown.pricePaise;
   const fee = o.breakdown.feePaise > 0 ? o.breakdown.feePaise : null;
-  const unit = n ? price / n : 0;
+  const full = o.breakdown.fullPaise ?? price;
+  const coupon = o.breakdown.coupon ? { ...o.breakdown.coupon, math: couponMath(o.breakdown, n) } : null;
   // The note reads "3% of <price>", so it shows only when that is exactly the fee: rounding per seat on a paise price
   // (10 × ₹49.50 → ₹14.90, not ₹14.85) leaves it out.
-  const pct = fee !== null ? feePercent(unit, n, fee, plan) : null;
-  return { price, fee, total: o.amountPaise, unit, pct: pct !== null && price * pct === fee! * 100 ? pct : null };
+  const pct = fee !== null ? feePercent(price / n, n, fee, plan) : null;
+  return { price, full, coupon, fee, total: "free" in o ? 0 : o.amountPaise, unit: n ? full / n : 0, pct: pct !== null && price * pct === fee! * 100 ? pct : null };
 }
 
 /** Book on one page (plan F51 W28): only when every ticket type is free, so there's no money to review. A paid event
