@@ -66,7 +66,7 @@ async function playRead(now: number) {
   );
   return venues
     .filter((v) => v !== null)
-    .sort((a, b) => Date.parse(a.starts[0]!) - Date.parse(b.starts[0]!))
+    .sort((a, b) => Date.parse(a.starts[0]!.at) - Date.parse(b.starts[0]!.at))
     .slice(0, 3);
 }
 

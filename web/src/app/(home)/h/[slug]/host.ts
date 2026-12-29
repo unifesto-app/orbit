@@ -26,12 +26,13 @@ export async function readHost(slug: string): Promise<PublicHost | "missing" | n
 }
 
 /** A venue's free slots on one India day (none given: the opening now, or today's); "missing" when it isn't taking
- * bookings, null when the API can't be read. */
-export async function readSlots(hostId: string, day?: string): Promise<PublicSlots | "missing" | null> {
+ * bookings, null when the API can't be read. Once per request, as `host`: the page, its picker and its metadata share it,
+ * and each action, a request of its own, reads afresh. */
+export const readSlots = cache(async (hostId: string, day?: string): Promise<PublicSlots | "missing" | null> => {
   const res = await get(`/public/venues/${hostId}/slots${day ? `?day=${day}` : ""}`);
   if (res?.status === 404) return "missing";
   return res?.ok ? await res.json().catch(() => null) : null;
-}
+});
 
 export const host = cache(async (slug: string): Promise<Host | null> => {
   const [h, evRes] = await Promise.all([readHost(slug), HostSlug.safeParse(slug).success ? get(`/public/hosts/${slug}/events`) : null]);

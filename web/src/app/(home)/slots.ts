@@ -13,9 +13,10 @@ export function rotate<T>(list: T[], now: number, k = 6): T[] {
 }
 
 /** The first 3 starts still ahead where some station takes a 1-hour booking: the step at T and every step inside the
- * hour after it listed free (the API lists every step to the last before closing, so not every listed step is a start). */
-export function nextFree(slots: PublicSlots, now: number): string[] {
-  const starts = new Map<number, string>();
+ * hour after it listed free (the API lists every step to the last before closing, so not every listed step is a start).
+ * Each with its station: the API's first that can take it. */
+export function nextFree(slots: PublicSlots, now: number): { at: string; station: string }[] {
+  const starts = new Map<number, { at: string; station: string }>();
   for (const st of slots.stations) {
     const free = new Set(st.free.filter((f) => f.free >= 1).map((f) => Date.parse(f.at)));
     for (const f of st.free) {
@@ -23,10 +24,10 @@ export function nextFree(slots: PublicSlots, now: number): string[] {
       if (t <= now || starts.has(t)) continue;
       let ok = true;
       for (let s = t; s < t + 3_600_000; s += st.step * 60_000) if (!free.has(s)) ok = false;
-      if (ok) starts.set(t, f.at);
+      if (ok) starts.set(t, { at: f.at, station: st.id });
     }
   }
-  return [...starts].sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, at]) => at);
+  return [...starts].sort((a, b) => a[0] - b[0]).slice(0, 3).map(([, start]) => start);
 }
 
 /** The lowest price an hour, in paise, peak or off-peak; null with no stations. */
@@ -78,7 +79,7 @@ export function placeCard(p: PlaceCard, stations: StationRow[]) {
 
 /** One venue's row: its next starts today, else on its next day ("Tomorrow" only when that's a later India date than
  * now's, so an opening still running after midnight isn't called tomorrow); null with neither. `read` gets its slots,
- * given "" or "?day=…". */
+ * given "" or "?day=…"; `day` is the opening the starts are in, for their links (venue.ts, startHref). */
 export async function venueRow(p: PlaceCard, read: (query: string) => Promise<PublicSlots>, now: number) {
   let res = await read("");
   let starts = nextFree(res, now);
@@ -90,6 +91,7 @@ export async function venueRow(p: PlaceCard, read: (query: string) => Promise<Pu
   return {
     ...placeCard(p, res.stations),
     starts,
+    day: res.day,
     tomorrow: res.day > indiaDate(now),
   };
 }
