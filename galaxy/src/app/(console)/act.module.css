@@ -214,9 +214,9 @@ details > .form {
   min-height: 76px;
 }
 
-/* Nothing to say yet. */
-.panelFoot .note:empty {
-  display: none;
+/* Two lines' room, said or not: a foot that grew at the first tick would cover the next box to tick. */
+.panelFoot .note {
+  min-height: 2lh;
 }
 
 /* Off, it's glass with quiet words, as the board has it. */
