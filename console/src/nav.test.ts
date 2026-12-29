@@ -1,7 +1,7 @@
 import type { Team } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defaultHost, eventSeats, initials, isActive, navFor, roleLine, roleOn, seatHref, venueSeat } from "./nav.ts";
+import { defaultHost, eventSeats, initials, isActive, leadsOne, navFor, roleLine, roleOn, seatHref, venueSeat } from "./nav.ts";
 
 const team = (o: Partial<Team>): Team => ({
   hostId: "h1",
@@ -32,6 +32,11 @@ test("navFor: built pages only, a host's first page under its id", () => {
   assert.deepEqual(nav(desk), ["Today /v1", "Inbox /inbox"]);
   assert.deepEqual(nav(team({ desk: true })), ["Today /h1", "Inbox /inbox"]);
   assert.deepEqual(nav(null), ["Home /start", "Inbox /inbox"]);
+});
+
+test("leadsOne: a lead of one event here, however many they're Crew on", () => {
+  const roles = (eventRoles: Team["eventRoles"]) => leadsOne(team({ eventRoles }));
+  assert.deepEqual([leadsOne(lead), roles({ e1: "lead", e2: "lead" }), leadsOne(crew)], [true, false, false]);
 });
 
 test("isActive: Home only at its own address, Inbox under its own", () => {

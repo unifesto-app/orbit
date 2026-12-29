@@ -4,7 +4,7 @@ import {
   couponBody, type CouponDraft, couponPills, couponSeen, couponView, followDraft, fromBox, laterWord, LOCKED_NOW, MAX_COUPONS, sameSeen, startAgain, type TeamCoupon, type TicketType, toBox,
 } from "@orbit/contract";
 import { useEffect, useId, useRef, useState } from "react";
-import { codeOf, couponRow } from "../../../../../../edit";
+import { codeOf, couponRow, openCoupon } from "../../../../../../edit";
 import { Figs } from "../../../figs";
 import home from "../../../home.module.css";
 import t from "../../../today.module.css";
@@ -15,13 +15,16 @@ import styles from "./edit.module.css";
 import { tryIt, useWrite } from "./try";
 
 // Coupons (EVENT19, ConsoleCoupons.dc.html): codes the host shares, under Tickets and working as Tickets does: a row each
-// with Edit, one form open at a time, each writing at once. The rules are the contract's couponForm.ts, Event Partner's
-// too. A refusal is held here, so one for a coupon gone on the re-read still shows, above the rows. `types`: the priced
+// with Edit, one form open at a time, each writing at once. One write at a time over the whole section: till it's answered
+// nothing else opens, so its refusal always has its form, or shows above the rows. The rules are the contract's couponForm.ts, Event Partner's
+// too. `on`: hosts can make them and a ticket has a price. `types`: the priced
 // ones. `later`: how many later dates one can go to (null: not known). `locked`: cancelled or ended, the rows alone.
 export function Coupons({
-  host, id, lead, coupons, types, later, locked, now,
-}: { host: string; id: string; lead: boolean; coupons: TeamCoupon[] | null; types: TicketType[]; later: number | null; locked: boolean; now: number }) {
-  const [open, setOpen] = useState<string | null>(null); // a coupon's id, or "new"
+  host, id, lead, on, coupons, types, later, locked, now,
+}: { host: string; id: string; lead: boolean; on: boolean; coupons: TeamCoupon[] | null; types: TicketType[]; later: number | null; locked: boolean; now: number }) {
+  const [picked, setOpen] = useState<string | null>(null); // a coupon's id, or "new"
+  const write = useWrite();
+  const { busy } = write;
   const [said, setSaid] = useState<{ key: string; text: string } | null>(null);
   const head = useRef<HTMLHeadingElement>(null);
   const hid = useId();
@@ -36,15 +39,18 @@ export function Coupons({
   const list = coupons ?? [];
   // `gone`: the button to go back to won't be there (deleted, or the last one that fits).
   const close = (key: string, gone = false) => {
+    setSaid(null);
     setOpen(null);
     if (gone) head.current?.focus({ preventScroll: true });
     else refocus.current = key;
   };
   const start = (key: string) => {
+    if (busy) return;
     setSaid(null);
     setOpen(key);
   };
-  const orphan = said && said.key !== "new" && !list.some((c) => c.id === said.key) ? said.text : null;
+  const open = openCoupon(picked, coupons && list.map((c) => c.id), on && !locked);
+  const orphan = said && said.key !== open ? said.text : null;
   const form = (key: string, c?: TeamCoupon) => (
     <CouponForm
       key={key}
@@ -55,13 +61,14 @@ export function Coupons({
       types={types}
       later={later}
       now={now}
+      write={write}
       said={said?.key === key ? said.text : null}
       onSaid={(text) => setSaid(text === null ? null : { key, text })}
       onClose={() => close(key)}
       onSaved={(gone) => close(key, gone || (!c && list.length + 1 >= MAX_COUPONS))}
     />
   );
-  if (locked && coupons && !list.length) return null;
+  if (!orphan && (!on || (locked && coupons && !list.length))) return null;
 
   return (
     <section className={`${styles.section} ${styles.tight}`} aria-labelledby={hid}>
@@ -73,16 +80,16 @@ export function Coupons({
           <Figs text={orphan} />
         </p>
       )}
-      {!coupons && (
+      {on && !coupons && (
         <p role="alert" className={styles.line}>
           This didn&apos;t load. Reload to try again.
         </p>
       )}
-      {list.length > 0 && (
+      {on && list.length > 0 && (
         <div className={styles.list}>
           {list.map((c) => {
             const r = couponRow(c, now);
-            return open === c.id && !locked ? (
+            return open === c.id ? (
               <div key={c.id} className={styles.ruled}>
                 {form(c.id, c)}
               </div>
@@ -95,7 +102,7 @@ export function Coupons({
                   </span>
                 </span>
                 {!locked && (
-                  <button ref={mount(c.id)} type="button" aria-label={`Edit ${c.code}`} className={`${home.btn} ${t.go}`} onClick={() => start(c.id)}>
+                  <button ref={mount(c.id)} type="button" aria-label={`Edit ${c.code}`} aria-disabled={busy} className={`${home.btn} ${t.go} ${ev.save}`} onClick={() => start(c.id)}>
                     Edit
                   </button>
                 )}
@@ -104,11 +111,11 @@ export function Coupons({
           })}
         </div>
       )}
-      {locked || !coupons ? null : open === "new" ? (
+      {!on || locked || !coupons ? null : open === "new" ? (
         <div className={styles.ruled}>{form("new")}</div>
       ) : (
         list.length < MAX_COUPONS && (
-          <button ref={mount("new")} type="button" className={`${home.btn} ${home.glass} ${t.go} ${t.start}`} onClick={() => start("new")}>
+          <button ref={mount("new")} type="button" aria-disabled={busy} className={`${home.btn} ${home.glass} ${t.go} ${t.start} ${ev.save}`} onClick={() => start("new")}>
             Add a coupon
           </button>
         )
@@ -127,9 +134,9 @@ const refused = async (act: () => Promise<Said>) => {
 // The board's boxes, each ticket's price after it as it's typed. Once an order was made on it (`locked`) its code and what
 // it takes off are fixed, and it's stopped, never deleted. What's read again is followed in render: what was typed stays.
 function CouponForm({
-  host, id, lead, c, types, later, now, said, onSaid, onClose, onSaved,
+  host, id, lead, c, types, later, now, write: { busy, run }, said, onSaid, onClose, onSaved,
 }: {
-  host: string; id: string; lead: boolean; c?: TeamCoupon; types: TicketType[]; later: number | null; now: number; said: string | null;
+  host: string; id: string; lead: boolean; c?: TeamCoupon; types: TicketType[]; later: number | null; now: number; write: ReturnType<typeof useWrite>; said: string | null;
   onSaid: (text: string | null) => void; onClose: () => void; onSaved: (gone: boolean) => void;
 }) {
   const read = couponSeen(types, c);
@@ -146,7 +153,6 @@ function CouponForm({
   const [toLater, setToLater] = useState(true);
   const [asking, setAsking] = useState(false); // Stop, on the later dates too?
   const [tried, setTried] = useState(false);
-  const { busy, run } = useWrite();
   const stopping = useArm();
   const deleting = useArm();
   const fid = useId();
@@ -353,7 +359,12 @@ function CouponForm({
           <button type="button" aria-disabled={busy} className={`${home.btn} ${t.go} ${ev.save}`} onClick={() => stop(true)}>
             Later dates too
           </button>
-          <button type="button" aria-disabled={busy} className={`${home.btn} ${t.go} ${ev.save}`} onClick={() => !busy && setAsking(false)}>
+          <button type="button" aria-disabled={busy} className={`${home.btn} ${t.go} ${ev.save}`} onClick={() => {
+              if (busy) return;
+              setAsking(false);
+              first.current?.focus(); // this button goes with the prompt
+            }}
+          >
             Not now
           </button>
         </div>

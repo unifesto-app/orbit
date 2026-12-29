@@ -1,13 +1,13 @@
 "use server";
 
 import {
-  AskVenue, CancelEvent, CancelRest, couponRefusal, EditCoupon, EditEvent, EditQuestions, EditRest, type EventRow, type EventStats, type HostCard, NewCoupon, NewEvent, type PublicSlots, Repeat, type RestPreview, SetEventActs,
+  AskVenue, CancelEvent, CancelRest, EditCoupon, EditEvent, EditQuestions, EditRest, type EventRow, type EventStats, type HostCard, NewCoupon, NewEvent, type PublicSlots, Repeat, type RestPreview, SetEventActs,
   type TeamAct, type TeamCoupon, type TeamEvent,
 } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { call } from "../../../../api";
-import { applyQuestion, editKeys, questionChange } from "../../../../edit";
+import { applyQuestion, couponNo, editKeys, questionChange } from "../../../../edit";
 import { isUuid } from "../../../../home";
 import { pictureProblem } from "../../../../hostpage";
 import type { Result } from "../../../../session";
@@ -196,15 +196,13 @@ export async function saveQuestion(host: unknown, id: unknown, change: unknown, 
 }
 
 // ---------- Coupons (EVENT19) ----------
-// `later`: the later dates were written too. A lead with no seat on one of them gets the API's bare 404, said in words
-// (couponRefusal) once the coupon can still be read here; every other refusal is the API's own.
+// `later`: the later dates were written too. A refusal is worded by edit.ts's couponNo.
 async function couponSaid(host: string, id: string, r: Result<unknown>, o: { kid: string | null; lead: unknown; later: boolean; stop: boolean }): Promise<Said> {
   if (o.later) all(host);
   const said = answer(host, id, r);
-  if (r.ok || r.status !== 404 || o.lead !== true || !o.later) return said;
-  const now = await call<TeamCoupon[]>("GET", `/events/${id}/coupons`);
-  const here = now.ok && (!o.kid || now.data.some((c) => c.id === o.kid));
-  return { ...said, message: couponRefusal(r, { lead: true, later: true, here, stop: o.stop }) } as Said;
+  if (r.ok || said.ok) return said;
+  const message = await couponNo(r, { id: o.kid, lead: o.lead === true, later: o.later, stop: o.stop }, () => call<TeamCoupon[]>("GET", `/events/${id}/coupons`));
+  return { ...said, message };
 }
 
 // A new one whole (`kid` null; its own `later`: on the later dates too), or only what changed on one (couponBody).

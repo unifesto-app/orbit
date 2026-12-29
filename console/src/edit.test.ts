@@ -2,8 +2,8 @@ import { EditQuestions, type EventRow, type EventStats, type HostCard, Repeat, t
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  actsBody, addedLine, applyQuestion, askedCount, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, codeOf, copyWhen, couponLater, couponRow, cutoffLine, detailsOf, editKeys,
-  formOf, laterDates, listedQuestions, picksTickets, questionBody, questionChange, questionDraft, questionRow, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
+  actsBody, addedLine, applyQuestion, askedCount, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, codeOf, copyWhen, couponLater, couponNo, couponRow, cutoffLine, detailsOf, editKeys,
+  formOf, laterDates, listedQuestions, picksTickets, questionBody, questionChange, questionDraft, questionRow, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, openCoupon, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
   repeatPreview, restBefore, restMoveStep, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow,
 } from "./edit.ts";
 import { paiseOf, ticketBody, ticketDraft } from "./event.ts";
@@ -655,3 +655,26 @@ test("couponLater: only a published date still on, and never for a lead of this 
 });
 
 test("codeOf: capitals, letters and numbers alone", () => assert.equal(codeOf("roast 20!"), "ROAST20"));
+
+test("openCoupon: the form that shows; a refusal of any other goes above the rows", () => {
+  const ids = ["a", "b"];
+  assert.deepEqual([openCoupon("a", ids, true), openCoupon("new", ids, true), openCoupon(null, ids, true)], ["a", "new", null]);
+  // Deleted by someone else, the event cancelled or its coupons switched off meanwhile, or the re-read failed: a new one's too.
+  assert.deepEqual([openCoupon("c", ids, true), openCoupon("a", ids, false), openCoupon("new", ids, false), openCoupon("new", null, true)], [null, null, null, null]);
+});
+
+test("couponNo: a lead's bare 404 on the later dates is said in words, once this date's coupon still reads", async () => {
+  const gone = { status: 404, error: { message: "There's nothing here." } };
+  let reads = 0;
+  const no = (o: object, now: { ok: true; data: { id: string }[] } | { ok: false } = { ok: true, data: [{ id: "a" }] }, r = gone) =>
+    couponNo(r, { id: "a", lead: true, later: true, stop: false, ...o }, async () => (reads++, now));
+  assert.equal(await no({}), "You don’t lead every later date. Turn off Later dates too.");
+  assert.equal(await no({ id: null }, { ok: true, data: [] }), "You don’t lead every later date. Turn off Later dates too."); // a new one
+  assert.equal(await no({ stop: true }), "You don’t lead every later date. Choose Only this date.");
+  assert.equal(await no({}, { ok: true, data: [] }), gone.error.message); // deleted meanwhile
+  assert.equal(await no({ id: null }, { ok: false }), gone.error.message); // their seat has gone
+  assert.equal(reads, 5);
+  for (const o of [{ lead: false }, { later: false }]) assert.equal(await no(o), gone.error.message);
+  assert.equal(await no({}, undefined, { status: 409, error: { message: "You already have ROAST20 on this event." } }), "You already have ROAST20 on this event.");
+  assert.equal(reads, 5); // asked only when it could be that
+});

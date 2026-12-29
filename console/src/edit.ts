@@ -3,7 +3,7 @@
 // Event Partner (host/src/launch/editor.ts, acts.ts, cancel.ts): the Console can't import the app. Ticket types use
 // event.ts's ticketBody (WEB17), never a second copy. Times are India time; money is paise.
 import {
-  categories, CHOICE_MAX, couponWorth, cutoffAt, datesOf, DETAIL_KEYS, EditEvent, EditQuestions, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
+  categories, CHOICE_MAX, couponRefusal, couponWorth, cutoffAt, datesOf, DETAIL_KEYS, EditEvent, EditQuestions, EventDetails, type EventLanguage, type EventRow, type EventStats, type FeePlan, feeTerms, FEST_TYPES, formatLines, type HostCard,
   indiaDay, isAsked, parseLines, type PublishMissing, type Question, type QuestionKind, type RefundCutoff, Repeat, type RestPreview, type Series, SERIES_AHEAD, type SetEventActs,
   type TeamAct, type TeamCoupon, type TeamEvent, type TeamQuestion, type TeamSize, type TicketType, toBox, unitsLine,
 } from "@orbit/contract";
@@ -466,6 +466,21 @@ export function couponRow(c: TeamCoupon, now: number) {
  * draft's dates take its coupons when it's published. `oneSeat`: a lead of this date alone, whom the API would refuse the rest. */
 export const couponLater = (e: Pick<TeamEvent, "series" | "status">, later: number | null, o: { ended: boolean; oneSeat: boolean }) =>
   !e.series || e.status !== "published" || o.ended || o.oneSeat ? 0 : later;
+/** The form that shows: "new" or a coupon's id, null when it can't: the section is off or locked, the coupons didn't
+ * load again, or that one has gone. A refusal whose form doesn't show goes above the rows instead, never lost. */
+export const openCoupon = (open: string | null, ids: readonly string[] | null, can: boolean) =>
+  can && ids && open && (open === "new" || ids.includes(open)) ? open : null;
+/** A refused coupon write in words. A lead with no seat on one of the later dates gets the API's bare 404: `read` asks for
+ * this date's coupons, and if it's still here (a new one: if they can be read) that's why. Else the API's own words. */
+export async function couponNo(
+  r: { status: number; error: { message: string } },
+  o: { id: string | null; lead: boolean; later: boolean; stop: boolean },
+  read: () => Promise<{ ok: true; data: readonly Pick<TeamCoupon, "id">[] } | { ok: false }>,
+) {
+  if (r.status !== 404 || !o.lead || !o.later) return r.error.message;
+  const now = await read();
+  return couponRefusal(r, { ...o, here: now.ok && (!o.id || now.data.some((c) => c.id === o.id)) });
+}
 
 // ---------- New event: Or copy one ----------
 /** "Tonight", "Today" or "Fri 4 Dec", India time; "" with no date. */

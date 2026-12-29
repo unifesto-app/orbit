@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { call, me } from "../../../../../../api";
-import { eventAdmin, eventSeats } from "../../../../../../nav";
+import { eventAdmin, leadsOne } from "../../../../../../nav";
 import { PAGE_ROLES } from "../../../../../../event";
 import ui from "../../../../../ui.module.css";
 import home from "../../../home.module.css";
@@ -96,7 +96,7 @@ async function Body({ params }: Pick<PageProps<"/[host]/events/[id]/edit">, "par
         coupons={coupons?.ok ? coupons.data : null}
         stats={stats.ok ? stats.data : null}
         lead={lead}
-        oneSeat={lead && eventSeats(team!).filter((s) => s.role === "lead").length < 2}
+        oneSeat={lead && leadsOne(team!)}
         fees={money?.ok ? { plan: money.data.plan, feeIncluded: money.data.feeIncluded } : null}
         money={money?.ok ? money.data.events.find((x) => x.eventId === id) : undefined}
         missing={events?.ok ? (events.data.drafts.find((x) => x.id === id)?.missing ?? null) : null}

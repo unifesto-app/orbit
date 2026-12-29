@@ -392,9 +392,10 @@ export function EditForm({ host, hostName, lead, oneSeat, e, tickets, coupons, a
 
         <Pictures host={host} id={e.id} wide={e.wide} poster={e.poster} locked={cancelled || ended} />
         <Tickets host={host} id={e.id} types={tickets} team={teamOf(e)} locked={ticketsOff} />
-        {e.coupons && priced.length > 0 && (
-          <Coupons host={host} id={e.id} lead={lead} coupons={coupons} types={priced} later={couponLater(e, later, { ended, oneSeat })} locked={!!ticketsOff} now={now} />
-        )}
+        {/* Always here: it shows nothing while off, but a refusal that came as it went off still shows */}
+        <Coupons
+          host={host} id={e.id} lead={lead} on={!!e.coupons && priced.length > 0} coupons={coupons} types={priced} later={couponLater(e, later, { ended, oneSeat })} locked={!!ticketsOff} now={now}
+        />
         {e.questions && <Questions host={host} id={e.id} lead={lead} questions={e.questions} types={tickets ?? []} restLabel={forRest ? restLabel : null} locked={!!ticketsOff} />}
         {cutoff !== null && priced.length > 0 && (
           <div className={`${styles.section} ${styles.tight}`}>
