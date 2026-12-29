@@ -13,7 +13,7 @@ import type { Razorpay } from "../payments/razorpay.ts";
 import { startNoticeJobs } from "../notifications.ts";
 import { latestAsk } from "../slots/asks.ts";
 import { cancelling, cancelRefused, sawOther, sendBack, tellHolders, toTeamEvent, toTicket } from "./routes.ts";
-import { kindColumns } from "./rules.ts";
+import { kindColumns, UNPUBLISHED } from "./rules.ts";
 import { seriesOne } from "./series.ts";
 
 // Galaxy's Events (X1), for holders of Hosts: every host's events, one with its tickets, and staff's two moves on a
@@ -119,7 +119,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
       if (cur.status !== "published") return fail(c, 409, "notNow", `You can't unpublish an event that is ${cur.status}.`);
       const [booked] = await tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.eventId, cur.id)).limit(1);
       if (booked) return fail(c, 409, "hasBookings", "People have booked this event, so it can't go back to draft. Cancel it instead.");
-      return { status: "draft", movedAt: null, movedFrom: null }; // nobody booked: a later publish starts afresh (EVENT17)
+      return UNPUBLISHED;
     });
   });
 

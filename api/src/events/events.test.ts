@@ -464,7 +464,7 @@ test("a team event carries exactly its documented keys", async () => {
   const h = await start(a);
   const keys = [
     "id", "hostId", "slug", "status", "visibility", "title", "category", "startsAt", "endsAt", "movedFrom", "timezone", "place", "online", "onlineLink",
-    "about", "agenda", "faq", "terms", "vibes", "details", "inRoom", "minAge", "languages", "poster", "wide", "wideEdge", "tone", "publishedAt", "cancelledAt", "cancelReason", "saved", "venueAsk", "series", "createdAt", "updatedAt",
+    "about", "agenda", "faq", "terms", "vibes", "details", "inRoom", "minAge", "languages", "poster", "wide", "wideEdge", "tone", "publishedAt", "cancelledAt", "cancelReason", "saved", "venueAsk", "venueWaits", "series", "createdAt", "updatedAt",
   ].sort();
   const made = await as(a)("POST", `/hosts/${h.id}/events`, { title: "Keys" });
   assert.deepEqual(Object.keys(made.body).sort(), keys);

@@ -13,7 +13,7 @@ import type { Razorpay } from "../payments/razorpay.ts";
 import { changeable, teamOf } from "../roles/access.ts";
 import type { Store } from "../auth/store.ts";
 import { type AlertResult, askAlert } from "./alerts.ts";
-import { addBlocks, askOut, fullOf, liftBlocks, takenLine, tellAdmins, unitsOn } from "./asks.ts";
+import { addBlocks, askOut, fullOf, keepsHold, liftBlocks, takenLine, tellAdmins, unitsOn } from "./asks.ts";
 import { confirmHold, type Held, type HoldResult, hold, lockHold, SLOT_DAYS, toClaim } from "./hold.ts";
 import { dayFrom, door, hours, HOUR, MIN, admitTo, mondayOf, openingOf, openOn, outsideWeek, publicStarts, scanRefusal, stranded, taken as takenAt, timeLabel, walkIn, walkInSpan } from "./rules.ts";
 
@@ -208,18 +208,21 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
       .select()
       .from(stationClaims)
       .where(and(eq(stationClaims.stationId, stationId), gt(stationClaims.endsAt, new Date(from - HOUR)), or(ne(stationClaims.status, "held"), gt(stationClaims.holdEndsAt, at()))));
-  // The venue's live bookings: what a setup change can strand.
+  // What a setup change can strand: the venue's live bookings, and its holds for published events (API25), which it can't
+  // release (keepsHold). Any other hold it can, so that one isn't here (a station's cut or archive checks it after).
   const liveBookings = async (tx: Tx, hostId: string, only?: string) => {
     const rows = await tx
-      .select({ claim: stationClaims, station: stations.name, who: users.name })
+      .select({ claim: stationClaims, station: stations.name, who: users.name, event: events.title })
       .from(stationClaims)
       .innerJoin(stations, eq(stations.id, stationClaims.stationId))
       .leftJoin(users, eq(users.id, stationClaims.userId))
+      .leftJoin(venueAsks, eq(venueAsks.id, stationClaims.askId))
+      .leftJoin(events, and(eq(events.id, venueAsks.eventId), keepsHold))
       .where(
         and(
           eq(stations.hostId, hostId),
           only ? eq(stations.id, only) : undefined,
-          eq(stationClaims.kind, "booking"),
+          or(eq(stationClaims.kind, "booking"), isNotNull(events.id)),
           gt(stationClaims.endsAt, at()),
           or(inArray(stationClaims.status, ["paid", "checked_in"]), and(eq(stationClaims.status, "held"), gt(stationClaims.holdEndsAt, at()))),
         ),
@@ -227,14 +230,26 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
     return rows;
   };
   type Live = Awaited<ReturnType<typeof liveBookings>>;
+  // As the rules read them: an event's hold stands in the way as a booking does.
+  const asBookings = (live: Map<string, Live[number]>) => [...live.values()].map((r) => ({ ...toClaim(r.claim), kind: "booking" as const }));
   // "3 bookings need more stations than that. Cancel and refund them first: Meera P., 3 × Gaming PC, 7:30 to 10:30 PM; …"
+  // An event's hold is named by its title. The venue can't cancel an event, so the line says who can; with no booking
+  // among them it answers eventHold, as a client may add who refunds a booking to inTheWay.
   const inTheWay = (rows: Live, why: string) => {
     const n = rows.length;
-    const line = (r: Live[number]) => `${shortName(r.who)}, ${r.claim.count} × ${r.station}, ${timeLabel(r.claim.startsAt.getTime())} to ${timeLabel(r.claim.endsAt.getTime())}`;
+    const line = (r: Live[number]) => `${r.event ?? shortName(r.who)}, ${r.claim.count} × ${r.station}, ${timeLabel(r.claim.startsAt.getTime())} to ${timeLabel(r.claim.endsAt.getTime())}`;
     const list = rows.slice(0, 3).map(line).join("; ") + (n > 3 ? `, and ${n - 3} more` : "");
     const bookings: InTheWay[] = rows.map((r) => ({
-      id: r.claim.id, stationId: r.claim.stationId, who: r.who, count: r.claim.count, start: r.claim.startsAt.toISOString(), end: r.claim.endsAt.toISOString(),
+      id: r.claim.id, stationId: r.claim.stationId, who: r.event ?? r.who, count: r.claim.count, start: r.claim.startsAt.toISOString(), end: r.claim.endsAt.toISOString(),
     }));
+    const e = new Set(rows.flatMap((r) => r.claim.askId ?? [])).size; // events: one may hold several stations
+    if (e) {
+      const b = rows.filter((r) => !r.claim.askId).length;
+      const live = `${e} live event${e === 1 ? "" : "s"}`;
+      return b
+        ? no(409, "inTheWay", `${b} booking${b === 1 ? "" : "s"} and ${live} need ${why}. Cancel and refund each booking, and ask each event's host or Orbit to cancel it first: ${list}.`, { bookings })
+        : no(409, "eventHold", `${live} need${e === 1 ? "s" : ""} ${why}. Ask ${e === 1 ? "its host or Orbit to cancel it" : "their hosts or Orbit to cancel them"} first: ${list}.`, { bookings });
+    }
     return no(409, "inTheWay", `${n} booking${n === 1 ? " needs" : "s need"} ${why}. Cancel and refund ${n === 1 ? "it" : "them"} first: ${list}.`, { bookings });
   };
   const byId = (rows: Live) => new Map(rows.map((r) => [r.claim.id, r]));
@@ -252,7 +267,7 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
   // ---------- Admin setup ----------
 
   // PUT /venues/:hostId: the address, desk phone and weekly hours. Hours that would leave a live booking outside them are
-  // refused, naming the bookings.
+  // refused, naming the bookings, and so for a published event it holds, unless its hold was outside the hours already.
   app.put("/venues/:hostId", auth, async (c) => {
     const b = await parse(c, VenueSetup);
     if (!b) return invalid(c);
@@ -268,7 +283,8 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
           } else {
             if (JSON.stringify(venue.week) !== JSON.stringify(b.week)) {
               const live = byId(await liveBookings(tx, hostId));
-              const out = outsideWeek([...live.values()].map((r) => toClaim(r.claim)), b.week, now());
+              const already = new Set(outsideWeek(asBookings(live), venue.week, now()).map((o) => o.id));
+              const out = outsideWeek(asBookings(live), b.week, now()).filter((o) => live.get(o.id)!.event === null || !already.has(o.id));
               if (out.length) return inTheWay(out.map((o) => live.get(o.id)!), "the old hours");
             }
             await tx.update(venues).set({ ...fields, updatedAt: at() }).where(eq(venues.hostId, hostId));
@@ -316,7 +332,7 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
     });
   });
 
-  // PATCH /venues/:hostId/stations/:stationId: fewer stations, or archiving, is refused while bookings need them.
+  // PATCH /venues/:hostId/stations/:stationId: fewer stations, or archiving, is refused while bookings or an event's hold need them.
   app.patch("/venues/:hostId/stations/:stationId", auth, async (c) => {
     const b = await parse(c, EditStation);
     if (!b) return invalid(c);
@@ -332,13 +348,13 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
       const archiving = b.archived === true && s.archivedAt === null;
       if (cnt < s.count || archiving) {
         const live = byId(await liveBookings(tx, host.id, s.id));
-        const out = stranded([...live.values()].map((r) => toClaim(r.claim)), s.id, archiving ? 0 : cnt, now());
+        const out = stranded(asBookings(live), s.id, archiving ? 0 : cnt, now());
         if (out.length) return inTheWay(out.map((o) => live.get(o.id)!), archiving ? "this station kind" : `more than ${cnt}`);
-        // An event's hold (B51) counts with the bookings: the venue said yes to it. Released in Events, not here.
+        // Any other hold, a draft's or an archived host's (B51), counts with them: the venue said yes to it, and can let it go in Events, not here.
         const held = (await tx.select().from(stationClaims).where(and(eq(stationClaims.stationId, s.id), isNotNull(stationClaims.askId), eq(stationClaims.status, "paid"), gt(stationClaims.endsAt, at()))))
           .map(toClaim);
         if (held.length) {
-          const mine = [...held, ...[...live.values()].map((r) => toClaim(r.claim))];
+          const mine = [...held, ...[...live.values()].filter((r) => !r.claim.askId).map((r) => toClaim(r.claim))];
           const need = (t: number) => mine.filter((x) => x.start <= t && t < x.end).reduce((n, x) => n + x.count, 0);
           if (archiving || mine.some((x) => need(Math.max(x.start, now())) > cnt))
             return no(409, "eventHold", archiving ? "An event is held on this station. Let it go in Events first." : `An event held here needs more than ${cnt} then. Let it go in Events first.`);
@@ -926,7 +942,7 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
 
   // POST /venues/:hostId/events/:askId/release: Admins let a hold go after all (a reason is optional). The ask reads as
   // declined, its blocks go (as endAsk lifts them, under the same locks), and the event's Admins hear it as a no.
-  // A published event keeps its hold (its guests booked for that place and time), and a finished ask stays as it ended.
+  // A published event keeps its hold (its guests booked for that place and time) unless its host is archived, and a finished ask stays as it ended.
   app.post("/venues/:hostId/events/:askId/release", auth, async (c) => {
     const b = await reasonOf(c);
     if (!b) return invalid(c);
@@ -937,11 +953,12 @@ export function slotsRoutes({ db, store, notify, secret, razorpay: rz, now = Dat
       // can't cross: whichever goes second sees the other.
       const [of] = await tx.select({ eventId: venueAsks.eventId }).from(venueAsks).where(and(eq(venueAsks.id, askId), eq(venueAsks.venueHostId, host.id)));
       if (!of) return GONE;
-      const [ev] = await tx.select({ status: events.status }).from(events).where(eq(events.id, of.eventId)).for("share");
+      await tx.select({ id: events.id }).from(events).where(eq(events.id, of.eventId)).for("share");
+      const [kept] = await tx.select({ id: events.id }).from(events).where(and(eq(events.id, of.eventId), keepsHold)); // read again under that lock
       const a = await lockAsk(tx, host.id, askId, "held");
       if ("no" in a) return a;
       if (a.endsAt.getTime() <= now()) return OVER;
-      if (ev!.status === "published") return no(409, "published", "This event is live, so the hold stays. Ask Orbit to change it.");
+      if (kept) return no(409, "published", "This event is live, so the hold stays. Ask Orbit to change it.");
       await liftBlocks(tx, a.id, at());
       const e = await eventOf(tx, a.eventId);
       const [row] = await tx
