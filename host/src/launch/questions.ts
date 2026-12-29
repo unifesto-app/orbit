@@ -31,6 +31,13 @@ export const questionDraft = (types: Types, q?: TeamQuestion): QuestionDraft => 
   skip: q?.tickets ? types.filter((x) => !q.tickets!.includes(x.id)).map((x) => x.id) : [],
 });
 
+/** What the sheet's draft was made from: it starts over when `question` changes, and only its ticks when `types` does. No
+ * `answered` is not answered: a venue ask's answer leaves it out. */
+export const sheetKeys = (types: Types, q?: TeamQuestion) => {
+  const { answered, ...rest } = q ?? {};
+  return { question: JSON.stringify([rest, !!answered]), types: types.map((x) => x.id).join() };
+};
+
 /** Whether the sheet has Asked with: with two ticket types or more, or where the one left is unticked (the question's own
  * type was removed), so asking it again is the host's to pick. */
 export const picksTickets = (types: Types, skip: readonly string[], q?: Pick<Question, 'tickets'>) => types.length > 1 || q?.tickets?.length === 0 || types.some((x) => skip.includes(x.id));

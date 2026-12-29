@@ -116,6 +116,8 @@ function Editor({ id }: { id: string }) {
     setAnswer((a) => ({ ...(a ?? load.data!), poster: f.poster, wide: f.wide }));
     setSay(null);
   };
+  // And only the questions, from a read inside a write that changes them.
+  const questionsFrom = (f: TeamEvent) => setAnswer((a) => ({ ...(a ?? load.data!), questions: f.questions }));
   const tickets = useLoad<TicketType[]>(`tickets|${id}`, () => api.authed<TicketType[]>('GET', `/events/${id}/tickets`));
   const acts = useLoad<TeamAct[]>(`acts|${id}`, () => api.authed<TeamAct[]>('GET', `/events/${id}/acts`));
   const [actsSaved, setActsSaved] = useState<TeamAct[] | null>(null); // the PUT's answer, over the load
@@ -148,7 +150,7 @@ function Editor({ id }: { id: string }) {
   const list = tickets.data ?? [];
   const cutoff = cutoffRow(was, list);
   const actList = actsSaved ?? acts.data ?? [];
-  const close = () => setOpen(null);
+  const close = () => setOpen((o) => (o === open ? null : o)); // the sheet it was given to, never the next one
   const over = ended && !draft; // a published event that's over: read only, like a cancelled one
   const readOnly = locked || over;
   const tap = (o: Open) =>
@@ -211,30 +213,13 @@ function Editor({ id }: { id: string }) {
           setSay(null);
           return null;
         }
-        // Refused: the sheet and rows follow what was read (only the questions: see `pictures`).
-        setAnswer((a) => ({ ...(a ?? load.data!), questions: now.data.questions }));
+        questionsFrom(now.data); // refused: the sheet and rows follow what was read
         return typeof r === 'string' ? r : r.error.message;
       }),
     );
-    asking.current = run;
+    asking.current = run.catch(() => null); // one that threw doesn't hold up the next
     return run;
   };
-  // Remove, or Stop asking once answered: confirmed, and a refusal comes back to the open sheet, as a ticket's does.
-  const dropQuestion = (q: TeamQuestion) =>
-    new Promise<string | null>((done) =>
-      Alert.alert(q.answered ? 'Stop asking this?' : 'Remove this question?', q.answered ? 'The answers you have stay until 30 days after the event.' : undefined, [
-        { text: 'Keep it', style: 'cancel', onPress: () => done(null) },
-        {
-          text: q.answered ? 'Stop asking' : 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            const why = await saveQuestion({ id: q.id, act: q.answered ? 'stop' : 'remove' });
-            if (why === null) close();
-            done(why);
-          },
-        },
-      ]),
-    );
   const publish = async () => {
     setBusy(true);
     setSay(null);
@@ -255,25 +240,18 @@ function Editor({ id }: { id: string }) {
     tickets.reload();
     return null;
   };
-  // A refusal comes back to the open sheet, which says it.
+  // Confirmed in its sheet, which says a refusal. The API takes the ticket off the questions asked with it, so they're read
+  // again before the sheet closes, and no question's save can start before that lands.
   const removeTicket = (t: TicketType) =>
-    new Promise<string | null>((done) =>
-      Alert.alert(`Remove ${t.name}?`, undefined, [
-        { text: 'Keep it', style: 'cancel', onPress: () => done(null) },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: async () => {
-            const r = await api.authed('DELETE', `/events/${id}/tickets/${t.id}`);
-            if (!r.ok) return done(r.error.message);
-            setSay(null);
-            close();
-            tickets.reload();
-            done(null);
-          },
-        },
-      ]),
-    );
+    write(async () => {
+      const r = await api.authed('DELETE', `/events/${id}/tickets/${t.id}`);
+      if (!r.ok) return r.error.message;
+      setSay(null);
+      tickets.reload();
+      const now = e.questions ? await read() : null;
+      if (now?.ok) questionsFrom(now.data);
+      return null;
+    });
 
   const passed = datePassed(e, now);
   const line =
@@ -427,7 +405,7 @@ function Editor({ id }: { id: string }) {
       )}
       {open?.k === 'question' && (
         // As last read; one gone since stays as it opened, and its save says so.
-        <QuestionSheet question={e.questions?.find((q) => q.id === open.q?.id) ?? open.q} types={list} onClose={close} onSave={saveQuestion} onDrop={dropQuestion} />
+        <QuestionSheet question={e.questions?.find((q) => q.id === open.q?.id) ?? open.q} types={list} onClose={close} onSave={saveQuestion} />
       )}
       {open?.k === 'acts' && (
         <ActsSheet

@@ -64,8 +64,9 @@ export default function EventPage() {
   const asks = useLoad<RefundAsk[]>(hostId ? `asks|${hostId}|${id}` : null, () => api.authed<RefundAsk[]>('GET', `/hosts/${hostId}/refund-requests?event=${id}`));
   const money = useHostMoney(hostId); // read again on focus by itself
   const own = useLoad<EventMoney>(lead && id ? `eventMoney|${id}` : null, () => api.authed<EventMoney>('GET', `/events/${id}/money`));
-  // The Answers row's line alone; the answers aren't kept here. Not in `all`: with no answer the page has no row, nothing else.
-  const told = useLoad<string>(id ? `answers|${id}` : null, async () => {
+  // The Answers row's line alone; the answers aren't kept here. Not in `all`: a failed read leaves the row as it
+  // was, nothing else. Not read where the event says it has no questions, stopped ones too; one that doesn't say is asked.
+  const told = useLoad<string>(e && e.questions?.length !== 0 ? `answers|${id}` : null, async () => {
     const r = await api.authed<EventAnswers>('GET', `/events/${id}/answers`);
     return r.ok ? { ok: true, data: answersLine(r.data) } : r;
   });
@@ -146,7 +147,7 @@ export default function EventPage() {
         ) : (
           <>
             {broken.length > 0 && (offline ? <NoSignal asOf={oldest} /> : <Failed title="Couldn’t load this event" line={oldest ? `As of ${clock(oldest)}` : ''} onRetry={retry} />)}
-            <Body e={e} st={st} tickets={tickets.data ?? []} asks={asks.data} entry={lead ? own.data : money.data?.events.find((m) => m.eventId === e.id)} notes={notes.data} told={told.error ? null : told.data} now={now} lead={!!lead} />
+            <Body e={e} st={st} tickets={tickets.data ?? []} asks={asks.data} entry={lead ? own.data : money.data?.events.find((m) => m.eventId === e.id)} notes={notes.data} told={told.status === 404 ? null : told.data} now={now} lead={!!lead} />
           </>
         )}
       </ScrollView>

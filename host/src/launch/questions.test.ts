@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { EditQuestions, type EventAnswers, type TeamQuestion } from '@orbit/contract';
 
-import { answerRows, answersLine, applyQuestion, askedCount, askedWith, hasAnswers, listedQuestions, picksTickets, questionBody, questionDraft, questionsToSend, questionValue } from './questions.ts';
+import { answerRows, answersLine, applyQuestion, askedCount, askedWith, hasAnswers, listedQuestions, picksTickets, questionBody, questionDraft, questionsToSend, questionValue, sheetKeys } from './questions.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const TYPES = [{ id: id(1), name: 'General' }, { id: id(2), name: 'Front row' }];
@@ -42,6 +42,21 @@ test('No ticket never becomes every ticket by itself', () => {
   assert.deepEqual(body({ must: false }, none, []), { set: { must: false }, changed: true }); // no types loaded: its tickets stay as they are
   assert.deepEqual([picksTickets(one, [], none), picksTickets(one, [], q()), picksTickets(one, [id(1)]), picksTickets(TYPES, [])], [true, false, true, true]);
   assert.deepEqual([askedWith(TYPES, []), askedWith(TYPES, [id(1)]), askedWith(TYPES, [id(1), id(2)])], ['Every ticket', 'Front row', 'Pick a ticket']);
+});
+
+test('sheetKeys: what starts the sheet over; no `answered` is not answered', () => {
+  const at = sheetKeys(TYPES, q());
+  const { answered: _, ...bare } = q();
+  assert.deepEqual(sheetKeys(TYPES, bare), at);
+  for (const o of [{ ask: 'Reworded' }, { choices: ['Veg', 'Jain'] }, { tickets: [id(1)] }, { off: true }, { answered: true }]) {
+    const k = sheetKeys(TYPES, q(o));
+    assert.notEqual(k.question, at.question);
+    assert.equal(k.types, at.types);
+  }
+  const fewer = sheetKeys([TYPES[0]!], q());
+  assert.equal(fewer.question, at.question);
+  assert.notEqual(fewer.types, at.types);
+  assert.deepEqual(sheetKeys(TYPES), sheetKeys(TYPES, undefined)); // a new one
 });
 
 test('applyQuestion: one change to the list as it is now, never the list the page had', () => {

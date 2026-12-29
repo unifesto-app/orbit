@@ -4,15 +4,15 @@
 // been read again under it, and its old value would undo that. The logic is src/launch/editor.ts; the page is app/edit.tsx.
 // Where asks an Orbit venue to hold a draft's hours (EVENT6b) when the typed Venue is one, and says where the ask stands.
 import { ASK_MAX, type AskVenue, CHOICE_MAX, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, QUESTION_KINDS, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type RefundCutoff, type TeamAct, type TeamEvent, type TeamQuestion, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
-import type { Result } from '@orbit/mobile/api';
+import { BROKEN, type Result } from '@orbit/mobile/api';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { Figures, Pill, Wide } from '@orbit/mobile/parts';
 import { FailedLine, Loading, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, stoneAt } from '@orbit/mobile/theme';
 import { functional } from '@orbit/tokens';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, View } from 'react-native';
+import { type ComponentRef, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Alert, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, type TextInputProps, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CitySheet } from '../app/request';
@@ -21,12 +21,20 @@ import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
 import { atLabel, clockLabel, cutoffUntil, followRows, type EventTeam, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, teamTicketLine, ticketBody, ticketMath, whenSummary, whereBody, whereRows, whereView } from './editor';
 import { istDate, momentLabel } from './money';
-import { askedWith, KIND_LABELS, MAX_CHOICES, picksTickets, type QuestionChange, questionBody, questionDraft } from './questions';
+import { askedWith, KIND_LABELS, MAX_CHOICES, picksTickets, type QuestionChange, questionBody, questionDraft, sheetKeys } from './questions';
 import { atIst, dayName, monthDays, monthLabel, partsOf, shiftMonth, timeLabel } from './request';
 
 const CHEVRON = require('../../assets/tabs/chevron.png');
 const CLOSE = require('../../assets/tabs/close.png');
 type Done = () => Promise<string | null> | string | null;
+// A sheet can't be closed while its write is out, so one that throws is a refusal too, never a sheet left stuck.
+const settled = async (run: Done) => {
+  try {
+    return await run();
+  } catch {
+    return BROKEN.message;
+  }
+};
 
 // ---------- Rows ----------
 
@@ -94,29 +102,43 @@ export function Chip({ label, on, onPress, many = false, disabled = false }: { l
 
 // ---------- The sheet ----------
 
+// The pill's words, its confirm's, and what it sends: null when done (the sheet closes), else the refusal.
+type Drop = { label: string; doing: string; title: string; line?: string; yes: string; run: Done };
+
 /** A sheet from the foot of the page: grabber, title and X, what's in it, then its refusal line and Done. `foot`: a line
- * of the sheet's own over Done, outside the scroll. */
-export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, foot, children }: { title: string; onClose: () => void; onDone: Done; done?: string; doing?: string; canDone?: boolean; foot?: ReactNode; children: ReactNode }) {
+ * of the sheet's own over Done, outside the scroll. `drop`: a pill under what's in it that removes the thing, once
+ * confirmed. One write at a time, Done's or the pill's; until it's answered (the API gives up by itself) neither goes
+ * again and nothing closes the sheet, so its refusal is always seen. `busy`: a write of the sheet's own is out. */
+export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, busy = false, drop, foot, scroll, children }: { title: string; onClose: () => void; onDone: Done; done?: string; doing?: string; canDone?: boolean; busy?: boolean; drop?: Drop; foot?: ReactNode; scroll?: RefObject<ComponentRef<typeof ScrollView> | null>; children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<'done' | 'drop' | null>(null); // the write that's out
   const [error, setError] = useState<string | null>(null);
   const flying = useRef(false); // a second tap before the first answer sends nothing
   // onDone answers null (saved: close), words (refused: say it, keep the sheet), or '' (stopped: keep the sheet).
-  const finish = async () => {
+  const finish = async (which: 'done' | 'drop', run: Done) => {
     if (flying.current) return;
     flying.current = true;
-    setBusy(true);
+    setOut(which);
     setError(null);
-    const why = await onDone();
+    const why = await settled(run);
     flying.current = false;
-    setBusy(false);
+    setOut(null);
     if (why === null) onClose();
     else if (why) setError(why);
   };
+  const off = !!out || busy;
+  const shut = () => {
+    if (!flying.current && !busy) onClose();
+  };
+  const confirm = (d: Drop) =>
+    Alert.alert(d.title, d.line, [
+      { text: 'Keep it', style: 'cancel' },
+      { text: d.yes, style: 'destructive', onPress: () => void finish('drop', d.run) },
+    ]);
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="slide" onRequestClose={shut}>
       <KeyboardAvoidingView style={s.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={s.dim} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
+        <Pressable style={s.dim} onPress={shut} disabled={off} accessibilityRole="button" accessibilityLabel="Close" accessibilityState={{ disabled: off }} />
         <View style={[s.sheet, { paddingBottom: insets.bottom + 12 }]} accessibilityViewIsModal>
           <View style={[StyleSheet.absoluteFill, s.sheetFace]} />
           <View style={s.grab} />
@@ -124,14 +146,19 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Savi
             <Text style={s.title} accessibilityRole="header">
               {title}
             </Text>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
+            <Pressable onPress={shut} disabled={off} accessibilityRole="button" accessibilityLabel="Close" accessibilityState={{ disabled: off }} hitSlop={8} style={off && s.off}>
               <Glass style={s.x}>
                 <Image source={CLOSE} style={s.xMark} />
               </Glass>
             </Pressable>
           </View>
-          <ScrollView bounces={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" style={s.body}>
+          <ScrollView ref={scroll} bounces={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" style={s.body}>
             {children}
+            {drop && (
+              <View style={[s.gapRow, off && s.off]}>
+                <Pill label={out === 'drop' ? drop.doing : drop.label} onPress={off ? undefined : () => confirm(drop)} />
+              </View>
+            )}
           </ScrollView>
           {foot}
           {error && (
@@ -140,7 +167,7 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Savi
             </View>
           )}
           <View style={s.done}>
-            <Wide label={busy ? doing : done} onPress={() => void finish()} disabled={busy || !canDone} />
+            <Wide label={out === 'done' ? doing : done} onPress={() => void finish('done', onDone)} disabled={off || !canDone} />
           </View>
         </View>
       </KeyboardAvoidingView>
@@ -406,7 +433,7 @@ export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk, onWit
     flying.current = true;
     setBusy(true);
     setSaid(null);
-    const why = await run();
+    const why = await settled(run);
     flying.current = false;
     setBusy(false);
     setSaid(why || null);
@@ -453,7 +480,8 @@ export function WhereSheet({ event: e, lead, form, onClose, onDone, onAsk, onWit
       onDone={async () => (view.k === 'form' ? (await act(send), '') : act(save))}
       done={view.k === 'form' ? `Ask ${view.venue.name}` : 'Done'}
       doing={view.k === 'form' ? 'Asking…' : undefined}
-      canDone={!busy && (view.k !== 'form' || picked.length > 0)}
+      busy={busy}
+      canDone={view.k !== 'form' || picked.length > 0}
       foot={
         <>
           {(view.k === 'form' || view.k === 'asked') && <Text style={[s.note, s.foot]}>{`Publish waits for ${view.venue.name}’s yes.`}</Text>}
@@ -636,7 +664,7 @@ export function TicketSheet({ ticket, team, fees, onClose, onSave, onRemove }: {
   fees: { plan: FeePlan; included: boolean } | { retry: () => void } | 'none' | null;
   onClose: () => void;
   onSave: (body: Record<string, unknown>) => ReturnType<Done>;
-  onRemove?: () => Promise<string | null>; // a refusal in words, else null (the page closes the sheet)
+  onRemove?: Done;
 }) {
   const start = ticket && ticket.pricePaise ? (ticket.pricePaise % 100 ? (ticket.pricePaise / 100).toFixed(2) : String(ticket.pricePaise / 100)) : '';
   const [name, setName] = useState(ticket?.name ?? '');
@@ -646,7 +674,6 @@ export function TicketSheet({ ticket, team, fees, onClose, onSave, onRemove }: {
   const [teams, setTeams] = useState(!!ticket?.team);
   const [perOpen, setPerOpen] = useState(false);
   const [note, setNote] = useState(ticket?.note ?? '');
-  const [removeError, setRemoveError] = useState<string | null>(null);
   const keepPrice = !!ticket && rupees === start;
   const paise = keepPrice ? ticket!.pricePaise : paiseOf(rupees);
   const quantity = quantityOf(qty);
@@ -654,7 +681,7 @@ export function TicketSheet({ ticket, team, fees, onClose, onSave, onRemove }: {
   const body = () => ticketBody({ name, pricePaise: paise!, quantity, perPersonLimit: per, note, team: teams }, ticket);
   const math = fees && fees !== 'none' && 'plan' in fees && paise ? ticketMath(paise, fees.plan, fees.included) : null;
   return (
-    <EditSheet title={ticket ? ticket.name : 'New ticket'} done={ticket ? 'Save ticket' : 'Add ticket'} canDone={ok} onClose={onClose} onDone={() => (ticket && !Object.keys(body()).length ? null : onSave(body()))}>
+    <EditSheet title={ticket ? ticket.name : 'New ticket'} done={ticket ? 'Save ticket' : 'Add ticket'} canDone={ok} onClose={onClose} onDone={() => (ticket && !Object.keys(body()).length ? null : onSave(body()))} drop={ticket && onRemove ? { label: 'Remove ticket', doing: 'Removing…', title: `Remove ${ticket.name}?`, yes: 'Remove', run: onRemove } : undefined}>
       <Group>
         <InputRow label="Name" value={name} onChangeText={setName} placeholder="General" maxLength={60} />
         <InputRow label="Price" prefix="₹" value={rupees} onChangeText={setRupees} placeholder="Free" keyboardType="number-pad" maxLength={10} accessibilityLabel="Price in rupees, blank for free" />
@@ -701,16 +728,6 @@ export function TicketSheet({ ticket, team, fees, onClose, onSave, onRemove }: {
         <OpenRow label="On sale" value={saleLabel(ticket)} />
         <InputRow label="Note" value={note} onChangeText={setNote} placeholder="One ticket covers four" maxLength={200} />
       </Group>
-      {onRemove && (
-        <View style={s.gapRow}>
-          <Pill label="Remove ticket" onPress={() => void onRemove().then(setRemoveError)} />
-        </View>
-      )}
-      {removeError && (
-        <View style={s.gap}>
-          <FailedLine>{removeError}</FailedLine>
-        </View>
-      )}
     </EditSheet>
   );
 }
@@ -720,40 +737,61 @@ export function TicketSheet({ ticket, team, fees, onClose, onSave, onRemove }: {
 /** The question, its kind, a Pick one's choices, Must answer and Asked with (EVENT18; boards Question, QuestionAnswered).
  * Once someone has answered, its words, kind and choices are fixed: a choice can be added, and Remove is Stop asking.
  * `question` follows the event as it's read again, which starts the sheet over only when the question itself changed. */
-export function QuestionSheet({ question: was, types, onClose, onSave, onDrop }: {
+export function QuestionSheet({ question: was, types, onClose, onSave }: {
   question: TeamQuestion | null;
   types: TicketType[];
   onClose: () => void;
   onSave: (change: QuestionChange) => Promise<string | null>;
-  onDrop: (q: TeamQuestion) => Promise<string | null>; // confirmed there; a refusal in words, else null (the page closes the sheet)
 }) {
   const q = was ?? undefined;
   const [d, setD] = useState(() => questionDraft(types, q));
   const [id] = useState(() => was?.id ?? uuid()); // a new one's, kept over a retry, so it's never added twice
   // Set while rendering, as useLoad does. The ticket types come with their own read: only the ticks follow them, so none
   // comes ticked by itself on a question asked with some.
-  const keys = [JSON.stringify(was), types.map((t) => t.id).join()] as const;
+  const keys = sheetKeys(types, q);
   const [seen, setSeen] = useState(keys);
-  if (seen[0] !== keys[0] || seen[1] !== keys[1]) {
+  if (seen.question !== keys.question || seen.types !== keys.types) {
     setSeen(keys);
     const fresh = questionDraft(types, q);
-    if (seen[0] !== keys[0]) setD(fresh);
+    if (seen.question !== keys.question) setD(fresh);
     else if (was?.tickets) setD({ ...d, skip: fresh.skip });
   }
   const [askedOpen, setAskedOpen] = useState(was?.tickets?.length === 0);
   const [added, setAdded] = useState(-1); // the choice just added, which takes the cursor
-  const [dropError, setDropError] = useState<string | null>(null);
+  // The new row is the last but Add a choice: brought into view as the box grows, and again once the keyboard is up, when
+  // there's room to scroll it (as the people app's nameFields.tsx).
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const bottom = useRef(0); // the choices' foot, in the sheet
+  const adding = useRef(false); // the added row has the cursor
+  const show = useCallback(() => {
+    if (adding.current) scroll.current?.scrollTo({ y: Math.max(bottom.current - 2 * ROW - 16, 0) });
+  }, []);
+  useEffect(() => {
+    const sub = Keyboard.addListener('keyboardDidShow', show);
+    return () => sub.remove();
+  }, [show]);
   const fixed = !!was?.answered;
   const kept = fixed ? (was.choices ?? []) : [];
   const put = (p: Partial<typeof d>) => setD({ ...d, ...p });
   const save = () => {
-    setDropError(null);
     const made = questionBody(d, types, q);
     if ('why' in made) return made.why;
     return made.changed ? onSave({ id, act: was ? 'edit' : 'add', set: made.set, more: made.more }) : null;
   };
   return (
-    <EditSheet title="Question" onClose={onClose} onDone={save}>
+    <EditSheet
+      title="Question"
+      onClose={onClose}
+      onDone={save}
+      scroll={scroll}
+      drop={
+        !was
+          ? undefined
+          : fixed
+            ? { label: 'Stop asking', doing: 'Stopping…', title: 'Stop asking this?', line: 'The answers you have stay until 30 days after the event.', yes: 'Stop asking', run: () => onSave({ id, act: 'stop' }) }
+            : { label: 'Remove question', doing: 'Removing…', title: 'Remove this question?', yes: 'Remove', run: () => onSave({ id, act: 'remove' }) }
+      }
+    >
       {fixed ? (
         <View style={[s.box, s.askBox]}>
           <Text style={s.askText}>{was.ask}</Text>
@@ -767,46 +805,57 @@ export function QuestionSheet({ question: was, types, onClose, onSave, onDrop }:
         ))}
       </View>
       {d.kind === 'choice' && (
-        <Group style={s.cutoff}>
-          {kept.map((c) => (
-            <View key={c} style={[s.row, s.longRow]}>
-              <Text style={[s.label, s.long]}>{c}</Text>
-            </View>
-          ))}
-          {d.choices.map((c, i) => {
-            const name = `Choice ${kept.length + i + 1}`;
-            return (
-              <View key={i} style={s.row}>
-                <TextInput
-                  accessibilityLabel={name}
-                  value={c}
-                  onChangeText={(t) => put({ choices: d.choices.map((x, j) => (j === i ? t : x)) })}
-                  placeholder={name}
-                  placeholderTextColor={stoneAt(0.48)}
-                  selectionColor={color.accent}
-                  style={[s.input, s.choice]}
-                  maxLength={CHOICE_MAX}
-                  autoFocus={i === added}
-                />
-                <Pressable onPress={() => put({ choices: d.choices.filter((_, j) => j !== i) })} accessibilityRole="button" accessibilityLabel={`Remove ${c.trim() || name}`} style={({ pressed }) => [s.drop, pressed && s.pressed]}>
-                  <Image source={CLOSE} style={s.dropMark} />
-                </Pressable>
+        <View
+          onLayout={(e) => {
+            bottom.current = e.nativeEvent.layout.y + e.nativeEvent.layout.height;
+            show();
+          }}
+        >
+          <Group style={s.cutoff}>
+            {kept.map((c) => (
+              <View key={c} style={[s.row, s.longRow]}>
+                <Text style={[s.label, s.long]}>{c}</Text>
               </View>
-            );
-          })}
-          {kept.length + d.choices.length < MAX_CHOICES && (
-            <Pressable
-              onPress={() => {
-                setAdded(d.choices.length);
-                put({ choices: [...d.choices, ''] });
-              }}
-              accessibilityRole="button"
-              style={({ pressed }) => [s.row, pressed && s.pressed]}
-            >
-              <Text style={[s.label, s.add]}>Add a choice</Text>
-            </Pressable>
-          )}
-        </Group>
+            ))}
+            {d.choices.map((c, i) => {
+              const name = `Choice ${kept.length + i + 1}`;
+              return (
+                <View key={i} style={s.row}>
+                  <TextInput
+                    accessibilityLabel={name}
+                    value={c}
+                    onChangeText={(t) => put({ choices: d.choices.map((x, j) => (j === i ? t : x)) })}
+                    placeholder={name}
+                    placeholderTextColor={stoneAt(0.48)}
+                    selectionColor={color.accent}
+                    style={[s.input, s.choice]}
+                    maxLength={CHOICE_MAX}
+                    autoFocus={i === added}
+                    onBlur={() => {
+                      if (i === added) adding.current = false;
+                    }}
+                  />
+                  <Pressable onPress={() => put({ choices: d.choices.filter((_, j) => j !== i) })} accessibilityRole="button" accessibilityLabel={`Remove ${c.trim() || name}`} style={({ pressed }) => [s.drop, pressed && s.pressed]}>
+                    <Image source={CLOSE} style={s.dropMark} />
+                  </Pressable>
+                </View>
+              );
+            })}
+            {kept.length + d.choices.length < MAX_CHOICES && (
+              <Pressable
+                onPress={() => {
+                  adding.current = true;
+                  setAdded(d.choices.length);
+                  put({ choices: [...d.choices, ''] });
+                }}
+                accessibilityRole="button"
+                style={({ pressed }) => [s.row, pressed && s.pressed]}
+              >
+                <Text style={[s.label, s.add]}>Add a choice</Text>
+              </Pressable>
+            )}
+          </Group>
+        </View>
       )}
       <Group style={s.cutoff}>
         <SwitchRow label="Must answer" on={d.must} onChange={(must) => put({ must })} />
@@ -820,16 +869,6 @@ export function QuestionSheet({ question: was, types, onClose, onSave, onDrop }:
         )}
       </Group>
       <Text style={[s.note, s.gap, s.inset]}>{fixed ? 'Someone has answered this, so its words stay.' : 'No contacts, IDs or payment details.'}</Text>
-      {was && (
-        <View style={s.gapRow}>
-          <Pill label={fixed ? 'Stop asking' : 'Remove question'} onPress={() => void onDrop(was).then(setDropError)} />
-        </View>
-      )}
-      {dropError && (
-        <View style={s.gap}>
-          <FailedLine>{dropError}</FailedLine>
-        </View>
-      )}
     </EditSheet>
   );
 }
@@ -919,6 +958,7 @@ export function ActsSheet({ id, ownHostId, loaded, onClose, onSaved }: { id: str
   );
 }
 
+const ROW = 52; // a row's least height
 const s = StyleSheet.create({
   fill: { flex: 1, justifyContent: 'flex-end' },
   dim: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(0,0,0,0.5)' },
@@ -935,7 +975,7 @@ const s = StyleSheet.create({
   group: { paddingVertical: 2, borderWidth: 1, borderColor: stoneAt(0.12), borderRadius: 33, borderCurve: 'continuous' },
   rowWrap: { marginHorizontal: 16 },
   line: { borderTopWidth: 1, borderTopColor: stoneAt(0.12) },
-  row: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { minHeight: ROW, flexDirection: 'row', alignItems: 'center', gap: 12 },
   label: { flexShrink: 0, fontFamily: font.text, fontSize: 16, lineHeight: 22, color: color.text },
   value: { flex: 1, minWidth: 0, textAlign: 'right', fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   add: { fontFamily: font.label, color: color.text },
