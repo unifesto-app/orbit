@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type EventEarnings, feeTerms, type PayoutRow, type Payouts, type RefundAsk, type RefundRow, type VenueEarnings } from '@orbit/contract';
+import { type EventEarnings, feeTerms, type PayoutRow, type Payouts, type RefundAsk, type RefundRow, saleMoney, type VenueEarnings } from '@orbit/contract';
 
-import { saleMoney, sumLines } from './money.ts';
+import { sumLines } from './money.ts';
 import {
   accountWords,
   answerRefusal,

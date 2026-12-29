@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { feeTerms, type PaymentDetail, type PaymentRow, type RefundRow, type Staff, type StaffBooking } from '@orbit/contract';
+import { backOf, feeTerms, type PaymentDetail, type PaymentRow, type RefundRow, type Staff, type StaffBooking } from '@orbit/contract';
 
 import {
-  backOf,
   bookingChips,
   bookingRow,
   bookingSearch,
@@ -301,7 +300,12 @@ test('Bookings rows: quantity × ticket, what was charged, the day or a tag', ()
   assert.deepEqual([off.sub, off.amount], ['Open Mic Night · 2 × General · Coupon ROAST20', '₹670.32']);
   const free = bookingRow(booking({ pricePaise: 0, couponCode: 'GUEST', payment: null }), now);
   assert.deepEqual([free.sub, free.amount], ['Open Mic Night · 2 × General · Coupon GUEST', 'Free']);
-  assert.equal(bookingRow(booking({ payment: null }), now).amount, '₹598'); // a friend's claimed seat has no payment of its own
+  // Three bought and one claimed: the booker's row says so beside the whole charge, and the friend's has no price.
+  const three = bookingRow(booking({ quantity: 2, payment: { id: 'p1', status: 'paid', amountPaise: 94_185, quantity: 3 } }), now);
+  assert.deepEqual([three.sub, three.amount], ['Open Mic Night · 2 × General · 3 bought', '₹941.85']);
+  const seat = bookingRow(booking({ quantity: 1, claimed: true, payment: null }), now);
+  assert.deepEqual([seat.sub, seat.amount], ['Open Mic Night · 1 × General', 'Claimed seat']);
+  assert.equal(bookingRow(booking({ payment: { id: 'p1', status: 'paid', amountPaise: 61_000, quantity: 2 } }), now).sub, 'Open Mic Night · 2 × General');
   assert.equal(bookingRow(booking({ pricePaise: 0, payment: null }), now).amount, 'Free');
   assert.deepEqual(bookingRow(booking({ status: 'cancelled', payment: { id: 'p1', status: 'refunded', amountPaise: 61000 } }), now).tag, { text: 'Refunded', tone: 'plain' });
   assert.deepEqual(bookingRow(booking({ status: 'cancelled', payment: null }), now).tag, { text: 'Cancelled', tone: 'bad' });

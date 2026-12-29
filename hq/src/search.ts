@@ -21,6 +21,7 @@ import {
 import { dayLabel, rupees } from '@orbit/mobile/format';
 
 import { initials } from './account.ts';
+import { CLAIMED } from './money.ts';
 import { linked } from './routes.ts';
 
 export type Kind = 'people' | 'hosts' | 'events' | 'bookings' | 'payments' | 'support';
@@ -138,7 +139,7 @@ export function rowsOf(kind: Kind, data: unknown, payments = false): Row[] {
       return (Array.isArray(data) ? (data as StaffBooking[]) : []).map((b) => ({
         kind: 'bookings', id: b.id, face: initials(b.eventTitle), title: `${b.userName ?? 'No name'} · ${tickets(b.quantity)}`,
         sub: `${b.eventTitle} · ${b.hostName}`,
-        value: (b.status !== 'confirmed' && BOOKING_STATUS_WORDS[b.status]) || (b.payment ? rupees(b.payment.amountPaise) : 'Free'),
+        value: (b.status !== 'confirmed' && BOOKING_STATUS_WORDS[b.status]) || (b.claimed ? CLAIMED : b.payment ? rupees(b.payment.amountPaise) : 'Free'),
         href: b.payment && payments ? `/money/payments/${id(b.payment.id)}` : '/money/bookings',
       }));
     case 'payments':
