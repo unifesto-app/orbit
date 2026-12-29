@@ -1,52 +1,114 @@
+/* The controls as HQ web's boards draw them (HQ26; docs/context/artifacts/orbit-hq-web/hqw.py). */
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--space-l);
+  gap: var(--space-xxl);
 }
 
+/* The title row: Back, the title over its line, and what sits on the right. */
 .pageHeader {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-xxs);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-m) var(--space-xl);
+}
+
+/* A page that writes its own header puts its line straight in it: under the title, not beside it. */
+.pageHeader > p {
+  flex-basis: 100%;
+}
+
+.titled {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-m);
+  min-width: 0;
+}
+
+.titled > div {
+  min-width: 0;
 }
 
 .h1 {
   color: var(--color-text-heading-default);
-  font-size: var(--font-size-heading-xl);
-  line-height: var(--line-height-heading-xl);
-  letter-spacing: var(--letter-spacing-heading-xl);
+  font-size: 48px;
+  line-height: 1.05;
+  letter-spacing: -0.01em;
   font-weight: var(--font-weight-heading-xl);
+  overflow-wrap: anywhere;
+}
+
+.sub {
+  margin-top: var(--space-xs);
+  color: var(--color-text-heading-default);
+  font-size: 18px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.back {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border: var(--border-width-button) solid var(--color-border-button-normal-default);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--color-background-button-normal-default);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--color-text-button-normal-default);
+}
+
+.back:hover {
+  border-color: var(--color-border-button-normal-hover);
+  color: var(--color-text-button-normal-default);
 }
 
 .secondary {
   color: var(--color-text-body-secondary);
 }
 
-/* A container is the Dashboard's card (dashboard.module.css .card): Charcoal, set apart by the border, 20 padding,
-   its title as the board's. A table inside reaches its edges (.table). */
+/* An open section: its title and count, then its content, with no box (cards go round graphs only). */
 .container {
   display: flex;
   flex-direction: column;
   gap: var(--space-m);
-  padding: var(--space-container-horizontal);
-  background: var(--color-background-container-content);
-  border: var(--border-divider-section-width) solid var(--color-border-card);
-  border-radius: var(--border-radius-container);
-  overflow-x: auto;
+  color: var(--color-text-heading-default);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+/* 64 between two sections, with the page's own 32. */
+.container + .container {
+  margin-top: var(--space-xxl);
 }
 
 .containerHeader {
   display: flex;
   align-items: center;
-  gap: 0.3em; /* a flex item drops its leading space: "People (260)" */
-  min-height: 36px;
+  gap: 0.3em; /* a flex item drops its leading space: "People 260" */
+  min-height: 40px;
   color: var(--color-text-heading-default);
-  font-size: 16px;
-  line-height: 22px;
+  font-size: 28px;
+  line-height: 1.2;
   font-weight: var(--font-weight-heading);
 }
 
-/* A count after a title, "(12)": a number, so Inverter with tabular figures (owner, 16 Dec 2026). */
+/* What a section holds, as Event's actions, sits closer than sections do. */
+.containerBody .page {
+  gap: var(--space-m);
+}
+
+/* A title inside a section, as App content's "Cost per day". */
+.containerBody .containerHeader {
+  min-height: 0;
+  font-size: 20px;
+}
+
+/* A count after a title: a number, so Inverter with tabular figures (owner, 16 Dec 2026). */
 .counter {
   color: var(--color-text-heading-secondary);
   font-family: var(--font-family-num);
@@ -54,55 +116,87 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* What's too wide scrolls sideways here, never the page. The 4px each way leaves room for focus rings, which a
+   scrolling box would cut off. */
 .containerBody {
   display: flex;
   flex-direction: column;
   gap: var(--space-m);
+  min-width: 0;
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+}
+
+/* A detail page's section: its title on the left, its content beside it, a line above. */
+.side {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: var(--space-xl) var(--space-xxxl);
+  padding-top: var(--space-xxxl);
+  border-top: var(--border-divider-section-width) solid var(--color-border-divider-default);
+}
+
+.side + .side,
+.container + .side {
+  margin-top: var(--space-m); /* 48 above */
+}
+
+.side > .containerHeader {
+  align-self: start;
+  min-height: 0;
+  font-size: 24px;
 }
 
 .row {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-s);
+}
+
+/* A checkbox and its words stay closer than the next one along. */
+label.row {
   gap: var(--space-xs);
 }
 
+/* Glass pills. A pill is a true round one: squircles are for cards. */
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   text-decoration: none;
-  height: var(--size-vertical-input);
+  min-height: var(--size-vertical-button);
   padding: 0 var(--space-button-horizontal);
   border: var(--border-width-button) solid var(--color-border-button-normal-default);
   border-radius: var(--border-radius-button);
+  corner-shape: round;
   background: var(--color-background-button-normal-default);
   color: var(--color-text-button-normal-default);
-  font: inherit;
-  font-family: var(--font-family-heading);
-  font-weight: var(--font-weight-button);
+  font: var(--font-weight-button) 15px/1.2 var(--font-family-heading);
   cursor: pointer;
   box-shadow: var(--orbit-glass-highlight);
+  backdrop-filter: blur(20px) saturate(140%);
   white-space: nowrap;
-  transition:
-    background var(--motion-duration-responsive) var(--motion-easing-responsive),
-    border-color var(--motion-duration-responsive) var(--motion-easing-responsive);
+  transition: border-color var(--motion-duration-responsive) var(--motion-easing-responsive);
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--color-background-button-normal-hover);
   border-color: var(--color-border-button-normal-hover);
-  color: var(--color-text-button-normal-hover);
+  color: var(--color-text-button-normal-default);
 }
 
 .btn:disabled {
   box-shadow: none;
-  background: var(--color-background-button-normal-disabled);
   border-color: var(--color-border-button-normal-disabled);
   color: var(--color-text-button-normal-disabled);
   cursor: default;
 }
 
+/* The one that saves or sends: a Stone fill, and 48 tall with the button beside it. */
 .primary {
+  min-height: var(--size-vertical-input);
+  padding: 0 28px;
   box-shadow: none;
   background: var(--color-background-button-primary-default);
   border-color: var(--color-border-button-primary-default);
@@ -121,44 +215,81 @@
   color: var(--color-text-button-primary-disabled);
 }
 
+.row:has(> .primary) .btn {
+  min-height: var(--size-vertical-input);
+}
+
+/* A row's own actions, though not a form's opened inside it. */
+.table .btn:not(form *) {
+  min-height: 36px;
+  padding: 0 var(--space-button-horizontal);
+  backdrop-filter: none; /* nothing behind a table to blur */
+}
+
 .btnLink {
-  height: var(--size-vertical-input);
+  min-height: var(--size-vertical-button);
   padding: 0 var(--space-button-horizontal);
   border: 0;
   border-radius: var(--border-radius-button);
+  corner-shape: round;
   background: transparent;
   color: var(--color-text-button-normal-default);
-  font: inherit;
-  font-family: var(--font-family-heading);
-  font-weight: var(--font-weight-button);
+  font: var(--font-weight-button) 15px/1.2 var(--font-family-heading);
   cursor: pointer;
 }
 
-.btnLink:hover {
+.btnLink:hover:not(:disabled) {
   background: var(--color-background-button-link-hover);
+}
+
+.btnLink:disabled {
+  color: var(--color-text-interactive-disabled);
+  cursor: default;
 }
 
 .input {
   height: var(--size-vertical-input);
-  width: 240px;
+  width: 320px;
+  max-width: 100%;
   padding: 0 var(--space-field-horizontal);
   border: var(--border-width-field) solid var(--color-border-input-default);
   border-radius: var(--border-radius-input);
+  corner-shape: round;
   background: var(--color-background-input-default);
+  box-shadow: var(--orbit-glass-highlight);
+  backdrop-filter: blur(20px) saturate(140%);
   color: var(--color-text-form-default);
   font: inherit;
+  font-size: 16px;
+  font-weight: 400; /* not its label's */
 }
 
-/* A field of several lines can't be a pill: its corner nests around its padding. */
+/* A field of several lines can't be a pill. */
 textarea.input {
   height: auto;
-  padding-block: var(--space-xs);
-  border-radius: calc((var(--orbit-radius) + var(--space-xs)) * var(--squircle));
+  padding-block: 14px;
+  border-radius: 24px;
+  line-height: 1.5;
+}
+
+/* No specificity, so a page's own height for a longer text wins. */
+:where(textarea.input) {
+  min-height: 104px;
+}
+
+/* The browser's own arrow sits against the pill's curve, so it's drawn here, inside the padding. */
+select.input {
+  padding-right: 44px;
+  appearance: none;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 25px) 50% / 5px 5px no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - 20px) 50% / 5px 5px no-repeat,
+    var(--color-background-input-default);
 }
 
 .input::placeholder {
   color: var(--color-text-input-placeholder);
-  font-style: italic;
+  opacity: 1;
 }
 
 .input:focus {
@@ -168,24 +299,48 @@ textarea.input {
 }
 
 .input:disabled {
+  box-shadow: none;
   background: var(--color-background-input-disabled);
   border-color: var(--color-border-input-disabled);
   color: var(--color-text-input-disabled);
 }
 
+/* A status: a dot and the word, never the colour alone. On: a Lilac dot. Waiting: a Lilac ring. Bad: red. Off: grey. */
 .status {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-xxs);
+  gap: var(--space-xs);
+  white-space: nowrap;
 }
 
 .dot {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  corner-shape: round;
   background: currentColor;
 }
 
+.dot.success {
+  background: var(--orbit-accent);
+}
+
+.dot.info,
+.dot.warning {
+  border: 1.5px solid var(--orbit-accent);
+  background: none;
+}
+
+.dot.error {
+  background: var(--orbit-love);
+}
+
+.dot.neutral {
+  background: rgb(var(--orbit-stone-rgb) / 0.36);
+}
+
+/* The tinted pill of the Design tokens page's palette; a status is .status. */
 .badge {
   padding: 0 var(--space-xs);
   border-radius: var(--border-radius-badge);
@@ -194,32 +349,40 @@ textarea.input {
   font-weight: var(--font-weight-bold);
 }
 
+/* A plain table: lines between rows, no fill and no hover. */
 .table {
-  width: calc(100% + 2 * var(--space-container-horizontal));
-  margin-inline: calc(-1 * var(--space-container-horizontal));
+  width: 100%;
   border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.4;
   text-align: left;
+}
+
+/* A wide list keeps its columns readable and scrolls sideways in its section; a short one fits a phone. */
+.table:has(th:nth-child(5)) {
+  min-width: 720px;
 }
 
 .table th,
 .table td {
-  padding: var(--space-table-cell-vertical) var(--space-table-horizontal);
+  padding: var(--space-table-cell-vertical) var(--space-table-horizontal) var(--space-table-cell-vertical) 0;
   border-bottom: var(--border-divider-section-width) solid var(--color-border-divider-secondary);
 }
 
-.table th {
-  background: var(--color-background-table-header);
-  color: var(--color-text-column-header);
-  font-weight: var(--font-weight-bold);
+.table thead th {
+  padding: 0 var(--space-table-horizontal) var(--space-s) 0;
   border-bottom-color: var(--color-border-divider-default);
+  color: var(--color-text-column-header);
+  font-size: 13px;
+  font-weight: var(--font-weight-bold);
 }
 
-.table tbody tr:hover td {
-  background: var(--color-background-cell-shaded);
+.table tbody tr:last-child > * {
+  border-bottom: 0;
 }
 
 /* A column of amounts, header and cells: on the right, so tabular figures line up on the ones. */
-.amount {
+.table .amount {
   text-align: right;
 }
 
@@ -248,31 +411,6 @@ textarea.input {
   border-bottom: var(--border-divider-section-width) solid var(--color-border-divider-secondary);
 }
 
-.success {
-  background: var(--color-background-status-indicator-success);
-  color: var(--color-text-status-success);
-}
-
-.info {
-  background: var(--color-background-status-indicator-info);
-  color: var(--color-text-status-info);
-}
-
-.warning {
-  background: var(--color-background-status-indicator-warning);
-  color: var(--color-text-status-warning);
-}
-
-.error {
-  background: var(--color-background-status-indicator-error);
-  color: var(--color-text-status-error);
-}
-
-.neutral {
-  background: var(--color-background-status-indicator-neutral);
-  color: var(--color-text-status-inactive);
-}
-
 .alert {
   padding: var(--space-xs) var(--space-s);
   border: var(--border-width-field) solid var(--color-border-status-error);
@@ -288,30 +426,91 @@ textarea.input {
   background: none;
 }
 
+/* Three columns, fewer where one would be under 200. */
 .pairs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: var(--space-m) var(--space-xl);
+  grid-template-columns: repeat(auto-fill, minmax(max(min(200px, 100%), (100% - 64px) / 3), 1fr));
+  gap: 28px var(--space-xxl);
 }
 
-.pairs dt {
-  color: var(--color-text-form-label);
-  font-weight: var(--font-weight-display-label);
+/* The value on top, though its label comes first in the page, so a screen reader hears the label first. */
+.pairs > div,
+.fact {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xxs);
+  min-width: 0;
 }
 
-.pairs dd {
+.pairs > div {
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.pairs dt,
+.factLabel {
+  color: var(--color-text-body-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.pairs dd,
+.factValue {
+  color: var(--color-text-heading-default);
+  font: 700 17px/1.3 var(--font-family-num);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 600px) {
+.factValue {
+  font-size: 20px;
+}
+
+/* Long text: the full width, to be read and not scanned. */
+.pairs > .long {
+  grid-column: 1 / -1;
+}
+
+.pairs > .long dd {
+  font: 400 16px/1.55 var(--font-family-base);
+}
+
+@media (max-width: 688px) {
+  .h1 {
+    font-size: 32px;
+  }
+
+  .sub {
+    font-size: 16px;
+  }
+
+  .back {
+    width: 44px;
+    height: 44px;
+  }
+
+  .containerHeader,
+  .side > .containerHeader {
+    font-size: 24px;
+  }
+
+  .side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .input {
     width: 100%;
   }
+
+  .tabs {
+    gap: var(--space-l);
+  }
 }
 
-/* A table's pages, under it on the right as AWS has them. */
+/* A table's pages, under it: Previous, where you are, Next. */
 .pager {
-  justify-content: flex-end;
+  justify-content: space-between;
+  margin-top: var(--space-xs);
 }
 
 /* The name "hq", lower case as on the HQ app splash, in Sacramento (layout.tsx), drawn as web's explore.module.css draws it: one thin weight, so a
@@ -325,16 +524,14 @@ textarea.input {
   -webkit-text-stroke: 0.8px currentColor;
 }
 
-/* Tabs as the board's Age / Gender switch (dashboard.module.css .switch): pills in a pill, the current one lit. */
+/* Tabs: a section's own pages, the current one underlined in Lilac. */
 .tabs {
   display: flex;
-  align-self: flex-start;
   max-width: 100%;
-  gap: 2px;
-  padding: 3px;
+  min-height: 44px;
+  gap: 28px;
   overflow-x: auto;
-  border: var(--border-divider-section-width) solid var(--orbit-border);
-  border-radius: var(--orbit-radius-pill);
+  scrollbar-width: none;
 }
 
 .tab {
@@ -342,26 +539,25 @@ textarea.input {
   flex: none;
   align-items: center;
   gap: var(--space-xs);
-  padding: 6px 14px;
-  border-radius: var(--orbit-radius-pill);
-  color: var(--orbit-text-2);
-  font-family: var(--font-family-heading);
-  font-weight: var(--font-weight-button);
+  min-height: 44px;
+  color: var(--color-text-body-secondary);
+  font-size: 15px;
+  font-weight: var(--font-weight-bold);
   text-decoration: none;
   white-space: nowrap;
 }
 
 a.tab:hover {
-  background: rgb(var(--orbit-stone-rgb) / 0.06);
-  color: var(--orbit-text);
+  color: var(--color-text-heading-default);
 }
 
 .tab[aria-current="page"] {
-  background: rgb(var(--orbit-stone-rgb) / 0.12);
-  color: var(--orbit-text);
+  color: var(--color-text-heading-default);
+  text-decoration: underline 2px var(--orbit-accent);
+  text-underline-offset: 10px;
 }
 
-/* Inside the pill: the strip scrolls sideways, so it clips anything drawn outside it. */
+/* Inside its box: the strip scrolls sideways, so it clips anything drawn outside it. */
 .tab:focus-visible {
   outline-offset: -2px;
 }

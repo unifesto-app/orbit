@@ -33,7 +33,7 @@ export const STATUS_TONES: Record<PaymentStatus, "success" | "info" | "warning" 
   created: "neutral",
   paid: "success",
   refundPending: "warning",
-  refunded: "info",
+  refunded: "success",
   expired: "neutral",
   failed: "error",
 };
