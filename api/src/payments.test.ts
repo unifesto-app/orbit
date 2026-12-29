@@ -7,7 +7,7 @@ import { feeTerms, HOST_AGREEMENT, MySlot, type SlotTicket, PHONE_HEADER } from 
 import { runDeletions } from "./auth/deletion.ts";
 import { keyed } from "./http.ts";
 import { testApp } from "./testkit.ts";
-import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refundRequests, refunds, sessions, signatures, staffGrants, stationClaims, stations, teamRoles, users } from "./db/schema.ts";
+import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refundRequests, refunds, sessions, signatures, staffGrants, stationClaims, stations, teamRoles, ticketTypes, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
 import { askable, askPayout, cancelCharge, earningsOf, holdOf, moneyRoutes, spread, venueEarningsOf } from "./payments/galaxy.ts";
 import { paymentsRoutes, pollPayments, sendRefund } from "./payments/routes.ts";
@@ -476,6 +476,92 @@ test("pay again for other seats: the old order expires and a new one is made", a
   assert.equal((await paymentOf(one.orderId)).status, "paid");
 });
 
+// Another ticket type on the same event, straight in the table: a published event's own route isn't what's tested here.
+const vipOf = async (e: E): Promise<E> => {
+  const [row] = await t.db.select().from(ticketTypes).where(eq(ticketTypes.id, e.tier));
+  const [vip] = await t.db.insert(ticketTypes).values({ ...row!, id: randomUUID(), name: "VIP" }).returning({ id: ticketTypes.id });
+  return { ...e, tier: vip!.id };
+};
+
+test("API39: another type or count is refused while the last order may still be paid; a failed or untried one isn't in the way", async () => {
+  const a = await join();
+  const e = await publish(a, { perPersonLimit: 5 });
+  const vip = await vipOf(e);
+  for (const [what, to, count] of [["type", vip, 1], ["count", e, 2]] as const) {
+    const b = await join();
+    const o = (await pay(b, e)).body;
+    const upi = capture(o.orderId, o.amountPaise, "created");
+    const rows = () => t.db.select().from(payments).where(eq(payments.userId, b.me.id));
+    const before = await rows();
+    for (const status of ["created", "authorized", "captured"]) {
+      rzState.captured.set(o.orderId, [{ ...upi, id: "pay_declined", status: "failed" }, { ...upi, status }]);
+      const no = await pay(b, to, count);
+      assert.deepEqual([no.status, no.body.error], [409, "payOpen"], `${what} ${status}`);
+    }
+    // Razorpay not answering isn't guessed at.
+    rzState.ordersDown = true;
+    const down = await pay(b, to, count);
+    rzState.ordersDown = false;
+    assert.deepEqual([down.status, down.body.error], [502, "paymentsDown"], what);
+    assert.deepEqual(await rows(), before, what); // no order made, and the first as it was
+    // Back to the first pick, its own request open: its order, and Razorpay isn't asked.
+    rzState.captured.set(o.orderId, [upi]);
+    const calls = rzState.calls.length;
+    const same = await pay(b, e);
+    assert.deepEqual([same.status, same.body.orderId, same.body.already], [200, o.orderId, true], what);
+    assert.equal(rzState.calls.length, calls);
+    // The request ran out: the new pick gets its order.
+    rzState.captured.set(o.orderId, [{ ...upi, status: "failed" }]);
+    assert.equal((await pay(b, to, count)).status, 201, what);
+    // And with nothing tried on the first.
+    const c = await join();
+    await pay(c, e);
+    assert.equal((await pay(c, to, count)).status, 201, what);
+  }
+});
+
+test("API39: a type's own open order isn't given back, or its names changed, while another type's may be paid", async () => {
+  const a = await join(), b = await join();
+  const e = await publish(a);
+  const vip = await vipOf(e);
+  const first = (await pay(b, e)).body;
+  const second = (await pay(b, vip)).body;
+  await t.db.update(payments).set({ names: ["Asha"] }).where(eq(payments.razorpayOrderId, first.orderId)); // so giving it back would write
+  const before = await paymentOf(first.orderId);
+  capture(second.orderId, second.amountPaise, "created");
+  assert.equal((await pay(b, e)).body.error, "payOpen");
+  assert.deepEqual(await paymentOf(first.orderId), before);
+  assert.equal((await pay(b, vip)).body.orderId, second.orderId);
+});
+
+test("API39: only this event's orders from the last hour count, nobody else's; ten asks a minute", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const e = await publish(a), other = await publish(a);
+  const vip = await vipOf(e);
+  const o = (await pay(b, e)).body;
+  capture(o.orderId, o.amountPaise, "created");
+  // Someone else, and the same person at another event: Razorpay only makes the order.
+  for (const [u, to] of [[c, e], [b, other]] as const) {
+    const calls = rzState.calls.length;
+    assert.equal((await pay(u, to)).status, 201);
+    assert.deepEqual(rzState.calls.slice(calls), ["POST /orders"]);
+  }
+  const made = (ms: number) => t.db.update(payments).set({ createdAt: new Date(t.now() - ms) }).where(eq(payments.razorpayOrderId, o.orderId));
+  // Failed or expired here, it counts too.
+  for (const status of ["failed", "expired"] as const) {
+    await t.db.update(payments).set({ status }).where(eq(payments.razorpayOrderId, o.orderId));
+    assert.equal((await pay(b, vip)).body.error, "payOpen", status);
+  }
+  await made(59 * MIN);
+  for (let i = 0; i < 8; i++) assert.equal((await pay(b, vip)).status, 409);
+  const many = await pay(b, vip);
+  assert.deepEqual([many.status, many.body.error], [429, "tooMany"]);
+  await made(61 * MIN);
+  const calls = rzState.calls.length;
+  assert.equal((await pay(b, vip)).status, 201); // not asked about, so not counted either
+  assert.deepEqual(rzState.calls.slice(calls), ["POST /orders"]);
+});
+
 test("verify gives no ticket until Razorpay says captured, on this order, in full", async () => {
   const a = await join(), b = await join();
   const e = await publish(a);
@@ -942,7 +1028,8 @@ test("GET /payments/:orderId: Razorpay down is a 502; any open attempt is pendin
   const open = capture(o.orderId, o.amountPaise, "created");
   assert.deepEqual((await status()).body, { status: "pending", bookingId: null });
   // A declined card before it: the UPI request can still be approved, so still pending, also once the card's webhook has
-  // marked the order failed. Paying again is never blocked: the same order while it's open, a new one once it's failed.
+  // marked the order failed. Paying again gives the same order while it's open; once it's failed, a new one waits for the
+  // request (API39).
   const card = { ...open, id: "pay_declined", status: "failed" };
   rzState.captured.set(o.orderId, [card, open]);
   assert.deepEqual((await status()).body, { status: "pending", bookingId: null });
@@ -955,12 +1042,13 @@ test("GET /payments/:orderId: Razorpay down is a 502; any open attempt is pendin
   assert.equal(await hook("payment.failed", { payment: { entity: card } }), 200);
   assert.equal((await paymentOf(o.orderId)).status, "failed");
   assert.deepEqual((await status()).body, { status: "pending", bookingId: null });
-  const anew = await pay(b, e);
-  assert.equal(anew.status, 201);
-  assert.notEqual(anew.body.orderId, o.orderId);
+  assert.equal((await pay(b, e)).body.error, "payOpen");
   // Razorpay gives up on the UPI request too: nothing was taken.
   rzState.captured.set(o.orderId, [card, { ...open, status: "failed" }]);
   assert.deepEqual((await status()).body, { status: "failed", bookingId: null });
+  const anew = await pay(b, e);
+  assert.equal(anew.status, 201);
+  assert.notEqual(anew.body.orderId, o.orderId);
   // The order expired, then the money landed late: a seat, whatever else is still open.
   await t.db.update(payments).set({ status: "expired" }).where(eq(payments.razorpayOrderId, o.orderId));
   rzState.captured.set(o.orderId, [{ ...open, id: "pay_other" }, { ...open, status: "captured" }]);

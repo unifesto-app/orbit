@@ -1,6 +1,6 @@
 # API39: changing your tickets can't charge you twice
 
-Status: **waiting for the owner**, 30 Dec 2026. No feature code yet.
+Status: **built**, 30 Dec 2026, not merged or deployed.
 
 ## What happens today
 
