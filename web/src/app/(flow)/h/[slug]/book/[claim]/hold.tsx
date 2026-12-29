@@ -134,7 +134,8 @@ export function Hold({ host, where, me, station, drawn }: Props) {
       else if (why === "tap" || r.no || stateOf(r.slot) !== stateOf(at.current.slot) || !isClear(r.money)) setSay(null);
       return draw(r, sent);
     }
-    if (r && "out" in r && why !== "show" && mine.current?.paid) {
+    // Never over a booking: someone signed out sees no ticket.
+    if (r && "out" in r && why !== "show" && mine.current?.paid && !isClear(money)) {
       setSay(null);
       setFailed(false);
       return setMoney("signedOut");
@@ -244,6 +245,7 @@ export function Hold({ host, where, me, station, drawn }: Props) {
     } else if (r && "out" in r) out();
     else if (r && "gone" in r) router.refresh();
     else {
+      if (r) mine.current = mineAfter(mine.current, r);
       setMoney(r ? r.money : paid ? "confirming" : "unknown");
       setOn(orderId);
       setUnsure((u) => u && "down"); // back again before this answered, and whose page it is still isn't known

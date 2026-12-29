@@ -372,7 +372,7 @@ test("the order a page paid on is followed until it's clear, and as unpaid once 
 
 test("booked on another order while this page's is on its way: followed till it's back", async () => {
   const mine = { orderId: "order_2", paid: true };
-  for (const p of [says("confirming"), says("created"), says("expired"), no(502, "paymentsDown")]) {
+  for (const p of [says("confirming"), says("created"), says("expired"), no(502, "paymentsDown"), null]) {
     const r = await look(api({ slots: [booked], status: [p] }).call, HOST, CLAIM, mine);
     assert.ok(r && "slot" in r && r.money === "clear" && r.on === "order_2" && r.back === undefined);
   }
@@ -399,6 +399,10 @@ test("a signature that doesn't match: where the order stands decides, not that",
   };
   const good = await paidFor(api({ slots: [withOrder], verify: says("confirming"), status: [says("created")] }).call, HOST, CLAIM, "order_1", PAID);
   assert.ok(good && "slot" in good && good.said === true);
+  // The same when the hold can't be read, or the session has ended
+  const lost = { verify: no(400, "badSignature") };
+  assert.deepEqual(await paidFor(api({ ...lost, slots: [no(0, "offline")] }).call, HOST, CLAIM, "order_1", PAID), { money: "unknown", on: "order_1", said: false });
+  assert.deepEqual(await paidFor(api({ ...lost, slots: [null] }).call, HOST, CLAIM, "order_1", PAID), { money: "signedOut", on: "order_1", said: false });
   assert.deepEqual(await at(says("confirming")), ["confirming", undefined, false]);
   assert.deepEqual(await at(no(502, "paymentsDown")), ["unknown", undefined, false]);
   assert.deepEqual(await at(says("created")), ["clear", "Payment not completed", true]);
@@ -420,7 +424,7 @@ test("checkout closed: not completed, failed, still open, or not known", async (
 });
 
 test("signed out: after paying it's said, whenever it happens, else off to sign in", async () => {
-  const said = { money: "signedOut" };
+  const said = { money: "signedOut", on: "order_1", said: true };
   const out = api({ slots: [null], status: [null], verify: null });
   assert.deepEqual(await paidFor(out.call, HOST, CLAIM, "order_1", PAID), said);
   assert.deepEqual(await paidFor(api({ slots: [null], verify: says("paid") }).call, HOST, CLAIM, "order_1", PAID), said); // verified, then the session ended

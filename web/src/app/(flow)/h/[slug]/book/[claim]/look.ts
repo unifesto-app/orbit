@@ -43,7 +43,7 @@ export async function look(call: Call, hostId: string, claim: string, mine?: Min
   // again next time.
   if (slot.status !== "held") {
     const p = mine ? await statusOf(call, mine.orderId) : "bad";
-    const m = p && p !== "bad" ? moneyOf(p, !!mine?.paid) : "clear";
+    const m = !p ? "unknown" : p === "bad" ? "clear" : moneyOf(p, !!mine?.paid);
     return { slot, money: "clear", back: backOf(p), on: m === "settled" || isClear(m) ? undefined : mine!.orderId };
   }
 
@@ -93,21 +93,25 @@ export async function look(call: Call, hostId: string, claim: string, mine?: Min
   return { slot: { ...slot, order: { orderId: o.data.orderId, amountPaise: o.data.amountPaise } }, money, order: o.data, tried: says };
 }
 
+/** No slot to show with it: signed out after paying, or the hold can't be read and checkout's word didn't check out. */
+export type Unread = { money: "signedOut" | "unknown"; on: string; said: boolean };
+
 /** What came of checkout on an order: it said paid (`paid`, whose signature the API checks), or it closed. Then where it
  * all stands. Signed out after paying is no answer about the money, so that's said, and never sent straight off to sign
  * in. */
-export async function paidFor(call: Call, hostId: string, claim: string, orderId: string, paid: Paid | null): Promise<Look | { money: "signedOut" } | Out> {
+export async function paidFor(call: Call, hostId: string, claim: string, orderId: string, paid: Paid | null): Promise<Look | Unread | Out> {
   if (!isId(hostId) || !isId(claim)) return { gone: true };
   let said = false;
   if (paid) {
     const p = await verifyPaid(call, orderId, paid);
-    if (!p) return { money: "signedOut" };
+    if (!p) return { money: "signedOut", on: orderId, said: true };
     // A signature that doesn't match says nothing about the money: where the order stands does.
     said = p === "bad" || p.ok || p.error.error !== "badSignature";
   }
   const r = await look(call, hostId, claim, { orderId, paid: said });
-  if (!paid || !r) return r;
-  return "out" in r ? { money: "signedOut" } : "slot" in r ? { ...r, said } : r;
+  if (!paid) return r;
+  if (!r) return said ? null : { money: "unknown", on: orderId, said };
+  return "out" in r ? { money: "signedOut", on: orderId, said } : "slot" in r ? { ...r, said } : r;
 }
 
 /** Lets a live hold go. One that's over already is gone just the same. `stale`: money may be on its way for it, or it's
