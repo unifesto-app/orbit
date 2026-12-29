@@ -700,6 +700,9 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   ): Promise<Response | T> => {
     const hostId = got.event.hostId;
     const out = await db.transaction(async (tx) => {
+      // A row naming who made it (a coupon's createdBy) takes this on them anyway. Taken here, before the event: their own
+      // booking or pay holds them (mine) as it waits for the event.
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, c.var.user.id)).for("key share");
       const [host] = await tx.select().from(hosts).where(eq(hosts.id, hostId)).for("share");
       if (!(await eventAs(tx, got.event.id, c.var.user.id, now(), who))) return "gone" as const;
       if (!changeable(host!)) return "closed" as const;

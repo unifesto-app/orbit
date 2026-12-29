@@ -262,6 +262,35 @@ test("a change-refund and an order by the same person at once: neither deadlocks
   }
 });
 
+test("an Admin makes a coupon while paying at the same event: neither deadlocks", async () => {
+  const e = await publish();
+  for (let round = 0; round < 240; round++) {
+    const [made, paid] = await Promise.all([
+      as(e.host)("POST", `/events/${e.id}/coupons`, { code: `CODE${round}`, percent: 20 }),
+      (async () => {
+        for (let i = 0; i < round % 60; i++) await new Promise((r) => setImmediate(r)); // so each step of one meets each of the other
+        return full(e.host, e, 1 + (round % 3));
+      })(),
+    ]);
+    assert.ok(made.status === 201 && paid.status < 500, `round ${round}: ${made.status} ${paid.status}`);
+    assert.equal((await as(e.host)("DELETE", `/events/${e.id}/coupons/${made.body.id}`)).status, 204);
+  }
+});
+
+test("the host's fee plan changes between two taps for the same price: 409, never an order on terms it wasn't checked on", async () => {
+  const e = await publish();
+  await t.db.update(hosts).set({ feePlan: "5+0", feeIncluded: true }).where(eq(hosts.id, e.hostId));
+  const a = await join();
+  let twin: { body: PayOrder } | undefined;
+  rzState.ordering = async () => {
+    await t.db.update(hosts).set({ feePlan: "3+2" }).where(eq(hosts.id, e.hostId));
+    twin = await full(a, e);
+  };
+  assert.deepEqual(no(await full(a, e)).slice(0, 2), [409, "changed"]);
+  const next = await full(a, e);
+  assert.deepEqual([next.status, next.body.orderId, next.body.amountPaise], [200, twin!.body.orderId, 39_900]);
+});
+
 test("the host changes or deletes an unused code while the order is being made: no order at the old price", async () => {
   const e = await publish();
   const k = await coupon(e);

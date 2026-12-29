@@ -417,7 +417,8 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     const theirs = async () => {
       const open = await openOf(db, checked.tier.id);
       if (!open) return null;
-      const same = open.couponId === (coupon?.id ?? null) && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise;
+      const same = open.couponId === (coupon?.id ?? null) && open.couponOffPaise === checked.offPaise && open.quantity === terms.quantity
+        && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded;
       return same ? c.json(orderOf(open, rz.keyId, true, coupon?.code)) : changed();
     };
     const changed = () => fail(c, 409, "changed", "Your order just changed. Try again.");
