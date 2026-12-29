@@ -140,7 +140,7 @@ test("the sums on each plan, frozen on the order, on the reused one, in the host
     await coupon(e);
     const a = await join();
     const o = await order(a, e, 2, " roast20 ");
-    const breakdown: PayOrder["breakdown"] = { pricePaise: 63_840, feePaise: included ? 0 : fee, feeIncluded: included, amountPaise: amount, fullPaise: 79_800, coupon: { code: CODE, offPaise: 15_960 } };
+    const breakdown: PayOrder["breakdown"] = { pricePaise: 63_840, feePaise: included ? 0 : fee, feeIncluded: included, amountPaise: amount, fullPaise: 79_800, coupon: { code: CODE, offPaise: 15_960, percent: 20 } };
     assert.deepEqual([o.status, o.body.already, o.body.breakdown], [201, false, breakdown]);
     const again = await order(a, e, 2);
     assert.deepEqual([again.status, again.body.orderId, again.body.already, again.body.breakdown], [200, o.body.orderId, true, breakdown]);
@@ -166,7 +166,7 @@ test("an amount off stops at ₹1", async () => {
   const e = await publish(15_000);
   await coupon(e, { offPaise: 14_900 });
   const o = (await order(await join(), e)).body;
-  assert.deepEqual([o.breakdown.pricePaise, o.breakdown.fullPaise, o.breakdown.coupon.offPaise], [100, 15_000, 14_900]);
+  assert.deepEqual([o.breakdown.pricePaise, o.breakdown.fullPaise, o.breakdown.coupon.offPaise, o.breakdown.coupon.percent], [100, 15_000, 14_900, null]);
 });
 
 test("a refused code says why and leaves the open order as it was", async () => {
@@ -421,7 +421,7 @@ test("someone already paying keeps their price when it's stopped; a new price ma
   const o = (await order(a, e)).body;
   await stop(e.host, e.id, k.id);
   const again = await order(a, e);
-  assert.deepEqual([again.body.orderId, again.body.breakdown.coupon], [o.orderId, { code: CODE, offPaise: 7_980 }]);
+  assert.deepEqual([again.body.orderId, again.body.breakdown.coupon], [o.orderId, { code: CODE, offPaise: 7_980, percent: 20 }]);
   assert.equal(no(await order(b, e))[1], "couponEnded");
   assert.equal((await start(e.host, e.id, k.id)).body.stopped, false);
   assert.equal((await as(e.host)("PATCH", `/events/${e.id}/tickets/${e.tier}`, { pricePaise: 50_000 })).status, 200);
@@ -617,7 +617,7 @@ test("free by a code: /pay says so with the sums and writes nothing, /book books
     const was = (await full(a, e, 2)).body;
     const orders = rzState.orders;
     const r = await order(a, e, 2, "guest");
-    assert.deepEqual([r.status, r.body], [200, { free: true, breakdown: { pricePaise: 0, feePaise: 0, feeIncluded: included, amountPaise: 0, fullPaise: 79_800, coupon: { code: GUEST, offPaise: 79_800 } } }]);
+    assert.deepEqual([r.status, r.body], [200, { free: true, breakdown: { pricePaise: 0, feePaise: 0, feeIncluded: included, amountPaise: 0, fullPaise: 79_800, coupon: { code: GUEST, offPaise: 79_800, percent: k.percent ?? null } } }]);
     assert.deepEqual([rzState.orders, (await ordered(was.orderId)).status, await mineOf(a), (await only(e)).used], [orders, "created", [], 0]);
 
     const tk = await book(a, e, 2, "guest");

@@ -59,13 +59,13 @@ export const PayRequest = NewBooking.and(z.object({ coupon: Line(1, 100).optiona
 export const BookRequest = PayRequest;
 // What the app hands Razorpay's checkout, and the lines it shows. `feePaise` is the fee on top (0 when included).
 // With a coupon (EVENT19), and only then: `fullPaise`, the tickets before it, and what it takes off them all, so
-// fullPaise − coupon.offPaise = pricePaise.
+// fullPaise − coupon.offPaise = pricePaise. `percent`: as the host set it ("20% off"), null for an amount off each ticket.
 export type PayOrder = {
   orderId: string;
   amountPaise: number;
   keyId: string;
   already: boolean; // true: "You're already paying for this ticket" (the same order again)
-  breakdown: { pricePaise: number; feePaise: number; feeIncluded: boolean; amountPaise: number; fullPaise?: number; coupon?: { code: string; offPaise: number } };
+  breakdown: { pricePaise: number; feePaise: number; feeIncluded: boolean; amountPaise: number; fullPaise?: number; coupon?: { code: string; offPaise: number; percent: number | null } };
 };
 /** Told from a PayOrder by `free`. The breakdown is an order's, with 0 for the price, the fee and the total. */
 export type FreeByCoupon = { free: true; breakdown: PayOrder["breakdown"] };
