@@ -213,6 +213,11 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     coded.current = false;
     box.current?.querySelector<HTMLElement>("input, button")?.focus();
   }, [busy]);
+  // Why a code came off can be off screen, or under a phone's bar, when Review opens.
+  const whyCode = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (codeSaid) whyCode.current?.scrollIntoView({ block: "nearest" });
+  }, [codeSaid]);
   // Who's booking: on Review, or under the tickets on one page.
   const who = (
     <li className={s.fact}>
@@ -385,7 +390,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
           {said(s.said)}
           {/* About the code, drawn under its field; here whatever the step, so it stays the same live region. */}
           {!one && (
-            <p id="code-said" role="status" className={s.codeSaid}>
+            <p ref={whyCode} id="code-said" role="status" className={s.codeSaid}>
               {codeSaid && <Figures text={codeSaid} />}
             </p>
           )}

@@ -297,6 +297,7 @@ button.step:disabled {
 
 .codeSaid {
   order: -1;
+  scroll-margin-bottom: 112px; /* clear of a phone's bar */
   font-size: 14px;
   line-height: 20px;
 }
