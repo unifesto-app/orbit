@@ -3,7 +3,7 @@
 // words, which stays on the sheet with what was typed. A sheet nothing was changed in sends nothing: the event may have
 // been read again under it, and its old value would undo that. The logic is src/launch/editor.ts; the page is app/edit.tsx.
 // Where asks an Orbit venue to hold a draft's hours (EVENT6b) when the typed Venue is one, and says where the ask stands.
-import { ASK_MAX, type AskVenue, CHOICE_MAX, type EventCard, type EventLanguage, type FeePlan, freeLine, type HostCard, LANGUAGES, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, QUESTION_KINDS, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type RefundCutoff, type TeamAct, type TeamCoupon, type TeamEvent, type TeamQuestion, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
+import { ASK_MAX, type AskVenue, CHOICE_MAX, couponBody, type CouponDraft, couponPills, couponSeen, couponView, type EventCard, type EventLanguage, type FeePlan, followDraft, freeLine, type HostCard, LANGUAGES, laterWord, LOCKED_NOW, MAX_EVENT_ACTS, NO_WORDS, type PlaceCard, type PublicSlots, QUESTION_KINDS, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, type RefundCutoff, sameSeen, startAgain, type TeamAct, type TeamCoupon, type TeamEvent, type TeamQuestion, type TicketType, toggleLanguage, type VenueAsk, unitsLine, unitsOf } from '@orbit/contract';
 import { useAmounts } from '@orbit/mobile/amounts';
 import { BROKEN, type Result } from '@orbit/mobile/api';
 import { whole } from '@orbit/mobile/format';
@@ -22,7 +22,7 @@ import { CitySheet } from '../app/request';
 import { rupees, uuid } from '../money';
 import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
-import { codeOf, couponBody, type CouponDraft, couponPills, couponSeen, couponView, followDraft, laterWord, LOCKED_NOW, sameSeen, startAgain, tookOffMath } from './coupons';
+import { codeOf, tookOffMath } from './coupons';
 import { atLabel, clockLabel, cutoffUntil, followRows, type EventTeam, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, teamTicketLine, ticketBody, ticketMath, whenSummary, whereBody, whereRows, whereView } from './editor';
 import { istDate, momentLabel } from './money';
 import { askedWith, KIND_LABELS, MAX_CHOICES, picksTickets, type QuestionChange, questionBody, questionDraft, sheetKeys } from './questions';
