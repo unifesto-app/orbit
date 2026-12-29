@@ -4,7 +4,7 @@ import { asc, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { EventRow, TeamEvent } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { bookings, eventActs, events, eventSeries, follows, hosts, teamRoles, ticketTypes, venueAsks, venues } from "../db/schema.ts";
+import { bookings, eventActs, events, eventSeries, follows, hosts, staffGrants, teamRoles, ticketTypes, venueAsks, venues } from "../db/schema.ts";
 
 // EVENT16: a draft repeats weekly or monthly; publish makes its first 12 dates, each its own event; "Add dates" tops
 // them up; "edit the rest" moves this date and every later one; Discover shows a series' next date only.
@@ -496,4 +496,67 @@ test("an edit of the rest from a date made long alone takes that date's length; 
     assert.equal(p.status, 200, JSON.stringify(p.body));
     assert.notEqual(rest.status, 500, JSON.stringify(rest.body));
   }
+});
+
+test("a date staff unpublished from a series that's out: its repeat can't change or go, and it publishes again as itself only", async () => {
+  const a = await join(), fan = await join(), st = await join();
+  await t.db.insert(staffGrants).values({ userId: st.me.id, roleId: t.roles.hosts, addedBy: st.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  const s = await series(a, 14);
+  await t.db.insert(follows).values({ userId: fan.me.id, hostId: s.hostId });
+  const rule = async () => (await t.db.select().from(eventSeries).where(eq(eventSeries.id, s.seriesId)))[0]!;
+  const was = await datesOf(s.seriesId), ruleWas = await rule();
+  const files = t.media.files.keys().length;
+  const same = async () => {
+    assert.deepEqual((await datesOf(s.seriesId)).map((e) => [e.id, e.seriesIndex, e.startsAt]), was.map((e) => [e.id, e.seriesIndex, e.startsAt]));
+    assert.deepEqual(await rule(), ruleWas);
+    assert.equal(t.media.files.keys().length, files);
+  };
+  // The first date, one between, and the last; then two at once.
+  for (const some of [[was[0]!], [was[5]!], [was[11]!], [was[0]!, was[5]!]]) {
+    for (const e of some) assert.equal((await as(st)("POST", `/galaxy/events/${e.id}/unpublish`, { reason: "Checked with the host" })).status, 200);
+    for (const e of some) {
+      const put = await repeat(a, e.id, { every: "month", count: 3 });
+      assert.deepEqual([put.status, put.body.error], [409, "seriesOut"]);
+      const del = await as(a)("DELETE", `/events/${e.id}/repeat`);
+      assert.deepEqual([del.status, del.body.error], [409, "seriesOut"]);
+      await same();
+    }
+    for (const e of some) {
+      const p = await publish(a, e.id);
+      assert.deepEqual([p.status, p.body.status, p.body.series?.index], [200, "published", e.seriesIndex], JSON.stringify(p.body));
+      await same();
+    }
+  }
+  // Followers hear of date 0 only, as at the first publish.
+  const told = await waitFor(() => t.notices.filter((x) => x.kind === "followedHostEvent" && "userId" in x.to && x.to.userId === fan.me.id), 1);
+  await sleep(100);
+  assert.deepEqual([...new Set(told.map((x) => (x.data as { eventId: string }).eventId))], [was[0]!.id]);
+  assert.equal(t.notices.some((x) => x.kind === "followedHostEvent" && [was[5]!.id, was[11]!.id].includes((x.data as { eventId: string }).eventId)), false);
+  // One moved past the rule's end still goes out: the rule isn't asked again.
+  const last = was[11]!;
+  await t.db.update(eventSeries).set({ count: null, until: last.startsAt }).where(eq(eventSeries.id, s.seriesId));
+  assert.equal((await as(st)("POST", `/galaxy/events/${last.id}/unpublish`, { reason: "Checked with the host" })).status, 200);
+  assert.equal((await publish(a, last.id)).status, 200);
+  assert.equal((await datesOf(s.seriesId)).length, 12);
+});
+
+test("a date staff unpublished: an edit of the rest from it carries on to Add dates, and Cancel the rest leaves it a draft", async () => {
+  const a = await join(), st = await join();
+  await t.db.insert(staffGrants).values({ userId: st.me.id, roleId: t.roles.hosts, addedBy: st.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  const s = await series(a, 14);
+  const was = await datesOf(s.seriesId);
+  assert.equal((await as(st)("POST", `/galaxy/events/${was[5]!.id}/unpublish`, { reason: "Checked with the host" })).status, 200);
+  const moved = await as(a)("PATCH", `/events/${was[5]!.id}/rest`, { startsAt: new Date(was[5]!.startsAt!.getTime() + HOUR).toISOString() });
+  assert.equal(moved.status, 200, JSON.stringify(moved.body));
+  const [ser] = await t.db.select().from(eventSeries).where(eq(eventSeries.id, s.seriesId));
+  assert.deepEqual([ser!.shiftMs, ser!.lengthMs], [HOUR, HOUR]);
+
+  const live = [3, 4, 6, 7, 8, 9, 10, 11].map((k) => was[k]!.id);
+  const seen = await as(a)("GET", `/events/${was[3]!.id}/rest`);
+  assert.deepEqual(seen.body.dates.map((d: { id: string }) => d.id), live);
+  const r = await as(a)("POST", `/events/${was[3]!.id}/cancel-rest`, { reason: "Hall shut", dateIds: live });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual((await datesOf(s.seriesId)).map((e) => e.status), [...Array(3).fill("published"), "cancelled", "cancelled", "draft", ...Array(6).fill("cancelled")]);
+  // From the draft itself there's nothing to cancel.
+  assert.equal((await as(a)("POST", `/events/${was[5]!.id}/cancel-rest`, { reason: "Hall shut" })).body.error, "notNow");
 });

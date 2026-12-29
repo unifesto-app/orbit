@@ -15,7 +15,7 @@ import { hold, slotsOn } from "./actions";
 import { forget, remember, remembered } from "./held.ts";
 import h from "./host.module.css";
 import s from "./venue.module.css";
-import { ahead, MAX_HOURS, noStarts, offWhy, pickedStart, pickOf, pickQuery, type Picks, plural, railDays, type Refusal, settle, startOf, units, UNREACHED, whenLine, withPick } from "./venue.ts";
+import { ahead, GONE, isGone, MAX_HOURS, noStarts, offWhy, overlap, pickedStart, pickOf, pickQuery, type Picks, plural, railDays, type Refusal, settle, startOf, units, UNREACHED, whenLine, withPick } from "./venue.ts";
 
 /** Book a slot: what, which day, a start, how long and how many, then the total. `first`: the day the page was drawn
  * with; another day is read when it's picked. The pick rides in the address. A slot is held here, on the tap of Book slot
@@ -37,7 +37,7 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
     !came ? { station: first.stations[0]!.id, hours: 1, count: 1, start: null } : came.day === first.day ? settle(came.picks, first, drawnAt) : came.picks,
   );
   const [holding, setHolding] = useState(false);
-  const [said, setSaid] = useState<Refusal | null>(null); // why the last tap held nothing
+  const [said, setSaid] = useState<Refusal | null>(null); // why the last tap held nothing, or that the address's time has gone
   const [mine, setMine] = useState<{ claim: string; start: string; left: number } | null>(null); // their live hold here
   // The server's clock on the first render, so it matches; then this one's, so a page left open drops starts gone by.
   const [now, setNow] = useState(drawnAt);
@@ -56,6 +56,7 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
   // `afresh`: a new read whatever's on its way, whose answer is then dropped (it may be from before a hold, or a visit ago).
   const reading = useRef(false);
   const turn = useRef(0);
+  const linked = useRef<ReturnType<typeof pickOf>>(null); // the address's pick, until the read that says if it's still free
   const read = async (next: string, afresh = false) => {
     want.current = next;
     setDay(next);
@@ -74,7 +75,9 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
     if (ok) {
       setSlots(ok);
       setPicks((p) => settle(p, ok, Date.now()));
+      if (linked.current && isGone(linked.current, ok, Date.now())) setSaid(GONE);
     }
+    linked.current = null;
     setFailed(!ok);
     setBusy(false);
     reading.current = false;
@@ -108,8 +111,12 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
     setSaid(null); // from a visit ago: a venue closed then may be open now
     const p = pickOf(new URLSearchParams(location.search));
     const to = p && bookable(p.day) ? p : null;
-    if (to && again) setPicks(to.picks);
-    if (to || again || remembered(slug)) void read(to?.day ?? want.current, true);
+    if (p && again) setPicks((was) => to?.picks ?? { ...was, start: null });
+    // Not a time in the slot they held or booked here: it's Full because of them.
+    const held = remembered(slug);
+    const own = held && pickOf(new URLSearchParams(held.back));
+    linked.current = p && !(own && overlap(own, p)) ? p : null;
+    if (p || again || held) void read(to?.day ?? want.current, true);
     void check();
   });
   const onHide = useEffectEvent(() => {
@@ -144,13 +151,16 @@ export function Booker({ hostId, slug, first, now: drawnAt, share }: { hostId: s
   const change = (to: Partial<Picks>) => {
     if (acting.current) return; // that pick is being held
     setSaid(null);
+    linked.current = null;
     const next = { ...picks, ...to };
-    setPicks({ ...settle(next, slots, now), ...((busy || failed) && { start: next.start }) });
+    const can = settle(next, slots, now);
+    setPicks({ ...can, ...((busy || failed) && can.station === next.station && { start: next.start }) });
   };
 
   const pickDay = (d: string) => {
     if (acting.current || (d === day && !failed)) return;
     setSaid(null);
+    linked.current = null;
     void read(d);
   };
 

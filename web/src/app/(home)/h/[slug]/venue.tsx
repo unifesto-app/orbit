@@ -77,7 +77,8 @@ export async function Venue({ h: host, upcoming }: { h: PublicHost; upcoming: Ev
                   <p className={s.then}>Try again in a minute.</p>
                 </div>
                 <div className={s.acts}>
-                  <a href={`/h/${host.slug}`} className={`button ${s.again}`}>
+                  {/* This same address, with the pick it came with */}
+                  <a href="" className={`button ${s.again}`}>
                     Try again
                   </a>
                   <span className={h.rounds}>{share(h.desk)}</span>
