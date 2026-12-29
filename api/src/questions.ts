@@ -56,7 +56,7 @@ export function editQuestions(was: Question[], sent: EditQuestions, tickets: str
   return [...next, ...was.filter((q) => answered.has(q.id) && !next.some((x) => x.id === q.id)).map((q) => ({ ...q, off: true }))];
 }
 
-/** Questions with their ticked ticket types as `ids` maps them; one it doesn't have is dropped, never "every type". */
+/** Questions (and coupons, EVENT19) with their ticked ticket types as `ids` maps them; one it doesn't have is dropped, never "every type". */
 export const onTickets = <Q extends { tickets: string[] | null }>(questions: Q[], ids: Map<string, string>): Q[] =>
   questions.map((q) => ({ ...q, tickets: q.tickets && q.tickets.flatMap((t) => ids.get(t) ?? []) }));
 

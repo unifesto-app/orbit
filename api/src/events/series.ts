@@ -1,7 +1,7 @@
 import { and, asc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { datesOf, SERIES_AHEAD, type Series } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { eventActs, events, eventSeries, eventSlugs, hosts, teamRoles, ticketTypes } from "../db/schema.ts";
+import { coupons, eventActs, events, eventSeries, eventSlugs, hosts, teamRoles, ticketTypes } from "../db/schema.ts";
 import type { Tx } from "../http.ts";
 import { onTickets } from "../questions.ts";
 import { copyFile, drop, type Media } from "../media.ts";
@@ -94,7 +94,8 @@ export const pictureColumns = (src: Event, p: Pics) => ({
 // The ticket types and acts of `src` onto event `id`, and with `seats` its started event seats (lead and Crew).
 // `shift`: a series date's sale windows move with it; a plain copy (null) has none, as they're dates.
 // The questions asked at booking (EVENT18) come too, with their ids, ticked for the copy's own tickets; ones the host
-// stopped asking stay behind. Acts only whose host is public and live, as setActs asks of a new one. Answers the act hosts copied, and the questions.
+// stopped asking stay behind. A series date takes the coupons (EVENT19) the same way, each with its own uses and its end
+// moved; a plain copy takes none, as their codes are out there. Acts only whose host is public and live, as setActs asks of a new one. Answers the act hosts copied, and the questions.
 export async function copyInto(tx: Tx, src: Event, id: string, o: { shift: number | null; seats: boolean; userId: string; when: Date }) {
   const by = (d: Date | null) => (d && o.shift !== null ? new Date(d.getTime() + o.shift) : null);
   const tiers = await tx.select().from(ticketTypes).where(eq(ticketTypes.eventId, src.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
@@ -105,6 +106,10 @@ export async function copyInto(tx: Tx, src: Event, id: string, o: { shift: numbe
   })));
   const questions = onTickets(src.questions.filter((q) => !q.off), ids);
   if (questions.length) await tx.update(events).set({ questions }).where(eq(events.id, id));
+  const codes = o.shift === null ? [] : onTickets(await tx.select().from(coupons).where(and(eq(coupons.eventId, src.id), isNull(coupons.stoppedAt))), ids);
+  if (codes.length) await tx.insert(coupons).values(codes.map((k) => ({
+    eventId: id, code: k.code, percent: k.percent, offPaise: k.offPaise, uses: k.uses, endsAt: by(k.endsAt), tickets: k.tickets, createdBy: o.userId, createdAt: o.when, updatedAt: o.when,
+  })));
   const acts = await tx
     .select({ hostId: eventActs.hostId })
     .from(eventActs)

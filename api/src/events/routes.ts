@@ -4,12 +4,13 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  AskVenue, CancelEvent, CancelRest, datesOf, EditEvent, EditRest, EditTicketType, type EventRow, hiddenFrom, type HostEvents, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type Question, type RestPreview,
-  Repeat, type Series, SetEventActs, type TeamEvent, type TicketType, type WideSaved,
+  AskVenue, CancelEvent, CancelRest, datesOf, EditCoupon, EditEvent, EditRest, EditTicketType, type EventRow, hiddenFrom, type HostEvents, MAX_COUPONS, NewCoupon, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type Question, type RestPreview,
+  Repeat, type Series, SetEventActs, StopCoupon, type TeamEvent, type TicketType, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
+import { bookings, coupons, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
+import { type Coupon, dropTicket, toTeamCoupons } from "../coupons.ts";
 import { fail, invalid, isUuid, type Notify, parse, pgCode, signedIn, taken, type Env, unlinked } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey } from "../media.ts";
 import { startNoticeJobs } from "../notifications.ts";
@@ -26,14 +27,14 @@ import { savedCount } from "../saves.ts";
 import { HOUR } from "../slots/rules.ts";
 import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type Asked, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
-import { notAllowed } from "../words.ts";
+import { notAllowed, objectionable } from "../words.ts";
 import { addDates, anchorOf, copyInto, copyPictures, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, sameTickets, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
 import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, stillAt, timesRule, visibilityRule } from "./rules.ts";
 
 // Events a host's team makes and edits: drafts, the host's list, and the team's read (Orbit flows: Hosts and Discover).
 // Publishing, cancelling (H5.3), ticket types (H5.4) and the poster come with Discover slice 1.
 
-type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; media?: Media; razorpay?: Razorpay; refundCutoff?: boolean; questions?: boolean };
+type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; media?: Media; razorpay?: Razorpay; refundCutoff?: boolean; questions?: boolean; coupons?: boolean };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Event = typeof events.$inferSelect;
 type HostVisibility = typeof hosts.$inferSelect["visibility"];
@@ -303,7 +304,7 @@ export function tellChanged(db: Db, notify: Notify, e: Event, was: Date | null, 
   });
 }
 
-export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Date.now, refundCutoff, questions }: Deps) {
+export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Date.now, refundCutoff, questions, coupons: couponsOn }: Deps) {
   const app = new Hono<Env>();
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
@@ -312,6 +313,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
   const teamEvent = (e: Event, host: HostVisibility, saved?: number | null, asked?: Asked | null, series?: Series | null, locked?: Locked): TeamEvent => ({
     ...toTeamEvent(e, host, saved, asked, series), ...(refundCutoff && { refundCutoffHours: e.refundCutoffHours, refundCutoffLocked: locked?.cutoff }),
     ...(questions && { questions: e.questions.map((q) => ({ ...q, ...(locked && { answered: locked.answered.has(q.id) }) })) }),
+    ...(couponsOn && { coupons: true }), // EVENT19: likewise
   });
   type Locked = { cutoff?: boolean; answered: Set<string> };
   const lockedOf = async (eventId: string): Promise<Locked> => ({
@@ -1316,6 +1318,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
       const [paying] = await tx.select({ id: payments.id }).from(payments).where(eq(payments.ticketTypeId, tid)).limit(1); // an order made, even unpaid
       if (booked || paying) return fail(c, 409, "hasBookings", "This ticket has had bookings, so it can't be removed.");
       await tx.delete(ticketTypes).where(eq(ticketTypes.id, tid));
+      await dropTicket(tx, cur.id, tid, at());
       // A question ticked for it alone then asks nobody (EVENT18).
       if (cur.questions.some((q) => q.tickets?.includes(tid)))
         await tx.update(events).set({ questions: onTickets(cur.questions, new Map(mine.filter((t) => t.id !== tid).map((t) => [t.id, t.id]))), updatedAt: at() }).where(eq(events.id, cur.id));
@@ -1323,6 +1326,148 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     });
     return done ?? c.body(null, 204);
   });
+
+  // ---------- Coupons (EVENT19; coupons.ts) ----------
+
+  // The host's Admins and the event's lead make, change and stop them, as they do ticket prices, sold or not. A change
+  // holds the event for update, which /pay's shared lock waits for, so the uses it counts hold still.
+  const couponsOpen = (c: Context<Env>, e: Event) =>
+    e.status === "cancelled" ? fail(c, 409, "cancelled", "A cancelled event can't be edited.")
+    : stageOf(e, now()) === "past" ? fail(c, 409, "ended", "This event has ended, so its coupons are locked.")
+    : null;
+  const codeTaken = (c: Context, code: string, on = "") => fail(c, 409, "codeTaken", `${on}You already have ${code} on this event.`);
+  // Digits split it too, so a word with a number after it is still seen.
+  const badCode = (code: string) => objectionable(code) || objectionable(code.replace(/\d+/g, " "));
+  const couponDate = (c: Context) => fail(c, 400, "endInPast", "Pick an end that's still to come.");
+  // Ticked for the event's own ticket types only.
+  const ownTickets = async (tx: Tx, eventId: string, ticked: string[] | null | undefined) =>
+    !ticked || (await tx.$count(ticketTypes, and(eq(ticketTypes.eventId, eventId), inArray(ticketTypes.id, ticked)))) === new Set(ticked).size;
+  const ticketsGone = (c: Context) => fail(c, 409, "ticketsChanged", "This event's tickets changed. Pick them again.");
+  // Who may, and the switch: the one answer for all of these.
+  const couponSeat = async (c: Context<Env>) => {
+    const got = await seatOn(c.req.param("id") ?? "", c.var.user.id, LEAD_TOO);
+    if (!got) return nothing(c);
+    if (!couponsOn) return fail(c, 409, "couponsOff", "Coupons can't be made yet.");
+    return got;
+  };
+  const oneCoupon = async (k: Coupon) => (await toTeamCoupons(db, [k], now()))[0]!;
+  // One coupon under those locks: `step` answers its row, a refusal, or null once it's gone.
+  const onCoupon = async (c: Context<Env>, step: (tx: Tx, k: Coupon, cur: Event) => Promise<Response | Coupon | null>) => {
+    const got = await couponSeat(c);
+    if (got instanceof Response) return got;
+    const kid = c.req.param("couponId") ?? "";
+    if (!isUuid(kid)) return nothing(c);
+    if (!changeable(got.host)) return closed(c);
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
+      const [k] = await tx.select().from(coupons).where(and(eq(coupons.id, kid), eq(coupons.eventId, cur.id))).for("update");
+      return k ? (couponsOpen(c, cur) ?? step(tx, k, cur)) : nothing(c);
+    });
+    return done instanceof Response ? done : done ? c.json(await oneCoupon(done)) : c.body(null, 204);
+  };
+  // This date, and with `later` every later one of its series (restOf, locked after it), where the person must have a seat too.
+  const couponDates = async (tx: Tx, cur: Event, userId: string, later: boolean) => {
+    if (!later) return [cur];
+    const dates = await restOf(tx, cur, now());
+    for (const d of dates) if (!(await eventAs(tx, d.id, userId, now(), LEAD_TOO))) return null;
+    return dates;
+  };
+
+  // GET /events/:id/coupons: TeamCoupon each, oldest first.
+  app.get("/events/:id/coupons", auth, async (c) => {
+    const got = await couponSeat(c);
+    if (got instanceof Response) return got;
+    return c.json(await toTeamCoupons(db, await db.select().from(coupons).where(eq(coupons.eventId, got.event.id)).orderBy(asc(coupons.createdAt), asc(coupons.id)), now()));
+  });
+
+  // POST /events/:id/coupons {NewCoupon}: `later` makes it on the later dates too, all or nothing; a date that refuses is
+  // named. Answers this date's.
+  app.post("/events/:id/coupons", auth, async (c) => {
+    const b = await parse(c, NewCoupon);
+    if (!b) return invalid(c);
+    const got = await couponSeat(c);
+    if (got instanceof Response) return got;
+    if (!changeable(got.host)) return closed(c);
+    if (badCode(b.code)) return notAllowed(c);
+    if (b.endsAt && Date.parse(b.endsAt) <= now()) return couponDate(c);
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
+      const no = couponsOpen(c, cur);
+      if (no) return no;
+      if (!(await ownTickets(tx, cur.id, b.tickets))) return ticketsGone(c);
+      const dates = await couponDates(tx, cur, c.var.user.id, b.later);
+      if (!dates) return nothing(c);
+      const rows: (typeof coupons.$inferInsert)[] = [];
+      for (const d of dates) {
+        const here = d.id === cur.id;
+        const [k] = here ? [b] : onTickets([b], await sameTickets(tx, cur.id, d.id));
+        if (k!.tickets?.length === 0) continue; // a later date without those tickets
+        const had = await tx.select({ code: coupons.code }).from(coupons).where(eq(coupons.eventId, d.id));
+        const on = here ? "" : `${dayName(d.startsAt)}: `;
+        if (had.some((x) => x.code === b.code)) return codeTaken(c, b.code, on);
+        if (had.length >= MAX_COUPONS) return fail(c, 409, "tooManyCoupons", `${on}An event can have ${MAX_COUPONS} coupons.`);
+        const shift = here || !d.startsAt || !cur.startsAt ? 0 : d.startsAt.getTime() - cur.startsAt.getTime();
+        rows.push({
+          eventId: d.id, code: b.code, percent: b.percent, offPaise: b.offPaise, uses: b.uses, endsAt: b.endsAt ? new Date(Date.parse(b.endsAt) + shift) : null, tickets: k!.tickets,
+          createdBy: c.var.user.id, createdAt: at(), updatedAt: at(),
+        });
+      }
+      const made = await tx.insert(coupons).values(rows).returning();
+      return made.find((k) => k.eventId === cur.id)!;
+    });
+    return done instanceof Response ? done : c.json(await oneCoupon(done), 201);
+  });
+
+  // PATCH /events/:id/coupons/:couponId {EditCoupon}: only what's sent changes. Once an order was made on it, its code and
+  // what it takes off are fixed, as HQ's payment and any money still to land say them; its uses never go below those used.
+  app.patch("/events/:id/coupons/:couponId", auth, async (c) => {
+    const b = await parse(c, EditCoupon);
+    if (!b) return invalid(c);
+    return onCoupon(c, async (tx, k, cur) => {
+      const { used, locked: fixed } = (await toTeamCoupons(tx, [k], now()))[0]!;
+      const { endsAt, ...set } = { ...b, ...(b.percent !== undefined && { offPaise: null }), ...(b.offPaise !== undefined && { percent: null }) };
+      const next = { ...k, ...set };
+      if (fixed && (next.code !== k.code || next.percent !== k.percent || next.offPaise !== k.offPaise))
+        return fail(c, 409, "couponUsed", "Someone has used this code, so the code and what it takes off can't change. Stop it and make another.");
+      if (next.code !== k.code) {
+        if (badCode(next.code)) return notAllowed(c);
+        if (await tx.$count(coupons, and(eq(coupons.eventId, cur.id), eq(coupons.code, next.code)))) return codeTaken(c, next.code);
+      }
+      if (b.uses != null && b.uses !== k.uses && b.uses < used) return fail(c, 409, "belowUsed", `${used} ${used === 1 ? "is" : "are"} already used, so it can't go below that.`);
+      const ends = endsAt === undefined ? k.endsAt : endsAt ? new Date(endsAt) : null;
+      if (ends && ends.getTime() !== k.endsAt?.getTime() && ends.getTime() <= now()) return couponDate(c);
+      if (!isDeepStrictEqual(next.tickets, k.tickets) && !(await ownTickets(tx, cur.id, b.tickets))) return ticketsGone(c);
+      return (await tx.update(coupons).set({ ...set, endsAt: ends, updatedAt: at() }).where(eq(coupons.id, k.id)).returning())[0]!;
+    });
+  });
+
+  // POST /events/:id/coupons/:couponId/stop {later?}: nobody new can use it; anyone already paying pays the price on their
+  // order. `later` stops the same code on the later dates too.
+  app.post("/events/:id/coupons/:couponId/stop", auth, async (c) => {
+    const b = await parse(c, StopCoupon);
+    if (!b) return invalid(c);
+    return onCoupon(c, async (tx, k, cur) => {
+      const dates = await couponDates(tx, cur, c.var.user.id, b.later);
+      if (!dates) return nothing(c);
+      await tx.update(coupons).set({ stoppedAt: at(), updatedAt: at() }).where(and(inArray(coupons.eventId, dates.map((d) => d.id)), eq(coupons.code, k.code), isNull(coupons.stoppedAt)));
+      return (await tx.select().from(coupons).where(eq(coupons.id, k.id)))[0]!;
+    });
+  });
+
+  // POST /events/:id/coupons/:couponId/start: a stopped one again, on this date alone.
+  app.post("/events/:id/coupons/:couponId/start", auth, (c) =>
+    onCoupon(c, async (tx, k) => {
+      if (k.tickets?.length === 0) return fail(c, 409, "noTickets", "Pick a ticket for this coupon first.");
+      return (await tx.update(coupons).set({ stoppedAt: null, updatedAt: at() }).where(eq(coupons.id, k.id)).returning())[0]!;
+    }),
+  );
+
+  // DELETE /events/:id/coupons/:couponId: only one no order was ever made on, as a ticket type.
+  app.delete("/events/:id/coupons/:couponId", auth, (c) =>
+    onCoupon(c, async (tx, k) => {
+      if ((await toTeamCoupons(tx, [k], now()))[0]!.locked) return fail(c, 409, "couponUsed", "Someone has used this code, so it can't be deleted. You can stop it.");
+      await tx.delete(coupons).where(eq(coupons.id, k.id));
+      return null;
+    }),
+  );
 
   // ---------- Acts: other hosts on the event (A1) ----------
 

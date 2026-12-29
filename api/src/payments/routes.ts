@@ -3,12 +3,13 @@ import { isDeepStrictEqual } from "node:util";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, max, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { feeTerms, type MyPayment, type MyRefund, type MySlot, type PayOrder, PayRequest, slotPrice, type Verified, VerifyPayment } from "@orbit/contract";
+import { couponPrice, feeTerms, type MyPayment, type MyRefund, type MySlot, type PayOrder, PayRequest, slotPrice, type Verified, VerifyPayment } from "@orbit/contract";
 import { isDemoHost } from "../auth/review.ts";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { bookings, events, failedWebhooks, hosts, payments, razorpayEvents, refunds, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { NAME_IT, seatCheck, tokens } from "../bookings.ts";
+import { couponNo, couponOn, couponStill } from "../coupons.ts";
 import { ANSWERS, answersFor, stillAsked } from "../questions.ts";
 import { scrub } from "../instrument.ts";
 import { namesFor } from "../seats.ts";
@@ -30,7 +31,8 @@ import type { Razorpay, RzPayment, RzRefund } from "./razorpay.ts";
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const IST = 330 * MIN; // India time, fixed UTC+5:30: a failed-refund notice's day
-const ORDER_LIFE = 30 * MIN; // an order nobody paid is expired after this
+export const ORDER_LIFE = 30 * MIN; // an order nobody paid is expired after this, and holds its coupon's uses till then (coupons.ts)
+const WRONG_CODES = 10; // coupon codes that don't exist, a person an hour
 const POLL_AFTER = 5 * MIN; // the poller asks Razorpay about orders older than this
 const RETRY_FOR = 24 * HOUR; // a failed refund retries hourly for this long, then waits for staff in Galaxy
 export const LATE_FOR = 24 * HOUR; // failed and expired orders are still asked about this long, so late money settles
@@ -54,12 +56,16 @@ const reasonOf = async (q: Db | Tx, paymentId: string) => {
 const off = (c: Context) => fail(c, 503, "paymentsOff", "Paying isn't working right now. Try again later.");
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 
-const orderOf = (p: Pay, keyId: string, already: boolean): PayOrder => ({
+// `code`: its coupon's, on an order made with one.
+const orderOf = (p: Pay, keyId: string, already: boolean, code?: string): PayOrder => ({
   orderId: p.razorpayOrderId,
   amountPaise: p.amountPaise,
   keyId,
   already,
-  breakdown: { pricePaise: p.unitPricePaise * p.quantity, feePaise: p.feeIncluded ? 0 : p.buyerFeePaise, feeIncluded: p.feeIncluded, amountPaise: p.amountPaise },
+  breakdown: {
+    pricePaise: p.unitPricePaise * p.quantity, feePaise: p.feeIncluded ? 0 : p.buyerFeePaise, feeIncluded: p.feeIncluded, amountPaise: p.amountPaise,
+    ...(code && { fullPaise: (p.unitPricePaise + p.couponOffPaise) * p.quantity, coupon: { code, offPaise: p.couponOffPaise * p.quantity } }),
+  },
 });
 
 // An automatic refund row (the whole of one Razorpay payment unless `amount` says less), sent after the transaction
@@ -99,6 +105,7 @@ export async function refundPaid(tx: Tx, where: SQL, reason: string, at: Date) {
 
 // Money landed on `orderId` (Razorpay payment `paid`): one transaction, the payment row locked first, then book()'s
 // locks (the person, the event, the ticket type) and its checks again. Null for an order that isn't ours.
+// It never looks at the coupon (EVENT19): money that lands late books at the price paid, even past the code's last use.
 // Lock order: payment before person and event. Nothing holding a person or an event waits on an open payment: /pay
 // expires an old order only after its own locks are gone; event cancel and account deletion lock only paid payments,
 // which settle never waits on the person or event for.
@@ -326,7 +333,9 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
   // POST /events/:id/pay {ticketTypeId, quantity}: every check book() makes, then an order on the host's fee plan with
   // the terms frozen. The person's open order for this ticket type comes back as it is ("You're already paying") when
   // it's for the same seats on the same terms; otherwise it's expired and a new one made (money landing on the old one
-  // later still settles: a seat if there is one, else it goes back).
+  // later still settles: a seat if there is one, else it goes back). With a `coupon` (EVENT19) the terms are on the price
+  // after it, and only an order on the same one, inside its ORDER_LIFE, comes back: as it is, even if the code has been
+  // stopped or has ended since, as its price is frozen. A refusal leaves the open order as it was.
   app.post("/events/:id/pay", auth, async (c) => {
     if (!rz) return off(c);
     const id = c.req.param("id");
@@ -340,6 +349,13 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     // The order's time (EVENT17's "ordered before the move") is read under seatCheck's lock on the event, which a move
     // waits for: a move committed before it was seen by the check, one after it comes later than this.
     let at = new Date(now());
+    // Each code sent counts before it's looked up, so many at once can't pass the limit, and comes off again unless it's wrong.
+    const tries = `coupon:${userId}`;
+    let wrong = false;
+    if (b.coupon && (await store.incr(tries, HOUR)) > WRONG_CODES) {
+      await store.incr(tries, HOUR, -1);
+      return fail(c, 429, "tooManyCodes", "Too many codes. Try again in an hour.");
+    }
     const checked = await mine(db, c, userId, async (tx) => {
       const ok = await seatCheck(tx, { userId, eventId: id, ticketTypeId: b.ticketTypeId, quantity: b.quantity, paid: true }, now());
       if ("error" in ok) return fail(c, ok.status, ok.error, ok.message, ok.extra);
@@ -350,16 +366,28 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       if (!answers) return fail(c, 409, "answers", ANSWERS);
       at = new Date(now());
       const [h] = await tx.select({ plan: hosts.feePlan, included: hosts.feeIncluded }).from(hosts).where(eq(hosts.id, ok.e.hostId));
-      const terms = feeTerms(ok.tier.pricePaise, b.quantity, h!.plan, h!.included);
+      const coupon = b.coupon ? await couponOn(tx, id, b.coupon) : null;
+      if (coupon === undefined) {
+        wrong = true;
+        return fail(c, 409, "couponUnknown", "That code doesn't work here.");
+      }
+      const price = coupon ? couponPrice(ok.tier.pricePaise, coupon) : ok.tier.pricePaise;
+      const offPaise = ok.tier.pricePaise - price;
+      const terms = feeTerms(price, b.quantity, h!.plan, h!.included);
       const names = await namesFor(tx, festNames, ok.e, b.names);
       const open = await openOf(tx, ok.tier.id);
       // An order made before the event moved (EVENT17) was for the old date, and would carry its change refund: a new one.
       const [ev] = await tx.select({ movedAt: events.movedAt }).from(events).where(eq(events.id, ok.e.id));
       const fresh = !ev?.movedAt || (open && open.createdAt.getTime() >= ev.movedAt.getTime());
-      if (open && fresh && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded)
-        return { open, names, teamName, answers };
-      return { hostId: ok.e.hostId, tierId: ok.tier.id, terms, names, teamName, answers, stale: open?.id };
-    });
+      const sameCoupon = open && open.couponId === (coupon?.id ?? null) && open.couponOffPaise === offPaise && (!coupon || open.createdAt.getTime() > now() - ORDER_LIFE);
+      if (open && fresh && sameCoupon && open.quantity === terms.quantity && open.amountPaise === terms.amountPaise && open.plan === terms.plan && open.feeIncluded === terms.feeIncluded)
+        return { open, names, teamName, answers, coupon };
+      const no = coupon && (await couponNo(tx, coupon, { userId, tier: ok.tier, quantity: b.quantity }, now()));
+      if (no) return fail(c, 409, no.error, no.message, { left: no.left });
+      // C2 books this one free, with no order.
+      if (price === 0) return fail(c, 409, "couponFree", "This code makes the ticket free, which doesn't work yet. You can still book at full price.");
+      return { hostId: ok.e.hostId, tier: ok.tier, terms, names, teamName, answers, coupon, offPaise, stale: open?.id };
+    }).finally(() => b.coupon && !wrong && store.incr(tries, HOUR, -1));
     if (checked instanceof Response) return checked;
     if ("open" in checked) {
       // The same order, with the names, the team's and the answers as they are now (an app from before the questions sends
@@ -376,15 +404,11 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
         });
         if (!ok) return fail(c, 409, "answers", ANSWERS);
       }
-      return c.json(orderOf(was, rz.keyId, true));
+      return c.json(orderOf(was, rz.keyId, true, checked.coupon?.code));
     }
-    // The old order on other terms goes, in a statement of its own once the person's lock is released (settle locks a
-    // payment before the person, so doing it under that lock could deadlock with money landing on it).
-    if (checked.stale)
-      await db.update(payments).set({ status: "expired", updatedAt: new Date(now()) }).where(and(eq(payments.id, checked.stale), eq(payments.status, "created")));
     // The order is made outside the transaction, so no lock waits on Razorpay.
     const paymentId = randomUUID();
-    const { terms } = checked;
+    const { terms, coupon, stale } = checked;
     let order: { id: string };
     try {
       order = await rz.createOrder(terms.amountPaise, paymentId);
@@ -394,23 +418,33 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
     }
     try {
       const row = await db.transaction(async (tx) => {
-        if (!(await stillAsked(tx, id, checked.answers))) return null; // Razorpay's order is then never used
+        // The old order on other terms goes as the new one is written, so a refusal here leaves it. Held first, and never
+        // under the person's lock: settle locks a payment before the person and the event. Only while it's open: a
+        // cancel holds the event, then the paid ones.
+        if (stale) await tx.select({ id: payments.id }).from(payments).where(and(eq(payments.id, stale), eq(payments.status, "created"))).for("update");
+        // Refused here, Razorpay's order is never used.
+        if (!(await stillAsked(tx, id, checked.answers))) return fail(c, 409, "answers", ANSWERS);
+        const no = coupon && (await couponStill(tx, coupon, { userId, tier: checked.tier, quantity: b.quantity }, now()));
+        if (no) return fail(c, 409, no.error, no.message, { left: no.left });
+        if (stale) await tx.update(payments).set({ status: "expired", updatedAt: new Date(now()) }).where(and(eq(payments.id, stale), eq(payments.status, "created")));
         const [row] = await tx
           .insert(payments)
           .values({
-            id: paymentId, kind: "ticket", userId, hostId: checked.hostId, eventId: id, ticketTypeId: checked.tierId,
+            id: paymentId, kind: "ticket", userId, hostId: checked.hostId, eventId: id, ticketTypeId: checked.tier.id,
             quantity: terms.quantity, unitPricePaise: terms.unitPricePaise, plan: terms.plan, buyerFeeBps: terms.buyerFeeBps,
             buyerFeePaise: terms.buyerFeePaise, commissionBps: terms.commissionBps, commissionPaise: terms.commissionPaise,
-            feeIncluded: terms.feeIncluded, amountPaise: terms.amountPaise, razorpayOrderId: order.id, names: checked.names, teamName: checked.teamName, answers: checked.answers, createdAt: at, updatedAt: at,
+            feeIncluded: terms.feeIncluded, amountPaise: terms.amountPaise, razorpayOrderId: order.id, names: checked.names, teamName: checked.teamName, answers: checked.answers,
+            couponId: coupon?.id, couponOffPaise: checked.offPaise, createdAt: at, updatedAt: at,
           })
           .returning();
         return row!;
       });
-      return row ? c.json(orderOf(row, rz.keyId, false), 201) : fail(c, 409, "answers", ANSWERS);
+      return row instanceof Response ? row : c.json(orderOf(row, rz.keyId, false, coupon?.code), 201);
     } catch (e) {
       // Two taps at once: the other made the open order first, so this one's order is never used.
-      const open = taken(e) ? await openOf(db, checked.tierId) : undefined;
-      if (open) return c.json(orderOf(open, rz.keyId, true));
+      const open = taken(e) ? await openOf(db, checked.tier.id) : undefined;
+      if (open && open.couponId !== (coupon?.id ?? null)) return fail(c, 409, "changed", "Your order just changed. Try again.");
+      if (open) return c.json(orderOf(open, rz.keyId, true, coupon?.code));
       throw e;
     }
   });

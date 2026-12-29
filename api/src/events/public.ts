@@ -5,6 +5,7 @@ import { type BigEvent, categoriesFor, isAsked, HOST_KINDS, type Loved, type Lov
 import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
+import { couponWorks } from "../coupons.ts";
 import { demoHost, seesDemo } from "../auth/review.ts";
 import { type Env, fail, invalid, maybeSignedIn, type Tx } from "../http.ts";
 import { effectiveVisibility, salesNow } from "./rules.ts";
@@ -222,7 +223,8 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
     const teamed = event!.tiers.some((x) => x.team);
     const [teams] = event!.category === "hackathons" ? await db.select({ n: count() }).from(bookings).where(and(eq(bookings.eventId, found.id), eq(bookings.status, "confirmed"), isNull(bookings.parentId), teamed ? isNotNull(bookings.teamName) : undefined)) : [];
     const fees: EventFees = { feePlan: found.feePlan, feeIncluded: found.feeIncluded };
-    return c.json({ ...event, interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
+    const coupons = event!.status === "published" && Date.parse(event!.endsAt) > now() && (await couponWorks(db, found.id, event!.tiers, now()));
+    return c.json({ ...event, ...(coupons && { coupons }), interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
   });
 
   // GET /public/events/:slug/calendar.ics: Add to calendar in the app. Published events whose page opens only; any slug
