@@ -1,16 +1,17 @@
 // Home's graphs (hq-canvas/Home.dc.html): 30-day charts in a carousel with page dots, and the sections' sparklines; and
 // the section screens' bars, dials and heat grid (Community, Hosts, Money, Insights .dc.html). The maths is in
 // chartPath.ts and hq's sections/insights.ts.
-import type { DayCount } from '@orbit/contract';
+import type { DayCount, SoldTotal } from '@orbit/contract';
 import { palette } from '@orbit/tokens';
 import { useState } from 'react';
 import { type NativeScrollEvent, type NativeSyntheticEvent, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Svg, { Defs, Line, LinearGradient, Path, Stop, Text as SvgText } from 'react-native-svg';
 
+import { useAmounts } from './amounts';
 import { barHeights, gaugeTicks, isToday, pairHeights, plot, tagAt } from './chartPath';
 import { dayLabel, whole } from './format';
 import { Glass } from './glass';
-import { GraphCard, MEDIUM, layout } from './parts';
+import { Figures, GraphCard, MEDIUM, layout } from './parts';
 import { color, figures, font, stoneAt } from './theme';
 
 /** A heat-grid row: its Monday's label and its 7 days, each a band 0 (low) to 2 (high), or null for no day. */
@@ -27,6 +28,7 @@ const DOT = 10;
 /** One 30-day chart in its card: title, then the line (LineChart). */
 function Chart({ series, width }: { series: Series; width: number }) {
   const { days, title, show } = series;
+  const { said } = useAmounts();
   const last = days[days.length - 1];
   return (
     <View style={{ width }}>
@@ -35,7 +37,7 @@ function Chart({ series, width }: { series: Series; width: number }) {
           <Text style={s.title}>{title}</Text>
           <Text style={s.small}>Last 30 days</Text>
         </View>
-        <LineChart id={series.id} days={days} label={`${title} a day for the last 30 days${last ? `, ${show(last.count)} today` : ''}`} />
+        <LineChart id={series.id} days={days} label={said(`${title} a day for the last 30 days${last ? `, ${show(last.count)} today` : ''}`)} />
       </GraphCard>
     </View>
   );
@@ -75,6 +77,63 @@ export function LineChart({ id, days, label }: { id: string; days: DayCount[]; l
           <Text style={s.small}>Today</Text>
         </View>
       )}
+    </>
+  );
+}
+
+const TOTAL_H = 160; // the running total's height, 1 to 1 with its maths' box
+const WORDS = 28; // room over it for its moments' words
+const RING = 12;
+
+/** An event's running ticket total as a plain line, as the Console's (contract's soldTotal): each moment a ring on it and
+ * a dashed stem up to its words, which are left off where the chart is too narrow for them. Its first and last dates
+ * under it, read as one image that names every moment. */
+export function TotalChart({ total }: { total: SoldTotal }) {
+  const { marks } = total;
+  const { said } = useAmounts();
+  const [width, setWidth] = useState(0);
+  const x = (m: (typeof marks)[number], inset: number) => Math.min(width - inset, Math.max(inset, (m.x / 100) * width));
+  return (
+    <>
+      <View
+        style={marks.length > 0 && s.moments}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={said(total.label)}
+      >
+        <Svg width="100%" height={TOTAL_H} viewBox={`0 0 600 ${TOTAL_H}`} preserveAspectRatio="none">
+          <Path d={total.path} fill="none" stroke={color.text} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        </Svg>
+        {width > 0 && marks.length > 0 && (
+          <>
+            {/* Lines in an Svg, not borders: Android draws a dashed border on one side badly. */}
+            <Svg style={s.stems} width={width} height={WORDS + TOTAL_H}>
+              {marks.map((m) => (
+                <Line key={m.x} x1={x(m, 0.5)} x2={x(m, 0.5)} y1={WORDS - 6} y2={WORDS + m.y - RING / 2} stroke={stoneAt(0.35)} strokeWidth={1} strokeDasharray="3 3" />
+              ))}
+            </Svg>
+            {marks.map((m) => (
+              <View key={m.x} style={[s.ring, { left: (m.x / 100) * width - RING / 2, top: WORDS + m.y - RING / 2 }]} />
+            ))}
+            {marks.map(
+              (m) =>
+                m.from !== null &&
+                m.from <= width && (
+                  // The maths guesses each label's width at 12, so it doesn't grow with the phone's text size; the
+                  // chart's own label says it in full.
+                  <Text key={m.x} style={[s.moment, { left: x(m, m.half) }]} numberOfLines={1} maxFontSizeMultiplier={1}>
+                    <Figures>{m.label}</Figures>
+                  </Text>
+                ),
+            )}
+          </>
+        )}
+      </View>
+      <View style={s.axis}>
+        <Text style={[s.small, s.figures]}>{total.first}</Text>
+        <Text style={[s.small, total.last !== 'Today' && s.figures]}>{total.last}</Text>
+      </View>
     </>
   );
 }
@@ -144,9 +203,11 @@ export const TAG_ROOM = 32;
 /** The lit bar's figure on a small glass tag over bar `i`, as the Console's (owner, 29 Dec 2026: "Match the Console"). It
  * goes last inside the bars' row, which leaves TAG_ROOM over them. Its width is guessed from its letters on a 300-wide
  * chart, only to know the edge it would cross and the bars it must clear. Touches pass through it, and screen readers
- * skip it: the chart's own label says the figure. */
+ * skip it: the chart's own label says the figure. An amount hides with Hide amounts, the bars keeping their heights. */
 export function BarTag({ heights, i, text }: { heights: readonly number[]; i: number; text: string }) {
-  const { mid, edge, up } = tagAt(heights, i, Math.max(0.25, (text.length * 8 + 18) / 300));
+  const { seen } = useAmounts();
+  const figure = seen(text);
+  const { mid, edge, up } = tagAt(heights, i, Math.max(0.25, (figure.length * 8 + 18) / 300));
   return (
     <View
       style={[s.tagAt, { bottom: up }, edge ? { [edge]: 0 } : { left: `${mid * 100}%`, transform: [{ translateX: '-50%' }] }]}
@@ -155,7 +216,7 @@ export function BarTag({ heights, i, text }: { heights: readonly number[]; i: nu
     >
       <Glass style={s.tag}>
         <Text style={s.tagText} numberOfLines={1} maxFontSizeMultiplier={1.3}>
-          {text}
+          {figure}
         </Text>
       </Glass>
     </View>
@@ -168,6 +229,7 @@ export function BarTag({ heights, i, text }: { heights: readonly number[]; i: nu
  * out. Few bars stay bars, 40 wide at most, in the middle of their slots. With `pair` (Company.dc.html), each day is two bars, `days` in the
  * accent and `pair` in faint Stone, scaled to one shared highest, with no tag and a legend naming them under the axis. */
 export function Bars({ days, pair, label, show = whole }: { days: DayCount[]; pair?: DayCount[]; label: string; show?: (n: number) => string }) {
+  const { said } = useAmounts();
   const last = days[days.length - 1];
   const today = isToday(last?.day, Date.now());
   const lit = today && !pair;
@@ -182,7 +244,7 @@ export function Bars({ days, pair, label, show = whole }: { days: DayCount[]; pa
   const mid = days[Math.floor(days.length / 2)]; // 14 days: the 8th, as the mockups label it
   return (
     <>
-      <View style={[s.bars, lit && s.tagged]} accessible accessibilityRole="image" accessibilityLabel={lit ? `${label}, ${show(last!.count)} today` : label}>
+      <View style={[s.bars, lit && s.tagged]} accessible accessibilityRole="image" accessibilityLabel={said(lit ? `${label}, ${show(last!.count)} today` : label)}>
         {hs.map((h, i) =>
           ps ? (
             <View key={days[i]!.day} style={s.pairDay}>
@@ -277,6 +339,10 @@ const s = StyleSheet.create({
   figures, // the axis's and the heat grid's dates, over small's DM Sans
   dot: { position: 'absolute', right: -DOT / 2, width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 2, borderColor: color.ground, backgroundColor: color.text },
   axis: { marginTop: 8, flexDirection: 'row', justifyContent: 'space-between' },
+  moments: { paddingTop: WORDS },
+  stems: { position: 'absolute', top: 0, left: 0 },
+  ring: { position: 'absolute', width: RING, height: RING, borderRadius: RING / 2, borderWidth: 2.5, borderColor: color.accent, backgroundColor: color.ground },
+  moment: { position: 'absolute', top: 0, transform: [{ translateX: '-50%' }], fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.text },
   dots: { marginTop: 8, flexDirection: 'row', justifyContent: 'center', gap: 6 },
   pageDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: stoneAt(0.24) },
   pageDotOn: { width: 18, backgroundColor: color.text },

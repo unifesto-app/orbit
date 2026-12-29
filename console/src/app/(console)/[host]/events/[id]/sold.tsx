@@ -1,14 +1,15 @@
 "use client";
 
+import type { SoldTotal } from "@orbit/contract";
 import { useId, useState } from "react";
-import type { soldBars, soldTotal } from "../../../../../event";
+import type { soldBars } from "../../../../../event";
 import { Bars } from "../../bars";
 import home from "../../home.module.css";
 import styles from "./event.module.css";
 
 // Tickets sold (patterns 24 and 25): the running total with its moments marked, or the bars by day. An API without
 // moments (`total` null) gets the bars alone, as Sold a day.
-export function Sold({ bars, total }: { bars: NonNullable<ReturnType<typeof soldBars>>; total: ReturnType<typeof soldTotal> }) {
+export function Sold({ bars, total }: { bars: NonNullable<ReturnType<typeof soldBars>>; total: SoldTotal | null }) {
   const [byDay, setByDay] = useState(false);
   const hid = useId();
   const axis = !total || byDay ? [bars.first, bars.mid, bars.last] : [total.first, total.last];

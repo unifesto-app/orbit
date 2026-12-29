@@ -8,10 +8,11 @@
 // buttons but Next request or Done.
 // From GET /hosts/:id/refund-requests[?event=] and /hosts/:id/money (the event's earnings), both before it shows;
 // answers POST /hosts/:id/refund-requests/:rid/approve {} or /decline {reason}. Any answer, refused or lost, reads both
-// again before another tap; if those can't be read, only Try again shows. The money rule is in launch/refund.ts.
+// again before another tap; if those can't be read, only Try again shows. The money rule is in launch/refund.ts. Its amounts
+// always show: they're what a tap confirms.
 import type { HostMoney, RefundAsk } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
-import { Figures, Pill, Wide } from '@orbit/mobile/parts';
+import { Amount, Figures, Pill, Wide } from '@orbit/mobile/parts';
 import { Failed, FailedLine, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { useLocalSearchParams } from 'expo-router';
@@ -166,9 +167,11 @@ export default function Refund() {
   return (
     <Sheet title="Refund request">
       <View style={s.top}>
-        <Text style={s.big}>{inr(a.amountPaise)}</Text>
+        <Amount big show style={s.big}>
+          {inr(a.amountPaise)}
+        </Amount>
         <Text style={s.sub}>
-          <Figures>{whoLine(a)}</Figures>
+          <Figures show>{whoLine(a)}</Figures>
         </Text>
       </View>
       <View style={s.said} accessible accessibilityLabel={`${who} wrote: ${a.reason}. ${askedAt(a.createdAt, now)}`}>
@@ -237,6 +240,7 @@ export default function Refund() {
       ) : (
         <>
           <Wide
+            show
             label={busy ? 'Refunding…' : refundLabel(armed?.id === a.id && armed.what === 'approve', a)}
             onPress={() => void answer('approve')}
             disabled={busy || a.amountPaise <= 0}
@@ -255,11 +259,11 @@ function Row({ line: r, first }: { line: Line; first: boolean }) {
       <View style={s.words}>
         <Text style={s.label}>{r.label}</Text>
         <Text style={s.note}>
-          <Figures>{r.note}</Figures>
+          <Figures show>{r.note}</Figures>
         </Text>
       </View>
       <Text style={s.amount}>
-        <Figures>{r.amount}</Figures>
+        <Figures show>{r.amount}</Figures>
       </Text>
     </View>
   );

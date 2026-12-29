@@ -4,7 +4,9 @@
 //   Cancel event (src/app/cancel.tsx) while it's published and not ended;
 // - the tickets sold, with what sold today, "Sold of 120 · Filling fast" and the bar; when, at what time and where;
 // - a pill for the refund asks that are the host's to answer, which opens their sheet (src/app/refund.tsx, EVENT11);
-// - Sold a day (the last 14), Tickets per type, then Money (the Money tab) and Messages (src/app/messages.tsx).
+// - Tickets sold: the running total since sales opened, its moments marked, or By day (the last 14); Sold a day alone
+//   without a total (one day, no sales, an API without moments);
+// - Tickets per type, then Money (the Money tab) and Messages (src/app/messages.tsx).
 // From GET /events/:id, /events/:id/stats and /events/:id/tickets, /hosts/:id/money (this event's entry),
 // /hosts/:id/refund-requests?event= and /events/:id/announcements.
 // An Event lead's own event (EVENT13; board LeadEvent and EventMore role lead, approved 8 Dec) is where they land: their
@@ -12,13 +14,14 @@
 // own statement (src/app/lead-money.tsx, from GET /events/:id/money), no refund asks (the host's), and the Inbox circle.
 // A draft has no page yet: an Admin sent here (a venue's yes or no to its ask, src/notices.ts) goes on to its editor.
 // Until API1 is deployed a lead's reads answer 404: the page's failed state.
-import { type EventAnnouncements, type EventMoney, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, type TeamEvent, type TicketType } from '@orbit/contract';
-import { Bars } from '@orbit/mobile/charts';
+import { type EventAnnouncements, type EventMoney, type EventStats, type HostEventMoney, indiaDay, type RefundAsk, soldTotal, type TeamEvent, type TicketType } from '@orbit/contract';
+import { useAmounts } from '@orbit/mobile/amounts';
+import { Bars, TotalChart } from '@orbit/mobile/charts';
 import { clock, dayLabel, plural, rupeesWhole, whole } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
 import { markOf } from '@orbit/mobile/mark';
-import { Figures, GraphCard, Header, layout, PagePill, Section, styles as ui } from '@orbit/mobile/parts';
+import { Amount, Figures, GraphCard, Header, layout, PagePill, Section, Segments, styles as ui } from '@orbit/mobile/parts';
 import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -189,10 +192,13 @@ function Body({
   now: number;
   lead: boolean;
 }) {
+  const { seen, said } = useAmounts();
   const sold = soldOf(st.types);
   const cap = capacityOf(st.types);
   const today = todayCount(st.days, now);
   const days = st.days.slice(-14).map((d) => ({ day: d.day, count: d.tickets }));
+  const total = soldTotal(st.days, st.moments, now);
+  const [show, setShow] = useState<'Total' | 'By day'>('Total');
   const refunds = asks ? hostRefunds(asks) : 0;
   const price = new Map(tickets.map((t) => [t.id, t.pricePaise]));
   const facts = factsLine(e);
@@ -240,8 +246,11 @@ function Body({
       {days.length > 0 && (
         <View style={s.chart}>
           <GraphCard>
-            <Text style={s.chartTitle}>Sold a day</Text>
-            <Bars days={days} label={`Tickets sold a day since ${dayLabel(days[0]!.day)}`} />
+            <View style={s.chartHead}>
+              <Text style={s.chartTitle}>{total ? 'Tickets sold' : 'Sold a day'}</Text>
+              {total && <Segments label="Show" options={['Total', 'By day']} value={show} onChange={setShow} />}
+            </View>
+            {total && show === 'Total' ? <TotalChart total={total} /> : <Bars days={days} label={`Tickets sold a day since ${dayLabel(days[0]!.day)}`} />}
           </GraphCard>
         </View>
       )}
@@ -253,15 +262,15 @@ function Body({
             {st.types.map((t) => {
               const r = ticketRow(t, price.get(t.id));
               return (
-                <View key={t.id} style={s.ticket} accessible accessibilityLabel={`${t.name}, ${r.price ? `${r.price}, ` : ''}${r.value}`}>
+                <View key={t.id} style={s.ticket} accessible accessibilityLabel={said(`${t.name}, ${r.price ? `${r.price}, ` : ''}${r.value}`)}>
                   <View style={s.rowText}>
                     <Text style={s.rowTitle} numberOfLines={1}>
-                      {t.name}
+                      {seen(t.name)}
                     </Text>
                     {!!r.price && (
-                      <Text style={s.sub} numberOfLines={1}>
-                        <Figures>{r.price}</Figures>
-                      </Text>
+                      <Amount style={s.sub} numberOfLines={1}>
+                        {r.price}
+                      </Amount>
                     )}
                   </View>
                   <View style={s.mini}>{r.share !== null && <View style={[s.fill, { width: `${r.share * 100}%` }]} />}</View>
@@ -297,14 +306,15 @@ function You({ id, name }: { id: string; name: string | null }) {
 
 // A row that opens a page: its title, its line in figures, and a >.
 function Opens({ title, sub, onPress }: { title: string; sub: string; onPress: () => void }) {
+  const { said } = useAmounts();
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={sub ? `${title}, ${sub}` : title} style={({ pressed }) => [s.row, pressed && ui.pressed]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={said(sub ? `${title}, ${sub}` : title)} style={({ pressed }) => [s.row, pressed && ui.pressed]}>
       <View style={s.rowText}>
         <Text style={s.rowTitle}>{title}</Text>
         {!!sub && (
-          <Text style={s.sub} numberOfLines={1}>
-            <Figures>{sub}</Figures>
-          </Text>
+          <Amount style={s.sub} numberOfLines={1}>
+            {sub}
+          </Amount>
         )}
       </View>
       <Image source={CHEVRON} style={s.chevron} />
@@ -352,7 +362,8 @@ const s = StyleSheet.create({
   facts: { marginTop: 16, marginHorizontal: layout.side, fontFamily: font.text, fontSize: 15, lineHeight: 22, color: color.text },
   pills: { marginTop: 16, marginHorizontal: layout.side, flexDirection: 'row', gap: space.small },
   chart: { marginTop: layout.block, marginHorizontal: layout.side },
-  chartTitle: { marginBottom: 16, fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
+  chartHead: { marginBottom: 16, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  chartTitle: { fontFamily: font.title, fontSize: 16, lineHeight: 22, color: color.text },
   rows: { gap: layout.block },
   more: { marginTop: layout.section },
   ticket: { paddingHorizontal: layout.side, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 16 },

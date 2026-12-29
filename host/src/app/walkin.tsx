@@ -104,7 +104,7 @@ export default function WalkIn() {
         {/* Cash is the only way for now: said, not a choice. */}
         {!block && h.state === 'open' && (
           <Line label="They pay">
-            <Text style={s.value}>{paise === undefined ? '…' : figs(cash(paise))}</Text>
+            <Text style={s.value}>{paise === undefined ? '…' : figs(cash(paise), true)}</Text>
           </Line>
         )}
       </Lines>
