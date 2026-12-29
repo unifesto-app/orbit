@@ -31,7 +31,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHostMoney } from '../hostMoney';
 import { actName } from '../launch/acts';
-import { couponValue, laterDates, pricedTypes } from '../launch/coupons';
+import { couponRefusal, couponValue, laterDates, pricedTypes } from '../launch/coupons';
 import { ActsSheet, ChoiceSheet, CouponSheet, CutoffSheet, Group, LanguageSheet, OpenRow, QuestionSheet, SwitchRow, TextSheet, TicketSheet, WhenSheet, WhereSheet } from '../launch/editSheets';
 import { bodyOf, categoryLabel, centreCrop, cutoffRow, datePassed, type Form, formOf, leftLine, missingOf, sameAsk, saveProblem, teamOf, ticketRow, whenRow, whereRow } from '../launch/editor';
 import { eventSeats } from '../launch/hosts';
@@ -235,10 +235,13 @@ function Editor({ id }: { id: string }) {
     return run;
   };
   // A coupon's write: null when done, else why not. The list is read again either way: someone may have used it meanwhile.
-  const sendCoupon = async (method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) => {
-    const r = await api.authed(method, `/events/${id}/coupons${path}`, body);
+  const sendCoupon = async (method: 'POST' | 'PATCH' | 'DELETE', c: TeamCoupon | null, path = '', body?: { later?: boolean }) => {
+    const r = await api.authed(method, `/events/${id}/coupons${c ? `/${c.id}` : ''}${path}`, body);
     coupons.reload();
-    return r.ok ? null : r.error.message;
+    if (r.ok) return null;
+    const later = !!body?.later;
+    const now = r.status === 404 && lead && later ? await api.authed<TeamCoupon[]>('GET', `/events/${id}/coupons`) : null;
+    return couponRefusal(r, { lead, later, here: !!now?.ok && (!c || now.data.some((x) => x.id === c.id)), stop: path === '/stop' });
   };
   const publish = async () => {
     setBusy(true);
@@ -345,7 +348,7 @@ function Editor({ id }: { id: string }) {
             {codes.length > 0 && (
               <Group style={s.side}>
                 {codes.map((c) => (
-                  <OpenRow key={c.id} label={c.code} value={couponValue(c, now)} long onPress={tap({ k: 'coupon', c })} />
+                  <OpenRow key={c.id} label={c.code} value={couponValue(c, now)} code onPress={tap({ k: 'coupon', c })} />
                 ))}
               </Group>
             )}
@@ -455,10 +458,10 @@ function Editor({ id }: { id: string }) {
           types={priced}
           later={later}
           onClose={close}
-          onSave={(body) => (open.c ? sendCoupon('PATCH', `/${open.c.id}`, body) : sendCoupon('POST', '', body))}
-          onStop={(later) => sendCoupon('POST', `/${open.c!.id}/stop`, { later })}
-          onStart={() => sendCoupon('POST', `/${open.c!.id}/start`)}
-          onDelete={() => sendCoupon('DELETE', `/${open.c!.id}`)}
+          onSave={(body) => sendCoupon(open.c ? 'PATCH' : 'POST', open.c, '', body)}
+          onStop={(later) => sendCoupon('POST', open.c, '/stop', { later })}
+          onStart={() => sendCoupon('POST', open.c, '/start')}
+          onDelete={() => sendCoupon('DELETE', open.c)}
         />
       )}
       {open?.k === 'question' && (

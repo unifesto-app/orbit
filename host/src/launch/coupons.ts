@@ -35,9 +35,15 @@ export const couponDraft = (types: Types, c?: TeamCoupon | null): CouponDraft =>
 export const codeOf = (t: string) => t.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const sameIds = (a: readonly string[], b: readonly string[]) => same([...a].sort(), [...b].sort());
+/** What the sheet was last drawn from. `locked` is in it: a lock alone changes nothing else, and must still be followed. */
+export type CouponSeen = { saved: CouponDraft; locked: boolean; types: string[] };
+export const couponSeen = (types: Types, c?: TeamCoupon | null): CouponSeen => ({ saved: couponDraft(types, c), locked: !!c?.locked, types: types.map((t) => t.id) });
+export const sameSeen = (a: CouponSeen, b: CouponSeen) => same(a, b);
 /** The sheet once its coupon or the tickets were read again (`was` to `now`): what the host changed stays, the rest
- * follows. `locked`: an order was made on it meanwhile, so its code and what it takes off are the saved ones. */
-export function followDraft(d: CouponDraft, was: CouponDraft, now: CouponDraft, locked: boolean): CouponDraft {
+ * follows. Once locked, its code and what it takes off are the saved ones, whatever was typed. A ticket type that came
+ * meanwhile is unticked if the host has changed any tick: they never picked it. */
+export function followDraft(d: CouponDraft, { saved: was, types }: CouponSeen, { saved: now, locked, types: ids }: CouponSeen): CouponDraft {
   const worth = !locked && (d.kind !== was.kind || d.off !== was.off) ? d : now; // the two go together
   return {
     code: !locked && d.code !== was.code ? d.code : now.code,
@@ -45,9 +51,11 @@ export function followDraft(d: CouponDraft, was: CouponDraft, now: CouponDraft, 
     off: worth.off,
     uses: d.uses !== was.uses ? d.uses : now.uses,
     endsAt: d.endsAt !== was.endsAt ? d.endsAt : now.endsAt,
-    skip: same(d.skip, was.skip) ? now.skip : d.skip,
+    skip: sameIds(d.skip, was.skip) ? now.skip : ids.filter((id) => d.skip.includes(id) || !types.includes(id)),
   };
 }
+/** Said on the sheet when the lock came while it was open. */
+export const LOCKED_NOW = 'Someone has used this code, so the code and what it takes off are as saved.';
 
 /** What's typed takes off, or null while it isn't a whole number from 1 (a percent to 100). */
 export function termsOf({ kind, off }: Pick<CouponDraft, 'kind' | 'off'>): CouponTerms | null {
@@ -83,8 +91,9 @@ export function couponView(d: CouponDraft, types: Types, c?: TeamCoupon | null) 
   };
 }
 
-/** What Done sends once couponView says ok: a new one whole, or only what changed on `c`; null with nothing changed. */
-export function couponBody(d: CouponDraft, types: Types, c?: TeamCoupon | null): Record<string, unknown> | null {
+/** What Done sends once couponView says ok: a new one whole (`later`: on the later dates too), or only what changed on
+ * `c`; null with nothing changed. */
+export function couponBody(d: CouponDraft, types: Types, c?: TeamCoupon | null, later = false): Record<string, unknown> | null {
   const was = couponDraft(types, c);
   const terms = termsOf(d)!;
   const on = types.filter((t) => !d.skip.includes(t.id)).map((t) => t.id);
@@ -93,9 +102,18 @@ export function couponBody(d: CouponDraft, types: Types, c?: TeamCoupon | null):
   if (!c || (!c.locked && (d.kind !== was.kind || Number(d.off) !== Number(was.off)))) Object.assign(b, terms.percent !== null ? { percent: terms.percent } : { offPaise: terms.offPaise });
   if (!c || d.uses !== was.uses) b.uses = quantityOf(d.uses);
   if (!c || d.endsAt !== was.endsAt) b.endsAt = d.endsAt;
-  if (!c || !same([...d.skip].sort(), [...was.skip].sort())) b.tickets = on.length === types.length ? null : on;
+  if (!c || !sameIds(d.skip, was.skip)) b.tickets = on.length === types.length ? null : on;
+  if (!c) b.later = later;
   return Object.keys(b).length ? b : null;
 }
+
+/** The pills under a saved coupon. Stopped: start it. Once locked it's stopped, never deleted; before that it's deleted,
+ * and stopped too where it can be on later dates, as Delete is this date's alone. */
+export const couponPills = (c: TeamCoupon | null, later: number | null): ('start' | 'stop' | 'delete')[] =>
+  !c ? [] : [...(c.stopped ? ['start' as const] : c.locked || later !== 0 ? ['stop' as const] : []), ...(c.locked ? [] : ['delete' as const])];
+/** Start it again: what was changed on the sheet is saved first, as a ticket picked again or more uses may be why. Null when
+ * done; `why` it can't be saved, or a refused save, starts nothing. */
+export const startAgain = async (why: string | null, save: () => Promise<string | null> | null, start: () => Promise<string | null>) => why ?? (await save()) ?? (await start());
 
 /** Taken off's math, "12 × ₹79.80", only where it can't be wrong: every ticket loses the same, and it comes to the API's
  * figure. `used` counts someone still paying and tookOffPaise doesn't, and which ticket each was isn't sent. */
@@ -122,3 +140,7 @@ export function laterDates(rows: readonly EventRow[] | null, e: Pick<TeamEvent, 
 }
 /** "The 5 later dates", "The later date", or "The later dates" when how many isn't known. */
 export const laterWord = (n: number | null) => (n === 1 ? 'The later date' : n === null ? 'The later dates' : `The ${whole(n)} later dates`);
+/** Why a coupon's write was refused. The API answers a bare 404 when a lead has no seat on one of the later dates; `here`:
+ * the coupon can still be read on this date, so that's why. Else the API's own words. */
+export const couponRefusal = (r: { status: number; error: { message: string } }, o: { lead: boolean; later: boolean; here: boolean; stop: boolean }) =>
+  r.status === 404 && o.lead && o.later && o.here ? `You don’t lead every later date. ${o.stop ? 'Choose Only this date.' : 'Turn off Later dates too.'}` : r.error.message;

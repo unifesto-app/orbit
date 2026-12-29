@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { EditCoupon, type EventRow, NewCoupon, type TeamCoupon } from '@orbit/contract';
 
-import { codeOf, couponBody, type CouponDraft, couponDraft, couponValue, couponView, followDraft, laterDates, laterWord, pricedTypes, tookOffMath } from './coupons.ts';
+import { codeOf, couponBody, type CouponDraft, couponDraft, couponPills, couponRefusal, couponSeen, couponValue, couponView, followDraft, laterDates, laterWord, pricedTypes, sameSeen, startAgain, tookOffMath } from './coupons.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const NOW = Date.parse('2027-01-02T12:00:00Z');
@@ -56,9 +56,11 @@ test('the line, and when Done can go', () => {
 
 test('Done sends a new one whole, and only what changed on one there', () => {
   const made = couponBody(typed({ uses: '50' }), TYPES);
-  assert.deepEqual(made, { code: 'ROAST20', percent: 20, uses: 50, endsAt: null, tickets: null });
-  assert.ok(NewCoupon.safeParse({ ...made, later: true }).success);
-  assert.deepEqual(couponBody(typed({ kind: 'amount', off: '100', skip: [id(2)] }), TYPES), { code: 'ROAST20', offPaise: 10_000, uses: null, endsAt: null, tickets: [id(1)] });
+  assert.deepEqual(made, { code: 'ROAST20', percent: 20, uses: 50, endsAt: null, tickets: null, later: false });
+  assert.ok(NewCoupon.safeParse(made).success);
+  assert.equal(couponBody(typed(), TYPES, null, true)!.later, true);
+  assert.ok(!('later' in couponBody(typed({ uses: '9' }, coupon()), TYPES, coupon(), true)!)); // an edit is this date's alone
+  assert.deepEqual(couponBody(typed({ kind: 'amount', off: '100', skip: [id(2)] }), TYPES), { code: 'ROAST20', offPaise: 10_000, uses: null, endsAt: null, tickets: [id(1)], later: false });
   const c = coupon();
   assert.equal(couponBody(typed({}, c), TYPES, c), null);
   const edit = couponBody(typed({ kind: 'amount', off: '20', uses: '' }, c), TYPES, c);
@@ -77,12 +79,64 @@ test('a coupon left with no ticket never becomes every ticket by itself', () => 
   assert.equal(couponView(couponDraft(TYPES, none), TYPES, none).why, 'Pick a ticket.');
 });
 
-test('read again under the sheet: what was typed stays, the rest follows, and once locked the code is the saved one', () => {
-  const was = couponDraft(TYPES, coupon());
-  const now = couponDraft(TYPES, coupon({ code: 'ROAST30', percent: 30, uses: 80 }));
-  assert.deepEqual(followDraft({ ...was, uses: '60' }, was, now, false), { ...now, uses: '60' });
-  assert.deepEqual(followDraft({ ...was, kind: 'amount', off: '100' }, was, now, false), { ...now, kind: 'amount', off: '100' });
-  assert.deepEqual(followDraft({ ...was, code: 'MINE', off: '5', skip: [id(1)] }, was, now, true), { ...now, skip: [id(1)] });
+test('read again under the sheet: what was typed stays, the rest follows', () => {
+  const was = couponSeen(TYPES, coupon());
+  const now = couponSeen(TYPES, coupon({ code: 'ROAST30', percent: 30, uses: 80 }));
+  assert.deepEqual(followDraft({ ...was.saved, uses: '60' }, was, now), { ...now.saved, uses: '60' });
+  assert.deepEqual(followDraft({ ...was.saved, kind: 'amount', off: '100' }, was, now), { ...now.saved, kind: 'amount', off: '100' });
+});
+
+test('a lock alone is followed: the saved code and discount come back, whatever was typed, and the rest stays', () => {
+  const open = couponSeen(TYPES, coupon()), c = coupon({ locked: true }), locked = couponSeen(TYPES, c);
+  assert.ok(sameSeen(open, couponSeen(TYPES, coupon({ used: 3 }))));
+  assert.ok(!sameSeen(open, locked) && !sameSeen(locked, open));
+  for (const t of [{ off: '50' }, { off: '' }, { off: '101' }, { kind: 'amount' as const, off: '' }, { code: 'AB' }]) {
+    const d = followDraft({ ...open.saved, ...t, uses: '60', skip: [id(1)] }, open, locked);
+    assert.deepEqual(d, { ...open.saved, uses: '60', skip: [id(1)] });
+    assert.deepEqual([couponView(d, TYPES, c).ok, couponBody(d, TYPES, c)], [true, { uses: 60, tickets: [id(2)] }]);
+  }
+  assert.deepEqual(followDraft({ ...open.saved, uses: '60' }, locked, open), { ...open.saved, uses: '60' }); // and back
+});
+
+test('a ticket type that came meanwhile: unticked once the host has changed a tick, else as the coupon has it', () => {
+  const more = [...TYPES, { id: id(3), name: 'Balcony', pricePaise: 29_900 }];
+  for (const c of [null, coupon()]) {
+    const was = couponSeen(TYPES, c), now = couponSeen(more, c);
+    assert.deepEqual(followDraft({ ...was.saved, skip: [id(2)] }, was, now).skip, [id(2), id(3)]);
+    assert.deepEqual(followDraft(was.saved, was, now).skip, []);
+  }
+  const front = coupon({ tickets: [id(2)] });
+  assert.deepEqual(followDraft({ ...couponDraft(TYPES, front), skip: [] }, couponSeen(TYPES, front), couponSeen(more, front)).skip, [id(3)]);
+});
+
+test('the pills: stop once locked or with later dates, delete until locked, start once stopped', () => {
+  const p = (o: Partial<TeamCoupon>, later: number | null = 0) => couponPills(coupon(o), later);
+  assert.deepEqual(couponPills(null, 5), []);
+  assert.deepEqual(p({}), ['delete']);
+  assert.deepEqual([p({}, 5), p({}, null)], [['stop', 'delete'], ['stop', 'delete']]);
+  assert.deepEqual(p({ locked: true }), ['stop']); // 0 used too
+  assert.deepEqual(p({ locked: true, stopped: true }, 5), ['start']);
+  assert.deepEqual(p({ stopped: true }), ['start', 'delete']);
+});
+
+test('Start it again saves first, and a sheet that can’t be saved or a refused save starts nothing', async () => {
+  const run = async (why: string | null, saved: string | null) => {
+    const did: string[] = [];
+    const say = await startAgain(why, async () => (did.push('save'), saved), async () => (did.push('start'), null));
+    return [say, did];
+  };
+  assert.deepEqual(await run(null, null), [null, ['save', 'start']]);
+  assert.deepEqual(await run(null, 'No'), ['No', ['save']]);
+  assert.deepEqual(await run('Pick a ticket.', null), ['Pick a ticket.', []]);
+  assert.equal(await startAgain(null, () => null, async () => 'Refused'), 'Refused'); // nothing to save
+});
+
+test('a lead without every later date is told so; any other refusal is the API’s', () => {
+  const gone = { status: 404, error: { message: 'There’s nothing here.' } }, o = { lead: true, later: true, here: true, stop: false };
+  assert.equal(couponRefusal(gone, o), 'You don’t lead every later date. Turn off Later dates too.');
+  assert.equal(couponRefusal(gone, { ...o, stop: true }), 'You don’t lead every later date. Choose Only this date.');
+  for (const no of [{ later: false }, { here: false }, { lead: false }]) assert.equal(couponRefusal(gone, { ...o, ...no }), gone.error.message);
+  assert.equal(couponRefusal({ status: 409, error: { message: 'You already have ROAST20.' } }, o), 'You already have ROAST20.');
 });
 
 test('Taken off shows its math only when it can’t be wrong', () => {
@@ -100,6 +154,7 @@ test('later dates: the series’ published ones after this, not ended', () => {
   const e = { id: id(3), startsAt: '2027-01-09T15:30:00.000Z', series, status: 'published' as const };
   const rows = [row(2, '2027-01-02T15:30:00.000Z'), row(3, e.startsAt), row(4, '2027-01-16T15:30:00.000Z'), row(5, '2027-01-23T15:30:00.000Z'), row(6, '2027-01-30T15:30:00.000Z', { status: 'cancelled' }), row(8, '2027-01-16T15:30:00.000Z', { series: null })];
   assert.equal(laterDates(rows, e, NOW), 2);
+  assert.equal(laterDates(rows, e, Date.parse(rows[2]!.endsAt!)), 1); // the first of them has ended
   assert.equal(laterDates(null, e, NOW), null);
   assert.equal(laterDates(null, { ...e, series: null }, NOW), 0);
   assert.equal(laterDates(rows, { ...e, status: 'draft' }, NOW), 0);

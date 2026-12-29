@@ -22,7 +22,7 @@ import { CitySheet } from '../app/request';
 import { rupees, uuid } from '../money';
 import { api } from '../session';
 import { actName, actsBody, actsChanged, addAct, moveAct, pickable, removeAct } from './acts';
-import { codeOf, couponBody, type CouponDraft, couponDraft, couponView, followDraft, laterWord, tookOffMath } from './coupons';
+import { codeOf, couponBody, type CouponDraft, couponPills, couponSeen, couponView, followDraft, laterWord, LOCKED_NOW, sameSeen, startAgain, tookOffMath } from './coupons';
 import { atLabel, clockLabel, cutoffUntil, followRows, type EventTeam, type Form, hoursLine, LASTS, lastsLabel, paiseOf, quantityOf, startTimes, teamTicketLine, ticketBody, ticketMath, whenSummary, whereBody, whereRows, whereView } from './editor';
 import { istDate, momentLabel } from './money';
 import { askedWith, KIND_LABELS, MAX_CHOICES, picksTickets, type QuestionChange, questionBody, questionDraft, sheetKeys } from './questions';
@@ -57,15 +57,23 @@ export function Group({ children, style }: { children: ReactNode; style?: object
 }
 
 /** A row that opens something: its label, its value at the right (grey; "Add" in full colour when `add`), and a >. Only
- * the editor's, so a price in it is one being set: Hide amounts leaves it. `long`: the label is a question, which wraps. */
-export function OpenRow({ label, value, add = false, long = false, onPress, expanded }: { label: string; value: string; add?: boolean; long?: boolean; onPress?: () => void; expanded?: boolean }) {
+ * the editor's, so a price in it is one being set: Hide amounts leaves it. `long`: the label is a question, which wraps.
+ * `code`: it's a coupon's, one word never broken: a value with no room beside it goes under, and a code too wide shrinks. */
+export function OpenRow({ label, value, add = false, long = false, code = false, onPress, expanded }: { label: string; value: string; add?: boolean; long?: boolean; code?: boolean; onPress?: () => void; expanded?: boolean }) {
   const shown = add && !value ? 'Add' : value;
-  return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={`${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, long && s.longRow, pressed && s.pressed]}>
-      <Text style={[s.label, long && s.long]}>{label}</Text>
-      <Text style={[s.value, long && s.short, add && !value && s.add]} numberOfLines={1}>
+  const words = (
+    <>
+      <Text style={[s.label, long && s.long, code && s.codeName]} {...(code && { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 })}>
+        {label}
+      </Text>
+      <Text style={[s.value, (long || code) && s.short, add && !value && s.add]} numberOfLines={1}>
         <Figures show>{shown}</Figures>
       </Text>
+    </>
+  );
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={`${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, (long || code) && s.longRow, pressed && s.pressed]}>
+      {code ? <View style={s.codeWords}>{words}</View> : words}
       {onPress && <Image source={CHEVRON} style={s.chevron} />}
     </Pressable>
   );
@@ -936,45 +944,48 @@ export function CouponSheet({ coupon: c, types, later, onClose, onSave, onStop, 
   onDelete: () => Promise<string | null>;
 }) {
   const { said } = useAmounts();
-  const saved = couponDraft(types, c);
+  const read = couponSeen(types, c);
+  const { saved, locked: fixed } = read;
   const [d, setD] = useState(saved);
-  const [seen, setSeen] = useState(saved);
-  const fixed = !!c?.locked;
+  const [seen, setSeen] = useState(read);
+  const [lockedNow, setLockedNow] = useState(false); // while the sheet was open
   // Set while rendering, as useLoad does.
-  if (JSON.stringify(seen) !== JSON.stringify(saved)) {
-    setSeen(saved);
-    setD(followDraft(d, seen, saved, fixed));
+  if (!sameSeen(seen, read)) {
+    setSeen(read);
+    setD(followDraft(d, seen, read));
+    if (fixed !== seen.locked) setLockedNow(fixed);
   }
   const [toLater, setToLater] = useState(true);
   const [ends, setEnds] = useState(false);
   const put = (p: Partial<CouponDraft>) => setD({ ...d, ...p });
   const view = couponView(d, types, c);
+  const line = [lockedNow && LOCKED_NOW, view.line].filter(Boolean).join(' ');
   const save = () => {
-    const body = couponBody(d, types, c);
-    return body ? onSave(c ? body : { ...body, later: later !== 0 && toLater }) : null;
+    const body = couponBody(d, types, c, later !== 0 && toLater);
+    return body && onSave(body);
   };
   const percent = d.kind === 'percent';
   const math = c ? tookOffMath(c, types) : '';
-  const drops: Drop[] = [];
-  if (c?.stopped)
-    // What was changed on the sheet first: a ticket picked again, or more uses, may be why it's started.
-    drops.push({ label: 'Start it again', doing: 'Starting…', run: async () => view.why ?? (await save()) ?? (await onStart()) });
-  else if (c && (fixed || later !== 0))
-    drops.push({
+  const pills: Record<'start' | 'stop' | 'delete', Drop> = {
+    start: { label: 'Start it again', doing: 'Starting…', run: () => startAgain(view.why, save, onStart) },
+    stop: {
       label: 'Stop coupon',
       doing: 'Stopping…',
       line: 'Anyone already paying keeps their price.',
       run: () => onStop(false),
       ...(later === 0
-        ? { title: `Stop ${c.code}?`, yes: 'Stop' }
-        : { title: `Stop ${c.code} on ${laterWord(later).replace('The', 'the')} too?`, yes: 'Only this date', also: { yes: 'Later dates too', run: () => onStop(true) } }),
-    });
-  if (c && !fixed) drops.push({ label: 'Delete coupon', doing: 'Deleting…', title: `Delete ${c.code}?`, yes: 'Delete', run: onDelete });
+        ? { title: `Stop ${c?.code}?`, yes: 'Stop' }
+        : { title: `Stop ${c?.code} on ${laterWord(later).replace('The', 'the')} too?`, yes: 'Only this date', also: { yes: 'Later dates too', run: () => onStop(true) } }),
+    },
+    delete: { label: 'Delete coupon', doing: 'Deleting…', title: `Delete ${c?.code}?`, yes: 'Delete', run: onDelete },
+  };
   return (
-    <EditSheet title="Coupon" onClose={onClose} onDone={save} canDone={view.ok} drop={drops}>
+    <EditSheet title="Coupon" onClose={onClose} onDone={save} canDone={view.ok} drop={couponPills(c, later).map((k) => pills[k])}>
       {fixed ? (
-        <View style={[s.box, s.askBox, s.fixed]} accessible accessibilityLabel={`Code, ${c.code}`}>
-          <Text style={s.code}>{c.code}</Text>
+        <View style={[s.box, s.askBox, s.fixed]} accessible accessibilityLabel={`Code, ${c?.code}`}>
+          <Text style={s.code} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.5}>
+            {c?.code}
+          </Text>
         </View>
       ) : (
         <TextInput
@@ -1030,19 +1041,19 @@ export function CouponSheet({ coupon: c, types, later, onClose, onSave, onStop, 
           </Pressable>
         ))}
       </Group>
-      {!!view.line && (
+      {!!line && (
         <Text style={[s.note, s.gap, s.inset]} accessibilityLiveRegion="polite">
-          <Figures show>{view.line}</Figures>
+          <Figures show>{line}</Figures>
         </Text>
       )}
       <Group style={s.more}>
-        {fixed && (
+        {c && fixed && (
           <View style={s.row} accessible accessibilityLabel={`Used, ${whole(c.used)}`}>
             <Text style={[s.label, s.long]}>Used</Text>
             <Text style={s.price}>{whole(c.used)}</Text>
           </View>
         )}
-        {fixed && (
+        {c && fixed && (
           // What it cost so far, not a price being set, so Hide amounts hides it.
           <View style={[s.row, s.tall]} accessible accessibilityLabel={said(`Taken off, ${rupees(c.tookOffPaise)}`)}>
             <View style={s.standText}>
@@ -1177,6 +1188,8 @@ const s = StyleSheet.create({
   longRow: { paddingVertical: 14 },
   long: { flex: 1, minWidth: 0 },
   short: { flex: 0 },
+  codeWords: { flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 },
+  codeName: { flexGrow: 1, maxWidth: '100%' },
   chevron: { width: 14, height: 14, tintColor: color.secondary },
   flip: { transform: [{ scaleX: -1 }] },
   pressed: { opacity: 0.7 },
