@@ -30,7 +30,7 @@ type Ref = typeof refunds.$inferSelect;
 // What the buyer typed on an open order stays out: a fest group's names (APP18), the team's, and answers to the host's
 // questions (EVENT18). Orbit's staff never see them. A coupon's code and what it took off (EVENT19) only with one.
 const paymentRow = (
-  { names: _names, teamName: _team, answers: _answers, couponId: _coupon, couponOffPaise, ...p }: Pay,
+  { names: _names, teamName: _team, answers: _answers, couponId: _coupon, doorSaleId: _door, couponOffPaise, ...p }: Pay,
   { userName, hostName, eventTitle, couponCode }: { userName: string | null; hostName: string; eventTitle: string | null; couponCode: string | null },
 ): PaymentRow => ({
   ...p, ...(couponCode && { couponCode, couponOffPaise }), userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
