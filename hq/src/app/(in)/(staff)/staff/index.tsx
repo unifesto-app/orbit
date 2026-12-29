@@ -3,9 +3,9 @@
 // after a role is saved on the role screen, as Galaxy's page reads again after a write; a sent invite comes back as its
 // row (staff.ts onStaffSaved), with no read. A tap on a waiting role offers what the API allows them (staff.ts): Confirm
 // and Cancel access, with a reason (POST /galaxy/staff/grants/:id/confirm, DELETE /galaxy/staff/grants/:id). A tap on a
-// person opens Change roles, which adds and ends in one save (contract's saveRoles); if that
-// finds the roles aren't how the list has them, the lists are read again. An open invite offers Withdraw (POST …/invites/:id/withdraw), and for a phone Share
-// link. Roles open the role editor for the platform owner only.
+// person opens Change roles, which adds and ends in one save (contract's saveRoles); if that finds the roles aren't
+// how the list has them, the lists are read again. An open invite offers Withdraw (POST …/invites/:id/withdraw), and
+// for a phone Share link. Roles open the role editor for the platform owner only.
 import { type ApiError, chooseRole, ONBOARDING_LINK, roleChangeLine, roleChanges, rolePages, saveRoles, type StaffGrant, type StaffInvite, type StaffMember, type StaffRole, tickedRoles } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
