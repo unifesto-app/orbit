@@ -3,7 +3,7 @@ import { type Channel, EMAIL_SWITCHES, type EmailSwitch, fillVars, formatPrice, 
 import type { Db } from "./db/index.ts";
 import { notificationTemplates } from "./db/schema.ts";
 import type { Tx } from "./http.ts";
-import { esc, frame } from "./email-frame.ts";
+import { type Banner, esc, frame } from "./email-frame.ts";
 
 // What each notification says, by email and in the inbox (notifications build plan, PR 1): the kinds the code calls
 // today, plus welcome. One line serves as the email's lead and the inbox row; where there is none, the subject is the
@@ -441,6 +441,60 @@ export const readUnsubscribeToken = (secret: string, t: string): { u: string; s:
   }
 };
 
+// Which banner an email carries: its group's, unless listed here. null is the logo alone: bad news (a party photo over
+// "is cancelled" reads as a joke) and staff alerts. A kind whose news can go either way keeps a banner, since every line
+// is neutral.
+const GROUP_BANNER = { account: "account", booking: "tickets", events: "plans", following: "more", host: "hosts", staff: null } as const satisfies Record<
+  (typeof KINDS)[NoticeKind]["group"],
+  Banner | null
+>;
+const KIND_BANNER: Partial<Record<NoticeKind, Banner | null>> = {
+  welcome: "more",
+  teamInvite: "hosts",
+  teamInviteWithdrawn: "hosts",
+  eventRequestAnswered: "hosts",
+  staffInvite: "careers",
+  slotConfirmed: "play",
+  venueAsked: "play",
+  // Money
+  paymentReceipt: "money",
+  paymentFailed: "money",
+  soldOutWhilePaying: "money",
+  paidTwice: "money",
+  refundApproved: "money",
+  refundFailed: "money",
+  refundSent: "money",
+  refundRequested: "money",
+  payoutPaid: "money",
+  payoutCancelled: "money",
+  bankChecked: "money",
+  bankChanged: "money",
+  disputeHold: "money",
+  feeChange: "money",
+  // Bad news
+  accountSuspended: null,
+  accountDeleted: null,
+  inRoomCardRemoved: null,
+  inRoomBarred: null,
+  refundDeclined: null,
+  bookingCancelled: null,
+  seatTakenBack: null,
+  slotReleased: null,
+  slotCancelledByVenue: null,
+  eventCancelled: null,
+  orbitNotice: null, // staff's own words: an outage as easily as good news
+  teamRemoved: null,
+  hostUnverified: null,
+  hostSuspended: null,
+  eventTakenDown: null,
+  loveRemoved: null,
+  venueDeclined: null,
+};
+export const bannerFor = (kind: string): Banner | null => {
+  const k = kind as NoticeKind;
+  return k in KIND_BANNER ? (KIND_BANNER[k] ?? null) : KINDS[k] ? GROUP_BANNER[KINDS[k].group] : null;
+};
+
 // `unsubscribe`: an optional email's switch and its one-click link, which go in the footer and the List-Unsubscribe
 // headers.
 // `w`: Galaxy's email wording, if any.
@@ -459,7 +513,7 @@ export function emailFor(kind: string, data: Data = {}, site = SITE, unsubscribe
           ? WHY_WAITLIST
           : WHY;
   const button = kind === "waitlistSeatsFree" && data.slug ? { href: `${site}/event/${encodeURIComponent(str(data.slug))}/book`, label: "Book now" } : undefined;
-  let html = frame({ subject, heading: subject, lead: esc(line), button, why }, site);
+  let html = frame({ banner: bannerFor(kind), subject, heading: subject, lead: esc(line), button, why }, site);
   if (unsubscribe) html = html.replace(esc(unsubscribe.link), `<a class="t2" href="${esc(unsubscribe.link)}" style="color:inherit">${esc(unsubscribe.link)}</a>`);
   const text = [subject, ...(line ? ["", line] : []), ...(button ? ["", `${button.label}: ${button.href}`] : []), "", why, `Terms: ${site}/terms · Privacy: ${site}/privacy`, "© 2027 Unusual Studios Private Limited"].join("\n");
   const headers = unsubscribe && { "List-Unsubscribe": `<${unsubscribe.link}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" };
