@@ -1,6 +1,6 @@
 # EVENT19: coupons, the host makes them and the buyer applies one
 
-Covers H5.6 and the coupon half of P10.2 and P10.5. Status: **waiting for the owner**, 29 Dec 2026. Nothing is built. The
+Covers H5.6 and the coupon half of P10.2 and P10.5. Status: **approved with every default**, 29 Dec 2026, with Take 25. The
 take is Take 25 on the Event Partner canvas (https://claude.ai/artifact/2TvNLdikrfTNuGJ9Si8smR).
 
 ## Today
