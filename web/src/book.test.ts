@@ -5,7 +5,7 @@ import { ahead, feePercent, feesOf, onePage, review } from "./app/(flow)/event/[
 import { answersOf, answerTo, type Asked, namesOf, others, seatsOf, teamNameOf, unanswered, withAnswer } from "./app/(flow)/event/[slug]/book/names.ts";
 import { keepCode, keptCode } from "./app/(flow)/event/[slug]/book/kept.ts";
 import { bookOf, heldOf, teamLine } from "./app/(flow)/event/[slug]/book/tiers.ts";
-import { afterClosed, afterPaid, ALREADY, because, codeAfterBook, codeKept, CONFIRMING, dropsCode, FAILED_LATE, have, keepsOrder, moves, type Next, PAY_OPEN, paise, refunded, refusal, reopen, replacing, SIGNED_OUT, UNREACHED, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, ALREADY, because, checkAfter, checkFirst, codeAfterBook, codeKept, CONFIRMING, dropsCode, FAILED_LATE, firstNext, have, keepsOrder, moves, type Next, PAY_OPEN, paise, pickOf, refunded, refusal, remember, reopen, replacing, SIGNED_OUT, UNREACHED, waitingOn, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
 // on a bad signature, and an order someone is already paying never opens twice.
@@ -25,10 +25,10 @@ test("after Razorpay says paid, nothing but a bad signature offers Pay again", (
   assert.deepEqual(afterPaid(null), { wait: SIGNED_OUT }); // signed out mid-payment: a wait, never off to sign-in
   assert.deepEqual(afterPaid(err("badSignature", 400)), { say: "said badSignature" });
   // Money back, or none taken: that order is done, pick again.
-  assert.deepEqual(afterPaid(ok("refundPending", null, "fewLeft")), { say: refunded("fewLeft"), restart: true });
-  assert.deepEqual(afterPaid(ok("refunded")), { say: refunded(), restart: true });
-  assert.deepEqual(afterPaid(ok("refunded", null, "fewLeft"), 61594), { say: refunded("fewLeft", 61594), restart: true });
-  for (const s of ["failed", "expired"] as const) assert.deepEqual(afterPaid(ok(s)), { say: FAILED_LATE, restart: true });
+  assert.deepEqual(afterPaid(ok("refundPending", null, "fewLeft")), { say: refunded("fewLeft"), restart: true, done: true });
+  assert.deepEqual(afterPaid(ok("refunded")), { say: refunded(), restart: true, done: true });
+  assert.deepEqual(afterPaid(ok("refunded", null, "fewLeft"), 61594), { say: refunded("fewLeft", 61594), restart: true, done: true });
+  for (const s of ["failed", "expired"] as const) assert.deepEqual(afterPaid(ok(s)), { say: FAILED_LATE, restart: true, done: true });
   for (const s of every) assert.ok(!("order" in afterPaid(ok(s))) && !("out" in afterPaid(ok(s))), s);
 });
 
@@ -40,8 +40,8 @@ test("after checkout closes, Pay stays on the same order unless money moved", ()
   assert.deepEqual(afterClosed(ok("pending")), { say: ["Waiting for your UPI app", "If you approved it, your ticket comes shortly. Otherwise nothing was charged."] });
   assert.deepEqual(afterClosed(ok("paid", "b1")), { ticket: "b1" });
   assert.deepEqual(afterClosed(ok("confirming")), { wait: CONFIRMING });
-  assert.deepEqual(afterClosed(ok("refunded", null, "fewLeft")), { say: refunded("fewLeft"), restart: true });
-  assert.deepEqual(afterClosed(ok("refundPending", null, "cancelled"), 61594), { say: refunded("cancelled", 61594), restart: true });
+  assert.deepEqual(afterClosed(ok("refunded", null, "fewLeft")), { say: refunded("fewLeft"), restart: true, done: true });
+  assert.deepEqual(afterClosed(ok("refundPending", null, "cancelled"), 61594), { say: refunded("cancelled", 61594), restart: true, done: true });
   assert.deepEqual(afterClosed(null), { out: true });
   assert.ok("say" in afterClosed(err("server")));
   assert.deepEqual(afterClosed(err("server")), { say: ["We couldn’t check that payment", "Try again in a minute."] });
@@ -63,7 +63,7 @@ test("an order already open opens only if nothing was taken on it", () => {
   assert.deepEqual(reopen(o, ok("paid", "b1")), { ticket: "b1" });
   assert.deepEqual(reopen(o, ok("confirming")), { wait: CONFIRMING });
   // Continue found it already refunded: its own amount, as Book never held it.
-  assert.deepEqual(reopen(o, ok("refunded", null, "fewLeft")), { say: refunded("fewLeft", 10300), restart: true });
+  assert.deepEqual(reopen(o, ok("refunded", null, "fewLeft")), { say: refunded("fewLeft", 10300), restart: true, done: true });
 });
 
 // The refund line (W30, BookRefunded board): how much, then why and when ("usually": the owner, question 2).
@@ -86,9 +86,9 @@ test("money that went back says how much, why, and when", () => {
   assert.deepEqual(refunded(undefined, 61594), ["₹615.94 refunded in full", why.seatCheck + when]);
   assert.deepEqual(refunded("fewLeft", 129900), ["₹1,299 refunded in full", why.fewLeft + when]);
   assert.deepEqual(refunded("fewLeft", 0), ["Refunded in full", why.fewLeft + when]); // no amount, never "Free refunded"
-  assert.deepEqual(afterPaid(ok("refunded", null, "booked"), 10300), { say: ["₹103 refunded in full", why.booked + when], restart: true });
+  assert.deepEqual(afterPaid(ok("refunded", null, "booked"), 10300), { say: ["₹103 refunded in full", why.booked + when], restart: true, done: true });
   // A refund on a payment that had a booking was asked for later, maybe in part: never the order's whole amount.
-  assert.deepEqual(afterPaid(ok("refunded", "b1"), 61594), { say: refunded(), restart: true });
+  assert.deepEqual(afterPaid(ok("refunded", "b1"), 61594), { say: refunded(), restart: true, done: true });
 });
 
 // The amount comes from the page (actions.ts), so it is only words: a whole number of paise, or none.
@@ -253,12 +253,61 @@ test("an order still being paid is never replaced by another pick or a code goin
 
 // /pay's own refusal, when the page didn't know of that order: nothing moves, on Tickets or Review, and the code stays.
 test("a last payment still open keeps the pick, Review's order and the code", () => {
-  const r = refusal(409, { error: "payOpen", message: PAY_OPEN.join(". ") });
-  assert.deepEqual(r, { say: ["Your last payment for this event is still open", "You can change your order once it settles, usually within 10 minutes."] });
+  const r = refusal(409, { error: "payOpen", message: PAY_OPEN.join(". "), orderId: "order_A" });
+  assert.deepEqual(r, { say: ["Your last payment for this event is still open", "You can change your order once it settles, usually within 10 minutes."], open: "order_A" });
   assert.ok(keepsOrder(r));
   for (const up of [true, false]) assert.deepEqual(moves(r, up), { back: false, reread: false });
   assert.equal(codeKept(r, "ROAST20"), "ROAST20");
   assert.equal(dropsCode(r, "ROAST20"), false);
+});
+
+// API39: the order checkout was opened on, or one a payOpen named, through each answer.
+const general = pickOf("general", 1), vip = pickOf("vip", 1);
+const B = { ...o, orderId: "order_B" };
+test("a payOpen after a reload: its order is remembered, read before the next /pay, and its ticket opened", () => {
+  assert.equal(checkFirst(undefined, vip), false); // a new page knows of none
+  const no = refusal(409, { error: "payOpen", message: "Why.", orderId: "order_A" });
+  const was = remember(undefined, no)!;
+  assert.deepEqual(was, { orderId: "order_A" }); // its pick and amount aren't known
+  for (const pick of [vip, general]) assert.equal(checkFirst(was, pick), true, pick);
+  assert.deepEqual(firstNext(was, ok("paid", "b1")), { ticket: "b1" });
+  assert.deepEqual(firstNext(was, ok("refunded", null, "fewLeft")), { say: refunded("fewLeft"), restart: true, done: true });
+  for (const s of ["created", "failed", "expired"] as const) assert.equal(firstNext(was, ok(s)), null, s);
+  for (const e of [err("offline", 0), err("tooMany", 429), err("paymentsDown", 502)]) assert.deepEqual(firstNext(was, e), { say: UNREACHED });
+  assert.deepEqual(firstNext(was, null), { out: true });
+  // Still pending: /pay says. It refuses another pick, and gives that order's own pick the order back.
+  assert.equal(firstNext(was, ok("pending")), "ask");
+  assert.equal(remember(was, no), was);
+  assert.equal(checkAfter(was, false, o), false);
+  // Over an hour old, /pay lets another pick through: read again before it shows.
+  assert.equal(checkAfter(was, false, B), true);
+  // A pick we know isn't asked about while it's pending.
+  assert.deepEqual(firstNext({ ...was, pick: general }, ok("pending")), { say: PAY_OPEN });
+  // Confirming, from Tickets or a Review of another order: Check again asks about the old one, and never says that one's amount.
+  const wait = waitingOn(was, firstNext(was, ok("confirming")) as Next);
+  assert.deepEqual(wait, { wait: CONFIRMING, orderId: "order_A", amountPaise: undefined });
+  for (const paying of [null, B]) assert.deepEqual(waitOn(wait as { orderId?: string }, null, paying), { orderId: "order_A", amountPaise: undefined });
+  assert.equal(remember(was, wait), was);
+});
+
+test("the same pick given another order: the one before is read before that shows", () => {
+  const was = { orderId: "order_A", amountPaise: 10300, pick: general };
+  assert.equal(checkFirst(was, general), false);
+  for (const pick of [vip, pickOf("general", 2), pickOf("general", 1, "ROAST20")]) assert.equal(checkFirst(was, pick), true, pick);
+  assert.equal(checkAfter(was, false, o), false); // its own
+  assert.equal(checkAfter(was, false, B), true);
+  assert.equal(checkAfter(was, true, B), false); // read already
+  assert.equal(checkAfter(undefined, false, B), false);
+  assert.deepEqual(waitingOn(was, { wait: CONFIRMING }), { wait: CONFIRMING, orderId: "order_A", amountPaise: 10300 });
+  // What's remembered: kept by its own order and by every refusal; ended by another order, or its own status.
+  assert.equal(remember(was, { order: o }), was);
+  for (const e of ["fewLeft", "teamSize", "changed", "answers", "couponEnded", "payOpen"]) assert.equal(remember(was, refusal(409, { error: e, message: "Why." })), was, e);
+  assert.equal(remember(was, { say: have("General"), restart: true }), was);
+  assert.equal(remember(was, afterClosed(ok("pending")) as Next), was);
+  assert.deepEqual(remember(was, refusal(409, { error: "payOpen", message: "Why.", orderId: "order_X" })), { orderId: "order_X" });
+  assert.equal(remember(was, { order: B }), undefined);
+  for (const s of ["refunded", "refundPending"] as const) assert.equal(remember(was, replacing(ok(s)) as Next), undefined, s);
+  assert.equal(remember(was, afterPaid(ok("failed")) as Next), undefined);
 });
 
 // Apply's answer was lost, and it's tapped again: the open order is this page's own.

@@ -13,7 +13,7 @@ export type Next =
   | { link: string } // the ticket: go to heyorbit.in/t/<link>
   | { order: PayOrder | FreeByCoupon; why?: string } // Review's lines, and what Pay opens, or Register books; `why`: the code sent with it was refused, so this is without it (EVENT19)
   | { code: string } // a code just typed was refused, and nothing else: Review stays as it was
-  | { say: Said; link?: string; restart?: true; back?: true; reread?: true; off?: true } // a line; `link`: a ticket they hold; `restart`: that order is done, pick again; `back`: to Tickets, the pick and what's typed kept; `reread`: the event read again too; `off`: the event won't take this booking, so an order for it on Review isn't paid
+  | { say: Said; link?: string; restart?: true; done?: true; back?: true; reread?: true; off?: true; open?: string } // a line; `link`: a ticket they hold; `restart`: nothing was booked, pick again; `done`: as that order's own status says, so it's forgotten; `open`: another order of theirs that may still be paid; `back`: to Tickets, the pick and what's typed kept; `reread`: the event read again too; `off`: the event won't take this booking, so an order for it on Review isn't paid
   | { wait: Said; orderId?: string; amountPaise?: number } // paid, still being confirmed: never pay again, Check again (on `orderId` and its amount if Book doesn't hold that order)
   | { out: true } // signed out: sign in and come back
   | { other: true }; // someone else has signed in since the page was drawn: it's drawn again, for them
@@ -81,16 +81,40 @@ export function replacing(s: Result<Verified> | null, amountPaise?: number): Ste
   return settled(s.data, amountPaise);
 }
 
+/** The last order money may be on its way on (API39): one checkout was opened on, or the one a payOpen named. `pick` (pickOf)
+ * and the amount aren't known for a named one. */
+export type Opened = { orderId: string; amountPaise?: number; pick?: string };
+/** What the API gives one order for, whatever the names and answers. */
+export const pickOf = (tier?: string, n?: number, coupon?: string) => JSON.stringify([tier, n, coupon]);
+/** Whether its status is read before /pay: for any other pick, or when its own isn't known. The same pick gets its own
+ * order back from /pay. */
+export const checkFirst = (was: Opened | undefined, pick: string): was is Opened => !!was && was.pick !== pick;
+/** What that status does: replacing's, but a pending one whose pick isn't known is left to /pay ("ask"), which gives that
+ * pick its own order back and refuses any other. */
+export const firstNext = (was: Opened, s: Result<Verified> | null): Step | "ask" | null => (s?.ok && s.data.status === "pending" && !was.pick ? "ask" : replacing(s, paise(was.amountPaise)));
+/** Whether it's read after /pay instead, before the new order shows: another order came back and it wasn't found clear
+ * first. /pay asks only about the last hour's, so its answer alone doesn't say an older one is done. */
+export const checkAfter = (was: Opened | undefined, clear: boolean, o: PayOrder | FreeByCoupon): was is Opened => !!was && !clear && ("free" in o || o.orderId !== was.orderId);
+/** The one to remember after an answer. Another order ends it (it was checked), and so does its own status saying it's done;
+ * a refusal never does, but may name the one that's open. */
+export function remember(was: Opened | undefined, r: Next): Opened | undefined {
+  if ("order" in r) return !("free" in r.order) && r.order.orderId === was?.orderId ? was : undefined;
+  if (!("say" in r)) return was;
+  return r.open && r.open !== was?.orderId ? { orderId: r.open } : r.done ? undefined : was;
+}
+/** A wait on an order that isn't Review's: Check again needs it. */
+export const waitingOn = (o: Opened, r: Next): Next => ("wait" in r ? { ...r, orderId: o.orderId, amountPaise: o.amountPaise } : r);
+
 /** The order's amount as the page sends it to actions.ts: only words, the refund line's. Nothing is paid or checked on
  * it, and anything but a whole number of paise leaves the line without one. */
 export const paise = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : undefined);
 
 /** The order a wait is on, for Check again: the one the answer names, else the one Book was already waiting on, else
  * Review's. An order Continue found already open stays through every "Confirming" after it. */
-export const waitOn = (r: { orderId?: string; amountPaise?: number }, was?: { orderId?: string; amountPaise?: number } | null, paying?: PayOrder | null) => ({
-  orderId: r.orderId ?? was?.orderId ?? paying?.orderId,
-  amountPaise: r.amountPaise ?? was?.amountPaise ?? paying?.amountPaise,
-});
+export const waitOn = (r: { orderId?: string; amountPaise?: number }, was?: { orderId?: string; amountPaise?: number } | null, paying?: PayOrder | null) => {
+  const o = [r, was, paying].find((x) => x?.orderId); // its own amount, or none: never another order's
+  return { orderId: o?.orderId, amountPaise: o?.amountPaise };
+};
 
 /** Whether the order on Review can still be paid after this answer to a code going on or off: a refusal of the code, a busy
  * API or a lost answer leaves it, and it books at the total shown. One about the event, the pick or the order itself doesn't. */
@@ -124,7 +148,7 @@ export const codeAfterBook = (error: string, code?: string): { ask: false } | { 
 export function refusal(status: number, e: ApiError): Exclude<Next, { order: unknown }> {
   if (codeRefused(e.error)) return { code: e.message };
   // Their last order for the event may still be paid (API39): the pick, Review's order and the code all stay.
-  if (e.error === "payOpen") return { say: PAY_OPEN };
+  if (e.error === "payOpen") return { say: PAY_OPEN, open: e.orderId };
   // A name it won't take is changed where it's typed.
   if (["teamTaken", "notAllowed"].includes(e.error)) return { say: e.message, back: true };
   // The host changed their questions: they're read again, and what still answers them is kept (EVENT18).
@@ -139,7 +163,7 @@ export function refusal(status: number, e: ApiError): Exclude<Next, { order: unk
 // part: no amount on it.
 function settled(v: Verified, amountPaise?: number): Step {
   if (v.status === "paid") return v.bookingId ? { ticket: v.bookingId } : { wait: CONFIRMING };
-  if (v.status === "refundPending" || v.status === "refunded") return { say: refunded(v.reason, v.bookingId ? undefined : amountPaise), restart: true };
-  if (v.status === "failed" || v.status === "expired") return { say: FAILED_LATE, restart: true };
+  if (v.status === "refundPending" || v.status === "refunded") return { say: refunded(v.reason, v.bookingId ? undefined : amountPaise), restart: true, done: true };
+  if (v.status === "failed" || v.status === "expired") return { say: FAILED_LATE, restart: true, done: true };
   return { wait: CONFIRMING };
 }
