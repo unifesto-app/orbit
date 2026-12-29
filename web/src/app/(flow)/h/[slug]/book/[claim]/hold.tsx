@@ -93,8 +93,10 @@ export function Hold({ host, where, me, station, drawn }: Props) {
     setLeft(Math.floor(ms / 1000) * 1000);
     return ms;
   };
-  const lost = useRef(false); // a cancel's answer never came: read until the API says which
+  const lost = useRef<number | null>(null); // when a cancel was sent whose answer never came
   const status = useRef<HTMLParagraphElement>(null); // the band's word
+  const asks = useRef<HTMLDivElement>(null); // Cancel this booking?
+  const stops = useRef<HTMLElement>(null); // all about cancelling
   const mine = useRef<Mine | null>(null); // the order checkout was opened on, until the API says nothing was taken
   const take = (next: MySlot, sent: Mark | null) => {
     at.current = { slot: next, sent };
@@ -142,10 +144,14 @@ export function Hold({ host, where, me, station, drawn }: Props) {
       const paidHere = mine.current || money !== "unknown";
       if (r.tried && paidHere && WAITS[money] && stateOf(r.slot) === "held") setSay({ no: "kept", title: r.tried[0]!, line: r.tried[1] });
       else if (why === "tap" || r.no || stateOf(r.slot) !== stateOf(at.current.slot) || !isClear(r.money)) setSay(null);
-      if (!lost.current) return draw(r, sent);
-      lost.current = false;
+      const open = asks.current;
+      if (lost.current === null && !open) return draw(r, sent);
+      // Still booked can be a read that passed the cancel on its way, so it's asked about till that can't be
+      const found = lost.current !== null && stateOf(r.slot) !== "booked";
+      if (found || (lost.current !== null && sent.mono - lost.current > 60_000)) lost.current = null;
       flushSync(() => draw(r, sent));
-      if (stateOf(r.slot) !== "booked") status.current?.focus(); // it had gone through
+      if (found) status.current?.focus();
+      else if (open && !asks.current) (stops.current ?? status.current)?.focus(); // the question closed: its terms changed
       return;
     }
     // Never over a booking: someone signed out sees no ticket.
@@ -300,9 +306,7 @@ export function Hold({ host, where, me, station, drawn }: Props) {
 
   // Cancel booking, then once more. The second can't be the first one's double tap, wherever its button lands.
   const askedAt = useRef(0);
-  const asks = useRef<HTMLDivElement>(null);
   const stop = useRef<HTMLButtonElement>(null);
-  const stops = useRef<HTMLElement>(null);
   const askSure = () => {
     askedAt.current = performance.now();
     flushSync(() => {
@@ -318,7 +322,7 @@ export function Hold({ host, where, me, station, drawn }: Props) {
   const cancelIt = async () => {
     if (performance.now() - askedAt.current < 600) return;
     const sent = mark();
-    lost.current = false;
+    lost.current = null;
     await act(
       () => cancel(host.id, claim, mine.current, slot.paid?.backPaise ?? 0).then((r) => r ?? UNREACHED),
       (r, here) => {
@@ -333,12 +337,13 @@ export function Hold({ host, where, me, station, drawn }: Props) {
           setSay("slot" in r ? (r.no ?? null) : r);
           setBusy(false);
         });
-        lost.current = !("slot" in r); // it may have gone through: what was said stays unless it did
+        // It may have gone through, or still: what was said stays unless it did
+        if (!("slot" in r) || r.no?.title === UNREACHED.title) lost.current = sent.mono;
         // The button, else why there's none, else the band's word for how it ended
         (stop.current ?? stops.current ?? status.current)?.focus();
       },
     );
-    if (lost.current) void check();
+    if (lost.current !== null) void check();
   };
 
   // Try again at zero: the line stays until there's an answer.
@@ -380,7 +385,7 @@ export function Hold({ host, where, me, station, drawn }: Props) {
     const slept = since(last.current) > 10_000;
     last.current = mark();
     if (unsure || document.visibilityState === "hidden") return;
-    if (lost.current && performance.now() - (asked.current ?? 0) > 3000) void check();
+    if (lost.current !== null && performance.now() - (asked.current ?? 0) > 3000) void check();
     if (stateOf(at.current.slot) !== "held") return;
     const up = count() <= 0;
     if (slept || (up && !failed)) void check();
