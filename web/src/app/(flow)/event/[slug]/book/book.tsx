@@ -407,8 +407,9 @@ const Step = ({ n, name }: { n: number; name: string }) => (
   </>
 );
 
+// (Line and Status are the slot's hold page's too, h/[slug]/book.)
 // A statement line: what, its maths (amounts, so .num) or a note under it, and the amount.
-function Line({ label, math, note, amount, mute }: { label: string; math?: string; note?: string; amount: string; mute?: boolean }) {
+export function Line({ label, math, note, amount, mute }: { label: string; math?: string; note?: string; amount: string; mute?: boolean }) {
   return (
     <div className={mute ? `${s.row} ${s.mute}` : s.row}>
       <span>
@@ -423,7 +424,7 @@ function Line({ label, math, note, amount, mute }: { label: string; math?: strin
 // The status line (W29): the bold line, the quiet one under it, and a ticket they already hold. Always in the page, so a
 // screen reader hears each new line; empty, it takes no space. New words come into view if they're off screen (on a
 // phone the line is above the steps, and Pay is in the bar at the bottom); the copy CSS hides has no box and stays put.
-function Status({ className, text, link }: { className: string; text?: Said; link?: string }) {
+export function Status({ className, text, link }: { className: string; text?: Said; link?: string }) {
   const [bold, quiet] = typeof text === "string" ? [text] : (text ?? []);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

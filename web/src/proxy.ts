@@ -4,8 +4,8 @@ import { appLinkFor } from "./app/site";
 import { domainMove, isOurs, slugOf } from "./domain";
 import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session";
 
-// The Console's (console/src/proxy.ts), for the pages behind sign-in, /account and booking an event
-// (/event/<slug>/book, its Server Actions too), for an event or host page's Server Actions (Save, Follow) and a claim link's (Claim my ticket), and for those of Home,
+// The Console's (console/src/proxy.ts), for the pages behind sign-in, /account, booking an event
+// (/event/<slug>/book) and a venue's slot (/h/<slug>/book/<claim>), their Server Actions too, for an event or host page's Server Actions (Save, Follow, holding a slot) and a claim link's (Claim my ticket), and for those of Home,
 // Explore and a person's page (whether they're under 21, young-ask.ts), never
 // those pages themselves. Tokens are renewed here, because only a proxy or a Server Action can
 // set cookies: a page that renewed the refresh token couldn't keep the new one. Every other request skips this, so the
@@ -66,6 +66,7 @@ export const config = {
     "/account",
     "/account/:path*",
     "/event/:slug/book",
+    "/h/:slug/book/:claim",
     // Only a Server Action carries next-action (Save, Follow); a signed-out one runs without a token (above) and the
     // button says to sign in.
     { source: "/event/:slug", has: [{ type: "header", key: "next-action" }] },
