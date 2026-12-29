@@ -3,7 +3,7 @@
 // what came off them make Earned exactly. Never Request, the bank or the fee plan: an Admin asks. Pure, for node:test.
 import { type EventMoney, indiaDay } from '@orbit/contract';
 
-import { inr } from './cancel.ts';
+import { inr, ticketCount } from './cancel.ts';
 
 export type Sum = { label: string; note: string; amount: string; off: boolean };
 
@@ -20,7 +20,7 @@ export function leadSums(m: EventMoney): { rows: Sum[]; earned: string } {
     rows: [
       {
         label: 'Ticket sales',
-        note: m.couponPaise ? `After ${inr(m.couponPaise)} in coupons` : '', // EVENT19: already off the sales
+        note: m.couponPaise ? `${m.tickets ? `${ticketCount(m.tickets)}, after` : 'After'} ${inr(m.couponPaise)} in coupons` : '', // EVENT19: already off the sales
         amount: inr(m.salesPaise),
         off: false,
       },

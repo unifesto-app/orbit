@@ -37,9 +37,10 @@ test('Open Mic Night as the board has it: sales, nothing off, Earned', () => {
 });
 
 test('coupons are said, already off the sales, so the rows still add up', () => {
-  const m = money({ salesPaise: 1_181_040, earningsPaise: 1_181_040, couponPaise: 95_760 });
+  const m = money({ salesPaise: 1_181_040, earningsPaise: 1_181_040, couponPaise: 95_760, tickets: 32 });
   assert.ok(addsUp(m));
-  assert.deepEqual([leadSums(m).rows[0]!.note, leadSums(m).rows[0]!.amount, leadSums(m).earned], ['After ₹957.60 in coupons', '₹11,810.40', '₹11,810.40']);
+  assert.deepEqual([leadSums(m).rows[0]!.note, leadSums(m).rows[0]!.amount, leadSums(m).earned], ['32 tickets, after ₹957.60 in coupons', '₹11,810.40', '₹11,810.40']);
+  assert.equal(leadSums({ ...m, tickets: undefined }).rows[0]!.note, 'After ₹957.60 in coupons');
 });
 
 test('an included fee and a cancel charge show only when there was one, and the rows still add up', () => {

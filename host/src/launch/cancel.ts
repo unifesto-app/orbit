@@ -16,7 +16,7 @@ export function inr(paise: number): string {
 export type Line = { label: string; note: string; amount: string };
 export type Group = { rows: Line[]; total: Line | null };
 type Paid = EventStats['paid'];
-const ticketCount = (n: number) => `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
+export const ticketCount = (n: number) => `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
 
 /** Buyers get back (CancelFee): the ticket prices and the buyer fee they paid on top, to the server's backPaise, every
  * ticket in full. No fee row when there was none (a host that includes the fee); null when nothing goes back (free). */

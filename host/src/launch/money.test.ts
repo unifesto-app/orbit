@@ -70,10 +70,13 @@ test('how it adds up: sales − refunded − commission − included fee = your 
 });
 
 test('coupons are said beside the events, already off the sales, and the rows still add up', () => {
-  const m = money([sold(1_181_040, 0, '5+0', false, 0, 0, { eventId: 'a', couponPaise: 95_760 }), sold(299_000, 0, '5+0', false, 0, 0, { eventId: 'b' })], { plan: '5+0' });
+  const m = money([sold(1_181_040, 0, '5+0', false, 0, 0, { eventId: 'a', couponPaise: 95_760, tickets: 32 }), sold(299_000, 0, '5+0', false, 0, 0, { eventId: 'b' })], { plan: '5+0' });
   const s = addsUp(m);
   assert.equal(s.rows[0]!.note, '2 events, after ₹957.60 in coupons');
   assert.equal(s.rows[0]!.paise, 1_480_040);
+  // Every event that sold sends its count: the tickets, summed; one with no sale has none to count.
+  const known = { ...m, events: [...m.events.map((e) => ({ ...e, tickets: e.tickets ?? 1 })), ev({ eventId: 'c' })] };
+  assert.equal(addsUp(known).rows[0]!.note, '33 tickets, after ₹957.60 in coupons');
   assert.equal(s.rows.reduce((n, r) => n + r.paise, 0), earned(m));
 });
 

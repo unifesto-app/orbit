@@ -4,6 +4,7 @@ import { feeTerms, type HostMoney, type HostPayout, type PayoutAccount } from '@
 
 import { chargedFor, chargeOf, onPrice, type Plan, rates, rupees } from '../money.ts';
 import { shortDay } from '../station/day.ts';
+import { ticketCount } from './cancel.ts';
 
 const IST = 19_800_000; // +05:30, all year
 
@@ -116,8 +117,10 @@ export function addsUp(m: HostMoney) {
   const exact = feeTerms(base, 1, m.plan, false).commissionPaise === commission;
   const feeExact = feeTerms(sales - refunded, 1, m.plan, true).buyerFeePaise === included;
   const after = included ? 'after refunds and the fee' : 'after refunds';
-  const sold = ev.filter((e) => e.salesPaise > 0).length;
+  const sold = ev.filter((e) => e.salesPaise > 0);
   const coupons = total(ev, (e) => e.couponPaise ?? 0); // EVENT19: already off the sales, so it's said and never subtracted
+  // An event with no coupon used doesn't send its tickets, so they're counted only when every one that sold did.
+  const tickets = coupons && sold.every((e) => e.tickets !== undefined) ? total(sold, (e) => e.tickets!) : 0;
   // B50: what cancels charged (CancelFeeDone: "The Late Show, cancelled"; owner's Choice 2: "cancelled by Orbit").
   const cut = ev.filter((e) => (e.chargePaise ?? 0) > 0);
   const byOrbit = cut.filter((e) => e.cancelledAs === 'orbit').length;
@@ -127,7 +130,7 @@ export function addsUp(m: HostMoney) {
       : `${events(cut.length)} cancelled${byOrbit ? `, ${byOrbit === cut.length ? 'all' : byOrbit} by Orbit` : ''}`;
   return {
     rows: [
-      { label: 'Ticket sales', note: `${events(sold)}${coupons ? `, after ${rupees(coupons)} in coupons` : ''}`, paise: sales },
+      { label: 'Ticket sales', note: `${tickets ? ticketCount(tickets) : events(sold.length)}${coupons ? `, after ${rupees(coupons)} in coupons` : ''}`, paise: sales },
       { label: 'Refunded', note: null, paise: -refunded },
       { label: 'Orbit commission', note: !exact ? `On each ticket, ${after}` : host ? `${host}% of ${rupees(base)}, ${after}` : `${host}% on your plan`, paise: -commission },
       { label: 'Buyer fee', note: m.feeIncluded ? (feeExact ? `${buyer}%, out of your prices` : 'Out of your prices, per ticket') : included ? 'Out of your prices on earlier tickets' : `${buyer}%, paid by buyers on top`, paise: -included },
