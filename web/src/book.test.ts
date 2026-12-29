@@ -5,7 +5,7 @@ import { ahead, feePercent, feesOf, onePage, review } from "./app/(flow)/event/[
 import { answersOf, answerTo, type Asked, namesOf, others, seatsOf, teamNameOf, unanswered, withAnswer } from "./app/(flow)/event/[slug]/book/names.ts";
 import { keepCode, keptCode } from "./app/(flow)/event/[slug]/book/kept.ts";
 import { bookOf, heldOf, teamLine } from "./app/(flow)/event/[slug]/book/tiers.ts";
-import { afterClosed, afterPaid, ALREADY, codeAfterBook, CONFIRMING, FAILED_LATE, have, keepsOrder, paise, refunded, refusal, reopen, SIGNED_OUT, UNREACHED, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, ALREADY, because, codeAfterBook, codeKept, CONFIRMING, dropsCode, FAILED_LATE, have, keepsOrder, moves, type Next, paise, refunded, refusal, reopen, replacing, SIGNED_OUT, UNREACHED, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
 // on a bad signature, and an order someone is already paying never opens twice.
@@ -205,6 +205,51 @@ test("booking a free one that's refused: the code stays only while it still take
   for (const e of ["cancelled", "fewLeft", "booked", "answers", "changed", "offline", ""]) assert.deepEqual(codeAfterBook(e, "ONUS"), { ask: false }, e);
 });
 
+test("a refusal about the event leaves Tickets as before, and takes Review back; the code's own moves nothing", () => {
+  const gone = refusal(409, { error: "cancelled", message: "Why." });
+  assert.deepEqual(moves(gone, false), { back: false, reread: false }); // no order up: said, and nothing else
+  assert.deepEqual(moves(gone, true), { back: true, reread: true });
+  for (const up of [true, false]) {
+    for (const r of [{ code: "Why." }, { say: UNREACHED }, { say: ALREADY }, { order: o }, { wait: CONFIRMING }, { link: "abc" }] as Next[]) assert.deepEqual(moves(r, up), { back: false, reread: false }, JSON.stringify(r));
+    assert.deepEqual(moves({ say: "Why.", restart: true }, up), { back: true, reread: true });
+    assert.deepEqual(moves({ say: "Why.", back: true, reread: true }, up), { back: true, reread: true });
+  }
+  assert.deepEqual(moves({ say: "Why.", back: true }, false), { back: true, reread: false });
+});
+
+const roast: Next = { order: { ...o, breakdown: { ...o.breakdown, fullPaise: 12500, coupon: { code: "ROAST20", offPaise: 2500, percent: 20 } } } };
+test("the kept code is Review's, goes once booked, and stays through every other answer", () => {
+  assert.equal(codeKept(roast), "ROAST20");
+  assert.equal(codeKept({ order: o }, "ROAST20"), undefined); // off
+  assert.equal(codeKept({ link: "abc" }, "ROAST20"), undefined); // booked
+  for (const r of [{ code: "Why." }, { say: UNREACHED }, { say: "Why.", restart: true }, { say: "Theirs", link: "abc", restart: true }, { wait: CONFIRMING }] as Next[]) assert.equal(codeKept(r, "ROAST20"), "ROAST20", JSON.stringify(r));
+});
+
+test("only a code that was on is dropped for full price, and the reason said is why Review shows what it does", () => {
+  assert.equal(dropsCode({ code: "Why." }, "ROAST20"), true);
+  assert.equal(dropsCode({ code: "Why." }, "ROAST20", true), false); // just typed: Review stays
+  assert.equal(dropsCode({ code: "Why." }), false); // nothing to drop: never asks forever
+  assert.equal(dropsCode({ say: "Why.", off: true }, "ROAST20"), false);
+  assert.deepEqual(because("pays", roast), { ...roast, why: "pays" });
+  // /book: couponPays; then /pay: couponUsedUp, so it's at full price because the code is used up.
+  assert.deepEqual(because("pays", because("used up", { order: o })), { order: o, why: "used up" });
+  const free: Next = { order: { free: true, breakdown: { ...o.breakdown, amountPaise: 0 } } };
+  assert.deepEqual(because("pays", free), free);
+  assert.deepEqual(because("pays", { say: ALREADY }), { say: ALREADY });
+});
+
+// Apply or Remove after checkout was opened on Review's order, which may still have a UPI request out.
+test("an order still being paid is never replaced by a code going on or off", () => {
+  for (const s of ["pending", "confirming"] as const) assert.deepEqual(replacing(ok(s)), { say: ALREADY }, s);
+  assert.ok(keepsOrder({ say: ALREADY }));
+  for (const s of ["created", "failed", "expired"] as const) assert.equal(replacing(ok(s)), null, s);
+  assert.deepEqual(replacing(ok("paid", "b1")), { ticket: "b1" });
+  assert.deepEqual(replacing(ok("paid")), { wait: CONFIRMING });
+  for (const s of ["refunded", "refundPending"] as const) assert.deepEqual(replacing(ok(s, null, "fewLeft"), 10300), afterClosed(ok(s, null, "fewLeft"), 10300), s);
+  assert.deepEqual(replacing(null), { out: true });
+  for (const e of [err("offline", 0), err("tooMany", 429), err("paymentsDown", 502)]) assert.deepEqual(replacing(e), { say: UNREACHED }); // not known: not replaced
+});
+
 // Apply's answer was lost, and it's tapped again: the open order is this page's own.
 test("a code put on again is never told someone's already paying, unless they are", () => {
   assert.deepEqual(reopen(o, ok("created"), true), { order: o });
@@ -212,7 +257,7 @@ test("a code put on again is never told someone's already paying, unless they ar
   assert.deepEqual(reopen(o, ok("pending"), true), { say: ALREADY });
 });
 
-test("the code that's on is kept for its own event, and storage that's off keeps none", () => {
+test("the code that's on is kept for its own event, and storage that's off still keeps it till a reload", () => {
   const all = new Map<string, string>();
   const was = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
   const put = (value: unknown) => Object.defineProperty(globalThis, "sessionStorage", { value, configurable: true });
@@ -223,8 +268,12 @@ test("the code that's on is kept for its own event, and storage that's off keeps
     keepCode("asha", "e1", undefined);
     assert.equal(keptCode("asha", "e1"), undefined);
     assert.equal(all.size, 0);
+    all.set("orbit.coupon.asha.e3", "ONUS"); // from before a reload
+    assert.equal(keptCode("asha", "e3"), "ONUS");
     put(undefined);
     keepCode("asha", "e1", "ROAST20");
+    assert.deepEqual([keptCode("asha", "e1"), keptCode("ravi", "e1")], ["ROAST20", undefined]);
+    keepCode("asha", "e1", undefined);
     assert.equal(keptCode("asha", "e1"), undefined);
   } finally {
     if (was) Object.defineProperty(globalThis, "sessionStorage", was);

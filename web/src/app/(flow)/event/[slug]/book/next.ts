@@ -26,6 +26,7 @@ export const ALREADY = ["You’re already paying for this ticket", "Finish there
 export const have = (name: string) =>
   [`You already have ${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${/ticket$/i.test(name) ? "" : " ticket"}`, "One booking for each ticket type."] as const;
 export const UNREACHED = ["Can’t reach Orbit right now", "Try again in a minute."] as const;
+export const RELOAD = "Reload the page and try again."; // the page is from before a deploy: its actions are gone
 const PENDING = ["Waiting for your UPI app", "If you approved it, your ticket comes shortly. Otherwise nothing was charged."] as const;
 export const FAILED_LATE = ["That payment didn’t go through", "If money left your account, your bank sends it back."] as const;
 
@@ -67,6 +68,17 @@ export function reopen(o: PayOrder, s: Result<Verified> | null, trying = false):
   return settled(s.data, o.amountPaise);
 }
 
+/** Before a code goes on or off, when checkout was opened on Review's order: where that one stands, as a new order beside
+ * one still being paid could take the money twice. Null when nothing was taken on it, so it can be replaced. */
+export function replacing(s: Result<Verified> | null, amountPaise?: number): Step | null {
+  if (!s) return { out: true };
+  if (!s.ok) return { say: UNREACHED };
+  const v = s.data.status;
+  if (v === "created" || v === "failed" || v === "expired") return null;
+  if (v === "pending" || v === "confirming") return { say: ALREADY };
+  return settled(s.data, amountPaise);
+}
+
 /** The order's amount as the page sends it to actions.ts: only words, the refund line's. Nothing is paid or checked on
  * it, and anything but a whole number of paise leaves the line without one. */
 export const paise = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : undefined);
@@ -81,6 +93,24 @@ export const waitOn = (r: { orderId?: string; amountPaise?: number }, was?: { or
 /** Whether the order on Review can still be paid after this answer to a code going on or off: a refusal of the code, a busy
  * API or a lost answer leaves it, and it books at the total shown. One about the event, the pick or the order itself doesn't. */
 export const keepsOrder = (r: Next) => !("say" in r && (r.back || r.restart || r.off));
+
+/** What an answer does to the steps. `back`: to Tickets, its order gone. `reread`: the event is read again. `onReview`: an
+ * order or a free one's sums are up; without them, a refusal about the event is only said. */
+export function moves(r: Next, onReview: boolean): { back: boolean; reread: boolean } {
+  if (!("say" in r)) return { back: false, reread: false };
+  const off = onReview && !keepsOrder(r);
+  return { back: off || !!r.back || !!r.restart, reread: off || !!r.reread || !!r.restart };
+}
+
+/** The code to keep after an answer: Review's, none once booked, and else the one kept already. */
+export const codeKept = (r: Next, was?: string): string | undefined => ("order" in r ? r.order.breakdown.coupon?.code : "link" in r && !("say" in r) ? undefined : was);
+
+/** Whether /pay is asked again without the code it refused: one that was on already, never one just typed. */
+export const dropsCode = (r: Next, coupon?: string, trying = false) => "code" in r && !!coupon && !trying;
+
+/** Review's answer after a refusal, with why. A later refusal's reason wins, as it's why Review shows what it does; and
+ * a code that makes it free after all needs none. */
+export const because = (why: string, r: Next): Next => ("order" in r && !("free" in r.order) ? { ...r, why: r.why ?? why } : r);
 
 /** What /book's refusal does to the code that made the tickets free. `ask`: Review's sums are asked for again, with `code`
  * still on when it only leaves something to pay now, else at full price. Any other refusal isn't about the code. */

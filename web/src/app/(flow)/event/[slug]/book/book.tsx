@@ -2,7 +2,7 @@
 
 import { type Answer, ANSWER_MAX, CODE_MAX, CODE_MIN, codeOf, type EventFees, formatPrice, type FreeByCoupon, MAX_NAME, type PayOrder, questionsFor, TEAM_NAME_MAX } from "@orbit/contract";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { unstable_isUnrecognizedActionError, usePathname, useRouter } from "next/navigation";
 import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../../../icons";
@@ -15,7 +15,7 @@ import s from "./book.module.css";
 import { ahead, onePage, review } from "./fee";
 import { keepCode, keptCode } from "./kept";
 import { answersOf, answerTo, type Asked, choicesOf, namesOf, others, teamNameOf, unanswered, withAnswer } from "./names";
-import { CONFIRMING, have, keepsOrder, type Next, type Said, UNREACHED, waitOn } from "./next";
+import { codeKept, CONFIRMING, have, moves, type Next, RELOAD, type Said, UNREACHED, waitOn } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
 // order in a column beside them, or along the bottom on a phone. Review's column is a statement that adds up: the
@@ -92,12 +92,13 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     }
     if ("out" in r) return router.push(`/login?next=${encodeURIComponent(path)}`);
     if ("other" in r) return location.reload(); // the page has the last person's name and order: afresh, for who's here now
+    const was = keptCode(p.me.id, p.eventId);
+    keepCode(p.me.id, p.eventId, codeKept(r, was));
     if ("order" in r) {
       const now = r.order.breakdown.coupon?.code;
       if (r.why) setCodeSaid(r.why);
-      setCode((r.why && !now && keptCode(p.me.id, p.eventId)) || ""); // the one that came off, back in the field
+      setCode((r.why && !now && was) || ""); // the one that came off, back in the field
       if (now) setTakes(true);
-      keepCode(p.me.id, p.eventId, now);
       setPriced(r.order);
       setStep("review");
     } else if ("code" in r) {
@@ -105,8 +106,8 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     } else if ("wait" in r) setWait({ text: r.wait, ...waitOn(r, wait, paying) });
     else if ("say" in r) {
       setSay({ text: r.say, link: r.link });
-      const off = !!priced && !keepsOrder(r); // a code went on or off, and the event or the order itself is the trouble
-      if (r.back || off) {
+      const { back, reread } = moves(r, !!priced);
+      if (back) {
         setPriced(null);
         setStep("tickets");
       }
@@ -114,12 +115,10 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
       // types read again, so one that sold out says so (a pick made meanwhile on a type now off goes).
       if (r.restart) {
         setWait(null);
-        setPriced(null);
         setCame(pick?.id);
         setPick(null);
-        setStep("tickets");
       }
-      if (r.restart || r.reread || off)
+      if (reread)
         void fresh(p.slug)
           .catch(() => null)
           .then((e) => {
@@ -130,11 +129,8 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
           });
     }
     // A full load, not the router: Razorpay's checkout goes with this page, and the ticket's no-referrer header
-    // (next.config.ts) holds from the start. Stays busy while it opens. The code is done with.
-    else {
-      keepCode(p.me.id, p.eventId, undefined);
-      return location.assign(new URL(`/t/${r.link}`, location.origin));
-    }
+    // (next.config.ts) holds from the start. Stays busy while it opens.
+    else return location.assign(new URL(`/t/${r.link}`, location.origin));
     setBusy(false);
   };
 
@@ -153,7 +149,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     if (!pick || busy || wait || !names || teamName === null || open) return;
     const send = p.askNames ? names : undefined;
     const answers = questions.length ? answersOf(asked, told) : undefined; // [] too: an event that asks is always told
-    const ask = (c?: string, trying?: boolean) => void act(() => order(p.me.id, p.eventId, pick.id, pick.n, send, teamName, answers, c, trying));
+    const ask = (c?: string, trying?: boolean) => void act(() => order(p.me.id, p.eventId, pick.id, pick.n, send, teamName, answers, c, trying, trying && paying && opened.current === paying.orderId ? { orderId: paying.orderId, amountPaise: paying.amountPaise } : undefined));
     if (coupon) {
       coded.current = true;
       return ask(coupon === "apply" ? code : undefined, true);
@@ -162,18 +158,23 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     if (free || gratis) return void act(() => register(p.me.id, p.eventId, pick.id, pick.n, send, teamName, answers, on));
     if (paying) void pay(paying);
   };
-  // Checkout, on Review's order, once it's known to be theirs still.
+  // Checkout, on Review's order, once it's known to be theirs still, and only if they haven't left Book meanwhile.
+  const opened = useRef<string>(undefined); // the order it was last opened on
+  const visit = useRef(0); // up by one each time Book goes off screen, even when Next keeps it
+  useEffect(() => () => void visit.current++, []);
   const pay = async (o: PayOrder) => {
     setBusy(true);
     setSay(null);
     setCodeSaid(null);
-    const no = await other(p.me.id).catch((): Next => ({ say: UNREACHED }));
+    const here = visit.current;
+    const no = await other(p.me.id).catch((e): Next => ({ say: unstable_isUnrecognizedActionError(e) ? RELOAD : UNREACHED }));
+    if (visit.current !== here) return setBusy(false);
     if (no) return act(async () => no);
     const not = openCheckout(o, p.title, p.me, {
       paid: (r) => void act(() => verify(o.orderId, r.paymentId, r.signature, o.amountPaise), true),
       closed: () => void act(() => check(o.orderId, true, o.amountPaise)),
     });
-    if (!not) return;
+    if (!not) return void (opened.current = o.orderId);
     setBusy(false);
     setSay({ text: not });
   };
