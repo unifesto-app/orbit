@@ -51,3 +51,13 @@ export function razorpay(cfg: RazorpayConfig) {
   };
 }
 export type Razorpay = ReturnType<typeof razorpay>;
+
+// The first of these orders money may still land on, or "no": an attempt open at Razorpay (a UPI request unanswered), or taken
+// and not settled yet. An order alone says nothing: checkout closed unpaid leaves one too. No answer on any is "unknown".
+// 5 seconds: the app gives up on a request at 15, and what's made after that is something it never sees.
+export const stillOpen = async (rz: Razorpay, orderIds: string[], what: string): Promise<{ open: string } | "no" | "unknown"> => {
+  const tried = await Promise.all(orderIds.map((id) => rz.orderPayments(id, 5_000))).catch((e: Error) => (console.error(what, e.message), null));
+  if (!tried) return "unknown";
+  const open = orderIds.find((_, i) => tried[i]!.some((x) => x.status === "created" || x.status === "authorized" || x.status === "captured"));
+  return open ? { open } : "no";
+};

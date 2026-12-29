@@ -175,6 +175,7 @@ export const PAY_SAYS = {
   refunded: 'That sold out while you were paying. We’ve refunded you in full.',
   off: 'Orbit isn’t taking payments yet, so nothing was charged.',
   pending: 'If you approved it, your ticket appears here shortly. Otherwise nothing was charged.',
+  payOpen: 'Your last payment for this event is still open. You can change your order once it settles, usually within 10 minutes.', // /pay's own words (API39)
   unknown: 'We couldn’t check that payment. Pull down on Your tickets in a minute, or try again.',
 };
 
@@ -204,13 +205,14 @@ export const bookRefused = (error: string, coupon?: string): 'reprice' | 'off' |
 /** The answer to Pay's order request. An open order this sheet didn't make ("already") is said, not opened: the next tap
  * opens it. One this sheet made is reused without a word. A name the API won't take is changed back at the pick, and a
  * ticket type made free since is read again, to register for. `trying`: a code just typed went with it, so "already" (an
- * Apply whose answer was lost) isn't said, and only a refusal about the event itself loses the order on Review. */
+ * Apply whose answer was lost) isn't said, and only a refusal about the event itself loses the order on Review. Their last
+ * order still being paid (payOpen) isn't one: the new pick stays, and Pay asks again. */
 export function orderNext(r: Result<Priced>, ours: ReadonlySet<string>, trying = false): PayNext {
   if (r.ok) return !('free' in r.data) && r.data.already && !trying && !ours.has(r.data.orderId) ? { next: 'already', order: r.data, say: PAY_SAYS.already } : { next: 'open', order: r.data };
   const again = trying ? 'kept' : 'again';
   if (r.status === 503 && r.error.error === 'paymentsOff') return { next: again, say: PAY_SAYS.off };
   if (codeRefused(r.error.error)) return { next: trying ? 'kept' : 'code', say: r.error.message };
-  if (r.status === 409 || r.error.error === 'notAllowed' || r.error.error === 'free') return { next: 'reread', error: r.error.error, say: r.error.message };
+  if ((r.status === 409 && r.error.error !== 'payOpen') || r.error.error === 'notAllowed' || r.error.error === 'free') return { next: 'reread', error: r.error.error, say: r.error.message };
   return { next: again, say: r.error.message };
 }
 
@@ -232,11 +234,38 @@ export function paidNext(r: Result<Verified>, closed?: 'dismissed' | 'failed'): 
   return confirming;
 }
 
-/** Before Apply or Remove replaces an order checkout was opened on: a UPI request can still be approved after checkout
- * closed, and two orders could both be paid. Its status: null once nothing was taken, so go on; else what to do instead, as
- * after a close (waiting, or a status we couldn't get, keeps it). */
-export const replaceNext = (r: Result<Verified>): PayDone | null =>
-  r.ok && (r.data.status === 'created' || r.data.status === 'failed' || r.data.status === 'expired') ? null : paidNext(r, 'dismissed');
+/** Before another pick, or a code going on or off, replaces an order checkout was opened on: a UPI request can still be
+ * approved after checkout closed, and two orders could both be paid. Its status: null once nothing was taken, so go on;
+ * waiting on that request; else what to do instead, as after a close (a status we couldn't get keeps it). */
+export function replaceNext(r: Result<Verified>): PayDone | null {
+  if (r.ok && (r.data.status === 'created' || r.data.status === 'failed' || r.data.status === 'expired')) return null;
+  return r.ok && r.data.status === 'pending' ? { next: 'again', say: PAY_SAYS.payOpen } : paidNext(r, 'dismissed');
+}
+
+/** The last order money may be on its way on (API39): one checkout was opened on, or may have been before this sheet, or the
+ * one a payOpen named. `pick`: the ticket type, count and coupon it's for, not known for a named one; `who` made it. */
+export type Opened = { orderId: string; pick?: string; who?: string };
+/** Whether its status is read before /pay: for any other pick, or when its own isn't known. The same pick gets its own
+ * order back from /pay, and someone else's order isn't theirs to read. */
+export const checkFirst = (was: Opened | undefined, pick: string, who?: string): was is Opened => !!was && was.who === who && was.pick !== pick;
+/** What that status does: replaceNext's, but a pending one whose pick isn't known is left to /pay ('ask'), which gives that
+ * pick its own order back and refuses any other. */
+export const firstNext = (was: Opened, r: Result<Verified>): PayDone | 'ask' | null => (r.ok && r.data.status === 'pending' && !was.pick ? 'ask' : replaceNext(r));
+/** Whether it's read after /pay instead, before the new order shows: another order came back and it wasn't found clear
+ * first. /pay asks only about the last hour's, so its answer alone doesn't say an older one is done. */
+export const checkAfter = (was: Opened | undefined, clear: boolean, o: Priced, who?: string): was is Opened =>
+  !!was && was.who === who && !clear && ('free' in o || o.orderId !== was.orderId);
+/** The one to remember after /pay's answer, once those checks let it through. A refusal keeps it, or takes the one it names;
+ * an order from before this sheet (`ours`: the ones it made) takes its place; any other new one ends it. */
+export function remember(was: Opened | undefined, r: Result<Priced>, ours: ReadonlySet<string>, pick: string, who?: string): Opened | undefined {
+  if (!r.ok) {
+    const id = r.error.error === 'payOpen' ? r.error.orderId : undefined;
+    return id && id !== was?.orderId ? { orderId: id, who } : was;
+  }
+  const id = 'free' in r.data ? undefined : r.data.orderId;
+  if (id && !('free' in r.data) && r.data.already && !ours.has(id)) return { orderId: id, pick, who };
+  return was && (was.orderId === id || was.who !== who) ? was : undefined;
+}
 
 /** Whether Razorpay's checkout closed because the payer closed it (no money tried): code 0 on Android, 2 on iOS, and
  * either says "cancel" in its reason. Anything else is a failed payment. */

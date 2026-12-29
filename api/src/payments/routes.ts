@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, max, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, max, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { couponPrice, feeTerms, type FreeByCoupon, type MyPayment, type MyRefund, type MySlot, type PayOrder, PayRequest, slotPrice, type Verified, VerifyPayment } from "@orbit/contract";
@@ -21,7 +21,7 @@ import { cancelBack, cancelCut, cancelOf, confirmHold, lockHold, noShow } from "
 import { holdOut, stationRow, tellCancelled, tellTeam } from "../slots/routes.ts";
 import { indiaMidnight, timeLabel } from "../slots/rules.ts";
 import { tellQueue } from "../roles/access.ts";
-import type { Razorpay, RzPayment, RzRefund } from "./razorpay.ts";
+import { type Razorpay, type RzPayment, type RzRefund, stillOpen } from "./razorpay.ts";
 
 // Paying for a ticket (Money flow; Booking flow, "Paying"; X2). The app asks for an order (/pay), Razorpay's checkout
 // takes the money, and whichever comes first of the app's /verify, Razorpay's webhook or the 15-minute poller settles
@@ -35,6 +35,7 @@ export const ORDER_LIFE = 30 * MIN; // an order nobody paid is expired after thi
 const POLL_AFTER = 5 * MIN; // the poller asks Razorpay about orders older than this
 const RETRY_FOR = 24 * HOUR; // a failed refund retries hourly for this long, then waits for staff in Galaxy
 export const LATE_FOR = 24 * HOUR; // failed and expired orders are still asked about this long, so late money settles
+const MAX_ASKED = 20; // the most of a buyer's other orders one /pay asks Razorpay about, all at once
 const FIRST_TRY = 15 * MIN; // a new refund's first try is its sender's; the poller takes over after this
 export const CLAIM = 10 * MIN; // a send in flight holds its refund this long
 
@@ -336,6 +337,10 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
   // after it, and only an order on the same one, inside its ORDER_LIFE, comes back: as it is, even if the code has been
   // stopped or has ended since, as its price is frozen. A refusal leaves the open order as it was, and so does a code that
   // makes the tickets free: that answers FreeByCoupon and writes nothing, and /book books it.
+  // Not while another of their orders for this event may still be paid (API39, as a venue's holds): both could book, or one
+  // go back in days. Razorpay is asked about those from the last hour, 10 times a minute a person and 20 orders
+  // at most, and only when there are any. The refusal names the order, so a page that never knew it can follow it.
+  // ponytail: asked outside any lock, so a payment started on another phone in that moment slips through.
   app.post("/events/:id/pay", auth, async (c) => {
     if (!rz) return off(c);
     const id = c.req.param("id");
@@ -381,6 +386,22 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
       return { hostId: ok.e.hostId, tier: ok.tier, terms, names, teamName, answers, coupon, offPaise, stale: open?.id };
     });
     if (checked instanceof Response) return checked;
+    const others = await db
+      .select({ id: payments.razorpayOrderId })
+      .from(payments)
+      .where(
+        and(
+          eq(payments.userId, userId), eq(payments.eventId, id), eq(payments.kind, "ticket"), inArray(payments.status, ["created", "failed", "expired"]),
+          gte(payments.createdAt, new Date(now() - HOUR)), "open" in checked ? ne(payments.id, checked.open!.id) : undefined,
+        ),
+      )
+      .orderBy(desc(payments.createdAt));
+    if (others.length) {
+      if (others.length > MAX_ASKED || (await store.incr(`payask:${userId}`, MIN)) > 10) return fail(c, 429, "tooMany", "Too many tries. Wait a minute.");
+      const last = await stillOpen(rz, others.map((o) => o.id), "[payments] pay");
+      if (last === "unknown") return fail(c, 502, "paymentsDown", "We couldn't check your last payment for this event. Try again in a minute.");
+      if (typeof last === "object") return fail(c, 409, "payOpen", "Your last payment for this event is still open. You can change your order once it settles, usually within 10 minutes.", { orderId: last.open });
+    }
     if ("open" in checked) {
       // The same order, with the names, the team's and the answers as they are now (an app from before the questions sends
       // no answers: the order keeps the ones it has). Out of the person's lock, as the stale
@@ -666,8 +687,9 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
   // then too): money captured settles here as the poller would; a payment only authorized is "confirming"; any
   // attempt still open at Razorpay (created, a UPI request unanswered) is "pending", whatever failed beside it, as it can
   // still be paid; no answer from Razorpay is a 502. Only created, failed or expired means nothing was taken. Razorpay
-  // fails an abandoned attempt itself (its docs: after about 10 minutes); neither pay route reads this, but the web's
-  // Book won't reopen a pending order after a reload. 10 a minute a person, so a tapping app can't hammer Razorpay.
+  // fails an abandoned attempt itself (its docs: after about 10 minutes). Neither pay route reads this: /events/:id/pay
+  // asks Razorpay about the payer's other orders itself. The app and the web read it before they change an order checkout
+  // was opened on, and the web's Book won't reopen a pending order after a reload. 10 a minute a person, so a tapping app can't hammer Razorpay.
   app.get("/payments/:orderId", auth, async (c) => {
     if (!rz) return off(c);
     if ((await store.incr(`paystatus:${c.var.user.id}`, MIN)) > 10) return fail(c, 429, "tooMany", "Too many tries. Wait a minute.");
