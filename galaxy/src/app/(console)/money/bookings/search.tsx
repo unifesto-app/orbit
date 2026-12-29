@@ -7,6 +7,7 @@ import { Alert, Badge, Container, ui } from "../../../ui";
 import { LiveSearch, sendKeeping } from "../../../live-search";
 import { Act } from "../../act";
 import { cancelBooking, type FoundBookings, searchBookings } from "../actions";
+import { boughtLine, ticketPrice } from "../paid";
 import { inr, when } from "../tabs";
 
 const BOOKED: Record<BookingStatus, "success" | "neutral" | "warning"> = { confirmed: "success", cancelled: "neutral", cancelledByHost: "warning" };
@@ -50,7 +51,7 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
                   <tr key={b.id}>
                     <td>
                       <span className="num">{b.quantity}</span> × {b.ticketTypeName}
-                      <div className={`${ui.secondary} num`}>{b.pricePaise ? inr(b.pricePaise) : "Free"}</div>
+                      <div className={`${ui.secondary} num`}>{ticketPrice(b)}</div>
                     </td>
                     <td>
                       <Badge tone={BOOKED[b.status]}>{BOOKING_STATUS_WORDS[b.status]}</Badge>
@@ -72,6 +73,7 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
                       ) : (
                         "–"
                       )}
+                      {boughtLine(b) && <div className={`${ui.secondary} num`}>{boughtLine(b)}</div>}
                     </td>
                     <td className="num">{when(b.createdAt)}</td>
                     <td>

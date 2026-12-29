@@ -1,13 +1,13 @@
 "use server";
 
 import {
-  AskVenue, CancelEvent, CancelRest, EditEvent, EditQuestions, EditRest, type EventRow, type EventStats, type HostCard, NewEvent, type PublicSlots, Repeat, type RestPreview, SetEventActs,
-  type TeamAct, type TeamEvent,
+  AskVenue, CancelEvent, CancelRest, EditCoupon, EditEvent, EditQuestions, EditRest, type EventRow, type EventStats, type HostCard, NewCoupon, NewEvent, type PublicSlots, Repeat, type RestPreview, SetEventActs,
+  type TeamAct, type TeamCoupon, type TeamEvent,
 } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { call } from "../../../../api";
-import { applyQuestion, editKeys, questionChange } from "../../../../edit";
+import { applyQuestion, couponNo, editKeys, questionChange } from "../../../../edit";
 import { isUuid } from "../../../../home";
 import { pictureProblem } from "../../../../hostpage";
 import type { Result } from "../../../../session";
@@ -193,6 +193,41 @@ export async function saveQuestion(host: unknown, id: unknown, change: unknown, 
   }
   if (rest === true) return patchRest(host, id, { questions: b.data }, lead);
   return answer(host, id, await call("PATCH", `/events/${id}`, { questions: b.data }));
+}
+
+// ---------- Coupons (EVENT19) ----------
+// `later`: the later dates were written too. A refusal is worded by edit.ts's couponNo.
+async function couponSaid(host: string, id: string, r: Result<unknown>, o: { kid: string | null; lead: unknown; later: boolean; stop: boolean }): Promise<Said> {
+  if (o.later) all(host);
+  const said = answer(host, id, r);
+  if (r.ok || said.ok) return said;
+  const message = await couponNo(r, { id: o.kid, lead: o.lead === true, later: o.later, stop: o.stop }, () => call<TeamCoupon[]>("GET", `/events/${id}/coupons`));
+  return { ...said, message };
+}
+
+// A new one whole (`kid` null; its own `later`: on the later dates too), or only what changed on one (couponBody).
+export async function saveCoupon(host: unknown, id: unknown, kid: unknown, body: unknown, lead: unknown): Promise<Said> {
+  if (!isUuid(host) || !isUuid(id) || !(kid === null || isUuid(kid))) return { ok: false, message: FAIL };
+  const b = (kid ? EditCoupon : NewCoupon).safeParse(body);
+  if (!b.success) return { ok: false, message: TYPED };
+  const r = await call(kid ? "PATCH" : "POST", `/events/${id}/coupons${kid ? `/${kid}` : ""}`, b.data);
+  return couponSaid(host, id, r, { kid, lead, later: "later" in b.data && b.data.later === true, stop: false });
+}
+
+export async function stopCoupon(host: unknown, id: unknown, kid: unknown, later: unknown, lead: unknown): Promise<Said> {
+  if (!isUuid(host) || !isUuid(id) || !isUuid(kid)) return { ok: false, message: FAIL };
+  const rest = later === true;
+  return couponSaid(host, id, await call("POST", `/events/${id}/coupons/${kid}/stop`, { later: rest }), { kid, lead, later: rest, stop: true });
+}
+
+export async function startCoupon(host: unknown, id: unknown, kid: unknown): Promise<Said> {
+  if (!isUuid(host) || !isUuid(id) || !isUuid(kid)) return { ok: false, message: FAIL };
+  return answer(host, id, await call("POST", `/events/${id}/coupons/${kid}/start`));
+}
+
+export async function removeCoupon(host: unknown, id: unknown, kid: unknown): Promise<Said> {
+  if (!isUuid(host) || !isUuid(id) || !isUuid(kid)) return { ok: false, message: FAIL };
+  return answer(host, id, await call("DELETE", `/events/${id}/coupons/${kid}`));
 }
 
 // Cancel the rest's preview: the dates it would cancel, each with what goes back, and the totals it checks.

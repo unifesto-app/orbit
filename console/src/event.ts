@@ -9,7 +9,7 @@ import {
 import { payoutOf } from "./events.ts";
 import type { EventRole } from "./nav.ts";
 import { clearOf, clock, count, istDay, type Lit, rupees, type WaitingRow, when } from "./home.ts";
-import { planLabel } from "./money.ts";
+import { afterCoupons, planLabel } from "./money.ts";
 import { paiseFrom } from "./venue.ts";
 
 const DAY = 86_400_000;
@@ -154,13 +154,15 @@ const signed = (p: number) => (p < 0 ? minus(-p) : rupees(p));
 /** This event's money: Ticket sales, Refunded, Orbit commission, Buyer fee you included and the fee on cancel or
  * date-change refunds (EVENT17: a moved date or place charges it on a live event too) (each above ₹0
  * only), then Earned, which they add up to. The ticket count goes once anything was refunded: the sales still hold those.
+ * With a coupon used (EVENT19) the API counts the sales' own tickets, a free one apart, so theirs is said either way.
  * `m`: the host's row for it, or a lead's GET /events/:id/money; `plan` null (a lead's: no plan) leaves commission's note blank. */
-type Earned = Pick<HostEventMoney, "salesPaise" | "refundedPaise" | "commissionPaise" | "includedPaise" | "earningsPaise" | "chargePaise">;
+type Earned = Pick<HostEventMoney, "salesPaise" | "refundedPaise" | "commissionPaise" | "includedPaise" | "earningsPaise" | "chargePaise" | "couponPaise" | "tickets">;
 export function moneyRows(m: Earned | undefined, plan: FeePlan | null, tickets: number) {
-  const x = m ?? { salesPaise: 0, refundedPaise: 0, commissionPaise: 0, includedPaise: 0, earningsPaise: 0, chargePaise: 0 };
+  const x: Earned = m ?? { salesPaise: 0, refundedPaise: 0, commissionPaise: 0, includedPaise: 0, earningsPaise: 0, chargePaise: 0 };
   const charge = x.chargePaise ?? 0;
+  const word = (n: number) => `${count(n)} ticket${n === 1 ? "" : "s"}`;
   const rows: MoneyRow[] = [
-    { label: "Ticket sales", note: x.refundedPaise ? "" : `${count(tickets)} ticket${tickets === 1 ? "" : "s"}`, value: rupees(x.salesPaise), dim: false },
+    { label: "Ticket sales", note: x.couponPaise ? afterCoupons(x.tickets ? word(x.tickets) : "", x.couponPaise) : x.refundedPaise ? "" : word(tickets), value: rupees(x.salesPaise), dim: false },
     { label: "Refunded", note: x.refundedPaise ? "" : "None yet", value: minus(x.refundedPaise), dim: !x.refundedPaise },
     { label: "Orbit commission", note: plan ? planLabel(plan) : "", value: minus(x.commissionPaise), dim: !x.commissionPaise },
   ];

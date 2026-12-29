@@ -643,7 +643,7 @@ test("Galaxy Bookings: find by person or event; cancel a paid one makes one full
   assert.equal(byPhone.body[0].code, undefined);
   assert.equal(byPhone.status, 200);
   assert.deepEqual(byPhone.body.map((x: { id: string }) => x.id), [booking]);
-  assert.deepEqual(byPhone.body[0].payment, { id: (await paymentOf(o.orderId)).id, status: "paid", amountPaise: o.amountPaise });
+  assert.deepEqual(byPhone.body[0].payment, { id: (await paymentOf(o.orderId)).id, status: "paid", amountPaise: o.amountPaise, quantity: 1 });
   assert.equal(byPhone.body[0].ticketTypeName, "General");
   const byEvent = await as(boss)("GET", `/galaxy/bookings?event=${e.id}`);
   assert.deepEqual(byEvent.body.map((x: { id: string }) => x.id), [booking]);

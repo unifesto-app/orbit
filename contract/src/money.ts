@@ -364,5 +364,9 @@ export type MyRefund = {
 export type StaffBooking = {
   id: string; status: BookingStatus; quantity: number; createdAt: string; cancelledAt: string | null;
   userId: string; userName: string | null; eventId: string; eventTitle: string; hostId: string; hostName: string;
-  ticketTypeName: string; pricePaise: number; payment: { id: string; status: PaymentStatus; amountPaise: number } | null;
+  ticketTypeName: string; pricePaise: number;
+  // `quantity`: how many it paid for, more than the booking's once friends claimed seats off it. Older APIs don't send it.
+  payment: { id: string; status: PaymentStatus; amountPaise: number; quantity?: number } | null;
+  claimed?: true; // a seat a friend claimed off someone's booking (APP16): that booking paid for it, so its price isn't theirs
+  couponCode?: string; // EVENT19: the code it was booked with: `pricePaise` 0 is free by it, else it's the ticket's price before it. Only with one
 };

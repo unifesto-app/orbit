@@ -51,6 +51,8 @@ export const roleOn = (t: Team | undefined, eventId: string): EventRole | null =
 // Their event seats on a host, in /me's order (soonest first).
 export type EventSeat = { id: string; role: "lead" | "crew" };
 export const eventSeats = (t: Team): EventSeat[] => Object.entries(t.eventRoles).map(([id, role]) => ({ id, role }));
+// A lead of no other event on the host: a series' later dates would refuse them.
+export const leadsOne = (t: Team) => eventSeats(t).filter((s) => s.role === "lead").length === 1;
 // A lead opens the event; Crew its door.
 export const seatHref = (hostId: string, s: EventSeat) => `/${hostId}/events/${s.id}${s.role === "crew" ? "/door" : ""}`;
 // An Event lead or Crew: no Admin or Desk seat on the host.

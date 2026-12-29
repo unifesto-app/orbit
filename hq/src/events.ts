@@ -112,7 +112,7 @@ export const CANCEL_WAIT = 60_000;
 export const rereadAfter = (status: number) => status === 409 || status === 0 || status >= 500;
 
 /** The tickets on the page: seats sold, seats there are (null when any type has no limit), and their worth at ticket
- * price, in paise. */
+ * price, in paise. Not what was paid: a coupon's discount (EVENT19) isn't in this read, so it's always said with those words. */
 export function ticketsSold(s: StaffEvent) {
   const sold = s.tickets.reduce((n, t) => n + t.sold, 0);
   const of = s.tickets.every((t) => t.quantity !== null) && s.tickets.length > 0 ? s.tickets.reduce((n, t) => n + t.quantity!, 0) : null;
@@ -155,7 +155,7 @@ export function eventFile(s: StaffEvent, promoted: boolean | null) {
     ...(promoted ? [{ text: 'Promoted', tone: 'plain' as const }] : []),
   ];
   const t = ticketsSold(s);
-  const big = { value: whole(t.sold), label: [t.of !== null ? `of ${whole(t.of)} sold` : 'sold', ...(t.paise ? [inr(t.paise)] : [])].join(' · ') };
+  const big = { value: whole(t.sold), label: [t.of !== null ? `of ${whole(t.of)} sold` : 'sold', ...(t.paise ? [`${inr(t.paise)} at ticket price`] : [])].join(' · ') };
   const details = {
     host: s.host.name,
     category: categories.find((c) => c.slug === e.category)?.label ?? e.category,

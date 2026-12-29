@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import sharp from "sharp";
-import { type ClaimOffer, oldEnough, type Ticket } from "@orbit/contract";
+import { type ClaimOffer, oldEnough, type StaffBooking, type Ticket } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
 import { bookings, events, payments, staffGrants, users } from "./db/schema.ts";
@@ -316,6 +316,10 @@ test("staff cancelling a claimed seat gives it back to who paid; cancelling the 
   const cancel = (id: string) => as(staff)("POST", `/galaxy/bookings/${id}/cancel`, { reason: "They wrote in" });
   const mine = await buy(a, e, 3);
   const tb = await take(b, await share(a, mine.id));
+  // HQ's list: the booker's says how many its payment bought, the friend's that it's a claimed seat.
+  const rows = (await as(staff)("GET", `/galaxy/bookings?event=${e.id}`)).body as StaffBooking[];
+  const seen = (id: string) => { const r = rows.find((x) => x.id === id)!; return [r.quantity, r.payment?.quantity, "claimed" in r]; };
+  assert.deepEqual([seen(mine.id), seen(tb.id), rows.find((x) => x.id === tb.id)!.payment], [[2, 3, false], [1, undefined, true], null]);
   assert.deepEqual((await cancel(tb.id)).body, { ok: true, refunded: false });
   assert.deepEqual([(await get(a, mine.id)).quantity, await seats(e)], [3, 3]);
   const tc = await take(c, await share(a, mine.id));

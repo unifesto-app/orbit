@@ -4,12 +4,13 @@
 // integer fields, summed as integers; inr() and rupees() only to show it. Typed rupees go through format.ts's paise().
 import {
   BOOKING_STATUS_WORDS,
+  captured,
   hasPage,
+  orbitSide,
   PAYMENT_STATUS_WORDS,
   PAYMENT_STATUSES,
   type PaymentDetail,
   type PaymentRow,
-  type RefundRow,
   REFUND_STATUS_WORDS,
   type Staff,
   type StaffBooking,
@@ -63,44 +64,12 @@ export function paymentRow(p: PaymentRow, now = Date.now()) {
   };
 }
 
-// ---------- One payment's statement ----------
-
-// n / d rounded half up, for whole non-negative paise: the API's own (api/src/payments/galaxy.ts).
-const halfUp = (n: number, d: number) => Math.floor((2 * n + d) / (2 * d));
-
-/** What came back on this sale, as the API's refundsOf: every refund of this payment's own Razorpay payment, whatever
- * its status (a refund of a second payment on the same order is that money's, not this sale's), in all (`n`) and by
- * where it stands; `cancel` when one was the buyer's own cancel (kind "request"). */
-export function backOf(d: Pick<PaymentDetail, 'payment' | 'refunds'>) {
-  const own = d.refunds.filter((r) => d.payment.razorpayPaymentId != null && r.razorpayPaymentId === d.payment.razorpayPaymentId);
-  const sum = (keep: (r: RefundRow) => boolean) => own.filter(keep).reduce((total, r) => total + r.amountPaise, 0);
-  return {
-    n: sum(() => true),
-    processed: sum((r) => r.status === 'processed'),
-    going: sum((r) => r.status === 'requested' || r.status === 'sent'),
-    failed: sum((r) => r.status === 'failed'),
-    cancel: own.some((r) => r.kind === 'request'),
-  };
-}
-
-/** The host's side of a sale, the API's saleMoney exactly: the price less the commission and any included fee (both
- * handed back in proportion to the price refunded), less the price refunded. A refund counts against the price first.
- * One change: a free sale (price 0) gives 0 where the API's halfUp would divide by 0. */
-export function saleMoney(p: Pick<PaymentRow, 'unitPricePaise' | 'quantity' | 'commissionPaise' | 'buyerFeePaise' | 'feeIncluded'>, r: { n: number; cancel: boolean }) {
-  const price = p.unitPricePaise * p.quantity;
-  const undone = r.cancel ? price : Math.min(r.n, price);
-  const commission = price ? p.commissionPaise - halfUp(p.commissionPaise * undone, price) : 0;
-  const included = p.feeIncluded && price ? p.buyerFeePaise - halfUp(p.buyerFeePaise * undone, price) : 0;
-  return { price, undone, commission, included, earnings: price - commission - included - undone };
-}
+// ---------- One payment's statement (its sums: contract/src/sale.ts, HQ web's too) ----------
 
 export type StatementLine = { label: string; paise: number; sub?: string; total?: boolean };
 
-/** Razorpay took the money: paid, or (some of) it on its way back. Created, failed and expired captured nothing. */
-export const captured = (p: Pick<PaymentRow, 'status'>) => p.status === 'paid' || p.status === 'refundPending' || p.status === 'refunded';
-
 /**
- * Payment3's statement. The price group: the seats (quantity × unit price), the buyer fee when it's on top, then
+ * Payment3's statement. The price group: the seats at full price, what a coupon took off them (EVENT19), the buyer fee when it's on top, then
  * Charged; for a payment nothing was captured on (created, failed, expired) that total is "Order total" and there is
  * no second group (`goes` null). Where it goes, captured only, ending in Charged (amountPaise):
  * - what came back, split as Back to buyer (processed), Going back (requested or sent) and Refund failed;
@@ -112,26 +81,22 @@ export const captured = (p: Pick<PaymentRow, 'status'>) => p.status === 'paid' |
  */
 export function statement(d: Pick<PaymentDetail, 'payment' | 'refunds'>) {
   const p = d.payment;
-  const price = p.unitPricePaise * p.quantity;
+  const off = p.couponOffPaise ?? 0; // each ticket's; unitPricePaise is the price after it
+  const full = p.unitPricePaise + off;
   const took = captured(p);
   const charged: StatementLine[] = [
-    { label: `${p.quantity} × ${inr(p.unitPricePaise)}`, paise: price },
+    { label: `${p.quantity} × ${inr(full)}`, paise: full * p.quantity },
+    ...(p.couponCode ? [{ label: `Coupon ${p.couponCode} · ${p.quantity} × ${inr(off)}`, paise: -off * p.quantity }] : []),
     ...(p.feeIncluded ? [] : [{ label: `Buyer fee · ${pct(p.buyerFeeBps)} on top`, paise: p.buyerFeePaise }]),
     { label: took ? 'Charged' : 'Order total', paise: p.amountPaise, total: true },
   ];
   if (!took) return { charged, goes: null };
 
-  const back = backOf(d);
-  const m = saleMoney(p, back);
-  const onTop = p.amountPaise - m.price; // the buyer fee on top; 0 when it's in the price
-  const feeKept = onTop - (back.n - m.undone) + m.included; // a refund past the price hands back fee on top
-  const razorpay = p.razorpayFeePaise ?? 0; // Razorpay's fee includes its GST (razorpayTaxPaise is the GST part)
-  const orbit = feeKept + m.commission - razorpay;
+  const { back, host: m, fee: feeKept, keeps: orbit, note: orbitSub } = orbitSide(d);
 
   const hostLess = [m.commission ? pct(p.commissionBps) : '', m.included ? 'the fee' : '', m.undone ? `${inr(m.undone)} back` : ''].filter(Boolean);
   const host = back.cancel ? 'Host earns · cancelled' : hostLess.length ? `Host earns · ${inr(m.price)} less ${hostLess.join(', ')}` : 'Host earns';
   const orbitFrom = [feeKept ? 'fee' : '', m.commission ? pct(p.commissionBps) : ''].filter(Boolean);
-  const orbitSub = p.razorpayFeePaise == null ? 'Razorpay’s fee not in yet' : razorpay ? 'After Razorpay’s fee' : undefined;
   const goes: StatementLine[] = [
     ...(back.processed ? [{ label: 'Back to buyer', paise: back.processed }] : []),
     ...(back.going ? [{ label: 'Going back', paise: back.going }] : []),
@@ -253,16 +218,20 @@ export function bookingsPath(chip: string | undefined, q: string, staff: Staff |
   return `/galaxy/bookings?${chip === 'person' && findsPeople(staff) ? 'person' : 'event'}=${encodeURIComponent(q)}`;
 }
 
-/** A Bookings3 row: the person; the event and quantity × ticket; the tickets' price (quantity × price, "Free"); the day
- * booked while it stands, else a tag (the payment's Refunded or Refund pending when it went back, else Cancelled). */
+/** In place of a price, on a seat a friend claimed. */
+export const CLAIMED = 'Claimed seat';
+/** A Bookings3 row: the person; the event, quantity × ticket, "3 bought" once friends claimed some of them, and its coupon;
+ * what was charged, as Payments has it, "Claimed seat" for a friend's (the booker's payment paid for it), else the tickets'
+ * price (quantity × price, "Free"); the day booked while it stands, else a tag (the payment's Refunded or Refund pending when it went back, else Cancelled). */
 export function bookingRow(b: StaffBooking, now = Date.now()) {
-  const price = b.pricePaise * b.quantity;
+  const price = b.payment?.amountPaise ?? b.pricePaise * b.quantity;
+  const bought = b.payment?.quantity && b.payment.quantity !== b.quantity ? ` · ${b.payment.quantity} bought` : '';
   const back = b.payment && (b.payment.status === 'refunded' || b.payment.status === 'refundPending');
   return {
     face: initials(b.userName),
     title: b.userName ?? 'No name yet',
-    sub: `${b.eventTitle} · ${b.quantity} × ${b.ticketTypeName}`,
-    amount: price ? inr(price) : 'Free',
+    sub: `${b.eventTitle} · ${b.quantity} × ${b.ticketTypeName}${bought}${b.couponCode ? ` · Coupon ${b.couponCode}` : ''}`,
+    amount: b.claimed ? CLAIMED : price ? inr(price) : 'Free',
     side: b.status === 'confirmed' ? sentLabel(b.createdAt, now) : undefined,
     tag:
       b.status === 'confirmed'

@@ -1,9 +1,9 @@
-import { EditQuestions, type EventRow, type EventStats, type HostCard, Repeat, type RestPreview, type Series, type TeamAct, type TeamEvent, type TeamQuestion, type VenueAsk } from "@orbit/contract";
+import { EditQuestions, type EventRow, type EventStats, type HostCard, Repeat, type RestPreview, type Series, type TeamAct, type TeamCoupon, type TeamEvent, type TeamQuestion, type VenueAsk } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  actsBody, addedLine, applyQuestion, askedCount, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, copyWhen, cutoffLine, detailsOf, editKeys,
-  formOf, laterDates, listedQuestions, picksTickets, questionBody, questionChange, questionDraft, questionRow, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
+  actsBody, addedLine, applyQuestion, askedCount, bodyOf, canAddDates, canCancel, cancelledEarnings, cancelledLine, cancelRows, changeOf, checklist, codeOf, copyWhen, couponLater, couponNo, couponRow, cutoffLine, detailsOf, editKeys,
+  formOf, laterDates, listedQuestions, picksTickets, questionBody, questionChange, questionDraft, questionRow, leadProblem, moveStep, NEEDS_DATE, ONE_DATE, openCoupon, pickable, placeHalf, publishedLine, reasonOk, repeatBody, repeatDirty, repeatOf,
   repeatPreview, restBefore, restMoveStep, restRows, restSaw, saveProblem, seriesMade, startsOf, ticketRow,
 } from "./edit.ts";
 import { paiseOf, ticketBody, ticketDraft } from "./event.ts";
@@ -630,4 +630,51 @@ test("Edit's rows: stopped ones aren't listed; the tickets show with two types o
   assert.equal(questionRow(q({ kind: "text", must: false, tickets: [id(2)] }), TYPES).line, "Short answer · Optional · Front row");
   assert.equal(questionRow(q({ kind: "yesno" }), [TYPES[0]]).line, "Yes or no · Must answer");
   assert.equal(questionRow(q({ tickets: [] }), TYPES).line, "Pick one · Must answer · No ticket");
+});
+
+// ---------- Coupons (EVENT19) ----------
+const coupon = (o: Partial<TeamCoupon> = {}): TeamCoupon => ({
+  id: "00000000-0000-4000-8000-000000000009", code: "ROAST20", percent: 20, offPaise: null, uses: 50, endsAt: null, tickets: null, stopped: false, used: 0, tookOffPaise: 0, locked: false, createdAt: iso("2026-12-01T10:00"), ...o,
+});
+
+test("couponRow: what it takes off, how many used and what that took off, after Stopped or Ended", () => {
+  const now = Date.parse(iso("2026-12-20T10:00"));
+  const line = (o: Partial<TeamCoupon>) => couponRow(coupon(o), now).line;
+  assert.deepEqual(couponRow(coupon({ used: 12, tookOffPaise: 95_760 }), now), { title: "ROAST20", line: "20% off · 12 of 50 used · ₹957.60 taken off" });
+  assert.equal(line({}), "20% off");
+  assert.equal(line({ percent: null, offPaise: 10_000, uses: null, used: 1_200 }), "₹100 off · 1,200 used"); // all still being paid for
+  assert.equal(line({ stopped: true, endsAt: iso("2026-12-19T10:00") }), "Stopped · 20% off");
+  assert.equal(line({ endsAt: iso("2026-12-20T10:00"), used: 51, tookOffPaise: 406_980 }), "Ended · 20% off · 51 of 50 used · ₹4,069.80 taken off");
+});
+
+test("couponLater: only a published date still on, and never for a lead of this date alone", () => {
+  const series = { id: "s", every: "week", until: null, count: 6, index: 0 } as const;
+  const e = { series, status: "published" as const }, on = { ended: false, oneSeat: false };
+  assert.deepEqual([couponLater(e, 5, on), couponLater(e, null, on)], [5, null]);
+  assert.deepEqual([couponLater(e, null, { ...on, oneSeat: true }), couponLater(e, 5, { ...on, ended: true }), couponLater({ ...e, status: "draft" }, 5, on), couponLater({ ...e, series: null }, null, on)], [0, 0, 0, 0]);
+});
+
+test("codeOf: capitals, letters and numbers alone", () => assert.equal(codeOf("roast 20!"), "ROAST20"));
+
+test("openCoupon: the form that shows; a refusal of any other goes above the rows", () => {
+  const ids = ["a", "b"];
+  assert.deepEqual([openCoupon("a", ids, true), openCoupon("new", ids, true), openCoupon(null, ids, true)], ["a", "new", null]);
+  // Deleted by someone else, the event cancelled or its coupons switched off meanwhile, or the re-read failed: a new one's too.
+  assert.deepEqual([openCoupon("c", ids, true), openCoupon("a", ids, false), openCoupon("new", ids, false), openCoupon("new", null, true)], [null, null, null, null]);
+});
+
+test("couponNo: a lead's bare 404 on the later dates is said in words, once this date's coupon still reads", async () => {
+  const gone = { status: 404, error: { message: "There's nothing here." } };
+  let reads = 0;
+  const no = (o: object, now: { ok: true; data: { id: string }[] } | { ok: false } = { ok: true, data: [{ id: "a" }] }, r = gone) =>
+    couponNo(r, { id: "a", lead: true, later: true, stop: false, ...o }, async () => (reads++, now));
+  assert.equal(await no({}), "You don’t lead every later date. Turn off Later dates too.");
+  assert.equal(await no({ id: null }, { ok: true, data: [] }), "You don’t lead every later date. Turn off Later dates too."); // a new one
+  assert.equal(await no({ stop: true }), "You don’t lead every later date. Choose Only this date.");
+  assert.equal(await no({}, { ok: true, data: [] }), gone.error.message); // deleted meanwhile
+  assert.equal(await no({ id: null }, { ok: false }), gone.error.message); // their seat has gone
+  assert.equal(reads, 5);
+  for (const o of [{ lead: false }, { later: false }]) assert.equal(await no(o), gone.error.message);
+  assert.equal(await no({}, undefined, { status: 409, error: { message: "You already have ROAST20 on this event." } }), "You already have ROAST20 on this event.");
+  assert.equal(reads, 5); // asked only when it could be that
 });
