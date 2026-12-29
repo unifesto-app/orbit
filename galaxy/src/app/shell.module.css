@@ -1,16 +1,36 @@
-/* AWS console frame: top nav (with the breadcrumb), side nav + content, footer.
-   Only the side nav and content scroll, as in the console. The frame is pinned to the window, so nothing in it can make
-   the page scroll, and the two scrolling parts keep a scroll that reaches their end instead of passing it to the page
-   (which bounced the whole frame, footer included). */
+/* HQ web's frame as its boards draw it (HQ27; docs/context/artifacts/orbit-hq-web/hqw.py): a header over the side nav
+   and the page, at most 1440 wide, and the whole page scrolls as one. */
 .shell {
+  --side: 40px;
+  position: relative;
+  isolation: isolate; /* the band goes behind the frame, not behind the body */
   display: grid;
   grid-template:
-    "top top" var(--size-top-navigation-height)
-    "side main" minmax(0, 1fr)
-    "foot foot" var(--size-footer-height)
-    / var(--size-side-navigation-width) minmax(0, 1fr);
-  position: fixed;
-  inset: 0;
+    "top top" auto
+    "side main" 1fr
+    "foot foot" auto
+    / 216px minmax(0, 1fr);
+  column-gap: 48px;
+  min-height: 100dvh;
+  padding-inline: max(var(--side), 50% - 720px + var(--side));
+}
+
+/* The liquid band, behind the header and the title. A background, so a phone downloads only its own picture. */
+.shell::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 340px;
+  background: url("./hero-liquid-1x.webp") 50% 0 / cover no-repeat;
+  opacity: 0.4; /* the boards' 0.5 took a title's Mute line to 4.1:1 on the bright strands; this keeps 4.5 */
+  mask-image: linear-gradient(#000 10%, transparent 85%);
+}
+
+@media (max-width: 767px) {
+  .shell::before {
+    background-image: url("./hero-liquid-phone-1x.webp");
+  }
 }
 
 .skip {
@@ -27,114 +47,69 @@
   color: var(--color-text-interactive-default);
 }
 
-/* ── Top navigation ────────────────────────────────────── */
+/* Every link of the frame: plain, underlined under the pointer. */
+.shell :is(.logo, .crumbs a, .site, .disc, .person a, .navLink, .footer a) {
+  text-decoration: none;
+}
+
+.shell :is(.crumbs a, .site, .person a, .navLink, .footer a):hover {
+  text-decoration: underline 1px;
+  text-underline-offset: 5px;
+}
+
+/* ── Header ────────────────────────────────────────────── */
 
 .top {
   grid-area: top;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-xl);
-  padding: 0 var(--space-l);
-  background: var(--color-background-top-navigation);
-  border-bottom: var(--border-divider-section-width) solid var(--color-border-divider-default);
+  gap: var(--space-m) var(--space-xl);
+  padding: var(--space-l) 0;
 }
 
 .logo {
   display: flex;
-  align-items: center;
-  gap: var(--space-xs);
   flex: none;
+  align-items: center;
+  gap: 6px;
   color: var(--color-text-heading-default);
-  font-family: var(--font-family-heading);
-  font-size: var(--font-size-heading-s);
-  font-weight: var(--font-weight-bold);
-  text-decoration: none;
 }
 
-.logo:hover {
-  color: var(--color-text-interactive-hover);
-}
-
-.logo img {
-  height: 13px;
+/* The boards' 44 (40 on phones) is the logo file with its margins; this is the letters alone. */
+.logo svg {
+  display: block;
   width: auto;
+  height: 24px;
 }
 
-
-/* heyorbit.in, the theme switch and Sign out: links or buttons, all drawn as AWS's top bar links. */
-.topLink {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xxs);
-  flex: none;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--color-text-interactive-default);
-  font: inherit;
-  font-weight: var(--font-weight-bold);
-  text-decoration: none;
-  cursor: pointer;
+.logo span {
+  margin-top: var(--space-xxs);
+  font: 36px/1 var(--font-script), cursive;
 }
 
-.topLink:hover {
-  color: var(--color-text-interactive-hover);
-}
-
-.account {
-  display: flex;
-  align-items: center;
-  gap: var(--space-m);
-  flex: none;
-}
-
-.accountName {
-  color: var(--color-text-body-secondary);
-}
-
-/* Phones only: the side nav never collapses on desktop. */
-.toggle,
-.iconButton {
-  display: none;
-  place-items: center;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: var(--border-radius-button);
-  background: transparent;
-  color: var(--color-text-interactive-default);
-  cursor: pointer;
-  transition: background var(--motion-duration-responsive) var(--motion-easing-responsive);
-}
-
-.toggle:hover,
-.iconButton:hover {
-  background: var(--color-background-button-link-hover);
-  color: var(--color-text-interactive-hover);
-}
-
-/* The breadcrumb follows the logo; it takes the room left, so everything after it sits at the bar's right end. */
 .crumbs {
-  flex: 1;
-  min-width: 0;
-  margin-left: calc(var(--space-s) - var(--space-xl));
+  font-size: 15px;
 }
 
 .crumbs ol {
   display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
   list-style: none;
-  white-space: nowrap;
 }
 
 .crumbs li {
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  gap: 10px;
 }
 
 .crumbs li::before {
-  content: "/";
-  margin: 0 var(--space-xs);
+  content: "/" / "";
+  color: rgb(var(--orbit-stone-rgb) / 0.36);
+}
+
+.crumbs a {
   color: var(--color-text-body-secondary);
 }
 
@@ -142,175 +117,250 @@
   color: var(--color-text-breadcrumb-current);
 }
 
-/* ── Side navigation ───────────────────────────────────── */
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xl);
+  margin-left: auto;
+}
+
+.site {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text-heading-default);
+  font-size: 15px;
+  font-weight: var(--font-weight-bold);
+}
+
+.disc {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--orbit-ink);
+  color: var(--color-text-heading-default);
+  font: 700 17px/1 var(--font-family-heading);
+}
+
+/* The phone's Menu and Close. */
+.circle {
+  display: none;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--color-text-button-normal-default);
+  cursor: pointer;
+}
+
+/* Glass: the circles, and the nav's current item. */
+.circle,
+.navLink[aria-current="page"] {
+  border: var(--border-width-button) solid var(--color-border-button-normal-default);
+  corner-shape: round;
+  background: var(--color-background-button-normal-default);
+  box-shadow: var(--orbit-glass-highlight);
+  backdrop-filter: blur(20px) saturate(140%);
+}
+
+.circle:hover {
+  border-color: var(--color-border-button-normal-hover);
+}
+
+/* ── Side nav ──────────────────────────────────────────── */
 
 .side {
   grid-area: side;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding-bottom: var(--space-xl);
-  background: var(--color-background-layout-panel-content);
-  border-right: var(--border-divider-section-width) solid var(--color-border-layout);
+  padding: var(--space-xl) 0 80px;
 }
 
-.sideHeader {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  padding: var(--space-l) var(--space-s) var(--space-xs) var(--space-panel-nav-left);
-}
-
-.navList {
+.nav ul {
   list-style: none;
 }
 
-/* A link is a pill, lit when current, as the board's tabs are (ui.module.css .tab). */
 .navLink {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
-  min-height: var(--size-side-navigation-item-height);
-  margin: 1px var(--space-s);
-  padding: 0 var(--space-s) 0 calc(var(--space-panel-nav-left) - var(--space-s));
+  min-height: 36px;
+  padding: 0 17px;
   border-radius: var(--orbit-radius-pill);
   color: var(--color-text-side-navigation-item-default);
-  text-decoration: none;
+  font-size: 15px;
 }
 
 .navLink:hover {
-  background: rgb(var(--orbit-stone-rgb) / 0.06);
-  color: var(--color-text-interactive-hover);
-}
-
-.navLink:focus-visible {
-  outline-offset: -2px;
+  color: var(--color-text-side-navigation-item-active);
 }
 
 .navLink[aria-current="page"] {
-  background: rgb(var(--orbit-stone-rgb) / 0.12);
+  padding: 0 var(--space-m); /* and its border: the words don't move */
   color: var(--color-text-side-navigation-item-active);
   font-weight: var(--font-weight-bold);
 }
 
 .section {
-  margin-top: var(--space-xs);
+  margin-top: var(--space-l);
 }
 
-.section summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  min-height: var(--size-side-navigation-item-height);
-  padding-left: var(--space-xs);
+.section p {
+  padding: 0 17px 6px;
   color: var(--color-text-heading-default);
-  font-family: var(--font-family-base);
-  font-size: var(--font-size-heading-xs);
-  line-height: var(--line-height-heading-xs);
+  font-size: 14px;
   font-weight: var(--font-weight-bold);
-  list-style: none;
-  cursor: pointer;
-  user-select: none;
 }
 
-.section summary::-webkit-details-marker {
+.menuTop,
+.menuEnd {
   display: none;
 }
 
-.section summary svg {
-  flex: none;
-  color: var(--color-text-interactive-default);
-  transition: transform var(--motion-duration-responsive) var(--motion-easing-responsive);
-}
-
-.section:not([open]) summary svg {
-  transform: rotate(-90deg);
-}
-
-.backdrop {
-  display: none;
-}
-
-/* ── Content and footer ────────────────────────────────── */
+/* ── Page and footer ───────────────────────────────────── */
 
 .main {
   grid-area: main;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--space-l) var(--space-layout-content-horizontal) var(--space-layout-content-bottom);
+  padding: var(--space-xxl) 0 120px;
 }
 
 .footer {
   grid-area: foot;
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-m);
-  padding: 0 var(--space-l);
-  background: var(--color-background-top-navigation);
-  border-top: var(--border-divider-section-width) solid var(--color-border-divider-default);
+  gap: var(--space-xs) var(--space-xl);
+  padding-bottom: var(--space-xxxl);
   color: var(--color-text-body-secondary);
-  font-size: var(--font-size-body-s);
-  line-height: var(--line-height-body-s);
+  font-size: 14px;
 }
 
 .footer a {
-  color: var(--color-text-interactive-default);
-  text-decoration: none;
+  color: inherit;
 }
 
-.footer a:hover {
-  color: var(--color-text-interactive-hover);
-}
+/* ── Phones: the side nav is the menu, a full sheet ────── */
 
-/* ── Phones: side nav becomes an overlay ───────────────── */
-
-@media (max-width: 688px) {
+@media (max-width: 903px) {
   .shell {
+    --side: 20px;
     grid-template-columns: 0 minmax(0, 1fr);
+    column-gap: 0;
   }
 
-  .top {
-    gap: var(--space-s);
-    padding: 0 var(--space-m);
+  .shell::before {
+    height: 260px;
   }
 
-  /* No room for it beside the logo; the page's own title says the same just below. The empty nav still pushes the
-     account to the right. */
-  .crumbs ol {
+  .top,
+  .menuTop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 0;
+  }
+
+  .logo svg {
+    height: 22px;
+  }
+
+  .logo span {
+    font-size: 32px;
+  }
+
+  .crumbs,
+  .account {
     display: none;
   }
 
-  .site,
-  .accountName {
-    display: none;
-  }
-
-  .toggle,
-  .iconButton {
-    display: grid;
+  .circle {
+    display: flex;
   }
 
   .main {
-    padding-inline: var(--space-m);
+    padding: var(--space-xl) 0 96px;
   }
 
   .side {
     display: none;
     position: fixed;
-    inset: 0 auto 0 0;
-    z-index: 20;
-    width: min(280px, calc(100vw - 56px));
-  }
-
-  .shell[data-drawer] .side {
-    display: block;
-  }
-
-  .shell[data-drawer] .backdrop {
-    display: block;
-    position: fixed;
     inset: 0;
-    z-index: 19;
-    background: var(--color-background-modal-overlay);
+    z-index: 20;
+    padding: 0 var(--side) 48px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--color-background-layout-main);
+  }
+
+  .shell[data-menu] .side {
+    display: block;
+  }
+
+  /* The page doesn't scroll behind it. */
+  :root:has(.shell[data-menu]) {
+    overflow: hidden;
+  }
+
+  .nav {
+    padding-top: var(--space-s);
+  }
+
+  .navLink {
+    min-height: 48px;
+    font-size: 17px;
+  }
+
+  .section {
+    margin-top: 28px;
+  }
+
+  .section p {
+    font-size: 15px;
+  }
+
+  .menuEnd {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-m);
+    margin-top: var(--space-xxxl);
+    padding-top: var(--space-xl);
+    border-top: var(--border-divider-section-width) solid var(--color-border-divider-default);
+  }
+
+  .person {
+    display: flex;
+    align-items: center;
+    gap: var(--space-s);
+  }
+
+  .person p {
+    color: var(--color-text-heading-default);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .person a {
+    color: var(--color-text-body-secondary);
+    font-size: 15px;
+  }
+
+  .person .disc {
+    width: 44px;
+    height: 44px;
+    font-size: 18px;
+  }
+
+  .menuEnd .site {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .menuEnd button {
+    min-height: 48px;
+    padding: 0 28px;
   }
 }

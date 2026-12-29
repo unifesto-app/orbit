@@ -1,109 +1,107 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { redirect, usePathname } from "next/navigation";
 import type { Staff } from "@orbit/contract";
 import { Suspense, use, useEffect, useRef, useState, type ReactNode } from "react";
-import { Icon } from "./icons";
+import { Logo } from "./logo";
 import { canOpen, crumbFor, home, isActive, navFor, opens, tokens, type NavItem } from "./nav";
-import wordmark from "./orbit-wordmark.svg";
 import styles from "./shell.module.css";
 import { PageHeader } from "./ui";
 import ui from "./ui.module.css";
 
-// Same breakpoint as the AWS console: below it the side nav is a drawer.
-const DESKTOP = "(min-width: 689px)";
+// Below it the side nav is the phone's menu: beside it, the page would be under the 560 the boards give it.
+const DESKTOP = "(min-width: 904px)";
 
 // `staff`: the signed-in person's access, from the layout's one read of /me. The nav and the page wait for it.
 // `onboarding`: an account with no access whose staff invite is under way, sent to Onboarding instead of No access.
+// `account` and `menuAccount`: who's signed in, heyorbit.in and Sign out, for the header and the phone's menu.
 export function Shell({
   children,
   account,
+  menuAccount,
   staff,
   onboarding,
 }: {
   children: ReactNode;
   account: ReactNode;
+  menuAccount: ReactNode;
   staff: Promise<Staff | null | undefined>;
   onboarding: Promise<boolean>;
 }) {
-  // Desktop always shows the side nav. Phones open it as a drawer over the
-  // page: everything else goes inert, focus moves in, and returns on close.
-  const [drawer, setDrawer] = useState(false);
+  // Desktop always shows the side nav. Phones open it as a sheet over the page: everything else goes inert, focus
+  // moves in, and returns on close.
+  const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
-  const nav = useRef<HTMLElement>(null);
-  const wasDrawer = useRef(false);
+  const close = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
 
   useEffect(() => {
-    if (drawer) nav.current?.querySelector("a")?.focus();
-    else if (wasDrawer.current) toggle.current?.focus();
-    wasDrawer.current = drawer;
-  }, [drawer]);
+    if (open) close.current?.focus();
+    else if (wasOpen.current) toggle.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
 
-  // Rotating a phone past the breakpoint turns the drawer into the plain nav.
+  // Rotating a phone past the breakpoint turns the menu into the plain nav, and Back leaves the page it was opened on.
   useEffect(() => {
     const mq = matchMedia(DESKTOP);
-    const onChange = () => mq.matches && setDrawer(false);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
+    const shut = () => setOpen(false);
+    mq.addEventListener("change", shut);
+    addEventListener("popstate", shut);
+    return () => {
+      mq.removeEventListener("change", shut);
+      removeEventListener("popstate", shut);
+    };
   }, []);
 
-  const closeDrawer = () => setDrawer(false);
-
   return (
-    <div
-      className={styles.shell}
-      data-drawer={drawer ? "open" : undefined}
-      onKeyDown={(e) => e.key === "Escape" && closeDrawer()}
-    >
-      <a href="#main" className={styles.skip}>
+    <div className={styles.shell} data-menu={open ? "open" : undefined} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+      <a href="#main" className={styles.skip} inert={open}>
         Skip to main content
       </a>
 
-      {/* Dark in both themes, as the AWS console's top bar is (globals.css). The breadcrumb sits in it, after the
-          logo (owner, 3 Dec 2026: "move the breadcrumb to header"), where the console has its own toolbar row. */}
-      <header className={styles.top} inert={drawer}>
+      <header className={styles.top} inert={open}>
+        <Lockup />
+        <Suspense fallback={null}>
+          <Crumbs />
+        </Suspense>
+        <div className={styles.account}>{account}</div>
         <button
           ref={toggle}
           type="button"
-          className={styles.toggle}
-          aria-label="Open navigation"
-          aria-expanded={drawer}
-          aria-controls="side-nav"
-          onClick={() => setDrawer(true)}
+          className={styles.circle}
+          aria-label="Menu"
+          aria-expanded={open}
+          aria-controls="menu"
+          onClick={() => setOpen(true)}
         >
-          <Icon name="panel" />
+          <svg {...stroke} width="20" height="20">
+            <path d="M5 8h14M5 16h14" />
+          </svg>
         </button>
-        <Link href="/" className={styles.logo}>
-          <Image src={wordmark} alt="Orbit" priority />
-          <span className={ui.script}>hq</span>
-        </Link>
-        <Suspense fallback={<span className={styles.crumbs} />}>
-          <Crumbs />
-        </Suspense>
-        <a className={`${styles.topLink} ${styles.site}`} href="https://heyorbit.in" target="_blank" rel="noreferrer">
-          heyorbit.in <Icon name="external" />
-        </a>
-        {account}
       </header>
 
-      <nav id="side-nav" ref={nav} className={styles.side} aria-label="Orbit HQ">
-        {/* No title: the top bar's logo already says HQ (owner, 3 Dec 2026). On phones this holds the drawer's close. */}
-        <div className={styles.sideHeader}>
-          <button type="button" className={styles.iconButton} aria-label="Close navigation" onClick={closeDrawer}>
-            <Icon name="angle-left" />
+      {/* The side nav, and on phones the menu's sheet round it. Any link in it closes the sheet. */}
+      <div id="menu" className={styles.side} onClick={(e) => (e.target as Element).closest("a") && setOpen(false)}>
+        <div className={styles.menuTop}>
+          <Lockup />
+          <button ref={close} type="button" className={styles.circle} aria-label="Close menu" onClick={() => setOpen(false)}>
+            <svg {...stroke} width="18" height="18">
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
           </button>
         </div>
-        {/* usePathname suspends on dynamic routes that aren't prerendered, and the links wait for the person's
-            access, so only the links wait; the rest of the shell stays static. */}
-        <Suspense fallback={null}>
-          <ActiveNavLinks staff={staff} onNavigate={closeDrawer} />
-        </Suspense>
-      </nav>
-      <div className={styles.backdrop} onClick={closeDrawer} />
+        <nav aria-label="HQ" className={styles.nav}>
+          {/* usePathname suspends on dynamic routes that aren't prerendered, and the links wait for the person's
+              access, so only the links wait; the rest of the shell stays static. */}
+          <Suspense fallback={null}>
+            <NavLinks staff={staff} />
+          </Suspense>
+        </nav>
+        <div className={styles.menuEnd}>{menuAccount}</div>
+      </div>
 
-      <main id="main" className={styles.main} inert={drawer}>
+      <main id="main" className={styles.main} inert={open}>
         <Suspense fallback={null}>
           <Gate staff={staff} onboarding={onboarding}>
             {children}
@@ -111,7 +109,7 @@ export function Shell({
         </Suspense>
       </main>
 
-      <footer className={styles.footer} inert={drawer}>
+      <footer className={styles.footer} inert={open}>
         <Link href={tokens.href}>{tokens.label}</Link>
         <span>© 2027 Unusual Studios Private Limited</span>
       </footer>
@@ -119,18 +117,33 @@ export function Shell({
   );
 }
 
+// The boards' own Menu and Close drawings.
+const stroke = {
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+  "aria-hidden": true,
+} as const;
+
+function Lockup() {
+  return (
+    <Link href="/" className={styles.logo} aria-label="Orbit HQ">
+      <Logo />
+      <span>hq</span>
+    </Link>
+  );
+}
+
 // Only what this person can open: their API answers the rest with a 404.
-function ActiveNavLinks({ staff, onNavigate }: { staff: Promise<Staff | null | undefined>; onNavigate: () => void }) {
+function NavLinks({ staff }: { staff: Promise<Staff | null | undefined> }) {
   const path = usePathname();
   const s = use(staff) ?? null;
   const link = (item: NavItem) => (
     <li key={item.href}>
-      <Link
-        href={item.href}
-        className={styles.navLink}
-        aria-current={isActive(item, path) ? "page" : undefined}
-        onClick={onNavigate}
-      >
+      <Link href={item.href} className={styles.navLink} aria-current={isActive(item, path) ? "page" : undefined}>
         {item.label}
       </Link>
     </li>
@@ -138,15 +151,12 @@ function ActiveNavLinks({ staff, onNavigate }: { staff: Promise<Staff | null | u
 
   return (
     <>
-      {opens(s, home) && <ul className={styles.navList}>{link(home)}</ul>}
+      {opens(s, home) && <ul>{link(home)}</ul>}
       {navFor(s).map((section) => (
-        <details key={section.title} className={styles.section} open>
-          <summary>
-            <Icon name="angle-down" />
-            {section.title}
-          </summary>
-          <ul className={styles.navList}>{section.items.map(link)}</ul>
-        </details>
+        <div key={section.title} className={styles.section}>
+          <p aria-hidden>{section.title}</p>
+          <ul aria-label={section.title}>{section.items.map(link)}</ul>
+        </div>
       ))}
     </>
   );
@@ -174,18 +184,16 @@ function Gate({ staff, onboarding, children }: { staff: Promise<Staff | null | u
   );
 }
 
-// After the logo, which is already the link to Galaxy's home: only the current page, "/ Dashboard".
+// After the logo, the page's own list: plain on it, a link back to it from a page under it. The Dashboard has none.
 function Crumbs() {
-  const current = crumbFor(usePathname());
+  const path = usePathname();
+  const current = crumbFor(path);
+  if (!current || current === home) return null;
   return (
-    <nav aria-label="Breadcrumbs" className={styles.crumbs}>
-      {current && (
-        <ol>
-          <li>
-            <span aria-current="page">{current.label}</span>
-          </li>
-        </ol>
-      )}
+    <nav aria-label="Breadcrumb" className={styles.crumbs}>
+      <ol>
+        <li>{path === current.href ? <span aria-current="page">{current.label}</span> : <Link href={current.href}>{current.label}</Link>}</li>
+      </ol>
     </nav>
   );
 }

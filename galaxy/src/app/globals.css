@@ -21,9 +21,8 @@
  * form labels, tabs, column headers, small group titles, the current nav link
  * and top bar links; 400 for the rest (breadcrumbs included).
  *
- * Galaxy's own: --color-background-top-navigation, --font-weight-heading and
- * the layout sizes (top nav, side nav, footer), measured off the
- * console chrome.
+ * Galaxy's own: --color-background-top-navigation and --font-weight-heading.
+ * The frame's sizes are in shell.module.css, off HQ web's boards.
  *
  * Fonts are Orbit's (owner, 16 Dec 2026), not the console's: Inverter for
  * headings, titles, buttons and numbers, DM Sans for text and labels, loaded
@@ -126,16 +125,8 @@
   --space-container-content-vertical: 20px;
   --space-table-horizontal: 16px;
   --space-table-cell-vertical: 16px;
-  --space-layout-content-horizontal: 24px;
-  --space-layout-content-bottom: 40px;
-  --space-panel-nav-left: 28px;
-  --space-panel-side-right: 24px;
 
-  /* ── Sizes (measured off the console chrome) ─────────── */
-  --size-top-navigation-height: 52px;
-  --size-side-navigation-width: 240px;
-  --size-side-navigation-item-height: 30px;
-  --size-footer-height: 39px;
+  /* ── Sizes ───────────────────────────────────────────── */
   --size-vertical-input: 48px; /* fields, and the buttons that send a form */
   --size-vertical-button: 44px;
   --size-control: 16px;
@@ -222,7 +213,7 @@
   --color-background-alert-warning: #372603;
 
   /* Text */
-  --color-text-body-default: var(--color-neutral-400);
+  --color-text-body-default: var(--orbit-text);
   --color-text-body-secondary: var(--orbit-text-2);
   --color-text-heading-default: var(--orbit-text);
   --color-text-heading-secondary: var(--orbit-text-2);
@@ -255,9 +246,9 @@
   --color-text-button-primary-default: var(--orbit-charcoal);
   --color-text-button-primary-disabled: var(--color-neutral-500);
 
-  --color-text-breadcrumb-current: var(--color-neutral-250);
-  --color-text-side-navigation-item-default: var(--color-neutral-400);
-  --color-text-side-navigation-item-active: var(--color-primary-300);
+  --color-text-breadcrumb-current: var(--orbit-text);
+  --color-text-side-navigation-item-default: #b4b1ac;
+  --color-text-side-navigation-item-active: var(--orbit-text);
   --color-text-dropdown-item-default: var(--color-neutral-300);
   --color-text-dropdown-item-secondary: var(--color-neutral-500);
 
@@ -331,8 +322,8 @@ body {
   background: var(--color-background-layout-main);
   color: var(--color-text-body-default);
   font-family: var(--font-family-base);
-  font-size: var(--font-size-body-m);
-  line-height: var(--line-height-body-m);
+  font-size: 16px;
+  line-height: 1.5; /* a ratio, so larger and smaller text keeps its own */
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
