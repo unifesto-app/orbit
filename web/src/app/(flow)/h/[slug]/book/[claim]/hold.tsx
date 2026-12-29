@@ -350,7 +350,6 @@ export function Hold({ host, where, me, station, drawn }: Props) {
     setBusy(holding.current);
     setFailed(false);
     setSay(null);
-    setSure(false);
     const had = remembered(host.slug);
     if (had?.claim === claim) setBack(had.back);
     void check("show");
@@ -358,7 +357,10 @@ export function Hold({ host, where, me, station, drawn }: Props) {
   const onHide = useEffectEvent(() => {
     turn.current++;
     last.current = null;
-    if (shown.current) setUnsure("asking"); // here, so nothing old is ever painted when it's back
+    if (shown.current) {
+      setUnsure("asking"); // here, so nothing old is ever painted when it's back
+      setSure(false);
+    }
     shown.current = false;
   });
   const onSeen = useEffectEvent(() => {

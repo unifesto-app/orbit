@@ -59,7 +59,9 @@ aside > .another.another {
   outline: none; /* focused by the page once asked, never by a key */
 }
 
-.sure.sure + p {
+/* Closer than notes are to each other */
+.sure.sure + p,
+.why.why p + p {
   margin-top: 4px;
 }
 
