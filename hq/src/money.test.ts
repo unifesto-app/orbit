@@ -85,6 +85,18 @@ test('a full payment: both groups add up to Charged', () => {
   ]);
 });
 
+test('a coupon is its own line off the full price, and both groups still add up', () => {
+  const d = detail(pay({ ...sale(31_920, 2, '5+0'), couponCode: 'ROAST20', couponOffPaise: 7_980 }));
+  assert.deepEqual(statement(d).charged, [
+    { label: '2 × ₹399', paise: 79_800 },
+    { label: 'Coupon ROAST20 · 2 × ₹79.80', paise: -15_960 },
+    { label: 'Buyer fee · 5% on top', paise: 3_192 },
+    { label: 'Charged', paise: 67_032, total: true },
+  ]);
+  assert.equal(addsUp(d)[0]!.paise, 63_840); // the host earns on the price after it
+  addsUp(detail(pay({ ...sale(31_920, 2, '3+2', true), couponCode: 'ROAST20', couponOffPaise: 7_980 }), [refund(31_920)]));
+});
+
 test('a part-refunded payment adds up, the refund off the host’s price and the commission handed back in proportion', () => {
   // saleMoney: undone 29900; commission 1196 − halfUp(1196 × 29900 / 59800) = 598; earnings 59800 − 598 − 29900.
   assert.deepEqual(addsUp(detail(pay(), [refund(29900)], 31694)).slice(0, 3), [
@@ -281,9 +293,15 @@ const booking = (over: Partial<StaffBooking> = {}): StaffBooking => ({
   payment: { id: 'p1', status: 'paid', amountPaise: 61000 }, ...over,
 });
 
-test('Bookings rows: quantity × ticket, the tickets’ price, the day or a tag', () => {
+test('Bookings rows: quantity × ticket, what was charged, the day or a tag', () => {
   const now = Date.parse('2026-12-23T06:00:00.000Z');
-  assert.deepEqual(bookingRow(booking(), now), { face: 'RS', title: 'Riya Sharma', sub: 'Open Mic Night · 2 × General', amount: '₹598', side: 'Fri 4 Dec', tag: undefined });
+  assert.deepEqual(bookingRow(booking(), now), { face: 'RS', title: 'Riya Sharma', sub: 'Open Mic Night · 2 × General', amount: '₹610', side: 'Fri 4 Dec', tag: undefined });
+  // A coupon (EVENT19): the price is before it, so 2 × ₹399 isn't what they paid.
+  const off = bookingRow(booking({ pricePaise: 39_900, couponCode: 'ROAST20', payment: { id: 'p1', status: 'paid', amountPaise: 67_032 } }), now);
+  assert.deepEqual([off.sub, off.amount], ['Open Mic Night · 2 × General · Coupon ROAST20', '₹670.32']);
+  const free = bookingRow(booking({ pricePaise: 0, couponCode: 'GUEST', payment: null }), now);
+  assert.deepEqual([free.sub, free.amount], ['Open Mic Night · 2 × General · Coupon GUEST', 'Free']);
+  assert.equal(bookingRow(booking({ payment: null }), now).amount, '₹598'); // a friend's claimed seat has no payment of its own
   assert.equal(bookingRow(booking({ pricePaise: 0, payment: null }), now).amount, 'Free');
   assert.deepEqual(bookingRow(booking({ status: 'cancelled', payment: { id: 'p1', status: 'refunded', amountPaise: 61000 } }), now).tag, { text: 'Refunded', tone: 'plain' });
   assert.deepEqual(bookingRow(booking({ status: 'cancelled', payment: null }), now).tag, { text: 'Cancelled', tone: 'bad' });

@@ -100,7 +100,7 @@ export type StatementLine = { label: string; paise: number; sub?: string; total?
 export const captured = (p: Pick<PaymentRow, 'status'>) => p.status === 'paid' || p.status === 'refundPending' || p.status === 'refunded';
 
 /**
- * Payment3's statement. The price group: the seats (quantity × unit price), the buyer fee when it's on top, then
+ * Payment3's statement. The price group: the seats at full price, what a coupon took off them (EVENT19), the buyer fee when it's on top, then
  * Charged; for a payment nothing was captured on (created, failed, expired) that total is "Order total" and there is
  * no second group (`goes` null). Where it goes, captured only, ending in Charged (amountPaise):
  * - what came back, split as Back to buyer (processed), Going back (requested or sent) and Refund failed;
@@ -112,10 +112,12 @@ export const captured = (p: Pick<PaymentRow, 'status'>) => p.status === 'paid' |
  */
 export function statement(d: Pick<PaymentDetail, 'payment' | 'refunds'>) {
   const p = d.payment;
-  const price = p.unitPricePaise * p.quantity;
+  const off = p.couponOffPaise ?? 0; // each ticket's; unitPricePaise is the price after it
+  const full = p.unitPricePaise + off;
   const took = captured(p);
   const charged: StatementLine[] = [
-    { label: `${p.quantity} × ${inr(p.unitPricePaise)}`, paise: price },
+    { label: `${p.quantity} × ${inr(full)}`, paise: full * p.quantity },
+    ...(p.couponCode ? [{ label: `Coupon ${p.couponCode} · ${p.quantity} × ${inr(off)}`, paise: -off * p.quantity }] : []),
     ...(p.feeIncluded ? [] : [{ label: `Buyer fee · ${pct(p.buyerFeeBps)} on top`, paise: p.buyerFeePaise }]),
     { label: took ? 'Charged' : 'Order total', paise: p.amountPaise, total: true },
   ];
@@ -253,15 +255,16 @@ export function bookingsPath(chip: string | undefined, q: string, staff: Staff |
   return `/galaxy/bookings?${chip === 'person' && findsPeople(staff) ? 'person' : 'event'}=${encodeURIComponent(q)}`;
 }
 
-/** A Bookings3 row: the person; the event and quantity × ticket; the tickets' price (quantity × price, "Free"); the day
+/** A Bookings3 row: the person; the event, quantity × ticket and its coupon; what was charged, as Payments has it, else the
+ * tickets' price (quantity × price, "Free"), which a paid ticket's coupon isn't off (EVENT19); the day
  * booked while it stands, else a tag (the payment's Refunded or Refund pending when it went back, else Cancelled). */
 export function bookingRow(b: StaffBooking, now = Date.now()) {
-  const price = b.pricePaise * b.quantity;
+  const price = b.payment?.amountPaise ?? b.pricePaise * b.quantity;
   const back = b.payment && (b.payment.status === 'refunded' || b.payment.status === 'refundPending');
   return {
     face: initials(b.userName),
     title: b.userName ?? 'No name yet',
-    sub: `${b.eventTitle} · ${b.quantity} × ${b.ticketTypeName}`,
+    sub: `${b.eventTitle} · ${b.quantity} × ${b.ticketTypeName}${b.couponCode ? ` · Coupon ${b.couponCode}` : ''}`,
     amount: price ? inr(price) : 'Free',
     side: b.status === 'confirmed' ? sentLabel(b.createdAt, now) : undefined,
     tag:

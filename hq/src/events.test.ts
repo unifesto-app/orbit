@@ -78,7 +78,7 @@ test('a row: host, India day and city; sold when published, else the status', ()
 test('Event3: tags, sold of seats with their worth, lines in India time', () => {
   const f = eventFile(page({ details: {} }), true);
   assert.deepEqual(f.tags.map((t) => t.text), ['Published', 'Promoted']);
-  assert.deepEqual(f.big, { value: '86', label: 'of 120 sold · ₹25,714' });
+  assert.deepEqual(f.big, { value: '86', label: 'of 120 sold · ₹25,714 at ticket price' });
   assert.equal(f.details.place, 'The Daily Grind, Jubilee Hills');
   const zone = process.env.TZ;
   try {
