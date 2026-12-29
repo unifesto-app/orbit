@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { When } from "./events.ts";
+import { formatPrice, type PayOrder } from "./money.ts";
 import { Line } from "./text.ts";
 
 // Coupons (EVENT19): the host makes a code on an event, and a buyer applies one a booking (PayRequest.coupon). The
@@ -17,7 +18,21 @@ export function couponPrice(pricePaise: number, c: CouponTerms): number {
   return left <= 0 ? 0 : Math.max(left, 100);
 }
 
-const Code = Line(4, 20).transform((s) => s.toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{4,20}$/, "4 to 20 letters and numbers"));
+// A buyer's code, in the Orbit app and on the web.
+export const CODE_MIN = 4; // letters and numbers; Apply is off under it, as each wrong code is one of 10 an hour
+export const CODE_MAX = 20;
+/** A typed code as it's sent: codes are letters and numbers, in capitals. */
+export const codeOf = (typed: string) => typed.replace(/[^a-z0-9]/gi, "").toUpperCase();
+/** Whether a refusal of /pay or /book is about the coupon alone, so it books at full price. */
+export const codeRefused = (error: string) => error.startsWith("coupon") || error === "tooManyCodes";
+/** The coupon line's math on Review, as the host set it: "20% off, 2 × ₹79.80", or "2 × ₹100" for an amount off. */
+export function couponMath(o: PayOrder["breakdown"], count: number): string | undefined {
+  if (!o.coupon || !o.fullPaise) return undefined;
+  const { percent } = o.coupon;
+  return `${percent ? `${percent}% off, ` : ""}${count} × ${formatPrice(o.coupon.offPaise / count)}`;
+}
+
+const Code = Line(CODE_MIN, CODE_MAX).transform((s) => s.toUpperCase()).pipe(z.string().regex(/^[A-Z0-9]{4,20}$/, "4 to 20 letters and numbers"));
 const fields = {
   code: Code, // capitals don't matter; kept in capitals
   percent: z.number().int().min(1).max(100),
