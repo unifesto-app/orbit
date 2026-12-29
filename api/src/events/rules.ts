@@ -137,6 +137,12 @@ export const placeColumns = (place: Place | null) => ({
   placeId: place?.placeId ?? null,
 });
 
+const nameKey = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "");
+// Whether a place is still the Orbit venue an event asked (API25): the venue's own placeId, or its name as it is now or as
+// the event has it, whatever the address says. No distance rule: a neighbour in the same building is another place.
+export const stillAt = (to: Place | null, venue: { name: string; placeId: string | null }, was: string | null) =>
+  !!to && ((!!to.placeId && to.placeId === venue.placeId) || [venue.name, was ?? venue.name].some((n) => nameKey(n) === nameKey(to.venue)));
+
 type OnSale = { left: number | null; salesStartAt: string | null; salesEndAt: string | null };
 // Whether an event's ticket types (as TierCard) can be bought now: "free", one on sale has a seat; "later", the only
 // seats left aren't on sale yet; "full", every type still to sell is sold out; "closed", sales are over for all of them.

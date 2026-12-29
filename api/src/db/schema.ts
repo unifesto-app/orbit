@@ -315,6 +315,9 @@ export const events = pgTable(
     lat: doublePrecision("lat"),
     lng: doublePrecision("lng"),
     placeId: text("place_id"), // the place search's id: "At [venue]" is offered when it matches a Venue host's place
+    // The Orbit venue it asked to hold its hours, for as long as its place is still there (API25): Publish waits for that
+    // venue's hold. Kept when the ask ends; gone when the event goes somewhere else (editOne, events/routes.ts).
+    venueHostId: uuid("venue_host_id").references((): AnyPgColumn => venues.hostId),
     online: boolean("online").notNull().default(false), // alone it shows "Online"; with a venue, "Also online"
     onlineLink: text("online_link"), // private: comes with the ticket, never on the page; may be added after `online` is set
     // Images (Discover slice 1): the 3:4 poster, and an optional 4:3 the page shows instead; `wideEdge` is the 4:3's top

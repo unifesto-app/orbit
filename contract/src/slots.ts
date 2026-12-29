@@ -185,7 +185,7 @@ export const VenueBusy = z.object({
   claims: z.number().int().nonnegative(),
 });
 export type VenueBusy = z.infer<typeof VenueBusy>;
-// A booking standing in the way of a setup change (the 409's `bookings`).
+// A booking, or a published event's hold (`who` is then its title), standing in the way of a setup change (the 409's `bookings`).
 export const InTheWay = z.object({ id: z.string(), stationId: z.string(), who: z.string().nullable(), count: z.number(), start: z.string(), end: z.string() });
 export type InTheWay = z.infer<typeof InTheWay>;
 // A hold, made: it lapses at holdEndsAt unless paid. Once confirmed (status "paid") it carries its ticket: qr and code,

@@ -108,11 +108,11 @@ export type HostStats = {
 // the owner and pausing or archiving. Nothing is in the way when `busy` is false.
 export const ClosingBooking = z.object({
   kind: z.enum(["event", "slot"]),
-  id: z.string(), // the event's, or the slot booking's (its station claim)
-  name: z.string(), // the event's title, or the station's name
+  id: z.string(), // the event's, the slot booking's (its station claim), or the ask's of an event a venue holds hours for (kind slot)
+  name: z.string(), // the event's title (a held one's too), or the station's name
   startsAt: z.string(), // ISO
   endsAt: z.string(),
-  booked: z.number(), // tickets confirmed for the event, or stations the slot booking takes
+  booked: z.number(), // tickets confirmed for the event, or stations the slot booking or held event takes
 });
 export const HostClosing = z.object({
   busy: z.boolean(),

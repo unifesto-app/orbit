@@ -335,6 +335,7 @@ export const TeamEvent = z.object({
   cancelReason: z.string().nullable(),
   saved: z.number().nullable(), // how many saved it, from 10 up, else null (Saved doc, P9.3); set on the team's own read only
   venueAsk: VenueAsk.nullable().default(null), // the latest ask to an Orbit venue (B51); defaulted, as older APIs don't send it
+  venueWaits: z.boolean().optional(), // API25: a draft at the Orbit venue it asked, which isn't holding its hours: PUBLISH_MISSING's "venue"; older APIs don't send it
   series: Series.nullable().default(null), // EVENT16; defaulted, as older APIs don't send it
   createdAt: Iso,
   updatedAt: Iso,

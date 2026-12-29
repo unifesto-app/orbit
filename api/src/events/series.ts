@@ -52,7 +52,7 @@ export const restWhere = (cur: Pick<Event, "id" | "seriesId" | "startsAt">, now:
   );
 
 // The page a copy takes from `src`: everything but the dates, pictures and status. `shift` moves the agenda's instants
-// with a series date; a plain copy (null) keeps them.
+// with a series date; a plain copy (null) keeps them. Not venueHostId: no venue holds the copy's hours.
 export const pageOf = (src: Event, shift: number | null) => ({
   title: src.title, category: src.category, timezone: src.timezone,
   venue: src.venue, address: src.address, area: src.area, city: src.city, lat: src.lat, lng: src.lng, placeId: src.placeId,

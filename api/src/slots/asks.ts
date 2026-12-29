@@ -39,15 +39,13 @@ export async function latestAsk(q: Db | Tx, eventId: string): Promise<VenueAsk |
     .limit(1);
   return r ? askOut(r.a, r.name, r.address) : null;
 }
-// Each event's latest ask with its venue's name and address, in one query: what publish's "venue" check reads.
-export type LatestAsk = { status: Ask["status"]; venueName: string; address: string };
+// Each event's latest ask in one query: what publish's "venue" check reads.
+export type LatestAsk = Pick<Ask, "status" | "venueHostId">;
 export async function asksOf(q: Db | Tx, eventIds: string[]): Promise<Map<string, LatestAsk>> {
   if (!eventIds.length) return new Map();
   const rows = await q
-    .selectDistinctOn([venueAsks.eventId], { eventId: venueAsks.eventId, status: venueAsks.status, venueName: hosts.name, address: venues.address })
+    .selectDistinctOn([venueAsks.eventId], { eventId: venueAsks.eventId, status: venueAsks.status, venueHostId: venueAsks.venueHostId })
     .from(venueAsks)
-    .innerJoin(hosts, eq(hosts.id, venueAsks.venueHostId))
-    .innerJoin(venues, eq(venues.hostId, venueAsks.venueHostId))
     .where(inArray(venueAsks.eventId, eventIds))
     .orderBy(venueAsks.eventId, ...newest);
   return new Map(rows.map(({ eventId, ...r }) => [eventId, r]));

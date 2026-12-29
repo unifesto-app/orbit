@@ -28,7 +28,7 @@ import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type LatestAsk, latestAs
 import { slugFor } from "../slugs.ts";
 import { notAllowed } from "../words.ts";
 import { addDates, anchorOf, copyInto, copyPictures, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, sameTickets, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
-import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, timesRule, visibilityRule } from "./rules.ts";
+import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, stillAt, timesRule, visibilityRule } from "./rules.ts";
 
 // Events a host's team makes and edits: drafts, the host's list, and the team's read (Orbit flows: Hosts and Discover).
 // Publishing, cancelling (H5.3), ticket types (H5.4) and the poster come with Discover slice 1.
@@ -103,7 +103,7 @@ export const toTeamEvent = (e: Event, host: HostVisibility, saved: number | null
   online: e.online, onlineLink: e.onlineLink, about: e.about, agenda: e.agenda, faq: e.faq, terms: e.terms, vibes: e.vibes,
   details: e.details, inRoom: e.inRoom, minAge: e.minAge, languages: e.languages,
   poster: e.poster, wide: e.wide, wideEdge: e.wideEdge, tone: toneOf(e),
-  publishedAt: iso(e.publishedAt), cancelledAt: iso(e.cancelledAt), cancelReason: e.cancelReason, saved, venueAsk, series,
+  publishedAt: iso(e.publishedAt), cancelledAt: iso(e.cancelledAt), cancelReason: e.cancelReason, saved, venueAsk, venueWaits: venueWaits(e, venueAsk), series,
   createdAt: e.createdAt.toISOString(), updatedAt: e.updatedAt.toISOString(),
 });
 
@@ -111,14 +111,19 @@ const rowColumns = {
   id: events.id, slug: events.slug, status: events.status, visibility: events.visibility, title: events.title, category: events.category,
   startsAt: events.startsAt, endsAt: events.endsAt, timezone: events.timezone, area: events.area, city: events.city, online: events.online,
   poster: events.poster, wide: events.wide, venue: events.venue, address: events.address, onlineLink: events.onlineLink, publishedAt: events.publishedAt, updatedAt: events.updatedAt,
-  seriesId: events.seriesId, seriesIndex: events.seriesIndex,
+  seriesId: events.seriesId, seriesIndex: events.seriesIndex, venueHostId: events.venueHostId,
 };
+
+// A draft at an Orbit venue it asked waits until that venue holds its hours (API25). `ask`: the event's latest one; a
+// held one always is, as asking again ends it.
+const venueWaits = (e: Pick<Event, "status" | "venueHostId">, ask?: LatestAsk | null) =>
+  e.status === "draft" && e.venueHostId !== null && !(ask?.status === "held" && ask.venueHostId === e.venueHostId);
 
 // What Publish refuses a draft for, in PUBLISH_MISSING's order: the publish route and the host's list both ask, so they
 // never disagree. `types`: how many ticket types it has.
 // `ask`: the event's latest ask to an Orbit venue (asksOf), if any.
 export function missingOf(
-  e: Pick<Event, "poster" | "title" | "startsAt" | "endsAt" | "venue" | "address" | "online" | "onlineLink" | "category">, types: number, now: number,
+  e: Pick<Event, "poster" | "title" | "startsAt" | "endsAt" | "venue" | "address" | "online" | "onlineLink" | "category" | "status" | "venueHostId">, types: number, now: number,
   ask?: LatestAsk,
 ) {
   const missing: PublishMissing[] = [];
@@ -127,10 +132,7 @@ export function missingOf(
   if (e.venue === null && !(e.online && e.onlineLink)) missing.push("where");
   if (!e.category) missing.push("category");
   if (!types) missing.push("tickets");
-  // At an Orbit venue it asked, it waits for the venue's yes; a host that moved elsewhere since isn't held back.
-  // ponytail: advisory, by the place's name and address: a host who edits the address isn't bound. A real rule needs
-  // events.venue_host_id.
-  if (ask && ask.status !== "held" && e.venue === ask.venueName && e.address === ask.address) missing.push("venue");
+  if (venueWaits(e, ask)) missing.push("venue");
   return missing;
 }
 
@@ -588,6 +590,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (b.endsAt !== undefined) set.endsAt = b.endsAt ? new Date(b.endsAt) : null;
     if (b.timezone !== undefined) set.timezone = b.timezone;
     if (b.place !== undefined) Object.assign(set, placeColumns(b.place));
+    // It leaves the venue it last asked only by really going elsewhere, and is that venue's again if it comes back: a
+    // corrected address there still waits for its hold. Its stored name is the venue's only while it's bound.
+    const last = b.place !== undefined ? await latestAsk(tx, cur.id) : null;
+    if (last) {
+      const [v] = await tx.select({ placeId: venues.placeId }).from(venues).where(eq(venues.hostId, last.venueHostId));
+      const was = cur.venueHostId === last.venueHostId ? cur.venue : null;
+      set.venueHostId = stillAt(b.place!, { name: last.venueName, placeId: v!.placeId }, was) ? last.venueHostId : null;
+    }
     if (b.online !== undefined) set.online = b.online;
     if (b.onlineLink !== undefined) set.onlineLink = b.onlineLink;
     if (b.visibility !== undefined) set.visibility = b.visibility;
@@ -857,7 +867,7 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         .returning();
       const [row] = await tx
         .update(events)
-        .set({ venue: v.host.name, address: v.venue.address, area: v.venue.area, city: v.host.city, lat: v.venue.lat, lng: v.venue.lng, placeId: v.venue.placeId, updatedAt: at() })
+        .set({ venue: v.host.name, address: v.venue.address, area: v.venue.area, city: v.host.city, lat: v.venue.lat, lng: v.venue.lng, placeId: v.venue.placeId, venueHostId: v.host.id, updatedAt: at() })
         .where(eq(events.id, cur.id))
         .returning();
       await tellAdmins(tx, notify, v.host.id, "venueAsked", {
@@ -868,7 +878,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     return done instanceof Response ? done : c.json(done);
   });
 
-  // DELETE /events/:id/venue-ask: the host takes its live ask back; a hold's blocks go. The place stays as it was.
+  // DELETE /events/:id/venue-ask: the host takes its live ask back; a hold's blocks go. The place stays as it was, so
+  // Publish still waits for the venue (venueHostId).
   app.delete("/events/:id/venue-ask", auth, async (c) => {
     const got = await seatOn(c.req.param("id"), c.var.user.id, ADMIN_ONLY);
     if (!got) return nothing(c);
