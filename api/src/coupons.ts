@@ -87,7 +87,8 @@ export async function couponNo(q: Db | Tx, k: Coupon, b: Buy, now: number): Prom
  * ticket type before the coupon as the order's insert would hold it: a free booking holds it, then waits for the coupons. */
 export async function couponStill(tx: Tx, was: Coupon, b: Buy, now: number): Promise<No | null> {
   await tx.select({ id: events.id }).from(events).where(eq(events.id, was.eventId)).for("share");
-  await tx.select({ id: ticketTypes.id }).from(ticketTypes).where(eq(ticketTypes.id, b.tier.id)).for("key share");
+  const [tier] = await tx.select({ id: ticketTypes.id }).from(ticketTypes).where(eq(ticketTypes.id, b.tier.id)).for("key share");
+  if (!tier) return { error: "changed", message: "That ticket was just removed. Pick another." };
   const [k] = await tx.select().from(coupons).where(eq(coupons.id, was.id)).for("update");
   if (!k || k.code !== was.code || k.percent !== was.percent || k.offPaise !== was.offPaise)
     return { error: "couponChanged", message: "That code just changed. Try it again." };

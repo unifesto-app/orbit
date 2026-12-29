@@ -117,7 +117,7 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       salesPaise: m?.salesPaise ?? 0, commissionPaise: m?.commissionPaise ?? 0, includedPaise: m?.includedPaise ?? 0, refundedPaise: m?.refundedPaise ?? 0,
       chargePaise: m?.chargePaise ?? 0, cancelledAs: m?.cancelledAs ?? e.cancelledAs ?? null, earningsPaise: m?.earningsPaise ?? 0,
       endsAt: e.endsAt?.toISOString() ?? null, opensAt: e.endsAt ? new Date(e.endsAt.getTime() + WAIT).toISOString() : null,
-      couponPaise: m?.couponPaise,
+      couponPaise: m?.couponPaise, tickets: m?.tickets,
     };
     return c.json(out);
   });
