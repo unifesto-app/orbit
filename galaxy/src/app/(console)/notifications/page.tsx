@@ -2,7 +2,7 @@ import { CHANNELS, type Channel, type GalaxyKinds, type KillSwitch } from "@orbi
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { me, read } from "../../../api";
-import { Alert, Badge, Container, ListTable, ui } from "../../ui";
+import { Alert, Badge, Container, ListTable, LoadingSections, ui } from "../../ui";
 import { Act } from "../act";
 import { time } from "../requests/status";
 import { setSwitch } from "./actions";
@@ -20,7 +20,7 @@ export default function Kinds() {
   return (
     <div className={ui.page}>
       <NotificationsHeader current="kinds" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingSections sections={[CHANNELS.length, ...GROUPS.map(() => CHANNELS.length + 2)]} />}>
         <Body />
       </Suspense>
     </div>

@@ -11,6 +11,7 @@ import { applyQuestion, couponNo, editKeys, questionChange } from "../../../../e
 import { isUuid } from "../../../../home";
 import { pictureProblem } from "../../../../hostpage";
 import type { Result } from "../../../../session";
+import { LEAVE_FAIL, leavePath, leaveSaid } from "../../../../shows";
 
 // New event, Edit and Cancel's writes (WEB19). Ticket types are WEB17's ([id]/actions.ts). Public endpoints: every id
 // is checked as a UUID and every body against the contract's own schema before the API is called. A refusal is the
@@ -78,6 +79,15 @@ export async function setActs(host: unknown, id: unknown, body: unknown): Promis
   const b = SetEventActs.safeParse(body);
   if (!isUuid(host) || !isUuid(id) || !b.success) return { ok: false, message: FAIL };
   return answer(host, id, await call<TeamAct[]>("PUT", `/events/${id}/acts`, b.data));
+}
+
+// Takes this host off another host's event (EVENT25), `rest`: and the later dates of its series. 404: it's off already.
+export async function leaveShow(host: unknown, id: unknown, rest: unknown): Promise<Said> {
+  const path = leavePath(host, id, rest);
+  if (!path) return { ok: false, message: LEAVE_FAIL };
+  const r = await call("DELETE", path);
+  revalidatePath(`/${host}/events`);
+  return leaveSaid(r);
 }
 
 // With's search: hosts whose name, city or about has every word; 2 to 100 letters.

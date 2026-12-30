@@ -1,10 +1,11 @@
-import type { EventRow, EventTeam, HostEvents, HostMoney, HostPage, HostStats, RefundAsk, TeamEvent } from "@orbit/contract";
+import { type EventRow, type EventTeam, type HostEvents, type HostMoney, type HostStats, moneyHeld, type RefundAsk, type TeamEvent } from "@orbit/contract";
 import Link from "next/link";
 import { call, read } from "../../../api";
 import { bookHours, comingUp, count, sales, soldPct, tonight, tonightSold, tonightWhen, waiting } from "../../../home";
 import ui from "../../ui.module.css";
 import { Figs } from "./figs";
 import styles from "./home.module.css";
+import { hostPage } from "./host-page";
 import { Hours } from "./hours";
 import { Sales } from "./sales";
 import { Waiting } from "./waiting";
@@ -20,7 +21,7 @@ async function load(host: string) {
     read<HostEvents>(`${h}/events`),
     read<RefundAsk[]>(`${h}/refund-requests`),
     read<HostMoney>(`${h}/money`),
-    read<HostPage>(h),
+    hostPage(host),
   ]);
   if (!stats.ok || !events.ok || !asks.ok || !money.ok || !page.ok) return null;
   return { stats: stats.data, events: events.data, asks: asks.data, money: money.data, page: page.data, now: Date.now() };
@@ -38,7 +39,8 @@ export async function Home({ host }: { host: string }) {
   const groups = tonight([...events.upcoming, ...events.past], now);
   const tonightIds = new Set(groups.flatMap((g) => g.events.map((e) => e.id)));
   const coming = comingUp(events.drafts, events.upcoming, tonightIds, now);
-  const rows = waiting(asks, money, now);
+  // No payout to ask for while an Admin asks Orbit to be the owner (EVENT27): the line over Home says so.
+  const rows = waiting(asks, moneyHeld(page.ownership, now)?.payouts ? { ...money, readyPaise: 0 } : money, now);
   const earned = new Map(money.events.map((e) => [e.eventId, e.earningsPaise]));
   const { followers, newFollowers } = stats;
   const slug = page.slug;

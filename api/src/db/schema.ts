@@ -81,6 +81,7 @@ export const hosts = pgTable("hosts", {
   verifiedBy: uuid("verified_by").references(() => users.id),
   // A club under a host, one level deep (Hosts decision 3). Nothing is inherited.
   parentId: uuid("parent_id").references((): AnyPgColumn => hosts.id),
+  ownerSince: at("owner_since"), // EVENT27: when its owner last changed (hosts/owner.ts); null for a first owner
   suspendReason: text("suspend_reason"), // what staff said, shown to the host's Admins
   liftTo: text("lift_to", { enum: ["live", "paused", "archived"] }), // where a staff lift returns a staff-suspended host
   // How Orbit's 5% fee splits (owner, 25 Nov 2026): 3% from the buyer + 2% from the host, or 5% from the buyer + 0%; the
@@ -525,6 +526,19 @@ export const eventActs = pgTable(
     // Who put the act on (a host's Admin or staff) and when; a reorder keeps both.
     addedBy: uuid("added_by").references(() => users.id, { onDelete: "set null" }),
     addedAt: at("added_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.hostId] }), index().on(t.hostId)],
+);
+
+// An act that took itself off an event (EVENT25): the event's host can't put it back, staff can, which deletes the row.
+// Apart from event_acts, so nothing that reads who's on an event has to leave these out.
+export const eventActLeaves = pgTable(
+  "event_act_leaves",
+  {
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    hostId: uuid("host_id").notNull().references(() => hosts.id, { onDelete: "cascade" }),
+    leftBy: uuid("left_by").references(() => users.id, { onDelete: "set null" }), // the act's Admin; cleared with their account (auth/deletion.ts)
+    leftAt: at("left_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.eventId, t.hostId] }), index().on(t.hostId)],
 );
@@ -1289,14 +1303,15 @@ export const deliveries = pgTable(
 // Notices a transaction decides on but mustn't write itself (API30): a cancel holds its event's lock, and a notice's
 // rows name their person (inbox_items, deliveries), so writing one takes that person's row, which a booking locks before
 // the event. Written with the cancel, with no key to users; run after the commit and by the notice-jobs worker until
-// each person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words.
+// each person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words. An act
+// leaving (EVENT25, shows.ts) writes the same, with its own `key` for the notices, as it can leave one event twice.
 export const noticeJobs = pgTable(
   "notice_jobs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    kind: text("kind", { enum: ["eventCancelled"] }).notNull(),
+    kind: text("kind", { enum: ["eventCancelled", "actLeft"] }).notNull(),
     eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
-    data: jsonb("data").$type<{ holders: string[]; back: string[]; title: string; reason: string; hostName?: string }>().notNull(),
+    data: jsonb("data").$type<{ holders: string[]; back: string[]; key?: string; title: string; hostName?: string; reason?: string; actName?: string; start?: string | null; later?: number }>().notNull(),
     runAt: at("run_at").notNull(), // due, or claimed until
     attempts: integer("attempts").notNull().default(0),
     doneAt: at("done_at"),
@@ -1343,17 +1358,23 @@ export const pushDevices = pgTable(
 // the host and its draft event and keeps their ids here. Rows stay, so a person's past requests stay known.
 // EVENT23: `kind` verify is a host's Admin asking Orbit to verify it: `hostId` is that host, `link` the page staff check, and
 // `host` its name, kind, city and about as they were. Every reader says which kind it means.
+// EVENT27: `kind` owner is a change of a host's owner (hosts/owner.ts): `fromUserId` its owner when sent, `toUserId` who
+// gets it. An offer is the owner's (`why` null); an ask to Orbit is sent by the Admin who'd get it, with `why`.
 export const eventRequests = pgTable(
   "event_requests",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: uuid("user_id").notNull().references(() => users.id),
-    kind: text("kind", { enum: ["host", "verify"] }).notNull().default("host"),
+    kind: text("kind", { enum: ["host", "verify", "owner"] }).notNull().default("host"),
     status: text("status", { enum: ["open", "changes", "approved", "declined", "withdrawn"] }).notNull().default("open"),
     note: text("note"), // staff's, to the requester, on changes or decline
     host: jsonb("host").$type<RequestHost>().notNull(),
     event: jsonb("event").$type<RequestEvent>(),
     link: text("link"),
+    toUserId: uuid("to_user_id").references(() => users.id),
+    fromUserId: uuid("from_user_id").references(() => users.id),
+    why: text("why", { enum: ["left", "unreachable", "lostAccount"] }),
+    undoneAt: at("undone_at"), // when staff undid a change that had landed; it stays approved
     hostId: uuid("host_id").references(() => hosts.id),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }), // a draft may be deleted later
     decidedBy: uuid("decided_by").references(() => users.id),
@@ -1365,9 +1386,20 @@ export const eventRequests = pgTable(
     // One open request to host per person: open, or sent back for changes. One open verify ask per host, whoever sent it.
     uniqueIndex("event_requests_one_open_per_user").on(t.userId).where(sql`${t.kind} = 'host' and ${t.status} in ('open', 'changes')`),
     uniqueIndex("event_requests_one_verify_per_host").on(t.hostId).where(sql`${t.kind} = 'verify' and ${t.status} = 'open'`),
-    check("event_requests_kind", sql`${t.kind} in ('host', 'verify')`),
+    // One open change of owner per host, an offer or an ask.
+    uniqueIndex("event_requests_one_owner_per_host").on(t.hostId).where(sql`${t.kind} = 'owner' and ${t.status} = 'open'`),
+    check("event_requests_kind", sql`${t.kind} in ('host', 'verify', 'owner')`),
     // A verify ask names its host and its link; an approved one's link goes with its asker's account (auth/deletion.ts).
     check("event_requests_verify", sql`${t.kind} <> 'verify' or (${t.hostId} is not null and (${t.link} is not null or ${t.status} = 'approved'))`),
+    // A change of owner is whole, sent by the owner (an offer) or by who'd get it (an ask), and never sent back; no other
+    // kind has any of it. `is not null` in the parts: a check that comes out null passes.
+    check(
+      "event_requests_owner",
+      sql`case when ${t.kind} = 'owner' then ${t.hostId} is not null and ${t.toUserId} is not null and ${t.fromUserId} is not null and ${t.toUserId} <> ${t.fromUserId} and ${t.status} <> 'changes'
+        and (${t.undoneAt} is null or ${t.status} = 'approved')
+        and case when ${t.why} is null then ${t.userId} = ${t.fromUserId} else ${t.why} in ('left', 'unreachable', 'lostAccount') and ${t.userId} = ${t.toUserId} end
+        else ${t.toUserId} is null and ${t.fromUserId} is null and ${t.why} is null and ${t.undoneAt} is null end`,
+    ),
     index("event_requests_status_idx").on(t.status, t.createdAt),
     index("event_requests_user_idx").on(t.userId, t.createdAt),
   ],

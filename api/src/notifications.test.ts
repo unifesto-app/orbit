@@ -2,7 +2,7 @@ import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { KINDS, type NoticeKind } from "@orbit/contract";
+import { inboxApp, KINDS, type NoticeKind } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { NotSent } from "./auth/senders.ts";
 import { deliveries, events, hosts, inboxItems, pushDevices, sessions, staffGrants, users } from "./db/schema.ts";
@@ -395,6 +395,10 @@ const SAMPLES: Partial<Record<NoticeKind, Record<string, unknown>>> = {
   hostVerified: { hostId: "h", hostName: "Hyderabad Runners" },
   hostUnverified: { hostId: "h", hostName: "Hyderabad Runners", reason: "Docs expired" },
   hostVerifyDeclined: { hostId: "h", hostName: "Hyderabad Runners", reason: "Your page doesn’t show the Orbit link" },
+  hostOwnerOffered: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", until: "2026-12-10T10:00:00.000Z" },
+  hostOwnerAsked: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", why: "unreachable", from: "2026-12-03T10:00:00.000Z" },
+  hostOwnerClosed: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", ask: true, how: "stopped", reason: null, until: "2026-12-26T10:00:00.000Z" },
+  ownerChange: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", you: "old", how: "handover", until: "2026-12-03T10:00:00.000Z" },
   hostSuspended: { hostId: "h", hostName: "Hyderabad Runners", reason: "Reports" },
   hostLifted: { hostId: "h", hostName: "Hyderabad Runners" },
   hostParentSet: { hostId: "h", hostName: "Hyderabad Runners", parentId: "p", parentName: "Runners India" },
@@ -449,6 +453,29 @@ test("wording: every called kind builds a subject, text and html; data is escape
   assert.equal(emailFor("slotCancelled", SAMPLES.slotCancelled).subject, "Booking cancelled at Turf 9");
 });
 
+test("wording: a host's owner, as each person it concerns reads it", () => {
+  const said = (kind: NoticeKind, d: object) => inboxFor(kind, { ...SAMPLES[kind], ...d }).text;
+  const tell = "Not you? Tell Orbit in Help and support, or write to hello@heyorbit.in.";
+  assert.equal(said("hostOwnerAsked", {}), "They asked Orbit because they can’t reach the owner. Not right? Any Admin can stop it, in Orbit Event Partner or the Orbit Console. Orbit decides from 3 Dec. The bank account can’t change and payouts wait until that’s settled.");
+  assert.equal(said("ownerChange", {}), `Asha is the owner now. You’re still an Admin. ${tell}`);
+  assert.equal(said("ownerChange", { how: "undo" }), `Orbit gave it back to Asha, who owned it before. ${tell}`);
+  assert.equal(said("ownerChange", { you: "admin" }), "Asha is the owner now.");
+  assert.equal(said("ownerChange", { you: "new" }), "Its bank account can’t be added or changed until 3 Dec. To ask for payouts, sign Orbit’s host agreement.");
+  assert.equal(said("ownerChange", { you: "new", how: "undo" }), "Only you can add or change its bank account until 3 Dec. To ask for payouts, sign Orbit’s host agreement if you haven’t.");
+  for (const ask of [true, false]) assert.equal(said("hostOwnerClosed", { ask, how: "undone", until: null }), "Orbit changed the host’s owner back, so this closed.");
+  assert.equal(said("hostOwnerClosed", { how: "archived" }), "The owner archived the host, so this closed.");
+  assert.equal(emailFor("ownerChange", { ...SAMPLES.ownerChange, you: "new", how: "undo" }).subject, "You’re the owner of Hyderabad Runners again");
+  assert.equal(said("hostOwnerClosed", {}), "The owner or another Admin stopped it. You can ask again from 26 Dec.");
+  assert.equal(said("hostOwnerClosed", { how: "declined", reason: "The owner is here" }), "Orbit declined it. Reason: The owner is here. You can ask again from 26 Dec.");
+  assert.equal(said("hostOwnerClosed", { ask: false }), "The offer is closed. You’re still the owner.");
+  assert.match(emailFor("hostOwnerOffered", { ...SAMPLES.hostOwnerOffered, hostId: "h1" }).text, /Open the Console: https:\/\/console\.heyorbit\.in\/h1/);
+  const held = emailFor("signInMethodChangeHeld", { method: "host", change: "change the owner of", until: "2026-12-03T10:00:00.000Z" });
+  assert.equal(held.subject, "A change to a host’s owner is on hold");
+  assert.match(held.text, /Someone tried to change a host’s owner from your account\. It’s on hold until 3 Dec\./);
+  assert.ok(!/sign-in/.test(held.subject + held.text.split("You’re getting")[0]));
+  for (const kind of ["hostOwnerOffered", "hostOwnerAsked", "hostOwnerClosed", "ownerChange", "staffOwnerAsked"] as const) assert.ok(!emailFor(kind, SAMPLES[kind]).text.includes("—"), kind);
+});
+
 test("wording: eventChanged gives the new day and place, and the refund's end only when one opened", () => {
   const d = { eventId: "e", title: "Open Mic Night", hostName: "Jam Circle", startsAt: "2026-12-05T13:30:00.000Z", was: "2026-12-04T13:30:00.000Z", venue: "The Courtyard" };
   assert.equal(emailFor("eventChanged", d).subject, "Open Mic Night has changed");
@@ -460,6 +487,37 @@ test("wording: seriesDatesAdded names the host and the event", () => {
   const d = { eventId: "e", title: "Open Mic Night", hostName: "Jam Circle" };
   assert.equal(emailFor("seriesDatesAdded", d).subject, "Jam Circle added dates to Open Mic Night");
   assert.equal(inboxFor("seriesDatesAdded", d).text, "You’re on the new dates too.");
+});
+
+test("wording: showUpdate says what happened to the show, from its host or Orbit, once for a series; actLeft who left which date", () => {
+  const d = { eventId: "e", hostId: "h", title: "Open Mic Night", hostName: "Jam Circle", actName: "Tara Menon", start: "2026-12-05T13:30:00.000Z", venue: "The Courtyard", later: 0 };
+  const says = (o: object) => [emailFor("showUpdate", { ...d, ...o }).subject, inboxFor("showUpdate", { ...d, ...o }).text];
+  assert.deepEqual(says({ change: "added" }), ["Tara Menon is on Open Mic Night", "Jam Circle put Tara Menon on Open Mic Night, 5 Dec, 7:00 pm at The Courtyard."]);
+  assert.deepEqual(says({ change: "added", later: 11, venue: null })[1], "Jam Circle put Tara Menon on Open Mic Night, 5 Dec, 7:00 pm, and 11 later dates.");
+  assert.deepEqual(says({ change: "added", hostName: undefined })[1], "Orbit put Tara Menon on Open Mic Night, 5 Dec, 7:00 pm at The Courtyard.");
+  assert.deepEqual(says({ change: "removed" }), ["Tara Menon is off Open Mic Night", "Jam Circle took Tara Menon off Open Mic Night, 5 Dec."]);
+  assert.deepEqual(says({ change: "removed", start: undefined })[1], "Jam Circle took Tara Menon off Open Mic Night, which isn’t published any more.");
+  assert.deepEqual(says({ change: "removed", title: undefined, start: undefined }), ["Tara Menon is off a show", "Jam Circle took Tara Menon off a show that isn’t published any more."]);
+  assert.deepEqual(says({ change: "moved" }), ["Open Mic Night has changed", "Tara Menon’s show Open Mic Night is now 5 Dec, 7:00 pm at The Courtyard."]);
+  assert.deepEqual(says({ change: "moved", later: 1 })[1], "Tara Menon’s show Open Mic Night is now 5 Dec, 7:00 pm at The Courtyard. 1 later date changed too.");
+  assert.deepEqual(says({ change: "cancelled" }), ["Open Mic Night is cancelled", "Tara Menon’s show Open Mic Night is cancelled: 5 Dec."]);
+  assert.deepEqual(says({ change: "cancelled", later: 3 })[1], "Tara Menon’s show Open Mic Night is cancelled: 5 Dec and 3 later dates.");
+  assert.deepEqual(says({ change: "left", name: "Riya Kapoor", later: 2 }), ["Tara Menon left Open Mic Night", "Riya Kapoor took Tara Menon off Open Mic Night, 5 Dec and 2 later dates."]);
+  assert.deepEqual(says({ change: "left" })[1], "An Admin took Tara Menon off Open Mic Night, 5 Dec.");
+  // The email: the same words, as text and as HTML, escaped.
+  for (const change of ["added", "removed", "moved", "cancelled", "left"]) {
+    const [subject, line] = says({ change, later: 1 });
+    const m = emailFor("showUpdate", { ...d, change, later: 1 });
+    assert.ok(m.text.startsWith(`${subject}\n\n${line}\n`), m.text);
+    assert.ok(m.html.includes(line!), change);
+  }
+  const typed = emailFor("showUpdate", { ...d, change: "added", title: "<b>Jam</b>" }).html;
+  assert.ok(!typed.includes("<b>Jam</b>") && typed.includes("&#60;b&#62;Jam"));
+  assert.deepEqual([inboxFor("showUpdate", { ...d, change: "added" }).fromName, inboxFor("showUpdate", { ...d, hostName: undefined, change: "added" }).fromName], ["Jam Circle", "Orbit"]);
+  assert.deepEqual(inboxFor("actLeft", d).text, "Tara Menon left Open Mic Night, 5 Dec.");
+  assert.deepEqual(inboxFor("actLeft", { ...d, later: 1 }).text, "Tara Menon left Open Mic Night, 5 Dec and 1 later date.");
+  // On an event, so a Venue's lands with Event Partner's (the Console reads it there), as seriesDatesAdded does.
+  assert.equal(inboxApp("showUpdate", { ...d, hostKind: "venue" }), "launch");
 });
 
 test("wording: eventCancelled names the reason with one stop, and the money only when some comes back", () => {
@@ -553,6 +611,8 @@ test("staff queue kinds' lines: every branch, plain, no ids", () => {
     ["staffNewRequest", { again: true }, "An event request came back with the changes."],
     ["staffVerifyAsked", {}, "A host asked to be verified."],
     ["staffVerifyAsked", { name: "Visit evil.example" }, "A host asked to be verified."],
+    ["staffOwnerAsked", {}, "An Admin asked to be their host’s owner."],
+    ["staffOwnerAsked", { name: "Visit evil.example" }, "An Admin asked to be their host’s owner."],
     ["staffNewSupport", { app: "orbit" }, "A new message on Help from the Orbit app is waiting."],
     ["staffNewSupport", { app: "launch" }, "A new message on Help from Orbit Event Partner is waiting."],
     ["staffNewSupport", { app: "station" }, "A new message on Help from Orbit Play Partner is waiting."],
@@ -576,7 +636,7 @@ test("staff queue kinds' lines: every branch, plain, no ids", () => {
     assert.ok(e.text.includes(text) && e.text.includes("staff access on Orbit"), kind);
   }
   assert.equal(emailFor("staffNewRequest", lines[2]![1]).subject, "An event request came back");
-  assert.match(emailFor("staffRefundFailed", lines[13]![1]).text, /send it again from HQ, Money, Refunds/);
+  assert.match(emailFor("staffRefundFailed", lines[15]![1]).text, /send it again from HQ, Money, Refunds/);
 });
 
 test("tellQueue never throws: a notify that throws, a holders read that fails, a skip that fails for one holder", async () => {
@@ -627,8 +687,8 @@ test("inbox rows open the app's screen with the id from the data, or nothing wit
   // request), never a people-app screen (an email-only kind has no inbox at all).
   const account = ["security", "help", "refunds", "request"];
   // Event Partner's host kinds name its screens (opensIn fills them).
-  const known = [...account, "ticket", "refund", "event", "book", "room", "slot", "slotTicket", "host", "today", "money"];
-  const launch = ["refund", "event", "money", "host"];
+  const known = [...account, "ticket", "refund", "event", "book", "room", "slot", "slotTicket", "host", "today", "money", "shows"];
+  const launch = ["refund", "event", "money", "host", "shows"];
   for (const [kind, def] of Object.entries(KINDS))
     if (def.opens)
       assert.ok(
@@ -645,10 +705,10 @@ test("inbox rows open the app's screen with the id from the data, or nothing wit
 const EP: Record<string, string> = {
   refundRequested: "refund",
   eventSummary: "event", eventTakenDown: "event", seriesDateKept: "event", seriesDatesAdded: "event", loveSummary: "event", loveRemoved: "event",
-  venueAccepted: "event", venueDeclined: "event",
+  venueAccepted: "event", venueDeclined: "event", actLeft: "event", showUpdate: "shows",
   payoutPaid: "money", payoutCancelled: "money", bankChecked: "money", bankChanged: "money", disputeHold: "money", feeChange: "money",
   teamAccepted: "host", teamRoleStarted: "host", teamLeft: "host", hostStatus: "host", hostVerified: "host", hostUnverified: "host", hostVerifyDeclined: "host",
-  hostSuspended: "host", hostLifted: "host", hostParentSet: "host", ownerChange: "host",
+  hostSuspended: "host", hostLifted: "host", hostParentSet: "host", ownerChange: "host", hostOwnerOffered: "host", hostOwnerAsked: "host", hostOwnerClosed: "host",
 };
 
 test("Event Partner: host kinds open the refund sheet, the event, Money or Host, on their host; nothing without the ids", () => {
@@ -660,11 +720,12 @@ test("Event Partner: host kinds open the refund sheet, the event, Money or Host,
     assert.equal(opensIn("launch", kind as NoticeKind, { eventId: e }, "x"), null, kind); // no host
     assert.equal(opensIn("launch", kind as NoticeKind, { hostId: 7, eventId: e }, "x"), null, kind);
     if (to === "refund" || to === "event") assert.equal(opensIn("launch", kind as NoticeKind, { hostId: h }, "x"), null, kind); // no event
-    // Play Partner keeps what it had: nothing.
-    assert.equal(opensIn("station", kind as NoticeKind, { hostId: h, eventId: e }, "x"), null, kind);
+    // Play Partner's inbox: its host for the Console, which reads it too; nothing else.
+    assert.deepEqual(opensIn("station", kind as NoticeKind, { hostId: h, eventId: e }, "x"), to === "host" ? { to, host: h } : null, kind);
+    assert.equal(opensIn("station", kind as NoticeKind, {}, "x"), null, kind);
   }
   // The rest of the host kinds still open nothing anywhere; no other kind's target changes.
-  for (const kind of ["teamRemoved", "linkAsked", "linkAnswered", "linkRemoved", "venueAsked", "judgeReady", "judgeDue"] as const) assert.equal(KINDS[kind].opens, null, kind);
+  for (const kind of ["teamRemoved", "venueAsked", "judgeReady", "judgeDue"] as const) assert.equal(KINDS[kind].opens, null, kind);
   assert.deepEqual(opensIn("station", "slotBooked", { hostId: h }, opensFor("slotBooked", { hostId: h })), { to: "today", host: h });
   assert.deepEqual(opensIn("orbit", "teamInvite", { hostId: h }, opensFor("teamInvite", { hostId: h })), { to: "host", host: h }); // people app
   assert.deepEqual(opensIn("orbit", "refundSent", { eventId: e }, opensFor("refundSent", { eventId: e })), { to: "refund", event: e });

@@ -102,7 +102,7 @@ test('blockerLine: every blocker the API returns', () => {
   const host: Blocker = { kind: 'ownsHost', hostId: 'h1', name: 'Moonlight Cafe' };
   const a = blockerLine(host);
   assert.ok(a.label.includes('Moonlight Cafe'));
-  assert.ok(a.note);
+  assert.match(a.note!, /Archive: Status.*Hand over: Team.*venue: the Console/);
   const b = blockerLine({ kind: 'onlyStaffHolder' });
   assert.ok(b.label.includes('Staff'));
   assert.equal(b.note, undefined);

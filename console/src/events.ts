@@ -67,12 +67,14 @@ export function edited(at: string, now: number) {
 }
 
 // Past's Payout, from the event's line in /money; the first that holds.
-export function payoutOf(e: EventRow, money: HostMoney, now: number): { status: string; dot: Dot; ask: number | null } {
+// `held`: an Admin's ask to be the owner is open (EVENT27), so nobody asks.
+export function payoutOf(e: EventRow, money: HostMoney, now: number, held = false): { status: string; dot: Dot; ask: number | null } {
   const m = money.events.find((x) => x.eventId === e.id);
   if (e.status === "cancelled") return { status: "Cancelled", dot: "closed", ask: null };
   if (!m || (m.earningsPaise <= 0 && m.paidOutPaise <= 0 && m.requestedPaise <= 0)) return { status: "Nothing to pay out", dot: "closed", ask: null };
   if (m.requestedPaise > 0) return { status: "Payout requested", dot: "soon", ask: null };
   if (m.availablePaise > 0 && m.opensAt && Date.parse(m.opensAt) > now) return { status: `Payout opens ${indiaDay(m.opensAt)}`, dot: "soon", ask: null };
+  if (m.availablePaise > 0 && held) return { status: "Payouts on hold", dot: "soon", ask: null };
   if (m.availablePaise > 0) return { status: "Payout ready", dot: "open", ask: money.account?.state === "verified" ? m.availablePaise : null };
   if (m.paidOutPaise > 0) {
     const last = money.payouts.filter((p) => p.eventId === e.id && p.status === "paid").sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
@@ -82,7 +84,7 @@ export function payoutOf(e: EventRow, money: HostMoney, now: number): { status: 
 }
 
 // Every tab's rows and counts from one read of each.
-export function eventsView(events: HostEvents, money: HostMoney, now: number): EventsView {
+export function eventsView(events: HostEvents, money: HostMoney, now: number, held = false): EventsView {
   const earned = new Map(money.events.map((m) => [m.eventId, m.earningsPaise]));
   const sales = (e: EventRow) => rupees(earned.get(e.id) ?? 0);
   const base = (e: EventRow) => ({ id: e.id, title: e.title, picture: e.picture, when: whenOf(e, now) });
@@ -100,7 +102,7 @@ export function eventsView(events: HostEvents, money: HostMoney, now: number): E
       past: events.past.map((e) => ({
         ...base(e), sub: subOf(e, placeOf(e)),
         c3: e.sold ? `${count(e.checkedIn)} of ${count(e.sold)} came` : "None sold",
-        pct: e.sold ? Math.min(100, (e.checkedIn / e.sold) * 100) : null, c4: sales(e), ...payoutOf(e, money, now),
+        pct: e.sold ? Math.min(100, (e.checkedIn / e.sold) * 100) : null, c4: sales(e), ...payoutOf(e, money, now, held),
       })),
     },
     counts: {
@@ -112,16 +114,16 @@ export function eventsView(events: HostEvents, money: HostMoney, now: number): E
 }
 
 // What a tab shows: searched by title (the counts stay), else Past's first PAGE with `older` behind Show older. `line`:
-// the grey line when nothing shows.
-const EMPTY: Record<Tab, string> = { upcoming: "Nothing coming up yet", drafts: "No drafts", past: "Nothing past yet" };
-export function shown(rows: readonly Row[], tab: Tab, q: string, open: boolean) {
+// the grey line when nothing shows. The shows it's on (shows.ts) are cut after those coming up (`first`).
+const EMPTY: Record<Tab | "shows", string> = { shows: "Nothing coming up yet", upcoming: "Nothing coming up yet", drafts: "No drafts", past: "Nothing past yet" };
+export function shown<R extends { title: string }>(rows: readonly R[], tab: Tab | "shows", q: string, open: boolean, first = PAGE) {
   const k = q.trim().toLowerCase();
   const found = k ? rows.filter((r) => r.title.toLowerCase().includes(k)) : rows;
-  const cut = !k && tab === "past" && !open ? PAGE : Infinity;
+  const cut = !k && (tab === "past" || tab === "shows") && !open ? first : Infinity;
   return {
     rows: found.slice(0, cut),
     older: Math.max(0, found.length - cut),
-    line: found.length ? null : k ? `No events match “${q.trim()}”.` : EMPTY[tab],
+    line: found.length && cut ? null : k ? `No events match “${q.trim()}”.` : EMPTY[tab],
   };
 }
 

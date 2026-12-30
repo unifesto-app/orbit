@@ -6,9 +6,10 @@ import { hasQueue, waitingOn } from "./waiting.ts";
 const said = (w: Parameters<typeof waitingOn>[0]) => waitingOn(w).map((x) => `${x.count} ${x.words}`);
 
 test("each waiting count in the words of what the API counts, one or many", () => {
-  assert.deepEqual(said({ requests: 1, verifyRequests: 1, support: 1, reports: 1, refundAsks: 1, refunds: 1, payouts: 1, payoutAccounts: 1, tickets: 1, papers: 1 }), [
+  assert.deepEqual(said({ requests: 1, verifyRequests: 1, ownerRequests: 1, support: 1, reports: 1, refundAsks: 1, refunds: 1, payouts: 1, payoutAccounts: 1, tickets: 1, papers: 1 }), [
     "1 request to host",
     "1 host to verify",
+    "1 change of owner to answer",
     "1 support thread to answer",
     "1 open report",
     "1 refund ask to answer",
@@ -27,7 +28,7 @@ test("nothing for a zero, a count left out, or an API that sends none", () => {
 });
 
 test("each opens for someone who holds only its page", () => {
-  const page = { requests: "requests", verifyRequests: "requests", support: "support", reports: "reports", refundAsks: "refunds", refunds: "refunds", payouts: "payouts", payoutAccounts: "payout-accounts", tickets: "refunds", papers: "hosts" } as const; // tickets: any staff
+  const page = { requests: "requests", verifyRequests: "requests", ownerRequests: "requests", support: "support", reports: "reports", refundAsks: "refunds", refunds: "refunds", payouts: "payouts", payoutAccounts: "payout-accounts", tickets: "refunds", papers: "hosts" } as const; // tickets: any staff
   for (const [kind, held] of Object.entries(page))
     assert.ok(canOpen({ owner: false, pages: [held], features: [], confirmed: true }, waitingOn({ [kind]: 1 })[0]!.href.split("?")[0]!), kind);
 });

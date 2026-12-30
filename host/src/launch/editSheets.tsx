@@ -58,9 +58,10 @@ export function Group({ children, style }: { children: ReactNode; style?: object
 
 /** A row that opens something: its label, its value at the right (grey; "Add" in full colour when `add`), and a >. Only
  * the editor's, so a price in it is one being set: Hide amounts leaves it. `long`: the label is a question, which wraps.
- * `code`: it's a coupon's, one word never broken: a value with no room beside it goes under, and a code too wide shrinks. */
-export function OpenRow({ label, value, add = false, long = false, code = false, onPress, expanded }: { label: string; value: string; add?: boolean; long?: boolean; code?: boolean; onPress?: () => void; expanded?: boolean }) {
-  const shown = add && !value ? 'Add' : value;
+ * `code`: it's a coupon's, one word never broken: a value with no room beside it goes under, and a code too wide shrinks. No `value`:
+ * the row only opens something. */
+export function OpenRow({ label, value, add = false, long = false, code = false, onPress, expanded }: { label: string; value?: string; add?: boolean; long?: boolean; code?: boolean; onPress?: () => void; expanded?: boolean }) {
+  const shown = add && !value ? 'Add' : (value ?? '');
   const words = (
     <>
       <Text style={[s.label, long && s.long, code && s.codeName]} {...(code && { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 })}>
@@ -72,7 +73,7 @@ export function OpenRow({ label, value, add = false, long = false, code = false,
     </>
   );
   return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={`${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, (long || code) && s.longRow, pressed && s.pressed]}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={value === undefined ? label : `${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, (long || code) && s.longRow, pressed && s.pressed]}>
       {code ? <View style={s.codeWords}>{words}</View> : words}
       {onPress && <Image source={CHEVRON} style={s.chevron} />}
     </Pressable>
@@ -122,10 +123,10 @@ type Drop = { label: string; doing: string; title?: string; line?: string; yes?:
  * of the sheet's own over Done, outside the scroll. `drop`: a pill (or some) under what's in it that removes or stops the
  * thing, once confirmed. One write at a time, Done's or the pill's; until it's answered (the API gives up by itself) neither goes
  * again and nothing closes the sheet, so its refusal is always seen. `busy`: a write of the sheet's own is out. `done`
- * null: no button, for a sheet whose rows go elsewhere. */
-export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, busy = false, drop, foot, scroll, children }: { title: string; onClose: () => void; onDone: Done; done?: string | null; doing?: string; canDone?: boolean; busy?: boolean; drop?: Drop | Drop[]; foot?: ReactNode; scroll?: RefObject<ComponentRef<typeof ScrollView> | null>; children: ReactNode }) {
+ * null: no button, for a sheet whose rows go elsewhere. `other`: a second answer, beside Done at its left (No thanks). */
+export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, busy = false, other, drop, foot, scroll, children }: { title: string; onClose: () => void; onDone: Done; done?: string | null; doing?: string; canDone?: boolean; busy?: boolean; other?: { label: string; doing: string; run: Done }; drop?: Drop | Drop[]; foot?: ReactNode; scroll?: RefObject<ComponentRef<typeof ScrollView> | null>; children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const [out, setOut] = useState<string | null>(null); // the write that's out: 'done', or its pill's label
+  const [out, setOut] = useState<string | null>(null); // the write that's out: 'done', or its pill's or other answer's label
   const [error, setError] = useState<string | null>(null);
   const flying = useRef(false); // a second tap before the first answer sends nothing
   // onDone answers null (saved: close), words (refused: say it, keep the sheet), or '' (stopped: keep the sheet).
@@ -187,8 +188,15 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Savi
             </View>
           )}
           {done !== null && (
-            <View style={s.done}>
-              <Wide label={out === 'done' ? doing : done} onPress={() => void finish('done', onDone)} disabled={off || !canDone} />
+            <View style={[s.done, other && s.answers]}>
+              {other && (
+                <View style={s.answer}>
+                  <Wide label={out === other.label ? other.doing : other.label} onPress={() => void finish(other.label, other.run)} disabled={off} />
+                </View>
+              )}
+              <View style={other && s.answer}>
+                <Wide label={out === 'done' ? doing : done} onPress={() => void finish('done', onDone)} disabled={off || !canDone} />
+              </View>
             </View>
           )}
         </View>
@@ -1181,6 +1189,8 @@ const s = StyleSheet.create({
   body: { marginTop: 20, flexGrow: 0 },
   error: { marginTop: 12 },
   done: { marginTop: 16 },
+  answers: { flexDirection: 'row', gap: 8 },
+  answer: { flex: 1 },
   group: { paddingVertical: 2, borderWidth: 1, borderColor: stoneAt(0.12), borderRadius: 33, borderCurve: 'continuous' },
   rowWrap: { marginHorizontal: 16 },
   line: { borderTopWidth: 1, borderTopColor: stoneAt(0.12) },

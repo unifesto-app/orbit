@@ -4,8 +4,10 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
 import { Icon } from "../../icons";
-import { Alert, Container, day, ListTable, PageHeader, ui } from "../../ui";
+import { Alert, Container, day, ListTable, Loading, PageHeader, ui } from "../../ui";
 import { Analytics } from "./analytics";
+import { LoadingNumbers } from "../board";
+import d from "../dashboard.module.css";
 import styles from "./careers.module.css";
 import { SITE } from "./site";
 import { OpeningBadge } from "./status";
@@ -31,7 +33,15 @@ export default function Careers() {
           </div>
         }
       />
-      <Suspense fallback={null}>
+      {/* Its graphs come under the numbers and would push the openings down, so those have no placeholder of their own. */}
+      <Suspense
+        fallback={
+          <div className={`${d.wrap} ${d.insights} ${ui.before}`}>
+            <Loading />
+            <LoadingNumbers size={56} />
+          </div>
+        }
+      >
         <Analytics />
       </Suspense>
       <Suspense fallback={null}>

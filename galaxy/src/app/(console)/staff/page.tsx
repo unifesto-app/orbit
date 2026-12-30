@@ -3,10 +3,10 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../api";
-import { Alert, Badge, Container, day, ListTable, PageHeader, phone, ui } from "../../ui";
+import { Alert, Badge, Container, day, ListTable, LoadingSections, PageHeader, phone, ui } from "../../ui";
 import { Act, Copy } from "../act";
 import { confirmGrant, endGrant, retireRole, saveRole, withdrawInvite } from "../actions";
-import { Numbers } from "../board";
+import { LoadingNumbers, Numbers } from "../board";
 import d from "../dashboard.module.css";
 import { Invite } from "./invite";
 import { PagesField } from "./pages-field";
@@ -23,7 +23,17 @@ export const metadata: Metadata = { title: "Staff" };
 export default function Staff() {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<PageHeader title="Staff" />}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Staff" />
+            <div className={`${d.wrap} ${ui.before}`}>
+              <LoadingNumbers size={56} />
+            </div>
+            <LoadingSections sections={[4, 6, 3]} />
+          </>
+        }
+      >
         <List />
       </Suspense>
     </div>

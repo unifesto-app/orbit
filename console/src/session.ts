@@ -54,6 +54,13 @@ export async function apiFetch<T>(
   }
 }
 
+// `p`'s answer if it comes within `ms`, else `other`; a failure is `other` too. For a read the page can do without.
+export function within<T>(ms: number, p: Promise<T>, other: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<T>((done) => (timer = setTimeout(done, ms, other)));
+  return Promise.race([p.catch(() => other), late]).finally(() => clearTimeout(timer));
+}
+
 type Jar = {
   set(name: string, value: string, o: { httpOnly: boolean; secure: boolean; sameSite: "lax"; path: string; maxAge: number }): unknown;
   delete(name: string): unknown;

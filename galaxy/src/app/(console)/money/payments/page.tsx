@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { read } from "../../../../api";
 import { Icon } from "../../../icons";
 import { LiveSearch } from "../../../live-search";
-import { Alert, Badge, ListTable, Pages, StatusTabs, ui } from "../../../ui";
+import { Alert, Badge, ListTable, LoadingList, Pages, StatusTabs, ui } from "../../../ui";
 import { first, inr, MoneyHeader, STATUS_TONES, when } from "../tabs";
 
 // Money › Payments (API: GET /galaxy/money/payments): every Razorpay order, newest first, by status, and found by
@@ -24,7 +24,7 @@ export default function Payments({ searchParams }: PageProps<"/money/payments">)
           </Suspense>
         }
       />
-      <Suspense fallback={<nav aria-label="Payment status" className={ui.tabs} />}>
+      <Suspense fallback={<LoadingList tabs cols={7} />}>
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

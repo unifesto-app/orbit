@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, ui } from "../../../ui";
+import { Alert, LoadingSections, ui } from "../../../ui";
 import { PmHeader } from "../tabs";
 import { Connect } from "./connect";
 
@@ -18,7 +18,7 @@ export default function ConnectPage() {
   return (
     <div className={ui.page}>
       <PmHeader current="connect" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingSections open sections={["text", 5]} />}>
         <Load />
       </Suspense>
     </div>

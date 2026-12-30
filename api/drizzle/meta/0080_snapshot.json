@@ -1,5 +1,5 @@
 {
-  "id": "31868045-8b5f-4494-9b00-d45f59a1dd8e",
+  "id": "dcba8486-231f-40eb-8852-17299ddbab3b",
   "prevId": "cddc9129-c4d6-4406-b4c1-f519c6131497",
   "version": "7",
   "dialect": "postgresql",
@@ -1812,198 +1812,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.disputes": {
-      "name": "disputes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "razorpay_payment_id": {
-          "name": "razorpay_payment_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "payment_id": {
-          "name": "payment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "parent_id": {
-          "name": "parent_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "phase": {
-          "name": "phase",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'open'"
-        },
-        "reason_code": {
-          "name": "reason_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "reason_text": {
-          "name": "reason_text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount_paise": {
-          "name": "amount_paise",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "deducted_paise": {
-          "name": "deducted_paise",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "fee": {
-          "name": "fee",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "respond_by": {
-          "name": "respond_by",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "submitted_at": {
-          "name": "submitted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "submitted_by": {
-          "name": "submitted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "accepted_by": {
-          "name": "accepted_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "orbit_bears": {
-          "name": "orbit_bears",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "closed_at": {
-          "name": "closed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "synced_at": {
-          "name": "synced_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "noted_at": {
-          "name": "noted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "disputes_payment_id_index": {
-          "name": "disputes_payment_id_index",
-          "columns": [
-            {
-              "expression": "payment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "disputes_payment_id_payments_id_fk": {
-          "name": "disputes_payment_id_payments_id_fk",
-          "tableFrom": "disputes",
-          "tableTo": "payments",
-          "columnsFrom": [
-            "payment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "disputes_submitted_by_users_id_fk": {
-          "name": "disputes_submitted_by_users_id_fk",
-          "tableFrom": "disputes",
-          "tableTo": "users",
-          "columnsFrom": [
-            "submitted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "disputes_accepted_by_users_id_fk": {
-          "name": "disputes_accepted_by_users_id_fk",
-          "tableFrom": "disputes",
-          "tableTo": "users",
-          "columnsFrom": [
-            "accepted_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.documents": {
       "name": "documents",
       "schema": "",
@@ -2349,6 +2157,107 @@
       "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.event_act_leaves": {
+      "name": "event_act_leaves",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "host_id": {
+          "name": "host_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "left_by": {
+          "name": "left_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "left_at": {
+          "name": "left_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "event_act_leaves_host_id_index": {
+          "name": "event_act_leaves_host_id_index",
+          "columns": [
+            {
+              "expression": "host_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_act_leaves_event_id_events_id_fk": {
+          "name": "event_act_leaves_event_id_events_id_fk",
+          "tableFrom": "event_act_leaves",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_act_leaves_host_id_hosts_id_fk": {
+          "name": "event_act_leaves_host_id_hosts_id_fk",
+          "tableFrom": "event_act_leaves",
+          "tableTo": "hosts",
+          "columnsFrom": [
+            "host_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_act_leaves_left_by_users_id_fk": {
+          "name": "event_act_leaves_left_by_users_id_fk",
+          "tableFrom": "event_act_leaves",
+          "tableTo": "users",
+          "columnsFrom": [
+            "left_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "event_act_leaves_event_id_host_id_pk": {
+          "name": "event_act_leaves_event_id_host_id_pk",
+          "columns": [
+            "event_id",
+            "host_id"
+          ]
+        }
+      },
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -9533,7 +9442,7 @@
       "checkConstraints": {
         "staff_roles_permissions": {
           "name": "staff_roles_permissions",
-          "value": "cardinality(\"staff_roles\".\"permissions\") > 0 and \"staff_roles\".\"permissions\" <@ array['analytics', 'website', 'users', 'support', 'reports', 'rooms', 'requests', 'hosts', 'teams', 'events', 'check-in', 'venues', 'slot-holds', 'payments', 'bookings', 'refunds', 'disputes', 'payouts', 'payout-accounts', 'fees', 'failed-webhooks', 'app-content', 'notifications', 'staff', 'careers']::text[]"
+          "value": "cardinality(\"staff_roles\".\"permissions\") > 0 and \"staff_roles\".\"permissions\" <@ array['analytics', 'website', 'users', 'support', 'reports', 'rooms', 'requests', 'hosts', 'teams', 'events', 'check-in', 'venues', 'slot-holds', 'payments', 'bookings', 'refunds', 'payouts', 'payout-accounts', 'fees', 'failed-webhooks', 'app-content', 'notifications', 'staff', 'careers']::text[]"
         }
       },
       "isRLSEnabled": false

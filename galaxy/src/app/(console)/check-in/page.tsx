@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, ListTable, PageHeader, Pages, ui } from "../../ui";
+import { Alert, ListTable, LoadingList, PageHeader, Pages, ui } from "../../ui";
 import { time } from "../requests/status";
 
 // Check-in (X5; API: GET /galaxy/check-in), for holders of Hosts: events whose door is open (24 hours before the start
@@ -15,7 +15,14 @@ const rate = (booked: number, inside: number) => (booked ? `${Math.round((inside
 export default function CheckIn({ searchParams }: PageProps<"/check-in">) {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<PageHeader title="Check-in" />}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Check-in" />
+            <LoadingList cols={6} />
+          </>
+        }
+      >
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

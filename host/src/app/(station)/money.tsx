@@ -8,6 +8,7 @@
 // - Cash at the counter this week: the venue's own, outside payouts, no Orbit fee.
 // - Earned a day, the last 30 days as bars; Payouts with the UTR; Where you get paid (the bank sheet); the Fee plan with
 //   Change (the fee plan sheet).
+// While a change of owner holds payouts or the bank account (EVENT27), Orbit says so at the top and those buttons go.
 // Desk never comes here: Station's tab bar sends it to Today.
 // ponytail: the board's tap on a bar to read its day waits; the card says the 30 days' total and today's is in its label.
 import type { HostAgreement } from '@orbit/contract';
@@ -24,7 +25,7 @@ import { RefreshControl, ScrollView, type StyleProp, StyleSheet, Text, View, typ
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
 
-import { useFresh, useHostMoney } from '../../hostMoney';
+import { useFresh, useHeld, useHostMoney } from '../../hostMoney';
 import { rupees } from '../../money';
 import { api } from '../../session';
 import { dayLabel } from '../../station/day';
@@ -39,6 +40,7 @@ export default function Money() {
   const onScroll = useTabBarScroll();
   const hostId = role === 'admin' ? seat?.hostId : null;
   const money = useHostMoney(hostId);
+  const { held, reload: reloadHeld } = useHeld(hostId);
   // Pull to refresh: the spinner shows till the reload's answer (good or not) comes.
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => setRefreshing(false), [money.asOf, money.error]);
@@ -55,6 +57,7 @@ export default function Money() {
   const a = m?.account ?? null;
   const bankSheet = (replace: boolean): Href => ({ pathname: '/bank', params: { hostId, name: v.name, ...(replace && { replace: '1' }) } });
   const ask = m && askOf(b, a);
+  const waits = !!held && (ask?.go === 'bank' || (ask?.go === 'payout' && held.payouts));
   const parts = m && b ? whereItIs(b, m.payouts, now, m) : [];
   const sum = m && b && addsUp(b, m.plan, m.feeIncluded);
   const earned = b && earnedDays(b.days);
@@ -73,6 +76,7 @@ export default function Money() {
           onRefresh={() => {
             setRefreshing(true);
             money.reload();
+            reloadHeld();
           }}
           tintColor={color.secondary}
         />
@@ -80,6 +84,7 @@ export default function Money() {
     >
       <Top venue={v} caret />
       <HideAmounts />
+      {held && <OrbitSays title={held.title} text={held.line} />}
       <AgreementSays hostId={hostId} open={open} />
       {!m || !ask ? (
         money.error ? (
@@ -104,8 +109,8 @@ export default function Money() {
           </View>
           <View style={s.ask}>
             <Wide
-              label={hidden && ask.go === 'payout' ? 'Request' : ask.label}
-              disabled={!ask.go}
+              label={waits ? 'On hold' : hidden && ask.go === 'payout' ? 'Request' : ask.label}
+              disabled={!ask.go || waits}
               onPress={() => open(ask.go === 'bank' ? bankSheet(!!a) : { pathname: '/payout', params: { hostId, name: v.name } })}
             />
           </View>
@@ -214,10 +219,10 @@ export default function Money() {
                     {` · ${a.holder}`}
                   </>
                 }
-                right={<PagePill label="Replace" onPress={() => open(bankSheet(true))} />}
+                right={!held && <PagePill label="Replace" onPress={() => open(bankSheet(true))} />}
               />
             ) : (
-              <Line label="No bank account yet" note="Add one to be paid." right={<PagePill label="Add" onPress={() => open(bankSheet(false))} />} />
+              <Line label="No bank account yet" note="Add one to be paid." right={!held && <PagePill label="Add" onPress={() => open(bankSheet(false))} />} />
             )}
           </View>
 

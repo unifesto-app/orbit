@@ -9,7 +9,7 @@ import { setAccount } from "./actions";
 import styles from "./money.module.css";
 
 // Where you get paid, and the bank form opened in its place (Event Partner's Bank.dc.html: the same fields, checks and
-// words). A block's Add bank account or Replace opens it from the hero (OpenBank). The numbers stay in this form's
+// words). `held`: why it can't be added or changed now and from when (EVENT27), in place of the button. A block's Add bank account or Replace opens it from the hero (OpenBank). The numbers stay in this form's
 // state and go only to setAccount; done, the page reads again and the row reads Checking.
 
 const OPEN = "orbit:bank";
@@ -24,7 +24,7 @@ export function OpenBank({ label }: { label: string }) {
   );
 }
 
-export function Bank({ host, line, state, act, replacing }: { host: string; line: string; state: string; act: string; replacing: string | null }) {
+export function Bank({ host, line, state, act, replacing, held }: { host: string; line: string; state: string; act: string; replacing: string | null; held: string | null }) {
   const [open, setOpen] = useState(false);
   const head = useRef<HTMLHeadingElement>(null);
   const actBtn = useRef<HTMLButtonElement>(null);
@@ -47,7 +47,7 @@ export function Bank({ host, line, state, act, replacing }: { host: string; line
   return (
     <section className={home.list}>
       <h2 className={`${home.h2} ${home.listHead}`}>Where you get paid</h2>
-      {open ? (
+      {open && !held ? (
         <Form host={host} replacing={replacing} head={head} onClose={close} />
       ) : (
         <>
@@ -60,10 +60,17 @@ export function Bank({ host, line, state, act, replacing }: { host: string; line
                 <Figs text={state} />
               </span>
             </span>
-            <button ref={actBtn} type="button" className={`${home.btn} ${home.glass}`} onClick={() => setOpen(true)}>
-              {act}
-            </button>
+            {!held && (
+              <button ref={actBtn} type="button" className={`${home.btn} ${home.glass}`} onClick={() => setOpen(true)}>
+                {act}
+              </button>
+            )}
           </div>
+          {held && (
+            <span className={home.small}>
+              <Figs text={held} />
+            </span>
+          )}
           <span className={`${home.small} ${styles.under}`}>Orbit pays by bank transfer and sends you the UTR.</span>
         </>
       )}

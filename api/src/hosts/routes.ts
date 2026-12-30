@@ -10,6 +10,7 @@ import { auditLog, bookings, eventRequests, events, follows, hosts, hostSlugs, p
 import { askedPage, type Env, fail, invalid, isUuid, maybeSignedIn, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
+import { closeArchived, ownershipOf, tellClosed } from "./owner.ts";
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { demoHost, isReview, realHost, seesDemo } from "../auth/review.ts";
 import { lovesOf } from "../events/public.ts";
@@ -179,9 +180,9 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       about: h.about, website: h.website, clip: h.clip, logo: h.logo, banner: h.banner, parent: parent ?? null, clubs,
     };
   };
-  const pageOf = async (h: Host, userId: string, admin: boolean): Promise<HostPage> => ({
-    ...(await profile(h)), status: h.status, visibility: h.visibility, suspendReason: h.suspendReason, followers: await followersOf(h.id), owner: h.ownerId === userId,
-    feePlan: h.feePlan, ...(admin ? { verification: await verificationOf(db, h) } : {}),
+  const pageOf = async (h: Host, u: Env["Variables"]["user"], seat: typeof teamRoles.$inferSelect): Promise<HostPage> => ({
+    ...(await profile(h)), status: h.status, visibility: h.visibility, suspendReason: h.suspendReason, followers: await followersOf(h.id), owner: h.ownerId === u.id,
+    feePlan: h.feePlan, ...(seat.role === "admin" ? { verification: await verificationOf(db, h), ownership: await ownershipOf(db, h, u, seat.startedAt!, now()) } : {}),
   });
 
   // ---------- The host's own team ----------
@@ -189,7 +190,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   // GET /hosts/:id: anyone with a started seat. Followers are exact here.
   app.get("/hosts/:id", auth, async (c) => {
     const t = await teamOf(db, c.req.param("id"), c.var.user.id);
-    return t ? c.json(await pageOf(t.host, c.var.user.id, t.mine.role === "admin")) : nothing(c);
+    return t ? c.json(await pageOf(t.host, c.var.user, t.mine)) : nothing(c);
   });
 
   // PATCH /hosts/:id: Admins edit the profile. Renaming removes verification (Hosts flow); a new link keeps the old.
@@ -257,7 +258,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       throw e;
     }
     const [h] = await db.select().from(hosts).where(eq(hosts.id, host.id));
-    return c.json(await pageOf(h!, c.var.user.id, true));
+    return c.json(await pageOf(h!, c.var.user, t.mine));
   });
 
   // POST /hosts/:id/pause | resume | archive | restore: the owner only. A suspended host is staff's to lift. The host row
@@ -281,7 +282,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
         if (!ok.ok) return { error: ok.error, status: cur!.status, closing };
         await tx.update(hosts).set({ status: ok.to, updatedAt: at() }).where(eq(hosts.id, host.id));
         if (action === "restore") await dropUnheld(tx, host.id, at());
-        return { to: ok.to, name: cur!.name };
+        return { to: ok.to, name: cur!.name, shut: action === "archive" ? await closeArchived(tx, host.id, c.var.user.id, at()) : null }; // EVENT27
       });
       if (done === "gone") return nothing(c);
       if ("error" in done)
@@ -289,6 +290,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
           ? fail(c, 409, "busy", "Not yet. Wait until every booking has ended and no refund or payout is open.", done.closing!)
           : fail(c, 409, "notNow", `You can't ${action} a host that is ${done.status}.`);
       await say((await adminsOf(db, host.id)).filter((id) => id !== c.var.user.id), "hostStatus", { hostId: host.id, hostName: done.name, status: done.to });
+      if (done.shut) await tellClosed(db, notify, done.shut, c.var.user.id, at(), "archived");
       return c.json({ id: host.id, status: done.to });
     });
 

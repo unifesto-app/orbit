@@ -9,10 +9,11 @@
 // - How it adds up, all time: ticket sales less refunds, commission and any included fee, to your earnings.
 // - Earned a week, 12 bars, a tap reads one; Payouts with the UTR; Where you get paid (the bank sheet); Fee plan with
 //   Change (the fee plan sheet).
+// While a change of owner holds payouts or the bank account (EVENT27), Orbit says so at the top and those buttons go.
 // A Venue host (readyPaise null) asks event by event, each open event's own Request (the sheet's per-event case).
 // After a cancel (API2, B50; MoneyOwes, MoneyNetted): Ready less what its charge holds back, "You owe Orbit" in amber
 // for what ready money doesn't cover, and the charge in How it adds up. Hidden while the API sends none of it.
-import type { HostAgreement, HostPage, HostStats } from '@orbit/contract';
+import { type HostAgreement, type HostPage, type HostStats, moneyHeld } from '@orbit/contract';
 import { useAmounts } from '@orbit/mobile/amounts';
 import { BarTag, TAG_ROOM } from '@orbit/mobile/charts';
 import { dayLabel as axisDay } from '@orbit/mobile/format';
@@ -72,7 +73,9 @@ function MoneyTab({ host }: { host: Host }) {
   const m = money.data;
   const a = m?.account ?? null;
   const bankSheet = (replace: boolean): Href => ({ pathname: '/bank', params: { hostId: id, name: host.name, ...(replace && { replace: '1' }) } });
+  const held = moneyHeld(page.data?.ownership, now);
   const ask = m && askOf(m, now);
+  const waits = !!held && (ask?.go === 'bank' || (ask?.go === 'payout' && held.payouts));
   const parts = m ? whereItIs(m, now) : [];
   const earned = parts.reduce((n, p) => n + p.paise, 0);
   const sum = m && addsUp(m);
@@ -117,6 +120,7 @@ function MoneyTab({ host }: { host: Host }) {
           {several && <Image source={CARET} style={s.caret} />}
         </Pressable>
         <HideAmounts />
+        {held && <OrbitSays title={held.title} text={held.line} />}
         <AgreementSays hostId={id} open={open} />
 
         {!m || !ask ? (
@@ -145,12 +149,12 @@ function MoneyTab({ host }: { host: Host }) {
                         label={e.title}
                         note={e.note}
                         value={rupees(e.paise)}
-                        right={e.go ? <PagePill label="Request" onPress={() => open({ pathname: '/payout', params: { hostId: id, eventId: e.eventId, name: host.name } })} /> : undefined}
+                        right={e.go && !held?.payouts ? <PagePill label="Request" onPress={() => open({ pathname: '/payout', params: { hostId: id, eventId: e.eventId, name: host.name } })} /> : undefined}
                       />
                     ))}
                   </View>
                 )}
-                {ask.go === 'bank' && (
+                {ask.go === 'bank' && !held && (
                   <View style={s.ask}>
                     <Wide label={ask.label} onPress={() => open(bankSheet(!!a))} />
                   </View>
@@ -172,8 +176,8 @@ function MoneyTab({ host }: { host: Host }) {
                 </View>
                 <View style={s.ask}>
                   <Wide
-                    label={hidden && ask.go === 'payout' ? 'Request' : ask.label}
-                    disabled={!ask.go}
+                    label={waits ? 'On hold' : hidden && ask.go === 'payout' ? 'Request' : ask.label}
+                    disabled={!ask.go || waits}
                     onPress={() => open(ask.go === 'bank' ? bankSheet(!!a) : { pathname: '/payout', params: { hostId: id, name: host.name } })}
                   />
                 </View>
@@ -276,10 +280,10 @@ function MoneyTab({ host }: { host: Host }) {
                       {` · ${a.holder}`}
                     </>
                   }
-                  right={<PagePill label="Replace" onPress={() => open(bankSheet(true))} />}
+                  right={!held && <PagePill label="Replace" onPress={() => open(bankSheet(true))} />}
                 />
               ) : (
-                <Line label="No bank account yet" note="Orbit checks it within 72 hours." right={<PagePill label="Add" onPress={() => open(bankSheet(false))} />} />
+                <Line label="No bank account yet" note="Orbit checks it within 72 hours." right={!held && <PagePill label="Add" onPress={() => open(bankSheet(false))} />} />
               )}
             </View>
 

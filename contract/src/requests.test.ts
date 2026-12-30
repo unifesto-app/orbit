@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { FEST_TYPES } from "./events.ts";
-import { HostPage, VerifyLink } from "./hosts.ts";
+import { AskOwner, HostPage, OfferOwner, OWNER_WHYS, VerifyLink } from "./hosts.ts";
 import { NewEventRequest } from "./requests.ts";
 import { HOST_KINDS } from "./roles.ts";
 
@@ -46,4 +46,16 @@ test("a host's page reads with or without `verification`", () => {
   const page = { id: "h", slug: "abc", name: "A", kind: "performer", city: "Pune", verified: false, about: null, website: null, logo: null, banner: null, parent: null, clubs: [], status: "live", visibility: "public", suspendReason: null, followers: 0, owner: true, feePlan: "5+0" };
   assert.ok(HostPage.safeParse(page).success);
   assert.ok(HostPage.safeParse({ ...page, verification: { state: "none", at: null, link: null, reason: null, missing: ["logo"] } }).success);
+});
+
+test("a host's owner: an offer names one account, an ask gives one of three reasons, and a page reads with or without `ownership`", () => {
+  const id = "3f2b8f5e-9a51-4d5c-8b57-0d3c1f1f6a10";
+  assert.deepEqual(OfferOwner.parse({ to: id }), { to: id });
+  for (const b of [{}, { to: "riya@example.com" }]) assert.equal(OfferOwner.safeParse(b).success, false);
+  assert.deepEqual(OWNER_WHYS.map((why) => AskOwner.parse({ why }).why), ["left", "unreachable", "lostAccount"]);
+  for (const b of [{}, { why: "I want it" }]) assert.equal(AskOwner.safeParse(b).success, false);
+  assert.deepEqual(AskOwner.parse({ why: "left", note: "typed" }), { why: "left" }); // nothing typed is kept
+  const none = { state: "none", from: null, to: null, why: null, at: null, until: null, decideFrom: null, mine: false, forMe: false, canStop: false, canAsk: false, askBlock: "tooNew", askFrom: "2027-01-20T10:00:00.000Z", admins: [], lockedUntil: null, handOverFrom: null };
+  assert.ok(HostPage.shape.ownership.safeParse(none).success);
+  assert.ok(HostPage.shape.ownership.safeParse(undefined).success);
 });

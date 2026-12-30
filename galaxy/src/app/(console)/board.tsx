@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "../icons";
+import { Bar, drawing, times } from "../ui";
 import d from "./dashboard.module.css";
 
 // The board's pieces, shared by the Dashboard, Analytics, Website and Careers: numbers open on the page with a
@@ -44,8 +45,9 @@ function Delta({ now, before }: { now?: number; before?: number }) {
 // page's or a section's main numbers (three across, but four sit two by two), 24 for the lesser ones, four across. One
 // with an href opens its page from anywhere on it; no prefetch, as a card's link.
 export type Num = { value: string; label: string; line?: ReactNode; href?: string; now?: number; before?: number };
+const numbers = (size?: 56 | 24, week?: boolean) => [d.numbers, week && d.week, size === 56 && d.large, size === 24 && d.small].filter(Boolean).join(" ");
 export const Numbers = ({ items, week, size }: { items: Num[]; week?: boolean; size?: 56 | 24 }) => (
-  <dl className={[d.numbers, week && d.week, size === 56 && d.large, size === 24 && d.small].filter(Boolean).join(" ")}>
+  <dl className={numbers(size, week)}>
     {items.map((x) => (
       <div key={x.label}>
         <dt>
@@ -62,6 +64,27 @@ export const Numbers = ({ items, week, size }: { items: Num[]; week?: boolean; s
           <Delta now={x.now} before={x.before} />
         </dd>
         {x.line && <dd className={d.sub}>{x.line}</dd>}
+      </div>
+    ))}
+  </dl>
+);
+
+// Numbers while they're read: `n` of them, as bars. No "Loading" of its own: a page puts one beside it (ui.tsx).
+export const LoadingNumbers = ({ n = 3, size }: { n?: number; size?: 56 | 24 }) => (
+  <dl className={numbers(size)} {...drawing}>
+    {times(n, (i) => (
+      <div key={i}>
+        <dt>
+          <Bar width="6em" />
+        </dt>
+        <dd className={d.kpi}>
+          <span className={d.number}>
+            <Bar width="2em" />
+          </span>
+        </dd>
+        <dd className={d.sub}>
+          <Bar width="8em" />
+        </dd>
       </div>
     ))}
   </dl>

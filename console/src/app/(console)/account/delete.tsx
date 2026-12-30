@@ -222,18 +222,18 @@ export function Deleting({
                 {deletion.blockers.length > 0 && (
                   <ul id={`${id}-blockers`} className={styles.blockers}>
                     {deletion.blockers.map((b) => {
-                      const { text, link } = blockerOf(b);
+                      const { text, links } = blockerOf(b);
                       return (
                         <li key={b.kind === "ownsHost" ? b.hostId : b.kind} className={styles.blocker}>
                           <span className={styles.blockerText}>
                             <span aria-hidden="true" className={styles.amber} />
                             <span>{text}</span>
                           </span>
-                          {link && (
-                            <Link href={link.href} className={styles.blockerLink}>
-                              {link.text}
+                          {links.map((l) => (
+                            <Link key={l.href} href={l.href} aria-label={`${l.text}, ${b.kind === "ownsHost" ? b.name : ""}`} className={styles.blockerLink}>
+                              {l.text}
                             </Link>
-                          )}
+                          ))}
                         </li>
                       );
                     })}

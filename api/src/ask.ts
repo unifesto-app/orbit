@@ -83,6 +83,7 @@ Rules:
 const WAITING = {
   requests: "event requests open (Hosts and events › Requests)",
   verifyRequests: "hosts asking to be verified (Hosts and events › Requests)",
+  ownerRequests: "Admins asking to be their host's owner (Hosts and events › Requests)",
   support: "support threads open (Community › Support)",
   reports: "reports open (Community › Reports)",
   refunds: "refunds that failed (Money › Refunds)",

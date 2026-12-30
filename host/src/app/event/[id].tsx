@@ -12,7 +12,7 @@
 // From GET /events/:id, /events/:id/stats and /events/:id/tickets, /hosts/:id/money (this event's entry),
 // /hosts/:id/refund-requests?event= and /events/:id/announcements.
 // An Event lead's own event (EVENT13; board LeadEvent and EventMore role lead, approved 8 Dec) is where they land: their
-// account circle in place of Back, no tabs, a menu without Cancel event, a Door pill (the scanner), Money as the event's
+// account circle in place of Back (Back when it was opened over something, from a push or the Inbox), no tabs, a menu without Cancel event, a Door pill (the scanner), Money as the event's
 // own statement (src/app/lead-money.tsx, from GET /events/:id/money), no refund asks (the host's), and the Inbox circle.
 // A draft has no page yet: an Admin sent here (a venue's yes or no to its ask, src/notices.ts) goes on to its editor.
 // Until API1 is deployed a lead's reads answer 404: the page's failed state.
@@ -26,7 +26,7 @@ import { markOf } from '@orbit/mobile/mark';
 import { Amount, Figures, GraphCard, Header, layout, PagePill, Section, Segments, styles as ui } from '@orbit/mobile/parts';
 import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
-import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams, useNavigation, useRoute } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Image, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -52,6 +52,9 @@ export default function EventPage() {
   const me = useSession()?.me;
   // Their lead seat on this event; null for an Admin of its host (eventSeats leaves those out): the page as before.
   const lead = (me && eventSeats(me).find((x) => x.eventId === id && x.role === 'lead')) || null;
+  // Opened over another screen, not landed on. Its own place in the stack, not canGoBack: that is also true under a sheet.
+  const { key } = useRoute();
+  const over = (useNavigation().getState()?.routes.findIndex((r) => r.key === key) ?? 0) > 0;
   // No Admin seat and no seat on this event (it ended, with another still held): Try again lands them where they are now.
   const gone = !!me && !lead && !adminHosts(me).length;
   const [retrying, setRetrying] = useState(false); // Try again, until the event and its stats answer: the skeleton shows
@@ -129,7 +132,7 @@ export default function EventPage() {
   return (
     <View style={ui.page}>
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: insets.bottom + space.big + (lead ? 72 : 0) }}>
-        {(lead || gone) && me ? (
+        {(lead || gone) && me && !over ? (
           <View style={ui.header}>
             <You id={me.id} name={me.name} />
             <Text style={[ui.title, ui.titleBack]} accessibilityRole="header" numberOfLines={1}>
