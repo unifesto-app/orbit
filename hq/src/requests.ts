@@ -22,6 +22,7 @@ export const isId = (id: unknown): id is string => typeof id === 'string' && /^[
 export const REQUEST_CHIPS: Record<RequestKind, { key: string; label: string }[]> = {
   host: (['open', 'changes', 'approved', 'declined'] as const).map((s) => ({ key: `host:${s}`, label: REQUEST_STATUS_WORDS[s] })),
   verify: (['open', 'approved', 'declined'] as const).map((s) => ({ key: `verify:${s}`, label: VERIFY_STATUS_WORDS[s] })),
+  owner: (['open', 'approved', 'declined'] as const).map((s) => ({ key: `owner:${s}`, label: REQUEST_STATUS_WORDS[s] })), // EVENT27: no screen asks for these yet
 };
 
 /** The switch over the chips, each kind with its open count once it's read. */
@@ -55,7 +56,7 @@ export const sentLabel = (at: string, now: number) => {
 export const requestRow = (q: StaffRequest, now = Date.now()) => ({
   face: initials(q.host.name),
   title: q.host.name,
-  sub: [kindWord(q.host.kind), q.host.city, q.kind === 'verify' ? (linkOf(q.link)?.site ?? q.link ?? '') : (q.event?.title ?? 'Host only')].filter(Boolean).join(' · '),
+  sub: [kindWord(q.host.kind), q.host.city, q.kind === 'verify' ? (linkOf(q.link)?.site ?? q.link ?? '') : q.kind === 'owner' ? '' : (q.event?.title ?? 'Host only')].filter(Boolean).join(' · '),
   side: sentLabel(q.createdAt, now),
 });
 
@@ -68,7 +69,7 @@ export type Decision = 'approve' | 'changes' | 'decline' | 'verify';
  * it's open or waiting on changes. In the board's order, Decline first. A verify ask, while it's open: Decline, and
  * Verify for holders of Hosts, whose write it is. */
 export function decisions(me: Parameters<typeof own>[0], q: StaffRequest): Decision[] {
-  if (own(me, q)) return [];
+  if (own(me, q) || q.kind === 'owner') return [];
   if (q.kind === 'verify') return q.status !== 'open' ? [] : hasPage(me?.staff, 'hosts') ? ['decline', 'verify'] : ['decline'];
   if (q.status === 'open') return ['decline', 'changes', 'approve'];
   if (q.status === 'changes') return ['decline'];

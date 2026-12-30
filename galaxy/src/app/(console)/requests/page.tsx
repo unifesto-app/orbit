@@ -108,7 +108,7 @@ async function Body({ searchParams }: Props) {
                     </td>
                     <td>{HOST_KINDS[q.host.kind] ?? q.host.kind}</td>
                     <td>{q.host.city}</td>
-                    <td>{q.kind === "verify" ? <Site q={q} /> : <FirstEvent q={q} />}</td>
+                    <td>{q.kind === "verify" ? <Site q={q} /> : q.kind === "owner" ? null : <FirstEvent q={q} />}</td>
                     <td>{q.user.name ?? (q.user.phone ? phone(q.user.phone) : q.user.email) ?? "No name yet"}</td>
                     <td className="num">{time(q.createdAt)}</td>
                   </tr>

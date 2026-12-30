@@ -29,6 +29,7 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
   if (!r.ok) return <Refused title="Request" back="/requests">{r.error.message}</Refused>;
   const q = r.data;
   if (q.kind === "verify") return <VerifyAsk q={q} viewer={viewer.ok ? viewer.data : null} />;
+  if (q.kind === "owner") return <Refused title="Request" back="/requests">There&apos;s no page for this kind of request yet.</Refused>;
   const e = q.event;
   // A person's page is People's; holders of Hosts alone see the name.
   const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
