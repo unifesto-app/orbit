@@ -18,6 +18,7 @@ export * from "./coupons.ts";
 export * from "./couponForm.ts";
 export * from "./roles.ts";
 export * from "./hqNav.ts";
+export * from "./staffRoles.ts";
 export * from "./audit.ts";
 export * from "./slots.ts";
 export * from "./week.ts";

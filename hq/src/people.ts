@@ -1,18 +1,16 @@
 // Users and a person (Users3, User3, UserSuspend3), pure for Node's tests (people.test.ts); the screens are
 // app/(in)/(staff)/users/. The gates copy Galaxy's users pages (galaxy/src/app/(console)/users/) and the API's
-// (api/src/roles/routes.ts, People): holders of Users list, search by name, open a person, suspend and lift; holders of
-// Staff give access, and alone they find someone by an exact phone or email only, masked, and open nobody; holders of
-// Rooms lift a bar from rooms. Nobody acts on their own account. The API refuses anyway; the app never offers it.
+// (api/src/roles/routes.ts, People): holders of Users list, search, open a person, suspend and lift; holders of Rooms lift
+// a bar from rooms. Staff access is Staff's (staff.ts). Nobody acts on their own account. The API refuses anyway; the app
+// never offers it.
 import {
-  describePages,
   type GalaxyPeople,
   type GalaxyPerson,
   type GalaxyPersonFile,
   hasPage,
   indiaDay,
-  readPhone,
+  rolePages,
   type Staff,
-  type StaffRole,
 } from '@orbit/contract';
 
 import { initials } from './account.ts';
@@ -41,21 +39,13 @@ const dob = (d: string) => {
 export const showPhone = (p: string) => p.replace(/^\+91(\d{5})(\d{5})$/, '+91 $1 $2');
 
 // ---------- Gates ----------
-/** What this staff member does on the Users page. `list`: the paged list and search by name (Users); a holder of Staff
- * alone gets neither, only an exact phone or email search. `open`: a person's page (Users, as routes.ts TIGHTER). */
-export const usersAccess = (staff: Staff | null) => ({
-  list: hasPage(staff, 'users'),
-  open: hasPage(staff, 'users'),
-  give: hasPage(staff, 'staff'),
-});
-
 /** The actions offered on a person, as Galaxy's PersonActions and its Lift bar from rooms: none on one's own account.
  * Where the person's file says so, none the API refuses: nothing but Lift bar on the platform owner (`owner` is sent to
- * holders of Staff only), and no Give access to an app review account. */
+ * holders of Staff only). */
 export function actionsOn(
   staff: Staff | null,
   selfId: string | null,
-  p: Pick<GalaxyPerson, 'id' | 'suspended'> & { roomBarredAt?: string | null; owner?: boolean | null; review?: boolean },
+  p: Pick<GalaxyPerson, 'id' | 'suspended'> & { roomBarredAt?: string | null; owner?: boolean | null },
 ) {
   const mine = !staff || !selfId || p.id === selfId;
   const owner = p.owner === true;
@@ -63,36 +53,12 @@ export function actionsOn(
   return {
     suspend: users && !p.suspended,
     lift: users && p.suspended,
-    give: !mine && !owner && !p.review && hasPage(staff, 'staff'),
     unbar: !mine && !!p.roomBarredAt && hasPage(staff, 'rooms'),
   };
 }
 
-/** Whether a line is an exact phone or email, as GET /galaxy/people reads one (an Indian number, or anything with @). */
-export const isExact = (q: string) => {
-  const t = q.trim();
-  const phone = readPhone(t);
-  return (typeof phone === 'string' && phone !== 'abroad') || t.includes('@');
-};
-
-export const EXACT_ONLY = 'Search by their exact phone number or email.';
-
-/** The read for one page of the Users list: `path`, or `none` (show nothing, read nothing: a holder of Staff alone
- * before they search), or `refuse` (the API's own words for a search it would refuse). q is '' for the whole list. */
-export function peopleRead(staff: Staff | null, q: string, page: number): { path: string } | { none: true } | { refuse: string } {
-  const a = usersAccess(staff);
-  if (!a.list && !a.give) return { none: true };
-  if (!q) return a.list ? { path: `/galaxy/people?page=${page}` } : { none: true };
-  if (!a.list && !isExact(q)) return { refuse: EXACT_ONLY };
-  return { path: `/galaxy/people?q=${encodeURIComponent(q)}` };
-}
-
-/** The words where the list has no rows: Staff alone before a search, a search the API would refuse in its words, else
- * none matched. */
-export function peopleEmpty(staff: Staff | null, q: string) {
-  const r = peopleRead(staff, q, 1);
-  return 'refuse' in r ? r.refuse : 'none' in r ? EXACT_ONLY : 'Nobody matches.';
-}
+/** The read for one page of the Users list, or for a search. q is '' for the whole list. */
+export const peopleRead = (q: string, page: number) => `/galaxy/people?${q ? `q=${encodeURIComponent(q)}` : `page=${page}`}`;
 
 /** GET /galaxy/people's answer as the list's page: a page of everyone, or a search's whole list. */
 export const pageOf = (d: GalaxyPeople | GalaxyPerson[]): PageIn<GalaxyPerson> =>
@@ -133,7 +99,7 @@ export function detailLines(p: GalaxyPersonFile): DetailLine[] {
     !!p.gender && { key: 'gender', label: 'Gender', value: p.gender },
     { key: 'since', label: 'On Orbit', value: `since ${fullDay(p.since)}` },
     !!p.waitlistedAt && { key: 'waitlist', label: 'Waitlist', value: `since ${fullDay(p.waitlistedAt)}` },
-    p.staff !== null && { key: 'staff', label: 'Staff access', value: p.owner ? 'Platform owner' : p.staff.length ? describePages(p.staff) : 'None' },
+    p.staff !== null && { key: 'staff', label: 'Staff access', value: p.owner ? 'Platform owner' : rolePages(p.staff) || 'None' },
     !!p.suspensionReason && { key: 'reason', label: 'Suspended for', value: p.suspensionReason },
     { key: 'rooms', label: 'Rooms', value: p.roomBarredAt ? `Barred since ${fullDay(p.roomBarredAt)}` : 'Not barred' },
   ];
@@ -194,13 +160,3 @@ export function suspendSend(days: number | null, shown: string | null, now = Dat
 
 /** The line under the chips: "Ends Tue 9 Dec, end of day", or what no end means. */
 export const endsLine = (until: string | null) => (until ? `Ends ${indiaDay(until)}, end of day` : 'Closes the account for good.');
-
-// ---------- Give access ----------
-/** A role's line: its name, and its pages in few words. */
-export const roleLine = (r: StaffRole) => ({ key: r.id, label: r.name, sub: describePages(r.permissions) });
-
-/** POST /galaxy/staff/grants's body: only the ticked roles the API offered, once each; null when none is left. */
-export function grantBody(userId: string, ticked: readonly string[], offered: readonly StaffRole[], reason: string) {
-  const roleIds = [...new Set(ticked)].filter((id) => offered.some((r) => r.id === id));
-  return roleIds.length ? { userId, roleIds, reason } : null;
-}

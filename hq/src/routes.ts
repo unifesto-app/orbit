@@ -60,10 +60,8 @@ export const NATIVE: Record<string, string> = {
 };
 
 // Pages Galaxy (and the API under them) gates tighter than their nav item: holders of Users read Notifications' kinds
-// and delivery log, but its broadcasts and wording are for holders of Notifications; a holder of Staff alone searches
-// Users but can't open a person (GET /galaxy/people/:id is for Users).
+// and delivery log, but its broadcasts and wording are for holders of Notifications.
 const TIGHTER: Partial<Record<string, StaffPage>> = {
-  '/users/[id]': 'users',
   '/notifications/broadcasts': 'notifications',
   '/notifications/broadcasts/new': 'notifications',
   '/notifications/broadcasts/[id]': 'notifications',

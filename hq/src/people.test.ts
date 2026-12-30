@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { describePages, type GalaxyPersonFile, type Staff, type StaffRole } from '@orbit/contract';
+import type { GalaxyPersonFile, Staff } from '@orbit/contract';
 
-import {
-  actionsOn, DAY_CHANGED, detailLines, deviceLines, EXACT_ONLY, endsLine, grantBody, historyLines, isExact, pageOf, peopleEmpty, peopleRead, personRow, personTags,
-  roleLine, suspendSend, suspendUntil, usersAccess,
-} from './people.ts';
+import { actionsOn, DAY_CHANGED, detailLines, deviceLines, endsLine, historyLines, pageOf, peopleRead, personRow, personTags, suspendSend, suspendUntil } from './people.ts';
 
 const staff = (pages: string[], owner = false) => ({ owner, pages, features: [], confirmed: true }) as unknown as Staff;
 const users = staff(['users']);
@@ -38,41 +35,20 @@ test('suspend ends at the end of India’s day, whatever the phone’s zone, as 
   assert.equal(endsLine(null), 'Closes the account for good.');
 });
 
-test('a holder of Staff alone searches by exact phone or email only, sees no list and opens nobody', () => {
-  assert.deepEqual(usersAccess(staffOnly), { list: false, open: false, give: true });
-  assert.deepEqual(peopleRead(staffOnly, '', 1), { none: true });
-  assert.deepEqual(peopleRead(staffOnly, 'Riya', 1), { refuse: EXACT_ONLY });
-  assert.deepEqual(peopleRead(staffOnly, '+1 415 555 0123', 1), { refuse: EXACT_ONLY }); // abroad: no account has one
-  assert.deepEqual(peopleRead(staffOnly, '98765 43210', 1), { path: '/galaxy/people?q=98765%2043210' });
-  assert.deepEqual(peopleRead(staffOnly, 'riya@example.com', 1), { path: '/galaxy/people?q=riya%40example.com' });
-  assert.ok(isExact('+91 98765 43210') && isExact('a@b.in') && !isExact('Riya Sharma'));
+test('Users reads a page of everyone, or one search', () => {
+  assert.equal(peopleRead('', 2), '/galaxy/people?page=2');
+  assert.equal(peopleRead('+91 98765', 1), '/galaxy/people?q=%2B91%2098765');
 });
 
-test('a holder of Users pages the list and searches by name; nobody else reads', () => {
-  assert.deepEqual(usersAccess(users), { list: true, open: true, give: false });
-  assert.deepEqual(peopleRead(users, '', 2), { path: '/galaxy/people?page=2' });
-  assert.deepEqual(peopleRead(users, 'Riya', 1), { path: '/galaxy/people?q=Riya' });
-  assert.deepEqual(peopleRead(owner, 'Riya', 1), { path: '/galaxy/people?q=Riya' });
-  assert.deepEqual(peopleRead(staff(['rooms']), 'a@b.in', 1), { none: true });
-  assert.deepEqual(peopleRead(null, '', 1), { none: true });
-});
-
-test('Give access only to holders of Staff, Lift bar only to holders of Rooms, nothing on one’s own account', () => {
+test('Suspend and Lift only for holders of Users, Lift bar only to holders of Rooms, nothing on one’s own account', () => {
   const p = { id: 'p', suspended: false, roomBarredAt: '2026-12-01T00:00:00Z' };
-  assert.deepEqual(actionsOn(users, 'me', p), { suspend: true, lift: false, give: false, unbar: false });
-  assert.deepEqual(actionsOn(staffOnly, 'me', p), { suspend: false, lift: false, give: true, unbar: false });
-  assert.deepEqual(actionsOn(both, 'me', p), { suspend: true, lift: false, give: true, unbar: true });
-  assert.deepEqual(actionsOn(both, 'me', { ...p, suspended: true, roomBarredAt: null }), { suspend: false, lift: true, give: true, unbar: false });
-  assert.deepEqual(actionsOn(owner, 'me', p), { suspend: true, lift: false, give: true, unbar: true });
-  assert.deepEqual(actionsOn(both, 'p', p), { suspend: false, lift: false, give: false, unbar: false });
-  assert.deepEqual(actionsOn(null, 'me', p), { suspend: false, lift: false, give: false, unbar: false });
-});
-
-test('Give access sends only the roles the API offered', () => {
-  const offered = [{ id: 'r1', name: 'Support', permissions: ['support'], holders: 1 }] as StaffRole[];
-  assert.deepEqual(grantBody('u', ['r1', 'r1', 'forged'], offered, 'New hire'), { userId: 'u', roleIds: ['r1'], reason: 'New hire' });
-  assert.equal(grantBody('u', ['forged'], offered, 'x'), null);
-  assert.equal(grantBody('u', [], offered, 'x'), null);
+  assert.deepEqual(actionsOn(users, 'me', p), { suspend: true, lift: false, unbar: false });
+  assert.deepEqual(actionsOn(staffOnly, 'me', p), { suspend: false, lift: false, unbar: false });
+  assert.deepEqual(actionsOn(both, 'me', p), { suspend: true, lift: false, unbar: true });
+  assert.deepEqual(actionsOn(both, 'me', { ...p, suspended: true, roomBarredAt: null }), { suspend: false, lift: true, unbar: false });
+  assert.deepEqual(actionsOn(owner, 'me', p), { suspend: true, lift: false, unbar: true });
+  assert.deepEqual(actionsOn(both, 'p', p), { suspend: false, lift: false, unbar: false });
+  assert.deepEqual(actionsOn(null, 'me', p), { suspend: false, lift: false, unbar: false });
 });
 
 test('rows, tags and lines', () => {
@@ -98,6 +74,7 @@ test('rows, tags and lines', () => {
   ]);
   // Staff access only when the API sends it (viewers with Staff).
   assert.equal(detailLines({ ...file, staff: [], owner: false }).find((l) => l.key === 'staff')?.value, 'None');
+  assert.equal(detailLines({ ...file, staff: ['events', 'staff'], owner: false }).find((l) => l.key === 'staff')?.value, 'Events, Staff');
   assert.equal(detailLines({ ...file, staff: [], owner: true }).find((l) => l.key === 'staff')?.value, 'Platform owner');
 });
 
@@ -109,22 +86,14 @@ test('suspend sends the end it showed, or refuses once India’s day has turned'
   assert.deepEqual(suspendSend(null, null, shownAt + 60_000), { until: null }); // no end never goes stale
 });
 
-test('nothing the API refuses on the platform owner or a review account', () => {
+test('nothing the API refuses on the platform owner', () => {
   const p = { id: 'p', suspended: false, roomBarredAt: '2026-12-01T00:00:00Z' };
-  assert.deepEqual(actionsOn(both, 'me', { ...p, owner: true }), { suspend: false, lift: false, give: false, unbar: true });
-  assert.deepEqual(actionsOn(both, 'me', { ...p, suspended: true, owner: true }), { suspend: false, lift: false, give: false, unbar: true });
-  assert.deepEqual(actionsOn(both, 'me', { ...p, review: true }), { suspend: true, lift: false, give: false, unbar: true });
-  assert.deepEqual(actionsOn(both, 'me', { ...p, owner: null }), { suspend: true, lift: false, give: true, unbar: true }); // not sent: as Galaxy
+  assert.deepEqual(actionsOn(both, 'me', { ...p, owner: true }), { suspend: false, lift: false, unbar: true });
+  assert.deepEqual(actionsOn(both, 'me', { ...p, suspended: true, owner: true }), { suspend: false, lift: false, unbar: true });
+  assert.deepEqual(actionsOn(both, 'me', { ...p, owner: null }), { suspend: true, lift: false, unbar: true }); // not sent: as Galaxy
 });
 
-test('the empty list says why', () => {
-  assert.equal(peopleEmpty(staffOnly, ''), EXACT_ONLY);
-  assert.equal(peopleEmpty(staffOnly, 'Riya'), EXACT_ONLY);
-  assert.equal(peopleEmpty(staffOnly, 'a@b.in'), 'Nobody matches.');
-  assert.equal(peopleEmpty(users, 'Riya'), 'Nobody matches.');
-});
-
-test('history, devices, roles and the rest of the tags', () => {
+test('history, devices and the rest of the tags', () => {
   const base = {
     id: 'a', name: 'Riya', phone: null, email: null, suspended: false, since: '2025-03-02T20:00:00Z', phoneVerified: false, emailVerified: false,
     dob: null, gender: null, suspendedUntil: null, suspensionReason: null, deletionDue: null, roomBarredAt: null, waitlistedAt: null, review: false,
@@ -142,7 +111,6 @@ test('history, devices, roles and the rest of the tags', () => {
     ['something.new', 'A', '6 Nov 2026'],
   ]);
   assert.deepEqual(deviceLines(base, Date.parse('2026-12-06T10:00:00Z')).map((l) => [l.label, l.value]), [['iPhone 15 · app', 'Today']]);
-  assert.deepEqual(roleLine({ id: 'r', name: 'Desk', permissions: ['support'], holders: 0 } as StaffRole), { key: 'r', label: 'Desk', sub: describePages(['support']) });
   assert.deepEqual(personTags({ ...base, suspended: true, review: true, deletionDue: '2027-01-09T00:00:00Z' }), [
     { text: 'Closed for good', tone: 'bad' },
     { text: 'Review account', tone: 'plain' },

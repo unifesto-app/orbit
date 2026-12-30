@@ -1,0 +1,104 @@
+.rows {
+  min-width: 0;
+  border: 0;
+}
+
+.legend {
+  font: var(--font-weight-heading) 18px/24px var(--font-family-heading);
+}
+
+.quiet {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  padding: var(--space-s) 0;
+  cursor: pointer;
+}
+
+.row + .row {
+  border-top: var(--border-divider-section-width) solid var(--color-border-divider-secondary);
+}
+
+.box {
+  appearance: none;
+  display: grid;
+  flex: none;
+  place-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1.5px solid rgb(var(--orbit-stone-rgb) / 0.5);
+  border-radius: var(--orbit-radius);
+  corner-shape: round;
+  cursor: pointer;
+}
+
+.box:checked {
+  border-color: var(--orbit-accent);
+  background: var(--orbit-accent);
+}
+
+.box:checked::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: var(--orbit-on-accent);
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0, 43% 62%);
+}
+
+.box:focus-visible {
+  outline-offset: 3px;
+}
+
+/* High contrast drops our fills, and the tick with them: the browser's own box instead. */
+@media (forced-colors: active) {
+  .box {
+    appearance: auto;
+  }
+
+  .box:checked::before {
+    content: none;
+  }
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+}
+
+.title,
+.sub {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: var(--font-weight-bold);
+  line-height: 22px;
+}
+
+.sub {
+  color: var(--color-text-body-secondary);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.side {
+  flex: none;
+  font-size: 14px;
+}
+
+.adding {
+  color: var(--orbit-accent);
+}
+
+.ending {
+  color: var(--orbit-love);
+}

@@ -42,11 +42,11 @@ export function shapeOf(q: string): Shape {
 // The platform owner holds every page, whatever the list says.
 const has = (staff: Staff, p: StaffPage) => staff.owner || staff.pages.includes(p);
 
-// The page each kind's route is gated on; People is also Staff's (kindsFor).
+// The page each kind's route is gated on.
 const GATE: Record<Kind, StaffPage> = { people: 'users', hosts: 'hosts', events: 'events', bookings: 'bookings', payments: 'payments', support: 'support' };
 
-/** The chips: the kinds this person can search at all. People is also Staff's, by an exact phone or email. */
-export const kindsFor = (staff: Staff): Kind[] => KINDS.filter((k) => has(staff, GATE[k]) || (k === 'people' && has(staff, 'staff')));
+/** The chips: the kinds this person can search at all. */
+export const kindsFor = (staff: Staff): Kind[] => KINDS.filter((k) => has(staff, GATE[k]));
 
 /** One API read. */
 export type Read = { kind: Kind; path: string };
@@ -66,7 +66,7 @@ export function readsFor(staff: Staff, q: string): { reads: Read[]; why?: NoRead
         ? has(staff, 'bookings')
         : shape === 'name'
           ? has(staff, 'users') || has(staff, 'hosts') || has(staff, 'events') || has(staff, 'bookings') || has(staff, 'support')
-          : has(staff, 'users') || has(staff, 'staff') || has(staff, 'support');
+          : has(staff, 'users') || has(staff, 'support');
   return { reads, why: can ? 'short' : 'access' };
 }
 
@@ -85,9 +85,8 @@ function readsOf(staff: Staff, q: string): Read[] {
     if (has(staff, 'bookings')) reads.push({ kind: 'bookings', path: `/galaxy/bookings?event=${e}` });
     return reads;
   }
-  // GET /galaxy/people: Users by name (3+) or contact; Staff alone by an exact contact only.
-  if ((has(staff, 'users') && (exact || t.length >= 3)) || (has(staff, 'staff') && exact))
-    reads.push({ kind: 'people', path: `/galaxy/people?q=${e}` });
+  // GET /galaxy/people: Users, by name (3+) or contact.
+  if (has(staff, 'users') && (exact || t.length >= 3)) reads.push({ kind: 'people', path: `/galaxy/people?q=${e}` });
   // GET /galaxy/hosts: a name or a link, 2+; a phone or email names no host.
   if (has(staff, 'hosts') && !exact && t.length >= 2) reads.push({ kind: 'hosts', path: `/galaxy/hosts?q=${e}` });
   // GET /galaxy/events: Events, a title or a link, 2+.
