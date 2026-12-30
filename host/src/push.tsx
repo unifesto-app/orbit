@@ -18,10 +18,10 @@ import { AppState, Platform } from 'react-native';
 
 import { refreshInbox, markRead, useInbox } from './launch/inboxStore';
 import { adminHosts, pickHost } from './launch/host';
-import { ledEvents } from './launch/hosts';
+import { chosen, ledEvents } from './launch/hosts';
 import { tapTarget } from './notices';
-import { api, kept, PUSH_ASKED, useSession } from './session';
-import { thisApp } from './variant';
+import { api, kept, PICKED_HOST, PUSH_ASKED, signedInAs, useSession } from './session';
+import { isStation, thisApp } from './variant';
 
 type Notifications = typeof import('expo-notifications');
 let N: Notifications | null = null;
@@ -119,7 +119,13 @@ function openPush(n: import('expo-notifications').Notification) {
   const { id, opens } = (n.request.content.data ?? {}) as { id?: unknown; opens?: unknown };
   if (typeof id === 'string' && id) markRead([id]);
   const to = tapTarget(app, opens, hosts, led);
-  if (to.host) pickHost(to.host); // Event Partner: the push's host, not the one last picked
+  // The push's host or venue, not the one last picked. What's open was for that one: closed first, so nothing typed there
+  // can be saved to this one, as a widget's tap does (linkHost.tsx). Play Partner's venue rides in Today's link.
+  const at = signedInAs();
+  const host = to.host ?? /^\/today\?host=([^&]+)/.exec(to.href)?.[1];
+  const now = isStation ? kept.get(PICKED_HOST) : at && chosen(adminHosts(at), kept.get(PICKED_HOST))?.id;
+  if (host && host !== now && router.canDismiss()) router.dismissAll();
+  if (to.host) pickHost(to.host);
   if (to.dismiss) router.dismissTo(to.href as Href);
   else router.push(to.href as Href);
 }
