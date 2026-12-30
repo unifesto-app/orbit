@@ -2,8 +2,10 @@
 // NewBlock): it starts at the current half hour or hour and runs whole hours, refused while a booking needs the station
 // ("Only 1 free until 7:00 PM") or the venue is shut. A walk-in pays cash at the counter (the money stays off Orbit), the
 // amount the API's (GET …/walk-ins/price); a block says why.
+// Opened with no kind, from the long-press menu (src/linkHost.tsx), it asks which one first; with one kind it goes straight on.
 // ponytail: cash only; the Pay now QR comes back with Pay now's API.
 import { useLoad } from '@orbit/mobile/load';
+import { Loading, Skeleton } from '@orbit/mobile/states';
 import { color, font } from '@orbit/mobile/theme';
 import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -13,19 +15,21 @@ import { HOUR, timeLabel, walkIn, walkInStart } from '../station/day';
 import { addLabel, blockLabel, cash, span, upTo } from '../station/counter';
 import { useToday } from '../station/state';
 import { Chip, close, figs, Pill, Round, Sheet, SheetSays, Stepper, styles } from '../station/ui';
+import { whyNot } from '../station/venue';
 import { Line, Lines } from './request';
 
 const WHY = ['Maintenance', 'Private party', 'Closed'];
 const HOURS = [1, 2, 3];
 
 export default function WalkIn() {
-  const { type, mode } = useLocalSearchParams<{ type: string; mode?: string }>();
+  const { type, mode } = useLocalSearchParams<{ type?: string; mode?: string }>();
   const { venue: v, claims, now, hours: h, place, price, busy, today, load, seat } = useToday(); // the API's stations and claims
   const block = mode === 'block';
   const [hours, setHours] = useState(block ? 2 : 1);
   const [count, setCount] = useState(1);
   const [why, setWhy] = useState(WHY[0]);
-  const [kind, setKind] = useState(type); // Block time picks the kind here; a walk-in comes from its kind's +
+  const [picked, setKind] = useState(type); // Block time picks the kind here; a walk-in comes from its kind's +
+  const kind = picked ?? (v.types.length === 1 ? v.types[0]!.id : undefined);
   // The API's line when it won't place it: gone when what's asked changes, or when the day comes back new
   // after the fetch the refusal itself set off (`skip`), as the sheet's own check then reads the fresh day.
   const [refused, setRefused] = useState<{ line: string; skip: number } | null>(null);
@@ -37,13 +41,37 @@ export default function WalkIn() {
   const t = v.types.find((x) => x.id === kind);
   const start = t ? walkInStart(t, now) : 0;
   // A walk-in's cash, read again for each ask and each step (off-peak and closing move it), and with each new day.
-  const ask = { stationId: kind, hours, count };
+  const ask = { stationId: kind ?? '', hours, count };
   const cost = useLoad(!block && seat && t && h.state === 'open' ? `price|${seat.hostId}|${kind}|${hours}|${count}|${start}` : null, () => price(ask));
   const day = useRef(load.data);
   useEffect(() => {
     if (day.current !== load.data) (day.current = load.data), cost.reload();
   }, [load.data, cost.reload]);
-  if (!today || !t) return null; // a seat switch while the sheet is up: no day yet
+  if (!today || !t) {
+    if (type) return null; // a seat switch while the sheet is up: no day yet
+    const none = today ? (h.opens === h.closes ? 'Closed today. Nothing to run at the counter.' : 'No stations set up yet. An Admin adds them in Venue.') : load.error && (whyNot(load) ?? 'Can’t reach Orbit. Try again.');
+    return (
+      <Sheet title={block ? 'Block time' : 'Walk-in'}>
+        {today && v.types.length > 0 ? (
+          <Lines flush>
+            <Line label="What" block>
+              <View style={styles.chips}>
+                {v.types.map((x) => (
+                  <Chip key={x.id} label={x.name} on={false} onPress={() => setKind(x.id)} />
+                ))}
+              </View>
+            </Line>
+          </Lines>
+        ) : none ? (
+          <SheetSays text={none} />
+        ) : (
+          <Loading label="Loading today">
+            <Skeleton width={160} height={36} round />
+          </Loading>
+        )}
+      </Sheet>
+    );
+  }
   const sending = busy.has('sheet');
   const tried = walkIn(claims, v, t, now, hours, count);
   // A walk-in ends where the API says it will be stored; until the price comes, the sheet's own reckoning.

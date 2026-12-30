@@ -4,7 +4,8 @@
 import type { Me } from '@orbit/contract';
 import { useSyncExternalStore } from 'react';
 
-import { kept, PICKED_HOST, useSession } from '../session';
+import { kept, PICKED_HOST, signedInAs, useSession } from '../session';
+import { widgetsFor } from '../widgets';
 import { adminHosts, chosen } from './hosts';
 
 export { adminHosts, type Host } from './hosts';
@@ -20,6 +21,7 @@ export const mustPick = (me: Me) => {
 
 export function pickHost(id: string) {
   kept.set(PICKED_HOST, id);
+  widgetsFor(signedInAs(), id);
   for (const on of listeners) on();
 }
 

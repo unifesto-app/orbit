@@ -24,7 +24,7 @@ import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
-import { Fragment, type ReactNode, useCallback, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -34,6 +34,7 @@ import { anySales, asks, doorLine, doorOf, draftLine, pastLine, sections, soldLi
 import { adminHosts, type Host, onPick, useHost } from '../../launch/host';
 import { asRead, noEvents, showLine, showsOn } from '../../launch/shows';
 import { ShowSheet } from '../../launch/showSheet';
+import { sawHost } from '../../launch/widgets';
 import { Glow, Verified } from '../../launch/ui';
 import { PushAsk } from '../../push';
 import { api, refreshMe, useSession } from '../../session';
@@ -117,6 +118,12 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
   const sec = sections(rows.filter((e): e is Listed => !!e.startsAt), now);
   const waiting = asks({ readyPaise: money.data?.readyPaise, held: moneyHeld(page.data?.ownership, now)?.payouts, invites: team.data?.invites ?? [], me });
   const toAnswer = refunds.data ? hostRefunds(refunds.data) : 0;
+  // The widgets on the home and lock screens show the same (src/widgets.ts), as of when the events came.
+  const payout = waiting.some((a) => a.key === 'payout');
+  const at = events.asOf;
+  useEffect(() => {
+    if (d && at) sawHost(id, d, at, { asks: refunds.data, payout, money: money.data });
+  }, [id, d, at, refunds.data, payout, money.data]);
   const st = stats.data;
   const series: Series[] =
     st && anySales(st.days)

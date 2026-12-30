@@ -18,8 +18,8 @@ import Constants from 'expo-constants';
 import { useSyncExternalStore } from 'react';
 import { Alert, Platform, Settings } from 'react-native';
 
-import { clearDoor } from './launch/widgets';
 import { thisApp } from './variant';
+import { widgetsFor } from './widgets';
 
 let secure: typeof import('expo-secure-store') | null = null;
 try {
@@ -77,8 +77,8 @@ function set(next: Session) {
   if (!next) {
     kept.set(PICKED_HOST, null);
     kept.set(REQUEST_DRAFT, null);
-    clearDoor(); // the Door widget and Live Activity; it never throws
   }
+  widgetsFor(next?.me ?? null, kept.get(PICKED_HOST)); // the widgets, menu and Live Activity, gone with a sign-out; it never throws
   for (const on of listeners) on();
 }
 function readKept(): Session {
@@ -115,12 +115,13 @@ if (Platform.OS === 'ios' && Settings.get(INSTALLED) !== 1) {
   Settings.set({ [INSTALLED]: 1 });
 }
 current = readKept();
-if (!current) clearDoor(); // a session that ended without a sign-out here: nothing of that account's stays on the home screen
+widgetsFor(current?.me ?? null, kept.get(PICKED_HOST)); // signed out some other way: nothing of that account's stays on the home screen
 // Read here, before any screen draws an amount.
 keepAmounts({ get: () => kept.get(HIDE_AMOUNTS) === '1', set: (on) => kept.set(HIDE_AMOUNTS, on ? '1' : null) });
 
 // The account signed in now, outside React (the inbox store drops what's for someone else).
 export const signedInId = () => current?.me.id;
+export const signedInAs = () => current?.me ?? null;
 
 export function useSession(): Session {
   return useSyncExternalStore(

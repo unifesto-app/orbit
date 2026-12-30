@@ -17,6 +17,7 @@ import type { StationType } from './day';
 import { heldSeat, seats as seatsOf } from './seats';
 import { counter } from './counter';
 import { blank, fromApi } from './live';
+import { pickVenue, sawVenue } from './widgets';
 import { fieldWhy, fromStation, inviteBody, kindBody, notSetUp, putFor, readVenue, refusal, setupFrom, type TeamList, teamFrom, type VenueSetup, venueApi, weekSpan } from './venue';
 import { api, refreshMe, useSession } from '../session';
 
@@ -75,6 +76,16 @@ function useStationState() {
   const desk = seat ? counter(seat.hostId, api.authed) : null;
   const meId = session && 'me' in session ? session.me.id : '';
   const real = useLiveVenue(seat?.role === 'admin' ? seat : undefined, meId, live.reload);
+  // The Today widget (widgets.ts) shows the same day: each one read, one that got no answer, and a venue not set up yet.
+  const week = real?.setup?.week;
+  const id = seat?.hostId;
+  const missing = notSetUp(live);
+  const lost = !!live.error && live.status === 0;
+  useEffect(() => {
+    if (!id) return;
+    if (missing) sawVenue(id, null, new Date(), {});
+    else if (live.data && live.asOf) sawVenue(id, fromApi(live.data, { hostId: id, name: '' }, live.asOf.getTime()), live.asOf, { offline: lost, week });
+  }, [id, missing, live.data, live.asOf, lost, week]);
   const nope = (): Said => Promise.resolve('Only an Admin changes the venue.');
   const venue = today?.venue ?? blank(seat ?? { hostId: '', name: '' });
   const claims = today?.claims ?? [];
@@ -90,7 +101,7 @@ function useStationState() {
     // The person's seats, the one picked, and picking another.
     seats,
     seat,
-    setSeat,
+    setSeat: (to: string) => (setSeat(to), pickVenue(to)),
     // The counter's writes (busy and said as above). Check in has the whole booking in: Admit's total is everyone it holds.
     busy,
     said: said && said.hostId === seat?.hostId ? { key: said.key, line: said.line } : null,
@@ -228,6 +239,9 @@ const Station = createContext<ReturnType<typeof useStationState> | null>(null);
 export function StationProvider({ children }: { children: ReactNode }) {
   return <Station.Provider value={useStationState()}>{children}</Station.Provider>;
 }
+
+/** Moves to another venue, for a link (linkHost.tsx); undefined in Event Partner, which has none. */
+export const useSetSeat = () => useContext(Station)?.setSeat;
 
 export function useStation() {
   const s = useContext(Station);
