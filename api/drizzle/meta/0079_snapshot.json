@@ -1,5 +1,5 @@
 {
-  "id": "187f483a-c358-4307-92b2-04ade50a8661",
+  "id": "cddc9129-c4d6-4406-b4c1-f519c6131497",
   "prevId": "7cfb6c59-1d23-4e80-8c23-0bad75737ff1",
   "version": "7",
   "dialect": "postgresql",
@@ -2763,7 +2763,16 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "event_requests_kind": {
+          "name": "event_requests_kind",
+          "value": "\"event_requests\".\"kind\" in ('host', 'verify')"
+        },
+        "event_requests_verify": {
+          "name": "event_requests_verify",
+          "value": "\"event_requests\".\"kind\" <> 'verify' or (\"event_requests\".\"host_id\" is not null and (\"event_requests\".\"link\" is not null or \"event_requests\".\"status\" = 'approved'))"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.event_series": {

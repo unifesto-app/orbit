@@ -142,13 +142,18 @@ export const verifyNeeds = (h: Host): VerifyNeed[] => [
   ...(h.status === "live" ? [] : ["live" as const]),
 ];
 
-// Where a host stands on being verified, for its Admins: the tick, however it got there, else its last ask.
+// Where a host stands on being verified, for its Admins: the tick, however it got there, else its last ask. A decline is
+// over once staff verified the host after it: the tick went for another reason (a new name, or staff took it off).
 export async function verificationOf(q: Db | Tx, h: Host): Promise<HostVerification> {
   const none = { at: null, link: null, reason: null, missing: verifyNeeds(h) };
   if (h.verifiedAt) return { ...none, state: "verified", at: h.verifiedAt.toISOString() };
   const [r] = await q.select().from(eventRequests).where(and(eq(eventRequests.hostId, h.id), eq(eventRequests.kind, "verify"))).orderBy(desc(eventRequests.createdAt)).limit(1);
   if (r?.status === "open") return { ...none, state: "asked", at: r.createdAt.toISOString(), link: r.link };
-  if (r?.status === "declined") return { ...none, state: "declined", at: r.decidedAt!.toISOString(), link: r.link, reason: r.note };
+  if (r?.status === "declined") {
+    const later = and(eq(auditLog.targetHost, h.id), eq(auditLog.action, "hosts.verify"), gt(auditLog.at, r.decidedAt!));
+    const [verified] = await q.select({ id: auditLog.id }).from(auditLog).where(later).limit(1);
+    if (!verified) return { ...none, state: "declined", at: r.decidedAt!.toISOString(), link: r.link, reason: r.note };
+  }
   return { ...none, state: "none" };
 }
 
@@ -512,17 +517,21 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
     if (!(await actable(c, h.id))) return ownHost(c);
     const done = await db.transaction(async (tx) => {
       const [cur] = await tx.select().from(hosts).where(eq(hosts.id, h.id)).for("update");
+      // Its open ask to be verified (EVENT23) is answered with it, and nobody answers their own but the platform owner. The
+      // host's row, then the ask's, as everywhere.
+      const [ask] = await tx
+        .select({ id: eventRequests.id, userId: eventRequests.userId })
+        .from(eventRequests)
+        .where(and(eq(eventRequests.hostId, h.id), eq(eventRequests.kind, "verify"), eq(eventRequests.status, "open")));
+      if (ask?.userId === c.var.actor.id && !c.var.actor.owner) return "self" as const;
       if (cur!.name !== b.name) return "changed" as const;
       if (cur!.verifiedAt) return "already" as const;
       await tx.update(hosts).set({ verifiedAt: at(), verifiedBy: c.var.actor.id, updatedAt: at() }).where(eq(hosts.id, h.id));
-      // The host's open ask to be verified is answered with it (EVENT23). The host's row, then the ask's, as everywhere.
-      await tx
-        .update(eventRequests)
-        .set({ status: "approved", decidedBy: c.var.actor.id, decidedAt: at(), updatedAt: at() })
-        .where(and(eq(eventRequests.hostId, h.id), eq(eventRequests.kind, "verify"), eq(eventRequests.status, "open")));
+      if (ask) await tx.update(eventRequests).set({ status: "approved", decidedBy: c.var.actor.id, decidedAt: at(), updatedAt: at() }).where(eq(eventRequests.id, ask.id));
       await audit(tx, { actorId: c.var.actor.id, action: "hosts.verify", targetHost: h.id, reason: b.reason, data: { name: cur!.name } });
       return "done" as const;
     });
+    if (done === "self") return fail(c, 403, "self", "Staff never answer their own request. Ask another staff member with this access.");
     if (done === "changed") return fail(c, 409, "changed", "The host changed its name since you opened it. Open it again and check.");
     if (done === "already") return fail(c, 409, "already", "That host is already verified.");
     await staffSays(h, "hostVerified", {}, "hosts.verify", b.reason, c.var.actor.id);

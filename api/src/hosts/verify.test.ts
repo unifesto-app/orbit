@@ -1,37 +1,44 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { and, eq } from "drizzle-orm";
-import postgres from "postgres";
+import { and, eq, sql } from "drizzle-orm";
 import { HostPage } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { runDeletions } from "../auth/deletion.ts";
-import { auditLog, eventRequests, hosts, inboxItems, staffGrants, teamRoles, users } from "../db/schema.ts";
+import { auditLog, deliveries, eventRequests, hosts, inboxItems, staffGrants, staffRoles, teamRoles, users } from "../db/schema.ts";
 
 // EVENT23: a host's Admins ask Orbit to verify it (requests.ts), in the same table as requests to host.
 
 let t: Awaited<ReturnType<typeof testApp>>;
-let lock: postgres.Sql;
 before(async () => {
   t = await testApp();
-  lock = postgres(t.url, { max: 1 });
 });
 after(async () => {
-  await lock.end();
   await t.close();
 });
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-// Runs `first`, then `second`, while the host's row is locked, so `first` is ahead in the queue for it.
-const meet = async (hostId: string, first: () => Promise<any>, second: () => Promise<any>) => {
-  let p1: Promise<any>, p2: Promise<any>;
-  await lock.begin(async (sql: any) => {
-    await sql`select 1 from hosts where id = ${hostId} for update`;
+let holder = 0; // the backend holding the row
+// n requests waiting behind the held row, or behind one that is (as door.test.ts).
+const blocked = async (n: number) => {
+  for (const until = Date.now() + 5000; Date.now() < until; await new Promise((r) => setTimeout(r, 20))) {
+    const [r] = (await t.db.execute(sql`with recursive w as materialized (select pid, pg_blocking_pids(pid) as by from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'),
+      behind as (select pid from w where ${holder}::int = any(by) union select w.pid from w join behind b on b.pid = any(w.by))
+      select count(*)::int as n from behind`)) as unknown as { n: number }[];
+    if (r!.n >= n) return;
+  }
+  assert.fail(`never saw ${n} waiting`);
+};
+// Runs `first`, then `second`, while the row is locked: each is waiting before the next step, so `first` goes first.
+const meet = async (id: string, first: () => Promise<any>, second: () => Promise<any>, table: typeof hosts | typeof eventRequests = hosts) => {
+  let p1!: Promise<any>, p2!: Promise<any>;
+  await t.db.transaction(async (tx) => {
+    const [r] = (await tx.execute(sql`select pg_backend_pid() as pid from ${table} where ${table.id} = ${id} for update`)) as unknown as { pid: number }[];
+    holder = r!.pid;
     p1 = first();
-    await sleep(400);
+    await blocked(1);
     p2 = second();
-    await sleep(400);
+    await blocked(2);
   });
-  return [await p1!, await p2!];
+  return [await p1, await p2];
 };
 
 const device = { name: "iPhone", client: "app" as const };
@@ -47,9 +54,9 @@ const join = async () => {
 };
 type P = Awaited<ReturnType<typeof join>>;
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
-const staff = async () => {
+const staff = async (roleId = t.roles.hosts) => {
   const s = await join();
-  await t.db.insert(staffGrants).values({ userId: s.me.id, roleId: t.roles.hosts, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
+  await t.db.insert(staffGrants).values({ userId: s.me.id, roleId, addedBy: s.me.id, addedAt: new Date(t.now() - 2 * DAY), startsAt: new Date(t.now() - DAY) });
   return s;
 };
 const seat = (hostId: string, who: P, role: "admin" | "crew" = "admin", x: object = {}) =>
@@ -60,7 +67,7 @@ const ready = async (u: P, name = "Punchline Collective", kind = "comedy-group")
   await t.db.update(hosts).set({ about: "Stand-up on Fridays", logo: "https://api.test/media/logo.webp", visibility: "public" }).where(eq(hosts.id, h.id));
   return h.id;
 };
-const LINK = { link: "https://punchline.example.com" };
+const LINK = { link: "https://punchline.example.com/" };
 const ask = (u: P, id: string, body: unknown = LINK) => as(u)("POST", `/hosts/${id}/verification`, body);
 const asksOf = (id: string) => t.db.select().from(eventRequests).where(and(eq(eventRequests.hostId, id), eq(eventRequests.kind, "verify"))).orderBy(eventRequests.createdAt);
 const hostRow = async (id: string) => (await t.db.select().from(hosts).where(eq(hosts.id, id)))[0]!;
@@ -166,7 +173,7 @@ test("a verify ask never becomes a host, and stays out of everything about reque
   const mine = { host: { name: "Second", kind: "venue", city: "Hyderabad" } };
   assert.equal((await as(a)("PATCH", "/me/event-request", mine)).status, 409);
   // Nor in the way of one: asks to verify don't count toward its 5 a day.
-  for (let i = 0; i < 5; i++) await t.db.insert(eventRequests).values({ userId: a.me.id, kind: "verify", status: "withdrawn", hostId: id, host: r!.host, createdAt: new Date(t.now()) });
+  for (let i = 0; i < 5; i++) await t.db.insert(eventRequests).values({ userId: a.me.id, kind: "verify", status: "withdrawn", hostId: id, link: LINK.link, host: r!.host, createdAt: new Date(t.now()) });
   const sent = await as(a)("POST", "/event-requests", mine);
   assert.equal(sent.status, 201);
   assert.equal((await as(a)("POST", "/event-requests", mine)).body.error, "requestOpen");
@@ -233,6 +240,7 @@ test("decline tells every Admin why; never by staff on the host, or who asked, t
   assert.equal(item!.app, "station");
   const [log] = (await t.db.select().from(auditLog)).filter((x) => x.action === "hosts.verifyDecline" && x.targetHost === id);
   assert.deepEqual([log!.actorId, log!.targetUser], [st.me.id, a.me.id]);
+  assert.ok(told(st, "staffRiskyAction").some((x) => x.data?.action === "hosts.verifyDecline" && x.data.hostId === id && x.data.requestId === first));
 
   // Who asked, long gone from the team, still can't answer it.
   const id2 = await ready(a);
@@ -241,6 +249,8 @@ test("decline tells every Admin why; never by staff on the host, or who asked, t
   await t.db.update(teamRoles).set({ endedAt: new Date(t.now() - 60 * DAY) }).where(and(eq(teamRoles.hostId, id2), eq(teamRoles.userId, self.me.id)));
   const second = (await asksOf(id2))[0]!.id;
   assert.equal((await no(self, second)).body.error, "self");
+  const own = await verify(self, id2);
+  assert.deepEqual([own.status, own.body.error, (await hostRow(id2)).verifiedAt], [403, "self", null]);
   // The platform owner may, on their own team.
   await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, on.me.id));
   await seat(id2, on);
@@ -290,6 +300,86 @@ test("at once: two asks make one, a decline and a verify answer once, a rename b
   const r = await meet(id, () => as(a)("PATCH", `/hosts/${id}`, { name: "Punchline Club" }), () => verify(st2, id));
   assert.deepEqual([r[0].status, r[1].status, r[1].body.error], [200, 409, "changed"]);
   assert.deepEqual([(await hostRow(id)).verifiedAt, (await asksOf(id))[2]!.status], [null, "open"]);
+});
+
+test("at once: an ask or a withdrawal against staff's answer", async () => {
+  const a = await join(), st = await staff();
+  const id = await ready(a);
+  const last = async () => (await asksOf(id)).at(-1)!;
+  const untick = async () => { await t.db.update(hosts).set({ verifiedAt: null, verifiedBy: null }).where(eq(hosts.id, id)); t.tick(1000); };
+  // Asked first: the verify answers it. Verified first: nothing to ask.
+  const asked = await meet(id, () => ask(a, id), () => verify(st, id));
+  assert.deepEqual([asked[0].status, asked[1].status, (await last()).status], [201, 200, "approved"]);
+  await untick();
+  const late = await meet(id, () => verify(st, id), () => ask(a, id));
+  assert.deepEqual([late[0].status, late[1].body.error, (await asksOf(id)).length], [200, "already", 1]);
+
+  // Withdrawn first: nothing to decline, and nobody hears of one. Declined first: nothing to withdraw.
+  await untick();
+  await ask(a, id);
+  const open = (await last()).id;
+  const decline = (r: string) => as(st)("POST", `/galaxy/event-requests/${r}/decline`, R);
+  const withdraw = () => as(a)("DELETE", `/hosts/${id}/verification`);
+  const w = await meet(id, withdraw, () => decline(open));
+  assert.deepEqual([w[0].status, w[1].body.error, (await last()).status, told(a, "hostVerifyDeclined").length], [200, "notOpen", "withdrawn", 0]);
+  t.tick(1000);
+  await ask(a, id);
+  const next = (await last()).id;
+  const d = await meet(id, () => decline(next), withdraw);
+  assert.deepEqual([d[0].status, d[1].status, (await last()).status, told(a, "hostVerifyDeclined").length], [200, 404, "declined", 1]);
+});
+
+test("Requests alone sees and declines an ask but can't verify; Hosts alone verifies, which answers it", async () => {
+  const a = await join();
+  const role = async (page: "requests" | "hosts") =>
+    staff((await t.db.insert(staffRoles).values({ name: `Only ${page}`, permissions: [page], createdBy: a.me.id }).returning({ id: staffRoles.id }))[0]!.id);
+  const reads = await role("requests"), verifies = await role("hosts");
+  const id = await ready(a);
+  await ask(a, id);
+  const [r] = await asksOf(id);
+  assert.equal((await as(reads)("GET", `/galaxy/event-requests/${r!.id}`)).status, 200);
+  assert.equal((await verify(reads, id)).status, 404);
+  assert.equal((await as(verifies)("GET", `/galaxy/event-requests/${r!.id}`)).status, 404);
+  assert.equal((await as(verifies)("POST", `/galaxy/event-requests/${r!.id}/decline`, R)).status, 404);
+  assert.equal((await verify(verifies, id)).status, 200);
+  assert.deepEqual([(await asksOf(id))[0]!.status, (await asksOf(id))[0]!.decidedBy], ["approved", verifies.me.id]);
+});
+
+test("a decline is over once staff verified the host after it", async () => {
+  const a = await join(), st = await staff();
+  const id = await ready(a);
+  await ask(a, id);
+  assert.equal((await as(st)("POST", `/galaxy/event-requests/${(await asksOf(id))[0]!.id}/decline`, R)).status, 200);
+  assert.equal((await page(a, id)).verification.state, "declined");
+  t.tick(1000);
+  assert.equal((await verify(st, id)).status, 200);
+  const renamed = (await as(a)("PATCH", `/hosts/${id}`, { name: "Punchline Club" })).body;
+  assert.deepEqual([renamed.verified, renamed.verification.state, renamed.verification.reason], [false, "none", null]);
+});
+
+test("the database refuses another kind, and a verify ask with no host or no link", async () => {
+  const a = await join();
+  const id = await ready(a);
+  const row = { userId: a.me.id, host: { name: "H", kind: "venue", city: "Hyderabad", about: null } as const };
+  for (const x of [{ kind: "other" as never }, { kind: "verify", link: LINK.link }, { kind: "verify", hostId: id }] as const)
+    await assert.rejects(t.db.insert(eventRequests).values({ ...row, ...x }), (e: any) => (e.cause ?? e).code === "23514", JSON.stringify(x));
+});
+
+test("an answer to a request to host landing as its sender's account is deleted leaves them no message", async () => {
+  const a = await join(), st = await staff();
+  const r = (await as(a)("POST", "/event-requests", { host: { name: "Second", kind: "venue", city: "Hyderabad" } })).body;
+  await t.db.update(users).set({ deletionRequestedAt: new Date(t.now()), deletionDueAt: new Date(t.now() - 1000) }).where(eq(users.id, a.me.id));
+  const [no, gone] = await meet(
+    r.id,
+    () => as(st)("POST", `/galaxy/event-requests/${r.id}/decline`, R),
+    () => runDeletions(t.db, async () => {}, t.now()),
+    eventRequests,
+  );
+  assert.deepEqual([no.status, no.body.status, gone], [200, "declined", 1]);
+  assert.equal(told(a, "eventRequestAnswered").length, 1); // it was written, and went with the account
+  assert.deepEqual(await t.db.select().from(eventRequests).where(eq(eventRequests.id, r.id)), []);
+  assert.deepEqual(await t.db.select().from(inboxItems).where(eq(inboxItems.userId, a.me.id)), []);
+  assert.deepEqual(await t.db.select().from(deliveries).where(eq(deliveries.userId, a.me.id)), []);
 });
 
 test("the asker leaving keeps the ask; their account's deletion takes it, or an approved one's link and note", async () => {

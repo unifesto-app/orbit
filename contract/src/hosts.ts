@@ -84,19 +84,29 @@ export type HostStatus = (typeof HOST_STATUSES)[number];
 
 // Asking Orbit to verify a host (EVENT23; api/src/hosts/requests.ts). POST /hosts/:id/verification { link }, DELETE withdraws.
 // The link is a page of the host's own that shows its Orbit link; staff open it, the API never does. `https://` is added
-// when there's no scheme; then https only, a dotted hostname, and no username or password in it.
-export const VerifyLink = Text(1, 200)
-  .transform((s) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`))
-  .refine((s) => {
-    // What URL would quietly put right (a space, a backslash, a third slash) could read as another site to staff.
-    if (s.length > 200 || !/^https:\/\/[^/]/i.test(s) || /[\s\\]/.test(s) || UNSEEN.test(s)) return false;
-    try {
-      const u = new URL(s);
-      return !u.username && !u.password && realHostname(u.hostname);
-    } catch {
-      return false;
-    }
-  }, "Give a full https link");
+// when there's no scheme. What staff read must be what opens, so the site is typed in plain letters (no lookalikes,
+// %-codes, port or username; a name in another script as its punycode) and the link kept is the one a browser makes of it.
+const SITE_WHY = "Type the site in plain letters, like https://myclub.com";
+export const VerifyLink = Text(1, 200).transform((typed, ctx) => {
+  const no = (message: string) => {
+    ctx.addIssue({ code: "custom", message });
+    return z.NEVER;
+  };
+  const s = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
+  if (!/^https:\/\//i.test(s)) return no("Give a link that starts with https://");
+  if (!/^https:\/\/[a-z0-9.-]+(?=[/?#]|$)/i.test(s)) return no(SITE_WHY);
+  if (/[\s\\]/.test(s) || UNSEEN.test(s)) return no("Take the spaces and hidden characters out of the link");
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return no(SITE_WHY);
+  }
+  if (!realHostname(u.hostname)) return no(SITE_WHY);
+  // A host's own Orbit page has its Orbit link on it, and proves nothing.
+  if (u.hostname === "heyorbit.in" || u.hostname.endsWith(".heyorbit.in")) return no("Give your own website or profile, not your Orbit page");
+  return u.href.length > 200 ? no("That link is too long. Use a shorter one") : u.href;
+});
 export const AskVerify = z.object({ link: VerifyLink });
 // What a host needs before it can ask: a logo, an about, a public page, and to be live.
 export const VERIFY_NEEDS = ["logo", "about", "public", "live"] as const;

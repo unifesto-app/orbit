@@ -423,7 +423,7 @@ export const masked = (u: typeof users.$inferSelect) => ({
 export const person = (u: typeof users.$inferSelect) => ({ ...masked(u), phone: u.phone, email: u.email });
 
 // The host's started Admins.
-export const adminsOf = async (db: Db | Tx, hostId: string) =>
+export const adminsOf = async (db: Db, hostId: string) =>
   (
     await db
       .select({ id: teamRoles.userId })

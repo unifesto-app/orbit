@@ -1365,6 +1365,9 @@ export const eventRequests = pgTable(
     // One open request to host per person: open, or sent back for changes. One open verify ask per host, whoever sent it.
     uniqueIndex("event_requests_one_open_per_user").on(t.userId).where(sql`${t.kind} = 'host' and ${t.status} in ('open', 'changes')`),
     uniqueIndex("event_requests_one_verify_per_host").on(t.hostId).where(sql`${t.kind} = 'verify' and ${t.status} = 'open'`),
+    check("event_requests_kind", sql`${t.kind} in ('host', 'verify')`),
+    // A verify ask names its host and its link; an approved one's link goes with its asker's account (auth/deletion.ts).
+    check("event_requests_verify", sql`${t.kind} <> 'verify' or (${t.hostId} is not null and (${t.link} is not null or ${t.status} = 'approved'))`),
     index("event_requests_status_idx").on(t.status, t.createdAt),
     index("event_requests_user_idx").on(t.userId, t.createdAt),
   ],
