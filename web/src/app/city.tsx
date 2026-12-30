@@ -6,7 +6,7 @@ import { cityNamed } from "./(home)/explore/params";
 import s from "./city.module.css";
 import { Icon } from "./icons";
 
-// The city picker, shared by Home and Explore. The city is picked, or found from the browser's location (owner, 24 Dec
+// The city picker, shared by the navbar and Explore. The city is picked, or found from the browser's location (owner, 24 Dec
 // 2026): Home asks once, the sheet's "Use my location" any time. Only the city's name is kept, in this browser; the
 // position is never kept or sent (the privacy page says so).
 
@@ -101,7 +101,7 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
   const [finding, setFinding] = useState(false);
   const [no, setNo] = useState<keyof typeof NO>();
   const look = useRef(0); // the current lookup; shutting the sheet drops it, so a late answer never beats a pick
-  const title = useId(); // Home has two pickers (the hero, the week)
+  const title = useId(); // Explore has two pickers (the navbar's, its own)
   const pressed = useRef(false); // the press began on the backdrop, not in the sheet (a text selection can end outside it)
 
   useEffect(() => dialog.current?.close(), [shutOn]);

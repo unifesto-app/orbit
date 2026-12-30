@@ -91,7 +91,9 @@ export const glassTint = {
   iris: alpha(palette.iris, 0.56), // the main action
   ink: alpha(palette.ink, 0.92),
   pearl: alpha(palette.ink, 0.05), // glass on a Pearl band (an Ink film; Ink words)
-  dark: alpha('#1e1e22', 0.5), // the navbar over dark ground
+  // The navbar over dark ground; denser than clear so its Stone labels clear 4.5:1 over a white picture (WEB61; 50% gave
+  // 2.34:1). Over Charcoal it looks the same. Nothing else uses dark.
+  dark: alpha('#1e1e22', 0.72),
   light: alpha(palette.pearl, 0.72), // the navbar over Pearl (Ink words)
 } as const;
 

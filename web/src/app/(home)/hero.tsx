@@ -1,20 +1,16 @@
 import { MAX_QUERY } from "@orbit/contract";
-import Link from "next/link";
-import { Logo } from "../logo";
 import skyPhone from "./_hero/sky-phone.webp";
 import sky from "./_hero/sky.webp";
 import s from "./hero.module.css";
 import { homeData } from "./data";
 import { Kinds } from "./kinds";
 import { Liquid } from "./liquid";
-import { City, Screen, Stage } from "./live";
-import { MeLink } from "./me-link";
-import { Menu } from "./menu";
+import { AskCity, Screen, Stage } from "./live";
 import { Art } from "./ticket";
 import { Week } from "./week";
 
-// The live hero (canvas F3dQbseEkRHVtvG9snqNuW, 17 Dec 2026), at rest: the HITEC sky, Home's own header (the shared one
-// steps aside on /, layout.tsx), the line, and an open iPhone Duo whose screen shows Orbit's categories one by one
+// The live hero (canvas F3dQbseEkRHVtvG9snqNuW, 17 Dec 2026), at rest: the HITEC sky from the very top, behind the
+// navbar (WEB61), the line, and an open iPhone Duo whose screen shows Orbit's categories one by one
 // under a search; on phones the Duo folded shut. Upright windows and phones give it all the height under the line (owner,
 // 24 Dec 2026). The sky is a static import (hashed, long cache), not next/image, with a centred crop for phones; likely
 // the LCP, so eager and high priority.
@@ -41,25 +37,7 @@ export async function Hero() {
         <div aria-hidden="true" className={s.dim} />
       </div>
 
-      <header className={s.head}>
-        <div className={s.left}>
-          <Link href="/" aria-label="Orbit home" className={s.mark}>
-            <Logo className={s.logo} decorative />
-          </Link>
-          <span aria-hidden="true" className={`${s.res} ${s.bar}`}>
-            |
-          </span>
-          <City />
-        </div>
-        <nav aria-label="Main" className={s.nav}>
-          <Link href="/explore">Explore</Link>
-          <Link href="/for-hosts">For hosts</Link>
-          <MeLink />
-        </nav>
-        <span className={s.menu}>
-          <Menu />
-        </span>
-      </header>
+      <AskCity />
 
       <Stage>
         <div className={s.duo}>
@@ -108,7 +86,7 @@ export async function Hero() {
 export function Blank({ backdrop, children }: { backdrop?: boolean; children?: React.ReactNode }) {
   return (
     <section className={s.blank}>
-      {backdrop && <Liquid className={s.glassWeek} later />}
+      {backdrop && <Liquid className={s.glassWeek} />}
       {children && <div className={s.beside} data-beside tabIndex={-1}>{children}</div>}
     </section>
   );

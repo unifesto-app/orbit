@@ -95,8 +95,8 @@ html:not([data-young]) [data-under21] {
 
 /* Liquid glass (Take 3, WEB60), on every button and floating control: a tint, frost, a 1px ring lit at the top and
    bottom edge and dark at the sides (::before), and a glow in from both edges; no drop shadow. lenses.tsx adds the lens
-   (--lens) in Chromium; elsewhere it is the frost alone. data-tint picks the ground: iris, ink, pearl or light; clear (and
-   dark, the same) by default. */
+   (--lens) in Chromium; elsewhere it is the frost alone. data-tint picks the ground: iris, ink, pearl, dark or light; clear by
+   default. */
 .lq,
 .button {
   position: relative;
@@ -135,6 +135,11 @@ html:not([data-young]) [data-under21] {
   justify-content: center;
   gap: 8px;
   white-space: nowrap;
+}
+
+/* The bars over dark ground: denser than clear, so their labels read over a white picture too (WEB61) */
+:is(.lq, .button)[data-tint="dark"] {
+  background-color: var(--orbit-glass-tint-dark);
 }
 
 :is(.lq, .button)[data-tint="iris"] {

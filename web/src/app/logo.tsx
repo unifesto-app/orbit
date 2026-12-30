@@ -3,7 +3,7 @@ import { useId } from "react";
 
 // The logo, Take 4 "from the dress" (owner, 9 Dec 2026), from docs/context/artifacts/orbit-wordmark/logo/orbit-logo-take4.svg.
 // Its viewBox is cropped to the letters (the file pads 300 units a side); the halo spills past it, so overflow stays
-// visible. Ids are per drawing, as the header and footer both draw it. Its colours come from the tokens.
+// visible. Ids are per drawing, so two on a page never clash. Its colours come from the tokens.
 
 // The body's ramp, Pearl through Iris to Ink, and each letter's own light spot on it.
 const BODY = depth.wordmark;

@@ -60,7 +60,7 @@
   --orbit-glass-tint-iris: rgba(142, 126, 207, 0.56);
   --orbit-glass-tint-ink: rgba(42, 35, 66, 0.92);
   --orbit-glass-tint-pearl: rgba(42, 35, 66, 0.05);
-  --orbit-glass-tint-dark: rgba(30, 30, 34, 0.5);
+  --orbit-glass-tint-dark: rgba(30, 30, 34, 0.72);
   --orbit-glass-tint-light: rgba(245, 238, 224, 0.72);
   /* Glass rim: the ring and glow of the liquid glass */
   --orbit-glass-rim-lit: rgba(255, 255, 255, 0.36);

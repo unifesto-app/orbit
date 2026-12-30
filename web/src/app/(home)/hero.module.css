@@ -6,6 +6,8 @@
    the fallback); never under 560 */
 .hero {
   position: relative;
+  /* from the page's top, behind the navbar's slot; nothing in it moves, as the line and the Duo are placed in its box */
+  margin-top: calc(-1 * var(--home-head));
   height: 860px;
   height: max(560px, 100svh);
   background: var(--orbit-charcoal);
@@ -49,89 +51,12 @@
     linear-gradient(180deg, rgba(18, 18, 21, 0.35) 0%, rgba(18, 18, 21, 0) 18%, rgba(18, 18, 21, 0) 64%, var(--orbit-charcoal) 100%);
 }
 
-/* The header: the logo, a Lilac bar, the city; the links on the right */
-
-.head {
-  position: relative;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 28px 64px;
-}
-
-.left {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-.mark {
-  display: block;
-  line-height: 0;
-}
-
-/* The letters of the board's 48px padded file (48 × 725.4 / 1325.4), as the shared header's */
-.logo {
-  display: block;
-  width: auto;
-  height: 26.3px;
-}
-
-/* The Lilac bars (the header's, the label's) */
+/* The Lilac bar in the pictures' label */
 .res {
   font-family: var(--font-res);
   font-weight: 400;
   line-height: 1;
   color: var(--orbit-lilac);
-}
-
-.bar {
-  font-size: 36px;
-}
-
-.city {
-  display: block;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--orbit-text);
-  text-align: left;
-  line-height: 1.2;
-  cursor: pointer;
-}
-
-.city > span:first-child {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font: var(--orbit-weight-inverter) 16px var(--display);
-}
-
-.city > span + span {
-  display: block;
-  margin-top: 2px;
-  font-size: 13px;
-  color: var(--orbit-text-2);
-}
-
-.nav {
-  display: flex;
-  gap: 32px;
-  font: var(--orbit-weight-inverter) 16px var(--display);
-}
-
-.head a:focus-visible,
-.city:focus-visible {
-  outline: 2px solid var(--orbit-lilac);
-  outline-offset: 4px;
-  border-radius: 12px;
-}
-
-/* The phone menu's circle: phones only */
-.menu {
-  display: none;
 }
 
 /* The Duo, hanging 30% below the hero’s edge and cut off there */
@@ -959,52 +884,8 @@
   }
 }
 
-/* Phones: the same hero, scaled down; the links go into the menu */
+/* Phones: the same hero, scaled down */
 @media (width < 768px) {
-  .head {
-    gap: 16px;
-    padding: 14px 20px;
-  }
-
-  .left {
-    gap: 12px;
-    min-width: 0;
-  }
-
-  /* a long kept city keeps to one line, cut with an ellipsis, so the menu circle keeps its size */
-  .city {
-    min-width: 0;
-  }
-
-  .city > span:first-child > span,
-  .city > span + span {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  .city svg,
-  .menu > * {
-    flex: none;
-  }
-
-  /* 40 × 725.4 / 1325.4, as the shared header's */
-  .logo {
-    height: 21.9px;
-  }
-
-  .bar {
-    font-size: 30px;
-  }
-
-  .nav {
-    display: none;
-  }
-
-  .menu {
-    display: contents;
-  }
-
   /* The Duo folded shut (owner, 23 and 24 Dec 2026), as wide as the phone allows; the line keeps the window's width */
   .duo {
     --t: 18px; /* the fold's thickness */

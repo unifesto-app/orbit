@@ -6,7 +6,7 @@ import { dateParts, time } from "../format";
 import { from21 } from "./age";
 import { ByAge, Tag21 } from "./age-tag";
 import { homeData } from "./data";
-import { AnyCity, Days } from "./days";
+import { Days } from "./days";
 import { KindsPause } from "./kinds";
 import s from "./week.module.css";
 
@@ -32,7 +32,6 @@ export async function Week({ duo }: { duo?: boolean }) {
         <h2 id={id}>What’s on this week</h2>
         <div className={s.links}>
           {duo && <KindsPause />}
-          <AnyCity />
           <Link href="/explore?when=week" className={s.all}>
             See all
           </Link>

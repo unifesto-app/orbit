@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { renderCss, renderJson } from "./css.ts";
-import { channels, contrast, font, palette, role } from "./index.ts";
+import { channels, contrast, font, glass, glassTint, palette, role } from "./index.ts";
 
 const root = new URL("../", import.meta.url);
 
@@ -91,6 +91,13 @@ test("the Take 3 muted words stay readable on their grounds", () => {
     const ratio = contrast(over(shade, ground), ground);
     assert.ok(ratio >= 4.5, `${shade} on ${ground} is ${ratio.toFixed(2)}:1`);
   }
+});
+
+test("the navbar's labels stay readable over the brightest and darkest picture", () => {
+  const dark = contrast(glass.label, over(glassTint.dark, "#ffffff"));
+  assert.ok(dark >= 4.5, `Stone on the dark bar over white is ${dark.toFixed(2)}:1`);
+  const light = contrast(palette.ink, over(glassTint.light, "#000000"));
+  assert.ok(light >= 4.5, `Ink on the light bar over black is ${light.toFixed(2)}:1`);
 });
 
 test("Take 3 leaves the old hairline, text-2 and glass border as they were", () => {
