@@ -9,7 +9,8 @@ import { Platform } from 'react-native';
 import { font } from '../theme';
 import type { Look } from './look';
 import { getPhotos } from './photos';
-import { EMPTY, type Hold, type Input, liveAt, type LiveCard, type LiveKept, liveNext, lockTimeline, menuFor, NONE, type Photo, photosFor, type Starts, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan';
+import type { Running } from './tell';
+import { EMPTY, type Hold, type Input, liveAt, type LiveCard, type LiveKept, liveNext, liveOn, lockTimeline, menuFor, NONE, type Photo, photosFor, type Starts, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan';
 
 const android = Platform.OS === 'android';
 
@@ -71,29 +72,54 @@ function putAll(i: Input, now: number, near: boolean) {
   if (near) put('Near you', [made.week], () => weekTimeline(i, now), () => weekAt(i, now, true));
 }
 const LIVE = 'orbit.widgets.live'; // LiveKept, so a later launch knows the one that's up
+const keptLive = () => quiet('Live Activity not known', () => JSON.parse(Storage.getItemSync(LIVE) ?? 'null') as LiveKept | null) ?? null;
+
+// The push token of the one that's up, for the API (tell.ts): read when asked, and `onToken` runs when iOS gives a new one.
+let onToken = () => {};
+export const whenLiveToken = (f: () => void) => void (onToken = f);
+let heard: { id: string; sub: { remove(): void } } | null = null;
+type Activity = ReturnType<NonNullable<NonNullable<typeof made>['live']>['start']>;
+function hear(a: Activity | undefined) {
+  if (heard?.id === a?.getId()) return;
+  heard?.sub.remove();
+  heard = a ? { id: a.getId(), sub: a.addPushTokenListener(() => onToken()) } : null;
+}
+/** What the API is told is running, a hold's left out; null on a phone or a build without them. */
+export async function liveList(): Promise<Running[] | null> {
+  const live = made?.live;
+  if (!live) return null;
+  const up = keptLive()?.up;
+  const what = up && liveOn(up.link);
+  const token = what && (await live.getInstances().find((a) => a.getId() === up.id)?.getPushToken().catch(() => null));
+  return token ? [{ token, ...what }] : [];
+}
+/** At the front: the API may have moved the card on, or they've swiped it away, so the next draw doesn't take it as known. */
+export const recheckLive = () => void drawn.delete('live');
 /** The Live Activity as `card` has it (liveNext decides): the one that's up moved on, or started; every other one ended. */
 function putLive(card: LiveCard | null) {
   const live = made?.live;
   if (!live || !fresh('live', card)) return;
   quiet('Live Activity not drawn', () => {
-    const raw = quiet('Live Activity not known', () => Storage.getItemSync(LIVE)) ?? null;
+    const kept = keptLive();
     const save = (k: LiveKept) => {
       const text = k.up || Object.keys(k.gone).length ? JSON.stringify(k) : null;
-      quiet('Live Activity not kept', () => (text ? Storage.setItemSync(LIVE, text) : raw !== null && Storage.removeItemSync(LIVE)));
+      quiet('Live Activity not kept', () => (text ? Storage.setItemSync(LIVE, text) : kept && Storage.removeItemSync(LIVE)));
     };
-    const kept = quiet('Live Activity not known', () => JSON.parse(raw ?? 'null') as LiveKept | null) ?? null;
     const running = live.getInstances();
     const next = liveNext(kept, running.map((a) => a.getId()), card && card.link, Date.now());
     save(next.keep);
     for (const a of running) if (next.end.includes(a.getId())) quiet('Live Activity not ended', () => a.end('immediate'));
+    const on = running.find((a) => a.getId() === next.update);
+    quiet('Live Activity not heard', () => hear(on));
     if (!card) return;
     const props = plain(card);
     const turns = card.at > Date.now() ? new Date(card.at) : undefined; // iOS draws it again then, with the app closed too
-    if (next.update) return running.find((a) => a.getId() === next.update)?.update(props, turns);
+    if (on) return on.update(props, turns);
     if (!next.start) return;
     try {
-      const id = live.start(props, card.link, turns).getId();
-      save({ ...next.keep, up: { id, link: card.link } });
+      const a = live.start(props, card.link, turns);
+      save({ ...next.keep, up: { id: a.getId(), link: card.link } });
+      quiet('Live Activity not heard', () => hear(a));
     } catch (e) {
       drawn.delete('live'); // switched off in Settings, or the app isn't in front: the next draw tries again
       throw e;

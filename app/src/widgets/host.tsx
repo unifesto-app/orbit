@@ -9,11 +9,13 @@ import { AppState } from 'react-native';
 
 import { eventsApi } from '../events';
 import { onInbox, seatsFreed } from '../inboxStore';
-import { api, loadTickets, onSession, ticketsAskedAt, widgetsNow } from '../session';
+import { ENV } from '../push';
+import { api, loadTickets, onSession, signInNow, ticketsAskedAt, widgetsNow } from '../session';
 import { slotLive, slotOn, slotsApi } from '../slots';
 import { eventStatus, statusEvent } from '../status';
 import { type Hold, type Input, loadDue } from './plan';
-import { drawWidgets } from './widgets';
+import { teller } from './tell';
+import { drawWidgets, liveList, recheckLive, whenLiveToken } from './widgets';
 
 let near: readonly EventCard[] | null = null;
 /** Home's events near you, as it shows them. */
@@ -68,6 +70,11 @@ function freeSeats(now: number): Input['free'] {
   });
 }
 
+// The API moves the running card on, and ends it, while the app is closed.
+const tell = teller({ who: signInNow, list: liveList, put: (running) => api.authed('PUT', '/me/live-activities', { app: 'orbit', env: ENV, running }) });
+whenLiveToken(() => void tell());
+
+let front = false; // just come to the front
 let timer: ReturnType<typeof setTimeout> | undefined;
 let later: ReturnType<typeof setTimeout> | undefined; // the Live Activity's next change, while the app is open
 // Once for a burst of changes.
@@ -78,6 +85,8 @@ function soon() {
     const s = widgetsNow();
     if (s === undefined) return; // can't tell: what's up stays
     const again = drawWidgets(s && { tickets: s.tickets, slots: s.slots.filter(slotOn), gone: goneSlots(s, now), saved: s.saved, free: freeSeats(now) }, near, hold);
+    void tell(front);
+    front = false;
     clearTimeout(later);
     if (again !== null) later = setTimeout(soon, Math.min(again - Date.now(), 86_400_000)); // a longer one overflows
   }, 100);
@@ -97,6 +106,8 @@ export function WidgetHost() {
     const offs = [onSession(soon), onInbox(soon)];
     const app = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
+      front = true;
+      recheckLive();
       soon();
       // Cancelled, moved or passed on since: read again, and drawn again once it's in.
       if (loadDue(ticketsAskedAt(), Date.now())) void loadTickets();

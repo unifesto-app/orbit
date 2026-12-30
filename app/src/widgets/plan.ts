@@ -359,11 +359,18 @@ const HELD = 'heyorbit://held/';
  * once it's paid. */
 export const heldOpen = (path: string, initial: boolean) => (!path.startsWith(HELD) ? undefined : initial ? '/account/tickets' : null);
 
+/** What a Live Activity is on, by its link, as the API is told; undefined for a hold's, which the API doesn't know. */
+export function liveOn(to: string): { on: 'ticket' | 'slot'; id: string } | undefined {
+  const [, on, id] = /^heyorbit:\/\/(ticket|slot-ticket)\/([\w-]+)$/.exec(to) ?? [];
+  return id ? { on: on === 'ticket' ? 'ticket' : 'slot', id } : undefined;
+}
+
 /** Which Live Activity the app has up, by iOS's id, and the ones swiped away, by link, with when that was seen. */
 export type LiveKept = { up?: { id: string; link: string }; gone: Record<string, number> };
 /** What to do with the ones `running` for `link` to be up, or none: `end` these, then `update` that one or `start` anew.
  * `keep` is true before any start, so one that throws leaves nothing behind. Ours that iOS has no more was swiped away,
- * and stays away for a day, longer than any of them lasts; one ended here isn't. */
+ * and stays away for a day, longer than any of them lasts; one ended here isn't. One the API ended reads as swiped too:
+ * expo-widgets lists only what's running, never why one went. It ended as there was nothing left to show. */
 export function liveNext(kept: LiveKept | null, running: readonly string[], link: string | null, now: number): { end: string[]; update?: string; start?: true; keep: LiveKept } {
   const up = kept?.up;
   const gone = Object.fromEntries(Object.entries(kept?.gone ?? {}).filter(([, t]) => now - t < DAY));

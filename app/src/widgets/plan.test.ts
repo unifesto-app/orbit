@@ -6,7 +6,7 @@ import type { EventCard, SlotTicket, Ticket } from '@orbit/contract';
 import { alpha, palette, role } from '@orbit/tokens';
 
 import { font } from '../theme.ts';
-import { EMPTY, heldOpen, type Input, liveAt, liveNext, loadDue, lockAt, lockTimeline, menuFor, photosFor, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan.ts';
+import { EMPTY, heldOpen, type Input, liveAt, liveNext, liveOn, loadDue, lockAt, lockTimeline, menuFor, photosFor, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan.ts';
 
 const ms = (iso: string) => Date.parse(`${iso}:00+05:30`);
 const NOW = ms('2027-01-09T18:48'); // the boards' Saturday
@@ -262,6 +262,7 @@ test('the Live Activity that’s up: taken over, swiped away, ended, or its star
 });
 
 test('a hold’s link: the app as it was, or Tickets when it was closed; any other link isn’t its', () => {
+  assert.deepEqual(['heyorbit://ticket/b-1', 'heyorbit://slot-ticket/s-1', 'heyorbit://held/1'].map(liveOn), [{ on: 'ticket', id: 'b-1' }, { on: 'slot', id: 's-1' }, undefined]);
   const to = liveAt(EMPTY, HELD, NOW).card!.link;
   assert.deepEqual([heldOpen(to, false), heldOpen(to, true)], [null, '/account/tickets']);
   for (const url of ['heyorbit://ticket/b-late', 'heyorbit:///', '/', 'https://heyorbit.in/held/1']) assert.equal(heldOpen(url, true), undefined, url);
