@@ -7,7 +7,7 @@
 // 3D ORBIT, the symbols on tilted, crossing orbits, the palette from @orbit/tokens, Charcoal ground. The lockup never moves: ORBIT
 // alone, centred, 640 wide; only the theme round it changes. The main icon, then the alternates picked in
 // Account > Appearance (ALT below).
-// Run: node app/scripts/app-icon.cjs [outDir] (from the repo root; outDir defaults to app/assets), then prebuild and rebuild.
+// Run: node app/scripts/app-icon.cjs <outDir> (from the repo root). outDir is required, so the new icons can't be overwritten.
 /* global __dirname, Buffer */
 const sharp = require('sharp');
 const fs = require('fs');
@@ -162,6 +162,7 @@ async function ios(s, file, thumb) {
 }
 // The host apps' icons (host/scripts/app-icon.cjs) and HQ's splash (hq/scripts/splash.cjs) draw with the same pieces.
 module.exports = { P, SYM, DEFS, word, sym, svg, at, GROUND, GLASS_DEFS, onGlass };
+if (require.main === module && !process.argv[2]) throw new Error('Give an outDir: app/assets holds the new icons.');
 if (require.main === module) (async () => {
   fs.mkdirSync(path.join(out, 'icons'), { recursive: true });
   await ios(svg(GROUND + word(640)), path.join(out, 'icon.png'), path.join(out, 'icons', 'orbit-thumb.png'));
