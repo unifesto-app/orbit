@@ -566,7 +566,7 @@ test("API30: a holder's notice that fails to write leaves the cancel standing an
     if (tx) throw new Error("no write");
     console.error(`[notify] ${x.kind} not written (error)`);
   };
-  const res = await eventsRoutes({ db: t.db, secret: t.secret, notify: flaky, now: t.now }).request(`/events/${e.id}/cancel`, {
+  const res = await eventsRoutes({ db: t.db, store: t.store, secret: t.secret, notify: flaky, now: t.now }).request(`/events/${e.id}/cancel`, {
     method: "POST",
     headers: { authorization: `Bearer ${a.access}`, "content-type": "application/json" },
     body: JSON.stringify({ reason: "Rain" }),

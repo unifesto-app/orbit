@@ -529,6 +529,19 @@ export const eventActs = pgTable(
   (t) => [primaryKey({ columns: [t.eventId, t.hostId] }), index().on(t.hostId)],
 );
 
+// An act that took itself off an event (EVENT25): the event's host can't put it back, staff can, which deletes the row.
+// Apart from event_acts, so nothing that reads who's on an event has to leave these out.
+export const eventActLeaves = pgTable(
+  "event_act_leaves",
+  {
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    hostId: uuid("host_id").notNull().references(() => hosts.id, { onDelete: "cascade" }),
+    leftBy: uuid("left_by").references(() => users.id, { onDelete: "set null" }), // the act's Admin; cleared with their account (auth/deletion.ts)
+    leftAt: at("left_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.hostId] }), index().on(t.hostId)],
+);
+
 // One thing inside a fest: a competition, a performance, a workshop or the food. It comes with the fest's booking.
 export const festItems = pgTable(
   "fest_items",
@@ -1289,14 +1302,15 @@ export const deliveries = pgTable(
 // Notices a transaction decides on but mustn't write itself (API30): a cancel holds its event's lock, and a notice's
 // rows name their person (inbox_items, deliveries), so writing one takes that person's row, which a booking locks before
 // the event. Written with the cancel, with no key to users; run after the commit and by the notice-jobs worker until
-// each person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words.
+// each person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words. An act
+// leaving (EVENT25, shows.ts) writes the same, with its own `key` for the notices, as it can leave one event twice.
 export const noticeJobs = pgTable(
   "notice_jobs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    kind: text("kind", { enum: ["eventCancelled"] }).notNull(),
+    kind: text("kind", { enum: ["eventCancelled", "actLeft"] }).notNull(),
     eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
-    data: jsonb("data").$type<{ holders: string[]; back: string[]; title: string; reason: string; hostName?: string }>().notNull(),
+    data: jsonb("data").$type<{ holders: string[]; back: string[]; key?: string; title: string; hostName?: string; reason?: string; actName?: string; start?: string | null; later?: number }>().notNull(),
     runAt: at("run_at").notNull(), // due, or claimed until
     attempts: integer("attempts").notNull().default(0),
     doneAt: at("done_at"),

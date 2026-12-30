@@ -4,8 +4,8 @@ import { CHANNELS, EMAIL_SWITCHES, inboxApp, KINDS, PUSH_SWITCHES } from "./noti
 
 const kinds = Object.entries(KINDS);
 
-test("111 kinds: the plan's 94, the five host kinds (D1), slotConfirmed (X8), staffInvite, the five staff queue kinds (HQ PR 17), the three venue-ask kinds (B51) and the two verify-ask kinds (EVENT23)", () =>
-  assert.equal(kinds.length, 111));
+test("110 kinds: the plan's 94 less three link kinds and plus two on shows (EVENT25), the five host kinds (D1), slotConfirmed (X8), staffInvite, the five staff queue kinds (HQ PR 17), the three venue-ask kinds (B51) and the two verify-ask kinds (EVENT23)", () =>
+  assert.equal(kinds.length, 110));
 
 test("a kind has an inbox exactly when it names whose", () => {
   for (const [name, d] of kinds) assert.equal(d.inbox, d.app !== null, name);

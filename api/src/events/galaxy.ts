@@ -11,6 +11,7 @@ import { sayStaff } from "../hosts/routes.ts";
 import { dropQuestion } from "../questions.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import { startNoticeJobs } from "../notifications.ts";
+import { tellShows } from "../shows.ts";
 import { latestAsk } from "../slots/asks.ts";
 import { cancelling, cancelRefused, sawOther, sendBack, tellHolders, toTeamEvent, toTicket } from "./routes.ts";
 import { kindColumns, UNPUBLISHED } from "./rules.ts";
@@ -137,6 +138,7 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     if (mine) return ownBooking(c);
     let back: string[] = [];
     let job = "";
+    let off: Event[] = [];
     const res = await act(c, "events.cancel", b.reason, async (tx, cur) => {
       const when = at();
       const r = await cancelling(tx, cur, c.var.actor.id, "orbit", b.reason, when, b);
@@ -144,9 +146,11 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
       back = r.back;
       // No hostName: staff cancelled it, so it comes from Orbit (the host's Admins hear by eventTakenDown).
       job = await tellHolders(tx, cur.id, r.holders, r.back, { title: cur.title, reason: b.reason }, when);
+      off = [cur];
       return r.set;
     }).catch(sawOther(c));
     if (res.status === 200) {
+      tellShows(db, notify, "cancelled", off, { orbit: true });
       sendBack(db, rz, notify, back, now);
       startNoticeJobs(db, notify, [job], now);
     }

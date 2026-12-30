@@ -5,15 +5,16 @@ import {
   type PublicPerson, SetEventActs, SetEventPeople, type StaffFestItem, type StaffLineup, type StaffPerson,
 } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
-import { auditLog, eventActs, eventPeople, events, festItems, hosts, persons, users } from "./db/schema.ts";
-import { fail, invalid, isUuid, parse, signedIn, type Tx, unlinked } from "./http.ts";
+import { auditLog, eventActLeaves, eventActs, eventPeople, events, festItems, hosts, persons, users } from "./db/schema.ts";
+import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx, unlinked } from "./http.ts";
 import { onHost, ownHost, requirePage, type StaffEnv } from "./roles/access.ts";
 import { cards, lovesOf } from "./events/public.ts";
+import { tellActs } from "./shows.ts";
 
 // People on events and what's inside a fest (orbit-pm X14). Staff with Hosts keep them in Galaxy; anyone reads them
 // on the event page (`lineupOf`) and the person sheet. Paths say "persons": Galaxy's /galaxy/people are accounts.
 
-type Deps = { db: Db; secret: string; now?: () => number };
+type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const PAST_SHOWN = 12;
 
@@ -48,31 +49,39 @@ export async function actsOf(db: Db | Tx, eventId: string): Promise<EventAct[]> 
 export const toTeamAct = (a: EventAct): TeamAct => (a.shown ? { hostId: a.hostId, shown: true, name: a.name, slug: a.slug } : { hostId: a.hostId, shown: false });
 
 // Replaces the event's acts with `b.hostIds`, in order; the caller holds the event's lock. Refused when the list now
-// isn't the one the page showed (stale), when `guard` says no (given what's on now), on the event's own host, and on a
-// new act that isn't on Orbit or isn't public and live. An act already on that has since gone hidden doesn't block
-// reordering or removing others, as with fest items' acts. A kept act keeps who added it and when. Answers the list before.
+// isn't the one the page showed (stale), when `staff` says no (given what's on now), on the event's own host, and on a
+// new act that isn't on Orbit, isn't public and live, or left this event (EVENT25). `staff` is Orbit HQ's own refusal:
+// only HQ gives it, and only HQ puts an act that left back on, which clears its leave. An act already on that has since
+// gone hidden doesn't block reordering or removing others, as with fest items' acts. A kept act keeps who added it and
+// when. Answers the list before, and the acts put on and taken off, for tellActs, and those whose leave was cleared.
 export async function setActs(
   tx: Tx, c: Context, e: { id: string; hostId: string }, b: { shown: string[]; hostIds: string[] }, by: string, at: Date,
-  guard?: (had: string[]) => Promise<Response | null>,
-): Promise<Response | string[]> {
+  staff?: (had: string[]) => Promise<Response | null>,
+): Promise<Response | { from: string[]; added: OnAct[]; gone: OnAct[]; cleared: string[] }> {
   const had = await tx.select().from(eventActs).where(eq(eventActs.eventId, e.id)).orderBy(asc(eventActs.position));
   const ids = had.map((a) => a.hostId);
   if (JSON.stringify(ids) !== JSON.stringify(b.shown)) return fail(c, 409, "stale", "This changed since you opened it. Reload and try again.");
-  const no = await guard?.(ids);
+  const no = await staff?.(ids);
   if (no) return no;
   if (b.hostIds.includes(e.hostId)) return fail(c, 400, "ownAct", "An event's own host can't be one of its acts.");
   const added = b.hostIds.filter((id) => !ids.includes(id));
   const found = added.length ? await tx.select({ visibility: hosts.visibility, status: hosts.status }).from(hosts).where(inArray(hosts.id, added)) : [];
   if (found.length !== added.length) return fail(c, 400, "noHost", "One of those hosts isn't on Orbit.");
   if (found.some((h) => h.visibility !== "public" || h.status !== "live")) return fail(c, 409, "actHidden", "One of those hosts isn't public and live, so the page wouldn't show it. Pick another.");
+  const left = added.length
+    ? await tx.select({ hostId: eventActLeaves.hostId, name: hosts.name }).from(eventActLeaves).innerJoin(hosts, eq(hosts.id, eventActLeaves.hostId)).where(and(eq(eventActLeaves.eventId, e.id), inArray(eventActLeaves.hostId, added)))
+    : [];
+  if (left.length && !staff) return fail(c, 409, "actLeft", `${left[0]!.name} left this event, so you can't add them again.`);
+  if (left.length) await tx.delete(eventActLeaves).where(and(eq(eventActLeaves.eventId, e.id), inArray(eventActLeaves.hostId, added)));
   // Kept rows only move, so their added_by isn't checked again (that would lock the adders' user rows).
   const gone = ids.filter((id) => !b.hostIds.includes(id));
   if (gone.length) await tx.delete(eventActs).where(and(eq(eventActs.eventId, e.id), inArray(eventActs.hostId, gone)));
   for (const [position, hostId] of b.hostIds.entries())
     if (ids.includes(hostId)) await tx.update(eventActs).set({ position }).where(and(eq(eventActs.eventId, e.id), eq(eventActs.hostId, hostId)));
   if (added.length) await tx.insert(eventActs).values(added.map((hostId) => ({ eventId: e.id, hostId, position: b.hostIds.indexOf(hostId), addedBy: by, addedAt: at })));
-  return ids;
+  return { from: ids, added: added.map((hostId) => ({ hostId, addedAt: at })), gone: had.filter((a) => gone.includes(a.hostId)), cleared: left.map((l) => l.hostId) };
 }
+type OnAct = { hostId: string; addedAt: Date };
 
 // The event page's people, fest items and acts. Fest items only on a fest; an act (or a fest item's act) only while its
 // host is public and live.
@@ -103,7 +112,7 @@ export async function lineupOf(db: Db, eventId: string, category: string | null)
   };
 }
 
-export function peopleRoutes({ db, secret, now = Date.now }: Deps) {
+export function peopleRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const hostsOnly = requirePage(db, now, "events");
@@ -262,7 +271,8 @@ export function peopleRoutes({ db, secret, now = Date.now }: Deps) {
 
   // PUT /galaxy/events/:id/acts: replaces the whole list, in the order given, under the event's lock. Each act as the
   // host's own PUT checks it (but before or after the start, or cancelled: staff take acts off any time), and none
-  // (added or taken off) a host the staff member is on.
+  // (added or taken off) a host the staff member is on. An act that left can come back this way (setActs). Those put on and
+  // taken off are told, after the commit.
   app.put("/galaxy/events/:id/acts", auth, hostsOnly, async (c) => {
     const b = await parse(c, SetEventActs);
     if (!b) return invalid(c);
@@ -270,13 +280,14 @@ export function peopleRoutes({ db, secret, now = Date.now }: Deps) {
     if (e instanceof Response) return e;
     try {
       const done = await db.transaction(async (tx) => {
-        await tx.select({ id: events.id }).from(events).where(eq(events.id, e.id)).for("update");
-        const from = await setActs(tx, c, e, b, c.var.user.id, at(), async (had) => ((await onAny(c, [...had, ...b.hostIds], tx)) ? ownHost(c) : null));
-        if (from instanceof Response) return from;
-        await log(tx, c, "events.acts", e.hostId, { eventId: e.id, from, to: b.hostIds });
-        return null;
+        const [cur] = await tx.select().from(events).where(eq(events.id, e.id)).for("update");
+        const set = await setActs(tx, c, e, b, c.var.user.id, at(), async (had) => ((await onAny(c, [...had, ...b.hostIds], tx)) ? ownHost(c) : null));
+        if (set instanceof Response) return set;
+        await log(tx, c, "events.acts", e.hostId, { eventId: e.id, from: set.from, to: b.hostIds, ...(set.cleared.length && { cleared: set.cleared }) });
+        return { ...set, event: cur! };
       });
-      if (done) return done;
+      if (done instanceof Response) return done;
+      tellActs(db, notify, done.event, done, { orbit: true });
     } catch (err) {
       if (unlinked(err)) return fail(c, 400, "noHost", "One of those hosts isn't on Orbit.");
       throw err;
