@@ -317,7 +317,7 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       if (done === "gone") return nothing(c);
       if (done === "tooMany") return fail(c, 429, "tooMany", `You can offer a host ${OFFERS_PER_DAY} times a day. Try again tomorrow.`);
       if (typeof done === "string") return refused[done](c);
-      if ("until" in done) return fail(c, 409, "ownerChanged", `This host's owner just changed. It can be handed over again ${LOCK_DAYS} days after that.`, { until: done.until.toISOString() });
+      if (done.until) return fail(c, 409, "ownerChanged", `This host's owner just changed. It can be handed over again ${LOCK_DAYS} days after that.`, { until: done.until.toISOString() });
       const data = { hostId: id, hostName: done.h.name, name: u.name, until: later(done.r.createdAt, OFFER_DAYS).toISOString() };
       await tell(notify, [done.r.toUserId!], "hostOwnerOffered", data, `owner:${done.r.id}`);
       return answer(c, id, 201);
