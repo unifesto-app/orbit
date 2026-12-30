@@ -1,13 +1,54 @@
+/* The thread: the person on the left, staff on the right in Ink. Bubbles are round, not squircles. */
 .messages {
   display: flex;
   flex-direction: column;
-  gap: var(--space-m);
-  margin: 0;
-  padding: 0;
+  gap: var(--space-xl);
   list-style: none;
 }
 
+.messages li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.messages .staff {
+  align-items: flex-end;
+}
+
 .body {
-  margin: var(--space-xxs) 0 0;
+  max-width: min(520px, 100%);
+  padding: 14px 20px;
+  border-radius: 24px;
+  corner-shape: round;
+  background: rgb(var(--orbit-stone-rgb) / 0.08);
+  font-size: 16px;
+  line-height: 1.5;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.staff .body {
+  background: var(--orbit-ink);
+}
+
+/* Two forms in one row of buttons: neither draws a box, and the field and every line of words take the full width. */
+.reply {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-m) var(--space-s);
+}
+
+.reply form {
+  display: contents;
+}
+
+.reply :is(label, p) {
+  flex-basis: 100%;
+}
+
+.reply button {
+  min-height: var(--size-vertical-input);
 }

@@ -4,9 +4,9 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Badge, Container, day, PageHeader, Pairs, phone, ui } from "../../../ui";
+import { Badge, Container, day, Facts, PageHeader, Pairs, phone, Refused, ui } from "../../../ui";
 import { unbarFromRooms } from "../../actions";
-import { Act } from "../../act";
+import { Act, Actions, Copy } from "../../act";
 import { HostStatus } from "../../hosts/status";
 import { PersonActions } from "../search";
 
@@ -44,44 +44,57 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
   const { id } = await params;
   await connection(); // opening it is written to the audit log: never for a prefetch
   const [r, viewer] = await Promise.all([read<PersonFile>(`/galaxy/people/${encodeURIComponent(id)}`), me()]);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="User" back="/users">{r.error.message}</Refused>;
   const p = r.data;
   const pages = viewer.ok ? [...(viewer.data.staff?.pages ?? [])] : [];
   const verified = (yes: boolean) => <span className={ui.secondary}>{yes ? "Verified" : "Not verified"}</span>;
 
   return (
     <div className={ui.page}>
-      <PageHeader title={p.name ?? "No name yet"} description={`On Orbit since ${day(p.since)}`} />
+      <PageHeader title={p.name ?? "No name yet"} back="/users" description={`On Orbit since ${day(p.since)}`} />
 
-      <Container title="Details">
+      <Facts
+        facts={[
+          [
+            "Status",
+            p.suspended ? (
+              <Badge tone="error">{p.suspendedUntil ? `Suspended until ${day(p.suspendedUntil)}` : "Closed for good"}</Badge>
+            ) : (
+              <Badge tone="success">Active</Badge>
+            ),
+          ],
+          ["Phone", p.phone && <>{phone(p.phone)} {verified(p.phoneVerified)}</>],
+          ["Email", p.email && <>{p.email} {verified(p.emailVerified)}</>],
+        ]}
+      />
+
+      {viewer.ok && viewer.data.id !== p.id && (
+        <Actions>
+          <PersonActions person={p} />
+          {p.roomBarredAt && pages.includes("rooms") && <Act label="Lift bar from rooms" action={unbarFromRooms} hidden={{ id: p.id }} who="Staff see this" />}
+        </Actions>
+      )}
+
+      <Container side title="Details">
         <Pairs
           pairs={[
-            [
-              "Status",
-              p.suspended ? (
-                <Badge tone="error">{p.suspendedUntil ? <>Suspended until <span className="num">{day(p.suspendedUntil)}</span></> : "Closed for good"}</Badge>
-              ) : (
-                <Badge tone="success">Active</Badge>
-              ),
-            ],
-            ...(p.review ? [["Account", <Badge key="rv" tone="neutral">Review account: for App Store and Play reviewers, not a real person</Badge>] as [string, ReactNode]] : []),
-            ["Phone", p.phone && <><span className="num">{phone(p.phone)}</span> {verified(p.phoneVerified)}</>],
-            ["Email", p.email && <>{p.email} {verified(p.emailVerified)}</>],
-            ["Date of birth", p.dob && <span key="b" className="num">{day(p.dob)}</span>],
+            ...(p.suspensionReason ? [["Suspended for", p.suspensionReason, true] as [string, ReactNode, boolean]] : []),
+            ...(p.review ? [["Account", <Badge key="rv" tone="neutral">Review account: for App Store and Play reviewers, not a real person</Badge>, true] as [string, ReactNode, boolean]] : []),
+            ...(p.roomBarredAt ? [["Rooms", <Badge key="r" tone="error">Barred from rooms since <span className="num">{day(p.roomBarredAt)}</span></Badge>, true] as [string, ReactNode, boolean]] : []),
+            ...(p.deletionDue ? [["Deletion", <Badge key="d" tone="warning">Deletes on <span className="num">{day(p.deletionDue)}</span> unless they keep the account</Badge>, true] as [string, ReactNode, boolean]] : []),
+            ["Date of birth", p.dob && day(p.dob)],
             ["Gender", p.gender],
-            ...(p.waitlistedAt ? [["Waitlist", <>On the waitlist since <span className="num">{day(p.waitlistedAt)}</span></>] as [string, ReactNode]] : []),
+            ...(p.waitlistedAt ? [["Waitlist", `On the waitlist since ${day(p.waitlistedAt)}`] as [string, ReactNode]] : []),
             // Sent to holders of Staff only, so the link always opens. No prefetch: opening Staff is logged too.
             ...(p.staff
               ? [["Staff access", <Link key="s" href="/staff" prefetch={false}>{p.owner ? "Platform owner" : rolePages(p.staff) || "None"}</Link>] as [string, ReactNode]]
               : []),
-            ...(p.suspensionReason ? [["Suspended for", p.suspensionReason] as [string, string]] : []),
-            ...(p.roomBarredAt ? [["Rooms", <Badge key="r" tone="error">Barred from rooms since <span className="num">{day(p.roomBarredAt)}</span></Badge>] as [string, ReactNode]] : []),
-            ...(p.deletionDue ? [["Deletion", <Badge key="d" tone="warning">Deletes on <span className="num">{day(p.deletionDue)}</span> unless they keep the account</Badge>] as [string, ReactNode]] : []),
+            ["Id", <Copy key="i" value={p.id} />, true],
           ]}
         />
       </Container>
 
-      <Container title="Hosts" count={p.hosts.length}>
+      <Container side title="Hosts" count={p.hosts.length}>
         {p.hosts.length === 0 ? (
           <p className={ui.secondary}>Not an Admin of any host.</p>
         ) : (
@@ -117,7 +130,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
         )}
       </Container>
 
-      <Container title="Devices" count={p.devices.length}>
+      <Container side title="Devices" count={p.devices.length}>
         {p.devices.length === 0 ? (
           <p className={ui.secondary}>Not signed in anywhere.</p>
         ) : (
@@ -144,7 +157,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
         )}
       </Container>
 
-      <Container title="History" count={p.history.length}>
+      <Container side title="History" count={p.history.length}>
         {p.history.length === 0 ? (
           <p className={ui.secondary}>Nothing has been done to this account.</p>
         ) : (
@@ -170,13 +183,6 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
           </table>
         )}
       </Container>
-
-      {viewer.ok && viewer.data.id !== p.id && (
-        <Container title="Actions">
-          <PersonActions person={p} />
-          {p.roomBarredAt && pages.includes("rooms") && <Act label="Lift bar from rooms" action={unbarFromRooms} hidden={{ id: p.id }} who="Staff see this" />}
-        </Container>
-      )}
     </div>
   );
 }

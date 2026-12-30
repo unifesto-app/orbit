@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Container, PageHeader, Pairs, phone, ui } from "../../../ui";
-import { Act } from "../../act";
+import { Container, Facts, PageHeader, Pairs, phone, Refused, ui } from "../../../ui";
+import { Act, Actions, Copy } from "../../act";
 import { PageLink } from "../../page-link";
 import { approveRequest, askChanges, declineRequest } from "../../actions";
 import { RequestBadge, time } from "../status";
@@ -25,7 +25,7 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
 async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) {
   const { id } = await params;
   const [r, viewer] = await Promise.all([read<StaffEventRequest>(`/galaxy/event-requests/${encodeURIComponent(id)}`), me()]);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="Request" back="/requests">{r.error.message}</Refused>;
   const q = r.data;
   const e = q.event;
   // A person's page is People's; holders of Hosts alone see the name.
@@ -35,47 +35,65 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
   const name = q.user.name ?? "No name yet";
   const toldThem = "The requester sees this";
 
-  const pairs: [string, ReactNode][] = [
-    ["Status", <RequestBadge key="s" status={q.status} />],
-    ["Sent by", people ? <Link href={`/users/${q.user.id}`} prefetch={false}>{name}</Link> : name],
-    ["Phone", q.user.phone && <span key="p" className="num">{phone(q.user.phone)}</span>],
-    ["Email", q.user.email],
-    ["Last changed", <span key="c" className="num">{time(q.updatedAt)}</span>],
-    ["Answered", q.decidedAt && <span key="a" className="num">{time(q.decidedAt)}</span>],
-  ];
-  if (q.note) pairs.push(["Reason given", q.note]);
-  // No prefetch: opening a host's page is written to the audit log.
-  if (q.hostId) pairs.push(["Host", <PageLink key="h" page="hosts" href={`/hosts/${q.hostId}`}>Open the new host</PageLink>]);
-
   return (
     <div className={ui.page}>
-      <PageHeader title={q.host.name} description={`Sent ${time(q.createdAt)}`} />
+      <PageHeader title={q.host.name} back="/requests" description={`Sent ${time(q.createdAt)}`} />
 
-      <Container title="Request">
-        <Pairs pairs={pairs} />
-      </Container>
+      <Facts
+        facts={[
+          ["Status", <RequestBadge key="s" status={q.status} />],
+          ["Kind", HOST_KINDS[q.host.kind] ?? q.host.kind],
+          ["City", q.host.city],
+        ]}
+      />
 
-      <Container title="Host">
+      {!own && (q.status === "open" || q.status === "changes") && (
+        <Actions>
+          {q.status === "open" && (
+            <>
+              <Act label="Approve" action={approveRequest} hidden={{ id: q.id }} who="Staff see this; the requester doesn't" />
+              <Act label="Ask for changes" action={askChanges} hidden={{ id: q.id }} who={toldThem} />
+            </>
+          )}
+          <Act label="Decline" action={declineRequest} hidden={{ id: q.id }} who={toldThem} />
+        </Actions>
+      )}
+
+      <Container side title="Request">
         <Pairs
           pairs={[
-            ["Name", q.host.name],
-            ["Kind", HOST_KINDS[q.host.kind] ?? q.host.kind],
-            ["City", q.host.city],
-            ["About", q.host.about],
+            ...(q.note ? [["Reason given", q.note, true] as [string, ReactNode, boolean]] : []),
+            ["Sent by", people ? <Link href={`/users/${q.user.id}`} prefetch={false}>{name}</Link> : name],
+            ["Phone", q.user.phone && phone(q.user.phone)],
+            ["Email", q.user.email],
+            ["Last changed", time(q.updatedAt)],
+            ["Answered", q.decidedAt && time(q.decidedAt)],
+            // No prefetch: opening a host's page is written to the audit log.
+            ...(q.hostId ? [["Host", <PageLink key="h" page="hosts" href={`/hosts/${q.hostId}`}>Open the new host</PageLink>] as [string, ReactNode]] : []),
+            ["Id", <Copy key="i" value={q.id} />, true],
           ]}
         />
       </Container>
 
-      <Container title="First event">
+      <Container side title="Host">
+        <Pairs
+          pairs={[
+            ["Name", q.host.name],
+            ["About", q.host.about, true],
+          ]}
+        />
+      </Container>
+
+      <Container side title="First event">
         {e ? (
           <Pairs
             pairs={[
-              ["Title", e.title],
+              ["Title", q.eventId ? <PageLink key="t" page="events" href={`/events/${q.eventId}`}>{e.title}</PageLink> : e.title],
               ["Category", categories.find((c) => c.slug === e.category)?.label ?? e.category],
-              ["Starts", <span key="s" className="num">{time(e.startsAt)}</span>],
+              ["Starts", time(e.startsAt)],
               ["Venue", e.venue],
               ["Tickets", e.paid ? "Paid" : "Free"],
-              ["Expected size", e.expectedSize == null ? null : <span key="x" className="num">{e.expectedSize.toLocaleString("en-IN")}</span>],
+              ["Expected size", e.expectedSize?.toLocaleString("en-IN")],
             ]}
           />
         ) : (
@@ -86,20 +104,6 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
           </p>
         )}
       </Container>
-
-      {!own && (q.status === "open" || q.status === "changes") && (
-        <Container title="Actions">
-          <div className={ui.page}>
-            {q.status === "open" && (
-              <>
-                <Act label="Approve" action={approveRequest} hidden={{ id: q.id }} who="Staff see this; the requester doesn't" />
-                <Act label="Ask for changes" action={askChanges} hidden={{ id: q.id }} who={toldThem} />
-              </>
-            )}
-            <Act label="Decline" action={declineRequest} hidden={{ id: q.id }} who={toldThem} />
-          </div>
-        </Container>
-      )}
     </div>
   );
 }

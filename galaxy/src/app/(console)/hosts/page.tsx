@@ -83,7 +83,7 @@ async function List(props: Props) {
                     {h.name}
                   </Link>
                 </td>
-                <td>heyorbit.in/{h.slug}</td>
+                <td>heyorbit.in/h/{h.slug}</td>
                 <td>{h.city}</td>
                 <td>
                   <HostStatus status={h.status} />

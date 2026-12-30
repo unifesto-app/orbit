@@ -93,10 +93,10 @@ export async function liftHost(_: Done, f: FormData) {
 }
 // The parent by its current link; empty takes it out from under one.
 export async function setParent(_: Done, f: FormData) {
-  // "https://heyorbit.in/jam-circle/?utm=x", "heyorbit.in/jam-circle" and "jam-circle" are all jam-circle.
+  // "https://heyorbit.in/h/jam-circle/?utm=x", "heyorbit.in/jam-circle" and "jam-circle" are all jam-circle.
   const slug = text(f, "parent")
     .toLowerCase()
-    .replace(/^.*heyorbit\.in\//, "")
+    .replace(/^.*heyorbit\.in\/(h\/)?/, "")
     .split(/[?#]/)[0]!
     .replace(/^\/+|\/+$/g, "");
   let parentId: string | null = null;

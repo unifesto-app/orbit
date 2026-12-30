@@ -1,14 +1,15 @@
 import { categories, type ContentAdmin, isAsked, type StaffEvent, type StaffLineup, type StaffPerson } from "@orbit/contract";
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { galaxy, read } from "../../../../api";
-import { Alert, Container, PageHeader, Pairs, ui } from "../../../ui";
-import { Act } from "../../act";
+import { ticketsSold } from "../../../../sold";
+import { Address, Alert, Container, Facts, PageHeader, Pairs, Refused, ui } from "../../../ui";
+import { Act, Actions, Copy } from "../../act";
 import { PageLink } from "../../page-link";
 import { cancelEvent, removeQuestion, unpublishEvent } from "../../actions";
 import { time } from "../../requests/status";
-import { KindDetails } from "../details";
-import { Acts, FestItems, People } from "../lineup";
+import { EditKindDetails, KindDetails } from "../details";
+import { Acts, AddAct, AddFestItem, AddPerson, FestItems, People } from "../lineup";
 import { Promote } from "../promote";
 import { takes } from "../questions";
 import { EventBadge } from "../status";
@@ -44,7 +45,7 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
     galaxy<StaffLineup>("GET", `/galaxy/events/${encodeURIComponent(id)}/lineup`),
     galaxy<{ persons: StaffPerson[] }>("GET", `/galaxy/persons${q ? `?q=${encodeURIComponent(q)}` : ""}`), // 50 at most, by name
   ]);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="Event" back="/events">{r.error.message}</Refused>;
   const { event: e, host, tickets, bookings, questions = [] } = r.data;
   const promoted = content.ok ? content.data.content.promoted.some((p) => p.href === `/event/${e.slug}`) : null; // null: no Platform
   const place = e.place && `${e.place.venue}, ${e.place.address}, ${e.place.area}, ${e.place.city}`;
@@ -54,40 +55,50 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
 
   return (
     <div className={ui.page}>
-      <PageHeader title={e.title} description={`heyorbit.in/event/${e.slug}`} />
+      <PageHeader title={e.title} back="/events" sub={<Address kind="event" slug={e.slug} />} />
 
-      <Container title="Details">
+      <Facts
+        facts={[
+          ["Status", <EventBadge key="s" status={e.status} />],
+          ["Starts", e.startsAt && time(e.startsAt)],
+          ["Bookings", bookings.toLocaleString("en-IN")],
+          ["Tickets sold", ticketsSold(tickets)],
+        ]}
+      />
+
+      {(published || promoted) && (
+        <Actions>
+          {promoted !== null && <Promote slug={e.slug} on={promoted} />}
+          {published && bookings === 0 && <Act label="Unpublish" action={unpublishEvent} hidden={{ id: e.id }} who="The host's Admins get this" />}
+          {published && !ended && <Act label="Cancel event" action={cancelEvent} hidden={{ id: e.id }} who={toldThem} />}
+        </Actions>
+      )}
+
+      <Container side title="Details">
         <Pairs
           pairs={[
-            ["Status", <EventBadge key="s" status={e.status} />],
+            ...(e.cancelledAt
+              ? [["Cancelled", <><span className="num">{time(e.cancelledAt)}</span>: {e.cancelReason ?? ""}</>, true] as [string, ReactNode, boolean]]
+              : []),
             ["Host", <PageLink key="h" page="hosts" href={`/hosts/${host.id}`}>{host.name}</PageLink>],
             ["Category", categories.find((c) => c.slug === e.category)?.label ?? e.category],
-            ["Starts", e.startsAt && <span key="s" className="num">{time(e.startsAt)}</span>],
-            ["Ends", e.endsAt && <span key="e" className="num">{time(e.endsAt)}</span>],
-            ["Where", place ?? (e.online ? "Online" : null)],
             ["Visibility", e.visibility === "public" ? "Public" : "Link only"],
-            ["Bookings", <span key="b" className="num">{bookings.toLocaleString("en-IN")}</span>],
+            ["Ends", e.endsAt && time(e.endsAt)],
             ["Promoted", promoted === null ? null : promoted ? "Yes" : "No"],
-            ["Published", e.publishedAt && <span key="p" className="num">{time(e.publishedAt)}</span>],
-            [
-              "Cancelled",
-              e.cancelledAt && (
-                <>
-                  <span className="num">{time(e.cancelledAt)}</span>: {e.cancelReason ?? ""}
-                </>
-              ),
-            ],
-            ["Made", <span key="m" className="num">{time(e.createdAt)}</span>],
-            ["About", e.about],
+            ["Where", place ?? (e.online ? "Online" : null), true],
+            ["Published", e.publishedAt && time(e.publishedAt)],
+            ["Made", time(e.createdAt)],
+            ["About", e.about, true],
+            ["Id", <Copy key="i" value={e.id} />, true],
           ]}
         />
       </Container>
 
-      <Container title="Kind details">
+      <Container side title="Kind details" action={<EditKindDetails event={e} />}>
         <KindDetails event={e} />
       </Container>
 
-      <Container title="Tickets" count={tickets.length}>
+      <Container side title="Tickets" count={tickets.length}>
         {tickets.length === 0 ? (
           <p className={ui.secondary}>No ticket types.</p>
         ) : (
@@ -115,7 +126,7 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
       </Container>
 
       {questions.length > 0 && (
-        <Container title="Questions" count={questions.length}>
+        <Container side title="Questions" count={questions.length}>
           <table className={ui.table}>
             <thead>
               <tr>
@@ -151,31 +162,22 @@ async function Event({ params, searchParams }: Pick<PageProps<"/events/[id]">, "
         </Container>
       )}
 
-      <Container title="People" count={lineup.ok ? lineup.data.people.length : undefined}>
-        {lineup.ok ? (
-          <People eventId={e.id} lineup={lineup.data.people} persons={persons.ok ? persons.data.persons : []} q={q} />
-        ) : (
-          <Alert>{lineup.error.message}</Alert>
-        )}
+      <Container
+        side
+        title="People"
+        count={lineup.ok ? lineup.data.people.length : undefined}
+        action={lineup.ok && <AddPerson eventId={e.id} lineup={lineup.data.people} persons={persons.ok ? persons.data.persons : []} q={q} />}
+      >
+        {lineup.ok ? <People eventId={e.id} lineup={lineup.data.people} /> : <Alert>{lineup.error.message}</Alert>}
       </Container>
 
-      <Container title="Acts" count={lineup.ok ? lineup.data.acts.length : undefined}>
+      <Container side title="Acts" count={lineup.ok ? lineup.data.acts.length : undefined} action={lineup.ok && <AddAct eventId={e.id} acts={lineup.data.acts} />}>
         {lineup.ok ? <Acts eventId={e.id} acts={lineup.data.acts} /> : <Alert>{lineup.error.message}</Alert>}
       </Container>
 
       {e.category === "fests" && (
-        <Container title="Inside the fest" count={lineup.ok ? lineup.data.festItems.length : undefined}>
+        <Container side title="Inside the fest" count={lineup.ok ? lineup.data.festItems.length : undefined} action={lineup.ok && <AddFestItem eventId={e.id} />}>
           {lineup.ok ? <FestItems eventId={e.id} items={lineup.data.festItems} /> : <Alert>{lineup.error.message}</Alert>}
-        </Container>
-      )}
-
-      {(published || promoted) && (
-        <Container title="Actions">
-          <div className={ui.page}>
-            {promoted !== null && <Promote slug={e.slug} on={promoted} />}
-            {published && bookings === 0 && <Act label="Unpublish" action={unpublishEvent} hidden={{ id: e.id }} who="The host's Admins get this" />}
-            {published && !ended && <Act label="Cancel event" action={cancelEvent} hidden={{ id: e.id }} who={toldThem} />}
-          </div>
         </Container>
       )}
     </div>

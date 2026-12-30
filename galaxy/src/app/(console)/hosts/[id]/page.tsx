@@ -2,10 +2,11 @@ import { type GalaxyHostFile, HOST_AGREEMENT, HOST_KINDS } from "@orbit/contract
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { read } from "../../../../api";
-import { Alert, Badge, Container, day, PageHeader, Pairs, ui } from "../../../ui";
-import { Act } from "../../act";
+import { Address, Badge, Container, day, Facts, PageHeader, Pairs, Refused, ui } from "../../../ui";
+import { Act, Actions, Copy } from "../../act";
+import { PageLink } from "../../page-link";
 import { liftHost, setParent, suspendHost, unverifyHost, verifyHost } from "../../actions";
 import { HostStatus } from "../status";
 
@@ -27,34 +28,66 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
   const { id } = await params;
   await connection(); // opening it is written to the audit log: never for a prefetch
   const r = await read<HostFile>(`/galaxy/hosts/${encodeURIComponent(id)}`);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="Host" back="/hosts">{r.error.message}</Refused>;
   const h = r.data;
   const who = `${h.name}'s Admins see this`;
   const suspendedByStaff = h.status === "suspended" && h.suspendReason !== null;
 
   return (
     <div className={ui.page}>
-      <PageHeader title={h.name} description={`heyorbit.in/${h.slug}`} />
+      <PageHeader title={h.name} back="/hosts" sub={<Address kind="host" slug={h.slug} />} />
 
-      <Container title="Details">
+      <Facts
+        facts={[
+          ["Status", <HostStatus key="s" status={h.status} />],
+          ["Verified", h.verified ? <Badge tone="success">Since {day(h.verified.at)}</Badge> : "No"],
+          ["Kind", HOST_KINDS[h.kind as keyof typeof HOST_KINDS] ?? h.kind],
+          ["City", h.city],
+          ["Followers", h.followers.toLocaleString("en-IN")],
+        ]}
+      />
+
+      <Actions>
+        {h.verified ? (
+          <Act label="Remove verification" action={unverifyHost} hidden={{ id: h.id }} who={who} />
+        ) : (
+          // The name staff checked goes with it: a rename since then refuses it.
+          <Act label="Verify" action={verifyHost} hidden={{ id: h.id, name: h.name }} who={who} />
+        )}
+        {suspendedByStaff ? (
+          <Act label="Lift suspension" action={liftHost} hidden={{ id: h.id }} who={who} />
+        ) : (
+          <Act label="Suspend" action={suspendHost} hidden={{ id: h.id }} who={who} />
+        )}
+        <Act label="Set parent" action={setParent} hidden={{ id: h.id }} who={who}>
+          <label>
+            Parent’s link <span className={ui.secondary}>(empty takes it out from under one)</span>
+            <input className={ui.input} type="text" name="parent" defaultValue={h.parent?.slug ?? ""} placeholder="heyorbit.in/h/…" />
+          </label>
+        </Act>
+      </Actions>
+
+      <Container side title="Details">
         <Pairs
           pairs={[
-            ["Status", <HostStatus key="s" status={h.status} />],
-            ["Verified", h.verified ? <Badge tone="success">Since <span className="num">{day(h.verified.at)}</span></Badge> : "No"],
-            ["Kind", HOST_KINDS[h.kind as keyof typeof HOST_KINDS] ?? h.kind],
-            ["City", h.city],
-            ["Followers", <span key="f" className="num">{h.followers.toLocaleString("en-IN")}</span>],
+            ...(h.suspendReason ? [["Suspended for", h.suspendReason, true] as [string, string, boolean]] : []),
             ["Visibility", h.visibility === "public" ? "Public" : "Private"],
             ["Website", h.website],
             ["Parent", h.parent ? <Link href={`/hosts/${h.parent.id}`} prefetch={false}>{h.parent.name}</Link> : null],
-            ["Owner", [h.owner.name, h.owner.phone, h.owner.email].filter(Boolean).join(" · ")],
+            [
+              "Owner",
+              <Fragment key="o">
+                <PageLink page="users" href={`/users/${h.owner.id}`}>{h.owner.name ?? "No name yet"}</PageLink>
+                {[h.owner.phone, h.owner.email].filter(Boolean).map((x) => ` · ${x}`)}
+              </Fragment>,
+            ],
             ["Host agreement", h.agreement && <Agreement key="a" a={h.agreement} />],
-            ...(h.suspendReason ? [["Suspended for", h.suspendReason] as [string, string]] : []),
+            ["Id", <Copy key="i" value={h.id} />, true],
           ]}
         />
       </Container>
 
-      <Container title="Team" count={h.team.length}>
+      <Container side title="Team" count={h.team.length}>
         <table className={ui.table}>
           <thead>
             <tr>
@@ -65,7 +98,9 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
           <tbody>
             {h.team.map((m) => (
               <tr key={m.userId}>
-                <td>{m.name ?? "No name yet"}</td>
+                <td>
+                  <PageLink page="users" href={`/users/${m.userId}`}>{m.name ?? "No name yet"}</PageLink>
+                </td>
                 <td>
                   {m.role[0]!.toUpperCase() + m.role.slice(1)}
                   {m.owner && ", Owner"}
@@ -77,7 +112,7 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
       </Container>
 
       {h.clubs.length > 0 && (
-        <Container title="Clubs" count={h.clubs.length}>
+        <Container side title="Clubs" count={h.clubs.length}>
           <ul className={ui.list}>
             {h.clubs.map((c) => (
               <li key={c.id}>
@@ -90,28 +125,6 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
           </ul>
         </Container>
       )}
-
-      <Container title="Actions">
-        <div className={ui.page}>
-          {h.verified ? (
-            <Act label="Remove verification" action={unverifyHost} hidden={{ id: h.id }} who={who} />
-          ) : (
-            // The name staff checked goes with it: a rename since then refuses it.
-            <Act label="Verify" action={verifyHost} hidden={{ id: h.id, name: h.name }} who={who} />
-          )}
-          {suspendedByStaff ? (
-            <Act label="Lift suspension" action={liftHost} hidden={{ id: h.id }} who={who} />
-          ) : (
-            <Act label="Suspend" action={suspendHost} hidden={{ id: h.id }} who={who} />
-          )}
-          <Act label="Set parent" action={setParent} hidden={{ id: h.id }} who={who}>
-            <label>
-              Parent’s link <span className={ui.secondary}>(empty takes it out from under one)</span>
-              <input className={ui.input} type="text" name="parent" defaultValue={h.parent?.slug ?? ""} placeholder="heyorbit.in/…" />
-            </label>
-          </Act>
-        </div>
-      </Container>
     </div>
   );
 }
