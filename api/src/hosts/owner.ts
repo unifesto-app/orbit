@@ -62,17 +62,24 @@ const openOf = async (q: Db | Tx, hostId: string, now: number) =>
       .from(eventRequests)
       .where(and(ownerRow, eq(eventRequests.hostId, hostId), eq(eventRequests.status, "open"), or(isAsk, gt(eventRequests.createdAt, new Date(now - OFFER_DAYS * DAY)))))
   )[0] ?? null;
-// The latest change of owner to land on each of these hosts and still stand: with it undone, the one before is the latest
-// again, so Undo walks back one at a time.
+// The changes of owner that landed on each of these hosts and still stand, oldest first. Undoing one undoes those after it.
 const landedOn = async (q: Db | Tx, hostIds: string[]) => {
-  if (!hostIds.length) return new Map<string, Row>();
+  if (!hostIds.length) return new Map<string, Row[]>();
   const rows = await q
     .select()
     .from(eventRequests)
     .where(and(ownerRow, inArray(eventRequests.hostId, hostIds), eq(eventRequests.status, "approved"), isNull(eventRequests.undoneAt)))
     .orderBy(asc(eventRequests.decidedAt), asc(eventRequests.createdAt));
-  return new Map(rows.map((r) => [r.hostId!, r])); // the last of each stays
+  return Map.groupBy(rows, (r) => r.hostId!);
 };
+// What undoing `r` undoes: it and every change since. None when it hasn't landed or is undone already, when the last of them
+// isn't how the owner got the host, or when the host came back to `r`'s owner by itself.
+const undoes = (landed: Row[] | undefined, r: Row, ownerId: string) => {
+  const i = landed?.findIndex((x) => x.id === r.id) ?? -1;
+  return i < 0 || landed!.at(-1)!.toUserId !== ownerId || r.fromUserId === ownerId ? [] : landed!.slice(i);
+};
+// Everyone these changes name, once each.
+const named = (rows: Row[]) => [...new Set(rows.flatMap((r) => [r.fromUserId!, r.toUserId!]))];
 // Whether an account can be given a host: not a reviewer's, and here to run it.
 const cantOwn = (u: User | undefined, now: number) =>
   !u || u.deletedAt || u.deletionRequestedAt || isSuspended(u, now) ? ("unavailable" as const) : isReview(u) ? ("review" as const) : null;
@@ -111,7 +118,7 @@ export async function checkHeld(q: Db | Tx, h: Host, saved: Date, now: number): 
 }
 /** Till when this person can't be removed: 7 days from giving up the host, while whoever got it then still has it. */
 export async function seatHeld(q: Db | Tx, h: Host, userId: string, now: number) {
-  const r = (await landedOn(q, [h.id])).get(h.id);
+  const r = (await landedOn(q, [h.id])).get(h.id)?.at(-1);
   if (r?.fromUserId !== userId || r.toUserId !== h.ownerId) return null;
   const until = later(r.decidedAt!, LOCK_DAYS);
   return until.getTime() > now ? until : null;
@@ -167,7 +174,8 @@ export async function tellClosed(db: Db, notify: Notify, r: Row, by: string, at:
 // The host is `to`'s now. Both are locked, then the host. The old owner keeps their Admin seat; the tick, the fee plan, the
 // bank account, payouts and every other ask are the host's, and stay. Orbit's host agreement is signed by the owner, so a
 // copy still waiting on the old one is voided (as POST /galaxy/signatures/:id/void); a signed one is a legal record.
-async function land(tx: Tx, r: Row, x: { from: string; to: string; how: "handover" | "orbit" | "undo"; by: string; reason: string | null; at: Date }) {
+// `undone`: every request an undo undid.
+async function land(tx: Tx, r: Row, x: { from: string; to: string; how: "handover" | "orbit" | "undo"; by: string; reason: string | null; at: Date; undone?: string[] }) {
   const { at, by, reason } = x;
   await tx.update(hosts).set({ ownerId: x.to, ownerSince: at, updatedAt: at }).where(eq(hosts.id, r.hostId!));
   const voided = await tx
@@ -179,7 +187,7 @@ async function land(tx: Tx, r: Row, x: { from: string; to: string; how: "handove
     const [d] = await tx.select({ slug: documents.slug, version: documents.version }).from(documents).where(eq(documents.id, s.documentId));
     await tx.insert(auditLog).values({ actorId: by, action: "signatures.void", targetUser: x.from, targetHost: r.hostId, reason: "The host's owner changed", data: { id: s.id, ...d! }, at });
   }
-  await tx.insert(auditLog).values({ actorId: by, action: "hosts.owner", targetUser: x.to, targetHost: r.hostId, reason, data: { from: x.from, to: x.to, how: x.how, requestId: r.id }, at });
+  await tx.insert(auditLog).values({ actorId: by, action: "hosts.owner", targetUser: x.to, targetHost: r.hostId, reason, data: { from: x.from, to: x.to, how: x.how, requestId: r.id, ...(x.undone && { undone: x.undone }) }, at });
 }
 
 // The old owner, the new one and every other Admin.
@@ -222,12 +230,12 @@ export async function ownershipOf(q: Db | Tx, h: Host, u: User, since: Date, now
   const open = await openOf(q, h.id, now);
   const r = open && (open.why || open.userId === u.id || open.toUserId === u.id) ? open : null;
   const people = r ? await q.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [r.fromUserId!, r.toUserId!])) : [];
-  const named = (id: string | null) => people.find((p) => p.id === id) ?? null;
+  const person = (id: string | null) => people.find((p) => p.id === id) ?? null;
   const block = owner ? null : await askBlock(q, h, u, since, now);
   const team = owner && changeable(h) && !isReview(u) ? await q.select({ u: users }).from(teamRoles).innerJoin(users, eq(users.id, teamRoles.userId)).where(startedAdmin(h.id)).orderBy(users.name, users.id) : [];
   return {
     state: !r ? "none" : r.why ? "asked" : "offered",
-    from: named(r?.fromUserId ?? null), to: named(r?.toUserId ?? null), why: r?.why ?? null, at: iso(r?.createdAt),
+    from: person(r?.fromUserId ?? null), to: person(r?.toUserId ?? null), why: r?.why ?? null, at: iso(r?.createdAt),
     until: r && !r.why ? later(r.createdAt, OFFER_DAYS).toISOString() : null,
     decideFrom: r?.why ? later(r.createdAt, WAIT_DAYS).toISOString() : null,
     mine: r?.userId === u.id, forMe: !!r && !r.why && r.toUserId === u.id, canStop: !!r?.why && r.userId !== u.id,
@@ -296,7 +304,7 @@ export async function ownersForStaff(q: Db | Tx, rows: { r: Row; h: Host | null;
       id: r.id, kind: "owner", status: r.status as StaffOwnerRequest["status"], note: r.note, why: r.why, askedName: r.host.name, host: hostForStaff(h!, followers),
       user: senderOf(people.get(r.userId)!), to: senderOf(people.get(r.toUserId!)!), from: senderOf(from), owner: { id: owner.id, name: owner.name },
       decideFrom: r.why ? later(r.createdAt, WAIT_DAYS).toISOString() : null,
-      canUndo: landed.get(h!.id)?.id === r.id && h!.ownerId === r.toUserId && !cantOwn(from, now),
+      canUndo: undoes(landed.get(h!.id), r, h!.ownerId).length > 0 && !cantOwn(from, now),
       createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), decidedAt: iso(r.decidedAt), decidedBy: r.decidedBy, undoneAt: iso(r.undoneAt),
       ...(full ? { evidence: await evidenceOf(q, r, from, now) } : {}),
     });
@@ -304,10 +312,12 @@ export async function ownersForStaff(q: Db | Tx, rows: { r: Row; h: Host | null;
   return out;
 }
 
-/** Staff who can't answer it: whoever would get the host or had it, their other accounts included (isOwn), and anyone on the
- * host (onHost). The platform owner passes both, but still never gives themselves a host (approve and undo, below). */
-export const involved = async (q: Db | Tx, u: User, r: Row, now: number) =>
-  (await isOwn(q, u, r.toUserId)) || (await isOwn(q, u, r.fromUserId)) ? ("self" as const) : (await onHost(q, r.hostId!, u, now)) ? ("ownHost" as const) : null;
+/** Staff who can't answer these, all one host's: whoever would get the host or had it, their other accounts included (isOwn),
+ * and anyone on the host (onHost). The platform owner passes both, but still never gives themselves a host (approve and undo, below). */
+export const involved = async (q: Db | Tx, u: User, rows: Row[], now: number) => {
+  for (const id of named(rows)) if (await isOwn(q, u, id)) return "self" as const;
+  return (await onHost(q, rows[0]!.hostId!, u, now)) ? ("ownHost" as const) : null;
+};
 export const ownRequest = (c: Context) => fail(c, 403, "self", "Staff never answer a request about themselves. Ask another staff member with this access.");
 
 export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps) {
@@ -359,8 +369,8 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         const cant = cantOwn(to, now());
         if (cant) return cant;
         if (await openOf(tx, h.id, now())) return "open" as const;
-        // Not in the 7 days after a change: handed on again, whoever gave it up first would lose their seat's hold (seatHeld), and
-        // HQ would have two changes to undo.
+        // Not in the 7 days after a change: handed on again, whoever gave it up first would lose their seat's hold
+        // (seatHeld).
         const until = lockedUntil(h, now());
         if (until) return { until };
         // The person's, on any host, counted under their lock.
@@ -491,8 +501,9 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
   };
 
   // POST /galaxy/event-requests/:id/owner {reason}: approve an ask, from 7 days after it was sent. POST …/undo {reason}: the
-  // host's latest standing change goes back, while whoever got it then still has it, whatever the host's status. Both need
-  // Requests and Hosts. The platform owner answers any but one that would give them the host.
+  // host goes back to whoever had it before that change, which is undone with every one since, whatever became of the people in
+  // between and whatever the host's status. Both need Requests and Hosts. The platform owner answers any but one that would
+  // give them the host.
   for (const how of ["orbit", "undo"] as const)
     app.post(`/galaxy/event-requests/:id/${how === "orbit" ? "owner" : "undo"}`, auth, requirePage(db, now, "requests"), requirePage(db, now, "hosts"), async (c) => {
       const b = await parse(c, DecideRequest);
@@ -504,13 +515,19 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         // Its people and host never change once sent.
         const [sent] = isUuid(id) ? await tx.select().from(eventRequests).where(mine) : [];
         if (!sent) return "missing" as const;
-        const people = await lock(tx, [actor, sent.toUserId!, sent.fromUserId!]);
+        // An undo: every change it undoes, read before the locks to know whom to lock, and again under them.
+        const chain = async (ownerId: string) => (how === "orbit" ? [] : undoes((await landedOn(tx, [sent.hostId!])).get(sent.hostId!), sent, ownerId));
+        const [seen] = await tx.select({ ownerId: hosts.ownerId }).from(hosts).where(eq(hosts.id, sent.hostId!));
+        const back = await chain(seen!.ownerId);
+        const about = back.length ? back : [sent];
+        const people = await lock(tx, [actor, ...named(about)]);
         const h = (await lockHost(tx, sent.hostId!))!;
-        const [r] = await tx.select().from(eventRequests).where(mine).for("update");
-        if (!r) return "missing" as const;
+        const rows = await tx.select().from(eventRequests).where(inArray(eventRequests.id, about.map((x) => x.id))).orderBy(eventRequests.id).for("update");
+        const r = rows.find((x) => x.id === id);
+        if (!r) return "missing" as const; // its sender's account was deleted meanwhile
         const [to, from] = [people.find((p) => p.id === r.toUserId)!, people.find((p) => p.id === r.fromUserId)!];
         if ((how === "orbit" ? to : from).id === actor) return "self" as const;
-        const theirs = await involved(tx, c.var.user, r, now());
+        const theirs = await involved(tx, c.var.user, rows, now());
         if (theirs) return theirs;
         if (how === "orbit") {
           if (r.status !== "open" || h.ownerId !== from.id) return "notOpen" as const;
@@ -523,29 +540,31 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
           if (!(await adminSeat(tx, h.id, to.id))) return "notAdmin" as const;
           const [out] = await tx.update(eventRequests).set({ status: "approved", note: null, decidedBy: actor, decidedAt: at(), updatedAt: at() }).where(eq(eventRequests.id, r.id)).returning();
           await land(tx, r, { from: from.id, to: to.id, how, by: actor, reason: b.reason, at: at() });
-          return { r: out!, shut: null };
+          return { r: out!, shut: null, from: from.id, to: to.id };
         }
-        if ((await landedOn(tx, [h.id])).get(h.id)?.id !== r.id || h.ownerId !== to.id) return "moved" as const;
+        const still = await chain(h.ownerId);
+        if (!still.length || still.map((x) => x.id).join() !== back.map((x) => x.id).join()) return "moved" as const;
+        const loser = h.ownerId;
         const cant = cantOwn(from, now());
         if (cant) return cant;
         // Whatever is open was about the owner it's taken from: their offer to someone else, or an ask against them.
         const other = await openOf(tx, h.id, now());
         const shut = other && (await close(tx, other, actor, at(), true));
         const when = at(); // one moment for both rows: undoneLast compares them
-        const [out] = await tx.update(eventRequests).set({ undoneAt: when, updatedAt: when }).where(eq(eventRequests.id, r.id)).returning();
+        const undone = still.map((x) => x.id);
+        await tx.update(eventRequests).set({ undoneAt: when, updatedAt: when }).where(inArray(eventRequests.id, undone));
         await seatAgain(tx, h.id, from, actor);
-        await land(tx, r, { from: to.id, to: from.id, how, by: actor, reason: b.reason, at: when });
-        return { r: out!, shut };
+        await land(tx, r, { from: loser, to: from.id, how, by: actor, reason: b.reason, at: when, undone });
+        return { r: { ...r, undoneAt: when, updatedAt: when }, shut, from: loser, to: from.id };
       });
       if (done === "missing") return nothing(c);
       if (done === "self") return ownRequest(c);
       if (done === "ownHost") return ownHost(c);
       if (done === "notOpen") return fail(c, 409, "notOpen", "That request isn't waiting for this answer any more.");
-      if (done === "moved") return fail(c, 409, "ownerMoved", "This can't be undone any more: the host's owner has changed since, or it never went through.");
+      if (done === "moved") return fail(c, 409, "ownerMoved", "This can't be undone: it never went through, it's undone already, or the host's owner just changed. Open it again and check.");
       if (typeof done === "string") return refused[done](c);
       if (!done.r) return fail(c, 409, "tooSoon", `The owner has ${WAIT_DAYS} days to answer first.`, { until: done.opens.toISOString() });
-      const { r, shut } = done;
-      const [from, to] = how === "orbit" ? [r.fromUserId!, r.toUserId!] : [r.toUserId!, r.fromUserId!];
+      const { r, shut, from, to } = done;
       await tellChanged(db, notify, r, from, to, how, at());
       if (shut && shut.userId !== to) await tellClosed(db, notify, shut, actor, at(), "undone");
       await tell(notify, await holdersOf(db, ["requests", "hosts"], at()), "staffRiskyAction", { action: "hosts.owner", how, hostId: r.hostId, requestId: r.id, reason: b.reason, by: actor });

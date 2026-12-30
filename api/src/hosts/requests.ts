@@ -236,7 +236,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const id = c.req.param("id");
     const rows = isUuid(id) ? await rowsOf(and(eq(eventRequests.id, id), known)) : [];
     // What Orbit holds about a change of owner isn't for staff it's about, or on the host: they couldn't answer it.
-    const [r] = await toStaff(rows, rows[0]?.r.kind === "owner" && !(await involved(db, c.var.user, rows[0].r, now())));
+    const [r] = await toStaff(rows, rows[0]?.r.kind === "owner" && !(await involved(db, c.var.user, [rows[0].r], now())));
     return r ? c.json(r) : nothing(c);
   });
 
@@ -265,7 +265,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
             const [r] = await tx.select().from(eventRequests).where(eq(eventRequests.id, id)).for("update");
             if (!r || (r.kind === "owner" && !r.why)) return "missing" as const;
             if (r.userId === actor && !c.var.actor.owner) return "self" as const;
-            if (r.kind === "owner" && (await involved(tx, c.var.user, r, now())) === "self") return "party" as const;
+            if (r.kind === "owner" && (await involved(tx, c.var.user, [r], now())) === "self") return "party" as const;
             if (host && (await onHost(tx, host.id, c.var.user, now()))) return "ownHost" as const;
             if (!from.includes(r.status)) return "notOpen" as const;
             const set: Partial<typeof eventRequests.$inferInsert> = { decidedBy: actor, decidedAt: at(), updatedAt: at() };

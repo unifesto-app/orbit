@@ -485,14 +485,13 @@ test("an owner row never makes a host, and stays out of every other list; an off
   assert.equal((await as(c)("GET", "/me/event-request")).body, null);
 });
 
-test("undo: the latest change only, while it stands; the seat comes back, and what was open closes", async () => {
+test("undo: the latest change alone; the seat comes back, and what was open closes", async () => {
   const a = await join("Asha Owner"), b = await join(), c = await join(), d = await join(), st = await staff();
   const id = await hosted(a, [b, c, d]);
-  const first = await handed(a, id, b);
+  await handed(a, id, b);
   t.tick(1000);
   await settle(id);
   const second = await handed(b, id, c);
-  assert.deepEqual(code(await undo(st, first)), [409, "ownerMoved"]);
   // b left, and was invited again: that invite gives way to the seat.
   assert.equal((await as(b)("POST", `/hosts/${id}/leave`)).status, 204);
   await seat(id, b, { userId: null, acceptedAt: null, startedAt: null, addedAt: new Date(t.now()) });
@@ -530,7 +529,7 @@ test("undo walks back one change at a time; each keeps when; the owner's asker i
   await t.db.update(eventRequests).set({ decidedAt: ago(7) }).where(eq(eventRequests.id, first));
   t.tick(1000);
   const second = await handed(thief, id, friend);
-  assert.deepEqual([(await read(first)).canUndo, (await read(second)).canUndo, (await read(second)).undoneAt], [false, true, null]);
+  assert.deepEqual([(await read(first)).canUndo, (await read(second)).canUndo, (await read(second)).undoneAt], [true, true, null]);
   t.tick(1000);
   assert.equal((await ask(c, id)).status, 201);
   t.tick(1000);
@@ -954,6 +953,91 @@ test("an open change closes with the host archived, or with its sender or the on
   await fresh(b);
   const [gone, late] = await meet(four, () => as(b)("POST", "/me/deletion"), () => as(b)("POST", `/hosts/${four}/owner/accept`));
   assert.deepEqual([gone.status, late.status, await owner(four)], [200, 404, a.me.id]);
+});
+
+// O to T to T2, each settled. `st` can undo either.
+const passed = async (o: P, thief: P, friend: P, more: P[] = []) => {
+  const id = await hosted(o, [thief, friend, ...more]);
+  const first = await handed(o, id, thief);
+  await settle(id);
+  await t.db.update(eventRequests).set({ decidedAt: ago(7) }).where(eq(eventRequests.id, first));
+  t.tick(1000);
+  return { id, first, second: await handed(thief, id, friend) };
+};
+test("undoing an earlier change undoes every one since, whoever is in between: suspended, or deleted", async () => {
+  const st = await staff();
+  for (const gone of ["suspended", "deleted"] as const) {
+    const o = await join("Asha Owner"), thief = await join(), friend = await join(), c = await join();
+    const { id, first, second } = await passed(o, thief, friend, [c]);
+    if (gone === "suspended") await suspend(thief);
+    else {
+      await due(thief);
+      assert.equal(await run(), 1);
+    }
+    const page = async (r: string) => (await as(st)("GET", `/galaxy/event-requests/${r}`)).body;
+    assert.deepEqual([(await page(first)).canUndo, (await page(second)).canUndo], [true, false]);
+    assert.deepEqual(code(await undo(st, second)), [409, "unavailable"]); // to them, no
+    const [doc] = await t.db.insert(documents).values({ slug: "host-agreement", audience: "host", title: "Host agreement", body: "x", version: 9, publishedAt: ago(1), publishedBy: o.me.id, resign: true, createdBy: o.me.id, createdAt: ago(2) }).returning();
+    const [paper] = await t.db.insert(signatures).values({ documentId: doc!.id, userId: friend.me.id, hostId: id, body: "x", bodySha256: "x", requestedBy: o.me.id, requestedAt: ago(1) }).returning();
+    t.tick(1000);
+    const done = await undo(st, first);
+    assert.deepEqual([done.status, done.body.owner.id, done.body.canUndo, done.body.undoneAt], [200, o.me.id, false, new Date(t.now()).toISOString()], gone);
+    assert.deepEqual((await rowsOf(id)).map((r) => [r.id, r.undoneAt?.getTime()]), [first, second].map((r) => [r, t.now()]));
+    const logs = (await audits(id, "hosts.owner")).filter((x) => (x.data as any).how === "undo");
+    assert.deepEqual(logs.map((x) => x.data), [{ from: friend.me.id, to: o.me.id, how: "undo", requestId: first, undone: [first, second] }]);
+    assert.ok((await t.db.select().from(signatures).where(eq(signatures.id, paper!.id)))[0]!.voidedAt);
+    const heard = (u: P) => told(u, "ownerChange").filter((x) => x.data?.how === "undo").map((x) => x.data?.you);
+    assert.deepEqual([o, friend, c].map(heard), [["new"], ["old"], ["admin"]]);
+    assert.deepEqual([(await own(o, id)).lockedUntil, !!(await own(o, id)).handOverFrom, !!(await own(c, id)).lockedUntil], [null, true, true]);
+    const [s] = await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, id), eq(teamRoles.userId, friend.me.id)));
+    assert.equal((await as(o)("DELETE", `/hosts/${id}/team/${s!.id}`)).status, 204); // nothing holds their seat
+    for (const r of [first, second]) assert.deepEqual(code(await undo(st, r)), [409, "ownerMoved"]);
+    await t.db.delete(signatures).where(eq(signatures.documentId, doc!.id));
+    await t.db.delete(documents).where(eq(documents.id, doc!.id));
+  }
+});
+
+test("undo: not by staff on a device of anyone in between; nor to who has the host already", async () => {
+  const o = await join(), thief = await join(), friend = await join(), st = await staff(), twin = await staff();
+  const { id, first, second } = await passed(o, thief, friend);
+  const third = await (async () => { await settle(id); t.tick(1000); const x = await join(); await seat(id, x); return handed(friend, id, x); })();
+  for (const u of [friend, twin]) await t.db.update(sessions).set({ phoneHash: `phone-${friend.p}` }).where(eq(sessions.userId, u.me.id));
+  assert.deepEqual(code(await undo(twin, first)), [403, "self"]); // friend is named by the 2nd and 3rd only
+  assert.equal(await owner(id), (await last(id)).toUserId);
+  assert.equal((await undo(st, second)).status, 200);
+  assert.deepEqual([await owner(id), (await rowsOf(id)).filter((r) => r.undoneAt).map((r) => r.id)], [thief.me.id, [second, third]]);
+
+  // Handed back by themselves: the first change has nothing to give.
+  const two = await hosted(o, [thief]);
+  const there = await handed(o, two, thief);
+  await settle(two);
+  t.tick(1000);
+  const back = await handed(thief, two, o);
+  assert.equal((await as(st)("GET", `/galaxy/event-requests/${there}`)).body.canUndo, false);
+  assert.deepEqual(code(await undo(st, there)), [409, "ownerMoved"]);
+  assert.equal((await undo(st, back)).status, 200);
+});
+
+test("at once: an undo of an earlier change against a landing", async () => {
+  const o = await join(), thief = await join(), friend = await join(), x = await join(), st = await staff();
+  const offered = async () => {
+    const p = await passed(o, thief, friend, [x]);
+    await settle(p.id);
+    t.tick(1000);
+    assert.equal((await offer(friend, p.id, x)).status, 201);
+    await fresh(x);
+    return { ...p, take: () => as(x)("POST", `/hosts/${p.id}/owner/accept`) };
+  };
+  // Landed first: one more change than the undo read, and one more person than it locked. Tried again, it takes that too.
+  const a = await offered();
+  const [took, late] = await meet(a.id, a.take, () => undo(st, a.first));
+  assert.deepEqual([took.status, ...code(late), await owner(a.id)], [200, 409, "ownerMoved", x.me.id]);
+  assert.equal((await undo(st, a.first)).status, 200);
+  assert.deepEqual([await owner(a.id), (await rowsOf(a.id)).filter((r) => r.undoneAt).length], [o.me.id, 3]);
+  // Undone first: there's no offer left to take.
+  const b = await offered();
+  const [back, none] = await meet(b.id, () => undo(st, b.first), b.take);
+  assert.deepEqual([back.status, none.status, await owner(b.id)], [200, 404, o.me.id]);
 });
 
 const due = (u: P) => t.db.update(users).set({ deletionRequestedAt: ago(30), deletionDueAt: new Date(t.now() - 1000) }).where(eq(users.id, u.me.id));

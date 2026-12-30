@@ -89,14 +89,14 @@ stopped or declined the same person can't ask again for 30 days.
 ## Undoing a wrong change
 
 - **Undo** on the request's page in HQ, with a reason. It gives the host back to the previous owner at once, and puts their Admin
-  seat back if they left. Only the latest change can be undone; once it is, the one before it can be too, so HQ can walk back one at
-  a time. An open request on the host closes, with no 30-day wait for its sender. The same people answer, with the same refusals.
+  seat back if they left. Any change that landed can be undone: every later one is undone with it, so a host passed on
+  twice comes back in one go. Only the person getting it back must be able to own a host; it doesn't matter if anyone in between is
+  suspended or gone. An open request on the host closes, with no 30-day wait for its sender. The same people answer, with the same refusals, for everyone the undone changes name.
 - The previous owner is told how in the message about the change: "Not you? Tell Orbit." opens support.
 - After an undo, the seat protection is off: whoever wrongly became owner can be removed at once. The bank stays locked for 7
   days from the undo for every Admin but the owner, who may need to put their own account back.
 - For the first 7 days the bank account can't have changed and the previous owner can't have been removed, so nothing is lost
   if they speak up in that time. After that, Undo still works but money already paid out doesn't come back.
-- Each owner on the way back must be able to own a host. If a thief in the middle is suspended, HQ lifts that to undo past them.
 
 ## Messages
 

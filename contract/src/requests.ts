@@ -99,7 +99,7 @@ export type StaffOwnerRequest = {
   from: Sender; // its owner when it was sent
   owner: Named; // its owner now
   decideFrom: string | null; // when an ask may first be approved; null on a hand over
-  canUndo: boolean; // the host's latest change that isn't undone, its owner still `to`, and `from` can take it back
+  canUndo: boolean; // it landed and isn't undone, and `from` can take the host back; every change since is undone with it
   undoneAt: string | null; // an approved one staff undid
   createdAt: string;
   updatedAt: string;
