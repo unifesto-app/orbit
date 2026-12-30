@@ -53,7 +53,7 @@ export type DashboardStats = {
   // open reports, less those about the viewer or on a host they're on, as the Reports list leaves them out; refunds
   // (Money): refunds that failed; refundAsks (Money): buyers' refund asks that are Orbit's to answer now, as the Refunds
   // page lists them (not the host's still, answered, or on a ticket since cancelled); disputes
-  // (Disputes): payments a bank is questioning, still open with no evidence sent, as the Disputes list's toAnswer; payouts (Money): payouts asked for,
+  // (Disputes): payments a bank is questioning, waiting for evidence, as the Disputes list's toAnswer; payouts (Money): payouts asked for,
   // not yet paid or cancelled; payoutAccounts (Money): payout accounts (bank or UPI) still to check; tickets (any staff): PM tasks assigned to the viewer, not done, parked or dropped;
   // papers (Staff or Hosts): papers asked to be signed, not signed or voided, of the documents the viewer's access opens.
   waiting?: { requests?: number; verifyRequests?: number; support?: number; reports?: number; refunds?: number; refundAsks?: number; disputes?: number; payouts?: number; payoutAccounts?: number; tickets?: number; papers?: number };

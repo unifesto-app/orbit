@@ -23,6 +23,7 @@ const fakeFetch = (async (url: string | URL) => {
   rzState.calls.push(path);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   if (path === "/disputes") {
+    if (rzState.down.has("list")) return json({ error: { code: "SERVER_ERROR" } }, 500);
     const [from, to, count, skip] = ["from", "to", "count", "skip"].map((k) => Number(u.searchParams.get(k))) as [number, number, number, number];
     assert.equal(count, 100);
     const items = [...rzState.disputes.values()].filter((d) => d.created_at >= from && d.created_at <= to).slice(skip, skip + count);
@@ -156,7 +157,8 @@ test("an older read never lands on a newer one; more evidence wanted opens it ag
   assert.equal((await rowOf(d.id)).status, "under_review");
   await syncDispute(t.db, rz, d.id, t.now() + MIN);
   const r = await rowOf(d.id);
-  assert.deepEqual([r.status, r.submittedAt], ["open", null]);
+  assert.deepEqual([r.status, r.submittedAt!.getTime()], ["open", sec(0) * 1000]); // when it last went
+  assert.equal((await list()).disputes[0]!.state, "toAnswer");
 });
 
 test("an unknown status, an unknown payment and an empty event are all answered 200", async () => {
@@ -210,18 +212,22 @@ test("staff hear each step once: to answer, due within a day, asked again with a
   await poll();
   assert.deepEqual((await told(boss, d.id)).length, 2);
   assert.match((await told(boss, d.id))[1]!, /, or it’s lost\.$/);
-  // Evidence in: nothing to say. The bank wants more, by a new time: told again.
+  // Evidence in: nothing to say. The bank wants more, by the same time and then by a new one: told again each time.
   change(d, { status: "under_review", evidence: { submitted_at: sec(0) } });
   await poll();
   assert.equal((await told(boss, d.id)).length, 2);
-  change(d, { status: "open", evidence: { submitted_at: null }, respond_by: sec(5 * DAY) });
+  change(d, { status: "open", evidence: { submitted_at: null } });
+  await poll();
   await poll();
   assert.equal((await told(boss, d.id)).length, 3);
+  change(d, { respond_by: sec(5 * DAY) });
+  await poll();
+  assert.equal((await told(boss, d.id)).length, 4);
   t.tick(MIN);
   change(d, { status: "lost", amount_deducted: 61_594 });
   await poll();
   await poll();
-  assert.deepEqual((await told(boss, d.id)).slice(3), ["The dispute on a payment of ₹615.94 for Open Mic Night was lost."]);
+  assert.deepEqual((await told(boss, d.id)).slice(4), ["The dispute on a payment of ₹615.94 for Open Mic Night was lost."]);
 });
 
 test("one that can't be read is still told, and stops nobody else's", async () => {
@@ -253,6 +259,25 @@ test("the hourly list finds what no webhook told: the last 7 days, past the firs
   assert.equal((await rowOf(missed.id)).status, "open");
   assert.equal(await rowOf(old.id), undefined);
   assert.equal((await told(boss, missed.id)).length, 1);
+});
+
+test("one that ended days before we heard of it is listed, not announced; a list that fails stops nothing else", async () => {
+  const past = dispute("pay_past", { status: "lost", created_at: sec(-6 * DAY), resolved_at: sec(-5 * DAY) });
+  const open = dispute("pay_open");
+  listing();
+  await poll();
+  assert.deepEqual([(await rowOf(past.id)).status, await told(boss, past.id)], ["lost", []]);
+  change(open, { status: "lost" });
+  rzState.down.add("list");
+  await poll();
+  assert.deepEqual([(await rowOf(open.id)).status, (await told(boss, open.id)).length], ["lost", 2]);
+});
+
+test("two webhooks at once for a new dispute write it once", async () => {
+  const p = await sale();
+  const d = dispute(p.razorpayPaymentId!);
+  assert.deepEqual(await Promise.all([hook("created", d), hook("under_review", d), hook("created", d)]), [200, 200, 200]);
+  assert.equal((await t.db.select().from(disputes)).length, 1);
 });
 
 test("HQ: only holders of Disputes; to answer first by deadline; one is logged; the Dashboard counts them", async () => {

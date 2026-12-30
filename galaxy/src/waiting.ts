@@ -16,8 +16,9 @@ const KINDS: [keyof NonNullable<DashboardStats["waiting"]>, one: string, many: s
   ["papers", "paper out for signing", "papers out for signing", "/documents"],
 ];
 
-/** Whether a page of theirs has a queue at all (tickets are any staff's): with none waiting, that's worth saying. */
-export const hasQueue = (w: DashboardStats["waiting"] = {}) => Object.keys(w).some((k) => k !== "tickets");
+/** Whether a page of theirs has a queue at all (tickets are any staff's): with none waiting, that's worth saying.
+ * Not disputes either: they have no line here till their page is built (HQ23 D5), so nothing may say none wait. */
+export const hasQueue = (w: DashboardStats["waiting"] = {}) => Object.keys(w).some((k) => k !== "tickets" && k !== "disputes");
 
 /** One for each count that isn't zero; a count the API left out isn't this person's to see. */
 export const waitingOn = (w: DashboardStats["waiting"] = {}) =>

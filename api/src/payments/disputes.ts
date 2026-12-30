@@ -21,14 +21,17 @@ const DAY = 24 * HOUR;
 // Razorpay's statuses that end a dispute. Any other, one we don't know too, is open.
 const ENDED = ["won", "lost", "closed"];
 const OPEN = notInArray(disputes.status, ENDED);
-// Where each stands (DISPUTE_STATES): the list, its filter and the Dashboard's count all read this one.
+// Where each stands (DISPUTE_STATES): the list, its filter and the Dashboard's count all read this one. From the status
+// alone: when Razorpay says open it wants an answer, even after evidence went.
 const STATE = sql<DisputeState>`case when ${disputes.status} in ('won', 'lost', 'closed') then ${disputes.status}
-  when ${disputes.status} = 'under_review' or ${disputes.submittedAt} is not null then 'sent' else 'toAnswer' end`;
+  when ${disputes.status} = 'under_review' then 'sent' else 'toAnswer' end`;
 
 // The sale a dispute is on, held for the rest of the transaction, or null when it isn't one of ours. Lock order: the event
 // (slot money: its host), the payment, then the caller's dispute row. The first is the lock askPayout and settlePayout
 // take, so a payout sees what's written here or finishes first. A payment has its Razorpay id only once settled, and
 // nothing holding a settled payment waits for its event or host, so this can't deadlock with settle.
+// ponytail: three at once can (this, a refund or paid-twice telling its buyer, and that buyer acting on the event): 40P01, and
+// each is tried again, as answer() in refund-requests.ts has it.
 // A payment made twice on one order isn't the sale (its money goes back on its own), so a dispute on it is null too.
 async function lockSale(tx: Tx, razorpayPaymentId: string) {
   const [p] = await tx.select({ id: payments.id, eventId: payments.eventId, hostId: payments.hostId }).from(payments).where(eq(payments.razorpayPaymentId, razorpayPaymentId));
@@ -74,7 +77,7 @@ export async function syncDispute(db: Db, rz: Razorpay, id: string, now: number)
       .set({
         ...askOf(d), paymentId, status: d.status, deductedPaise: d.amount_deducted ?? 0, fee: d.fee ?? null,
         parentId: d.lifecycle?.map((x) => x.change?.new?.parent_id).findLast((x) => !!x) ?? null,
-        submittedAt: when(d.evidence?.submitted_at), closedAt: ENDED.includes(d.status) ? (when(d.resolved_at) ?? at) : null, syncedAt: at,
+        submittedAt: when(d.evidence?.submitted_at) ?? r.submittedAt, closedAt: ENDED.includes(d.status) ? (when(d.resolved_at) ?? at) : null, syncedAt: at,
       })
       .where(eq(disputes.id, id));
   });
@@ -92,13 +95,13 @@ type Joined = Awaited<ReturnType<typeof joined>>[number];
 
 // Tells the holders of Disputes where this one stands: to answer (with its deadline), due within a day, won or lost. Said
 // from the row on every pass, and once each by its key, so a pass that died before telling is made up by the next. The
-// deadline is in the key: a new one, when the bank wants more, is told again.
+// deadline and when evidence last went are in the key, so when the bank wants more it's told again.
 async function tellDispute(db: Db, notify: Notify, { d, state, hostName, eventTitle }: Joined, now: number) {
   const by = d.respondBy?.getTime();
   const step = state === "won" || state === "lost" ? state : state !== "toAnswer" || (by && by <= now) ? null : by && by - now <= DAY ? "dueSoon" : "opened";
   if (!step) return;
   const data = { step, title: eventTitle ?? hostName, amountPaise: d.amountPaise, respondBy: d.respondBy?.toISOString() ?? null };
-  await tellQueue(db, notify, ["disputes"], "staffDispute", data, `dispute:${d.id}:${step}${state === "toAnswer" ? `:${by ?? ""}` : ""}`, new Date(now));
+  await tellQueue(db, notify, ["disputes"], "staffDispute", data, `dispute:${d.id}:${step}${state === "toAnswer" ? `:${by ?? ""}:${d.submittedAt?.getTime() ?? ""}` : ""}`, new Date(now));
 }
 
 /** pollPayments' part, every 15 minutes: once an hour the last 7 days are listed, for one whose webhook was lost; every
@@ -118,7 +121,8 @@ export async function pollDisputes({ db, rz, notify, now }: { db: Db; rz: Razorp
     }
   try {
     for (const { id } of await db.select({ id: disputes.id }).from(disputes).where(OPEN)) await syncDispute(db, rz, id, now).catch(log(id));
-    for (const r of await joined(db).where(or(OPEN, gte(disputes.syncedAt, new Date(now - DAY))))) await tellDispute(db, notify, r, now);
+    // Ended in the last day: not one that ended long before we first heard of it.
+    for (const r of await joined(db).where(or(OPEN, gte(disputes.closedAt, new Date(now - DAY))))) await tellDispute(db, notify, r, now);
   } catch (e) {
     log("pass")(e as Error);
   }

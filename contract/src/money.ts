@@ -190,8 +190,8 @@ export type RefundQueue = { open: RefundRow[]; failed: RefundRow[] };
 
 // ---------- Disputed payments (HQ23): a buyer's bank questions a payment, and Orbit answers it by Razorpay's deadline ----------
 
-// Where a dispute stands for staff, worked out from Razorpay's status: toAnswer (open, no evidence sent), sent (the bank has
-// it), or how it ended. A status we don't know counts as open.
+// Where a dispute stands for staff, worked out from Razorpay's status: toAnswer (open: evidence is wanted, or more of it), sent
+// (the bank has it), or how it ended. A status we don't know counts as open.
 export const DISPUTE_STATES = ["toAnswer", "sent", "won", "lost", "closed"] as const;
 export type DisputeState = (typeof DISPUTE_STATES)[number];
 // `id`: Razorpay's. `phase` and `status`: Razorpay's own words, any text. `respondBy`: after it, the dispute is lost.

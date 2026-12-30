@@ -1507,8 +1507,8 @@ export const refunds = pgTable(
 
 // Payments a buyer's bank is questioning (HQ23, payments/disputes.ts), by Razorpay's dispute id; a later round is a dispute of
 // its own. `paymentId` null: not a sale of ours, or not settled yet. `phase` and `status` are Razorpay's words with no check,
-// so a new one is kept; any status but won, lost and closed is open. `submittedAt`: when evidence went, null again if the
-// bank wants more. `submittedBy`, `acceptedBy`: staff. `orbitBears`: Orbit takes the loss, not the host. `syncedAt`: when
+// so a new one is kept; any status but won, lost and closed is open. `submittedAt`: when evidence last
+// went, kept if the bank then wants more. `submittedBy`, `acceptedBy`: staff. `orbitBears`: Orbit takes the loss, not the host. `syncedAt`: when
 // Razorpay was last read for it, null until the first time.
 export const disputes = pgTable(
   "disputes",
