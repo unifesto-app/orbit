@@ -58,7 +58,7 @@ export function OwnerAsk({ q, viewer }: { q: StaffOwnerRequest; viewer: Me | nul
             ))}
           {acts.includes("decline") && <Act label="Decline" action={declineRequest} hidden={{ id: q.id }} who={`${named(to)} sees this`} />}
           {acts.includes("undo") && (
-            <Act label="Undo" confirm={`Give it back to ${named(from)}`} action={undoOwner} hidden={{ id: q.id }} who={staffOnly}>
+            <Act label="Undo" confirm={`Give it back to ${named(from)}`} action={undoOwner} hidden={{ id: q.id }} who="Both of them read this">
               {/* It went on to someone else since, and every later change goes with this one. */}
               {owner.id !== to.id && <p>{named(owner)} has it now. Every change of owner since this one is undone too.</p>}
             </Act>
@@ -75,7 +75,7 @@ export function OwnerAsk({ q, viewer }: { q: StaffOwnerRequest; viewer: Me | nul
       <Container side title={owner.id === from.id ? "Owner now" : "Owner before"}>
         <Held
           items={[
-            [<Person key="p" u={from} />, "Name"],
+            [<Person key="p" u={from} />, e?.ownerSince ? <>Since <Num>{day(e.ownerSince)}</Num></> : "Name"],
             e?.ownerSuspended && ["Suspended", "Account"],
             e && [e.ownerLastActiveAt ? day(e.ownerLastActiveAt) : "Not known", "Last used Orbit"],
             e && !!q.why && told(q, e.ownerTold),

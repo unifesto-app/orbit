@@ -165,7 +165,7 @@ test('the ask’s page: Asked as only after a rename, what’s missing, and Orbi
 const person = (id: string, name: string | null) => ({ id, name, phone: '+91•••••7781', email: null });
 const [isha, kabir] = [person('u-isha', 'Isha Menon'), person('u-kabir', 'Kabir Nair')];
 const evidence: OwnerEvidence = {
-  ownerLastActiveAt: '2026-10-12T05:00:00.000Z', ownerSuspended: false, ownerTold: [{ channel: 'email', status: 'delivered' }], adminSince: '2026-08-09T05:00:00.000Z', addedBy: { id: kabir.id, name: kabir.name },
+  ownerSince: '2026-08-04T05:00:00.000Z', ownerLastActiveAt: '2026-10-12T05:00:00.000Z', ownerSuspended: false, ownerTold: [{ channel: 'email', status: 'delivered' }], adminSince: '2026-08-09T05:00:00.000Z', addedBy: { id: kabir.id, name: kabir.name },
   bankChangedAt: '2026-08-09T05:00:00.000Z', payouts: { count: 1, amountPaise: 840_000 }, otherAdmins: [{ id: 'u-dev', name: 'Dev Rao' }], adminsGone: [], earlierAsks: 0,
 };
 const change = (over: Partial<StaffOwnerRequest> = {}): StaffOwnerRequest => ({
@@ -202,6 +202,7 @@ test('its bar: Approve says from when, and works once that has passed; Undo name
   assert.match(undoSheet(landed({ owner: { id: 'u-dev', name: 'Dev Rao' } }), 'undo')!.line!, /^Dev Rao has it now/);
   assert.equal(undoSheet(change(), 'owner'), null);
   assert.equal(reasonHint(change(), 'decline'), 'Reason · Isha Menon sees this');
+  assert.equal(reasonHint(change(), 'undo'), 'Reason · both of them read this');
 });
 
 test('its list: four chips, each row says who to whom and where it stands, none from an older API', () => {

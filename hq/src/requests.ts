@@ -108,7 +108,7 @@ export const DECISION: Record<Decision, { button: string; title: string; placeho
 };
 /** Who reads the reason: a declined verify ask's goes to all the host's Admins, a change of owner's to whoever asked. */
 export const reasonHint = (q: StaffRequest, d: Decision) =>
-  d === 'decline' && q.kind === 'verify' ? 'Reason · the host’s Admins see this' : d === 'decline' && q.kind === 'owner' ? `Reason · ${named(q.to)} sees this` : DECISION[d].placeholder;
+  d === 'undo' ? 'Reason · both of them read this' : d === 'decline' && q.kind === 'verify' ? 'Reason · the host’s Admins see this' : d === 'decline' && q.kind === 'owner' ? `Reason · ${named(q.to)} sees this` : DECISION[d].placeholder;
 /** The bar's button: an ask to be owner can't be approved before its day, and the button says which. */
 export function barButton(q: StaffRequest, d: Decision, now = Date.now()): { label: string; off: boolean } {
   const from = d === 'owner' && q.kind === 'owner' ? opensFrom(q, now) : null;
@@ -269,7 +269,7 @@ export function ownerFile(q: StaffOwnerRequest, can: { people: boolean; hosts: b
 
   const told = e && q.why ? toldOwner(e.ownerTold) : null;
   const fromLines: L[] = [
-    { label: named(from), ...(e?.ownerSuspended && { value: 'Suspended' }), ...user(from) },
+    { label: named(from), ...(e?.ownerSuspended ? { value: 'Suspended' } : e?.ownerSince && { value: `Since ${on(e.ownerSince)}` }), ...user(from) },
     ...(e ? [{ label: 'Last used Orbit', value: e.ownerLastActiveAt ? dayLabel(e.ownerLastActiveAt, now) : 'Not known' }] : []),
     ...(told ? [{ label: `${told.went ? 'Told' : 'Our message'} ${on(q.createdAt)}`, value: told.words }] : []),
   ];
