@@ -203,6 +203,10 @@
   backdrop-filter: none;
 }
 
+.off.off:disabled::before {
+  display: none; /* no glass ring on an off time */
+}
+
 .says {
   font: var(--orbit-weight-inverter) 20px / 1.35 var(--display);
 }

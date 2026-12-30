@@ -51,3 +51,10 @@ export function lens(w: number, h: number, r: number, sq = false): { rgba: Uint8
   }
   return { rgba, scale: 2 * depth };
 }
+
+// A glass's corner in whole pixels, from its computed border-top-left-radius: 999px for a pill and 50% for a circle,
+// both held to half the shorter side, as the browser draws them.
+export function corner(radius: string, w: number, h: number): number {
+  const r = radius.endsWith("%") ? (parseFloat(radius) / 100) * Math.min(w, h) : parseFloat(radius) || 0;
+  return Math.round(Math.min(r, w / 2, h / 2));
+}

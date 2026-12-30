@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { crc32 } from "node:zlib";
-import { lens } from "./app/lens.ts";
+import { corner, lens } from "./app/lens.ts";
 
 const at = (map: Uint8ClampedArray, w: number, i: number, j: number) => [map[(j * w + i) * 4], map[(j * w + i) * 4 + 1]];
 
@@ -35,4 +35,12 @@ test("the same maps as the approved generator", () => {
     const { rgba } = lens(w, h, r, sq);
     assert.equal(crc32(rgba.filter((_, k) => k % 4 < 2)), want, `${w}x${h} r${r}${sq ? " squircle" : ""}`);
   }
+});
+
+test("a pill's, a circle's and a card's corner, as the browser draws them", () => {
+  assert.equal(corner("999px", 120, 44), 22); // a pill: half its height
+  assert.equal(corner("50%", 44, 44), 22); // a circle
+  assert.equal(corner("22px", 64, 76), 22); // a squircle tile
+  assert.equal(corner("22px", 30, 30), 15); // held to half the shorter side
+  assert.equal(corner("0px", 80, 40), 0); // square: no lens
 });

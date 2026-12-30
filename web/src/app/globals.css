@@ -100,6 +100,9 @@ html:not([data-young]) [data-under21] {
 .lq,
 .button {
   position: relative;
+  /* Transparent, so the ring below draws the edge; a page's border-color (a picked or off state) still shows, and
+     forced colours draw it. */
+  border: 1px solid transparent;
   background-color: var(--orbit-glass-tint-clear);
   box-shadow: var(--orbit-glass-rim-glow);
   /* -webkit- first, in every glass rule: the other order loses backdrop-filter in the CSS build, so no blur in Chrome (glass.test.ts). */
@@ -114,7 +117,7 @@ html:not([data-young]) [data-under21] {
 .button::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -1px; /* over the border, on the outer edge */
   padding: 1px;
   border-radius: inherit;
   corner-shape: inherit;
@@ -170,7 +173,6 @@ html:not([data-young]) [data-under21] {
   justify-content: center;
   min-height: 44px;
   padding: 0 20px;
-  border: 0;
   border-radius: var(--orbit-radius-pill);
   text-decoration: none; /* a link drawn as a button */
   font-family: var(--display);

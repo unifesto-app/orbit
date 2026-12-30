@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { lens } from "./lens.ts";
+import { corner, lens } from "./lens.ts";
 
 const GLASS = ".lq, .button";
 const SVG = "http://www.w3.org/2000/svg";
@@ -19,14 +19,14 @@ export function Lenses() {
     svg.style.cssText = "position: absolute; width: 0; height: 0";
     const defs = svg.appendChild(document.createElementNS(SVG, "defs"));
     document.body.append(svg);
-    // ponytail: filters are kept once made; a page has a handful of glass sizes.
+    // ponytail: filters are kept once made. A page has a handful of glass sizes; dragging a window wider adds one per
+    // width of any fluid glass. Drop unused ones if that ever shows up in memory.
     const made = new Set<string>();
 
     const fit = (el: HTMLElement, w: number, h: number) => {
       if (!w || !h) return; // hidden
       const style = getComputedStyle(el);
-      const corner = style.borderTopLeftRadius; // 999px for a pill, 50% for a circle
-      const r = Math.round(Math.min(corner.endsWith("%") ? (parseFloat(corner) / 100) * Math.min(w, h) : parseFloat(corner), w / 2, h / 2));
+      const r = corner(style.borderTopLeftRadius, w, h);
       if (!r) return; // square corners: nothing to bend
       const sq = /squircle|superellipse\(2\)/.test(style.getPropertyValue("corner-top-left-shape"));
       const id = `lens-${w}-${h}-${r}${sq ? "-sq" : ""}`;
