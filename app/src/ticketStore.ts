@@ -37,6 +37,7 @@ export function ticketStore<T extends { id: string }, L>(o: {
   const NONE: Booked<L> = { owner: '', data: null, error: null, fresh: false };
   const key = (id: string) => `${o.prefix}${id}`;
   const changed = new Map<string, T>(); // this launch's, this account's
+  const seen = new Map<string, T>(); // as its own page last read it, until a list asked for after that
   let epoch = 0; // bumped by a booking or cancel here: a list read that started before it is dropped, never kept
 
   // At launch, the ones kept on this phone for the account signed in, until the API answers.
@@ -74,12 +75,14 @@ export function ticketStore<T extends { id: string }, L>(o: {
     const who = o.who();
     if (!who) return;
     const at = epoch;
+    const before = [...seen];
     const r = await o.read();
     if (o.who() !== who) return; // signed out, or someone else in: not theirs
     if (at !== epoch) return; // a booking or cancel landed meanwhile: this answer may not have it
     const had = state.owner === who ? state : NONE;
     state = r.ok ? { owner: who, data: r.data, error: null, fresh: true } : { owner: who, data: had.data, error: r.error, fresh: had.fresh };
     if (r.ok) {
+      for (const [id, t] of before) if (seen.get(id) === t) seen.delete(id);
       const list = o.toCome(r.data);
       list.forEach(keep);
       forget(list.map((t) => key(t.id)));
@@ -90,7 +93,14 @@ export function ticketStore<T extends { id: string }, L>(o: {
     NONE,
     now: () => state,
     load,
-    keep,
+    // One as its page just read it: kept, and told to whoever draws from outside the page (src/widgets/host.tsx).
+    keep(t: T) {
+      if (!o.who()) return;
+      keep(t);
+      seen.set(t.id, t);
+      o.emit();
+    },
+    seen: (id: string) => seen.get(id),
     kept(id: string): T | null {
       const owner = o.who();
       if (!owner) return null;
@@ -119,6 +129,7 @@ export function ticketStore<T extends { id: string }, L>(o: {
     reset() {
       state = NONE;
       changed.clear();
+      seen.clear();
       forget();
     },
   };

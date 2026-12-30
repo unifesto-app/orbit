@@ -69,7 +69,7 @@ let token: string | null = null; // this install's APNs or FCM token
 let sent: Sent = null;
 // ponytail: __DEV__ picks the APNs environment. A TestFlight or store build is a release build on production APNs,
 // which is right; a dev-client build is on sandbox. An ad-hoc debug build signed for production would be wrong.
-const ENV = __DEV__ ? 'sandbox' : 'production';
+export const ENV = __DEV__ ? 'sandbox' : 'production';
 function sendToken() {
   const who = signInNow();
   if (!needsSend(sent, who, token) || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return;

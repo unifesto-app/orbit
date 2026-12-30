@@ -29,6 +29,8 @@ import { api, keepSlot, needsAccount, real, slotsChanged, usePayWith, useSession
 import { ASK_EVERY, confirmed, holdLapsed, holdMsLeft, holdSheet, NO_HOLD, openOrders, PAY_OPEN, PAYS, payForHold, payWord, slotDays, slotMessage, slotsApi, startsFor } from '../../slots';
 import { useLoad } from '../../load';
 import { around, color, figures, font, radius, space } from '../../theme';
+import { holdIs } from '../../widgets/host';
+import type { Hold } from '../../widgets/plan';
 
 const NOT_YET = 'Paying in the app is coming soon, so it can’t be held yet. Free slots book now.';
 
@@ -118,6 +120,13 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
       if (at >= ticking + HOLD_MS) clearInterval(t);
     }, 1000);
     return () => clearInterval(t);
+  }, [ticking]);
+  // The lock screen's countdown for as long as this one runs, for a hold that's to be paid: they may be in their UPI app.
+  const toPay = useRef<Hold | null>(null);
+  useEffect(() => {
+    if (ticking === null) return;
+    holdIs(toPay.current);
+    return () => holdIs(null);
   }, [ticking]);
   // Money may have gone: the order's status every few seconds until it settles (booked, or refunded and said).
   useEffect(() => {
@@ -239,7 +248,9 @@ function LiveSlots({ id, name }: { id: string; name?: string }) {
         if (r.error.error === 'full' || r.error.error === 'badTime') page.reload();
         return say(slotMessage(r.error));
       }
-      step({ t: 'held', hold: r.data, at: Date.now() });
+      const at = Date.now();
+      toPay.current = priced ? { title: name ?? 'Your slot', what: slotWhat(kind, unit, r.data.count), start: Date.parse(r.data.start), end: Date.parse(r.data.end), until: at + HOLD_MS } : null;
+      step({ t: 'held', hold: r.data, at });
       setClock(Date.now());
     });
   const confirm = () =>

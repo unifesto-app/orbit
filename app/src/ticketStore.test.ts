@@ -57,6 +57,20 @@ test('a read from before a change here is dropped, and one that’s over is neve
   assert.deepEqual([store.now().data, store.now().fresh], [[], true]);
 });
 
+test('one its page read is told at once, over the list, until a list asked for after it', async () => {
+  const { out, on, store } = make({ 'x.a': pack('me', { id: 'a', n: 1 }) });
+  const slow = store.load();
+  store.keep({ id: 'a', n: 2 });
+  assert.deepEqual([on.emits, store.seen('a')], [1, { id: 'a', n: 2 }]);
+  out[0]!(ok([{ id: 'a', n: 1 }])); // asked for before the page's
+  await slow;
+  assert.deepEqual(store.seen('a'), { id: 'a', n: 2 });
+  const l = store.load();
+  out[1]!(ok([{ id: 'a', n: 3 }]));
+  await l;
+  assert.equal(store.seen('a'), undefined);
+});
+
 test('signed out: nothing stays, and an answer still on its way isn’t the next account’s', async () => {
   const { m, out, on, store } = make({ 'x.a': pack('me', { id: 'a' }) });
   const l = store.load();

@@ -4,9 +4,12 @@
 import { unwrapDevLaunchURL } from 'expo-linking';
 
 import { welcomeNow } from '../welcomed';
+import { heldOpen } from '../widgets/plan';
 
 export function redirectSystemPath({ path, initial }: { path: string; initial: boolean }) {
   try {
+    const held = heldOpen(path, initial); // the Live Activity of a slot being paid for
+    if (held !== undefined) return held;
     return initial && welcomeNow(unwrapDevLaunchURL(path)) ? '/welcome' : path;
   } catch {
     return path; // the app opens whatever happens here
