@@ -189,6 +189,33 @@
   gap: 4px;
 }
 
+/* Sign-in's code form, in this page's shapes: a round field and glass pills. */
+.code form input[name="code"] {
+  height: 48px;
+  padding: 0 20px;
+  border-radius: 24px;
+  border: 1px solid var(--orbit-glass-border);
+  background: var(--orbit-fill);
+  outline: none;
+  box-shadow: none;
+}
+
+.code form input[name="code"]:focus {
+  border-color: var(--orbit-accent);
+}
+
+.code form button:not([type="button"]) {
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  border: 1px solid var(--orbit-glass-border);
+  background:
+    linear-gradient(180deg, rgb(var(--orbit-stone-rgb) / 0.1), rgb(var(--orbit-stone-rgb) / 0) 50%),
+    rgb(var(--orbit-charcoal-rgb) / 0.6);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--orbit-text);
+}
+
 .notice button[aria-disabled="true"],
 .panel button[aria-disabled="true"] {
   opacity: 0.64;
