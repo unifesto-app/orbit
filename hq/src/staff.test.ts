@@ -6,6 +6,7 @@ import type { Staff, StaffGrant, StaffInvite, StaffRole } from '@orbit/contract'
 import {
   afterConfirm,
   afterEnd,
+  afterGrant,
   afterInvite,
   afterWithdraw,
   canConfirm,
@@ -75,14 +76,13 @@ test('Confirm: a second holder of Staff, never the one who added it nor its pers
   assert.equal(canConfirm(holder, ME, grant({ status: 'startsLater', startsAt: '2027-01-01T00:00:00Z' })), false); // not waiting
   assert.equal(canConfirm(holder, ME, grant({ status: 'active', startsAt: '2026-01-01T00:00:00Z' })), false);
   assert.equal(canConfirm(staff(['users']), ME, grant()), false); // no Staff
-  // Cancel or Take away: anyone with Staff but its person (endRule).
+  // Cancel or Change roles: anyone with Staff but its person (endRule).
   assert.equal(canEnd(holder, ME, grant({ addedBy: ME })), true);
   assert.equal(canEnd(holder, ME, grant({ userId: ME })), false);
   const they = 'Reason · they and everyone with Staff see this';
-  assert.deepEqual(grantActs(holder, ME, grant({ addedBy: ME })), { confirm: false, end: 'Cancel access', told: they });
-  assert.deepEqual(grantActs(holder, ME, grant({ status: 'active', startsAt: '2026-01-01T00:00:00Z' })), { confirm: false, end: 'Take away', told: they });
-  assert.deepEqual(grantActs(holder, ME, grant({ userId: ME })), { confirm: false, end: null, told: they });
-  assert.deepEqual(grantActs(holder, ME, grant()), { confirm: true, end: 'Cancel access', told: 'Reason · everyone with Staff sees this; they do too if you cancel' });
+  assert.deepEqual(grantActs(holder, ME, grant({ addedBy: ME })), { confirm: false, end: true, told: they });
+  assert.deepEqual(grantActs(holder, ME, grant({ userId: ME })), { confirm: false, end: false, told: they });
+  assert.deepEqual(grantActs(holder, ME, grant()), { confirm: true, end: true, told: 'Reason · everyone with Staff sees this; they do too if you cancel' });
   // The owner confirms another holder's add, as anyone with Staff who neither added it nor is its person.
   assert.deepEqual(grantActs(staff([], true), ME, grant({ addedBy: 'u2' })), grantActs(holder, ME, grant()));
   assert.equal(roleTold(false), 'Everyone with Staff sees this');
@@ -96,30 +96,42 @@ test('Withdraw: an open invite, not the one to you (withdrawRule)', () => {
   for (const state of ['waiting', 'active', 'ended', 'withdrawn', 'declined', 'lapsed', 'deleted'] as const) assert.equal(canWithdraw(holder, ME, invite({ state })), false, state);
 });
 
-test('People: waiting first with Confirm where it’s yours to give, then each role’s people in the roles’ order', () => {
+test('People: the roles waiting, with Confirm where it’s yours to give; then each person once with all their roles', () => {
   const grants = [
-    grant(),
+    grant({ role: { id: 'r2', name: 'Money', permissions: ['payments'] } }),
     grant({ id: 'g2', userId: 'u3', name: null, addedBy: ME }),
     grant({ id: 'g3', userId: 'u2', name: 'Karthik M.', status: 'active', startsAt: '2026-01-10T20:00:00Z', addedBy: 'x' }),
     grant({ id: 'g4', userId: ME, name: 'Me', status: 'startsLater', startsAt: '2026-12-31T20:00:00Z', addedBy: 'u2' }),
-    grant({ id: 'g5', userId: 'u4', name: 'Sameer', role: { id: 'r2', name: 'Money', permissions: ['payments'] }, status: 'active', startsAt: '2026-11-30T19:00:00Z', addedBy: 'x' }),
+    grant({ id: 'g5', status: 'active', startsAt: '2026-11-30T19:00:00Z', addedBy: 'x' }),
+    grant({ id: 'g6', userId: ME, name: 'Me', role: { id: 'rs', name: 'Staff', permissions: ['staff'] }, status: 'active', startsAt: '2026-11-30T19:00:00Z', addedBy: 'x' }),
   ];
-  const v = people(grants, [role('r2', 'Money'), role('r1', 'Support'), role('r3', 'Empty')], holder, ME);
+  const v = people(grants, holder, ME);
   assert.deepEqual(
-    v.waiting.map((r) => [r.title, r.sub, r.tag?.text]),
+    v.waiting.map((r) => [r.title, r.sub, r.tag.text]),
     [
-      ['Priya Menon', 'Support · added by Karthik M.', 'Confirm'],
+      ['Priya Menon', 'Money · added by Karthik M.', 'Confirm'],
       ['No name yet', 'Support · added by You', 'Waiting to be confirmed'],
       ['You', 'Support · added by Karthik M.', 'Starts 1 Jan 2027'], // India's day
     ],
   );
   assert.deepEqual(
-    v.byRole.map((x) => [x.role.name, x.rows.map((r) => `${r.title} · ${r.sub}`)]),
+    v.members.map((r) => [r.title, r.sub, r.mine]),
     [
-      ['Money', ['Sameer · Since Dec 2026']], // 1 Dec in India
-      ['Support', ['Karthik M. · Since Jan 2026']],
+      ['Karthik M.', 'Support', false],
+      ['You', 'Staff, Support waiting', true],
+      ['Priya Menon', 'Support, Money waiting', false],
     ],
   );
+});
+
+test('a grant given joins the lists as the API would list it', () => {
+  const l = { grants: [grant()], roles: [role('r1', 'Support', 1), role('r2', 'Money', 0)], invites: [] };
+  const NOW = Date.parse('2026-12-23T10:00:00Z');
+  const a = afterGrant(l, [{ id: 'n1', roleId: 'r2', status: 'active' }], { userId: 'u9', name: 'Asha' }, ME, NOW);
+  assert.deepEqual(a.grants.map((g) => g.id), ['n1', 'g1']);
+  assert.deepEqual(a.grants[0], { id: 'n1', userId: 'u9', name: 'Asha', role: { id: 'r2', name: 'Money', permissions: ['support'] }, addedBy: ME, status: 'active', startsAt: '2026-12-23T10:00:00.000Z' });
+  assert.deepEqual(a.roles.map((r) => r.holders), [1, 1]);
+  assert.equal(afterGrant(l, [{ id: 'n2', roleId: 'r2', status: 'waitingConfirm' }], { userId: 'u9', name: null }, ME, NOW).grants[0]!.startsAt, null);
 });
 
 test('an invite row in Galaxy’s words, its expiry only while open', () => {

@@ -1,9 +1,23 @@
 // Staff (Staff3, StaffInvite3, StaffRole3; Galaxy's /staff) and My papers (Galaxy's /papers), pure for Node's tests
 // (staff.test.ts). Who may do what copies the API's rules (api/src/roles/rules.ts) and Galaxy's page exactly: only the
 // platform owner makes, edits and retires roles (roleRule); Confirm is for a holder of Staff who neither added the grant
-// nor is its person (confirmRule); Cancel and Take away for anyone but its person (endRule); Withdraw, while the invite
-// is open, for anyone but the person it's for (withdrawRule). The page's guard already asks for Staff.
-import { type DocList, describePages, hasPage, type InviteState, type MyPapers, type Staff, type StaffGrant, type StaffInvite, type StaffPage, type StaffRole } from '@orbit/contract';
+// nor is its person (confirmRule); Cancel and Change roles for anyone but its person (endRule, addRule); Withdraw, while
+// the invite is open, for anyone but the person it's for (withdrawRule). The page's guard already asks for Staff.
+import {
+  type DocList,
+  type Granted,
+  hasPage,
+  type InviteState,
+  type MyPapers,
+  rolePages,
+  type Staff,
+  type StaffGrant,
+  type StaffInvite,
+  type StaffMember,
+  type StaffPage,
+  staffPeople,
+  type StaffRole,
+} from '@orbit/contract';
 
 import { reasonOk } from './lists.ts';
 import { fullDay, monthYear, showPhone } from './people.ts';
@@ -19,50 +33,50 @@ export const canWithdraw = (staff: Staff | null, self: string, i: StaffInvite) =
 export const canRetire = (staff: Staff | null, role: StaffRole) => canEditRoles(staff) && role.holders === 0;
 
 // ─── People ───
-export type GrantRow = { grant: StaffGrant; title: string; sub: string; tag?: { text: string; tone: Tone } };
+export type GrantRow = { grant: StaffGrant; title: string; sub: string; tag: { text: string; tone: Tone } };
+export type MemberRow = { member: StaffMember; title: string; sub: string; mine: boolean };
 
-/** People: those waiting (to be confirmed, or starting later), then each role's people in the roles' order, a role
- * nobody has started in left out. You show as "You"; an adder by their name if they're listed, else "Someone". */
-export function people(grants: StaffGrant[], roles: StaffRole[], staff: Staff | null, self: string) {
+/** People: the roles waiting (to be confirmed, or starting later), then everyone on staff once each with their roles, a
+ * waiting one said after them. You show as "You"; an adder by their name if they're listed, else "Someone". */
+export function people(grants: StaffGrant[], staff: Staff | null, self: string): { waiting: GrantRow[]; members: MemberRow[] } {
   const nameOf = (id: string) => (id === self ? 'You' : (grants.find((g) => g.userId === id)?.name ?? 'Someone'));
-  const who = (g: StaffGrant) => (g.userId === self ? 'You' : (g.name ?? 'No name yet'));
-  const waiting: GrantRow[] = grants
-    .filter((g) => g.status !== 'active')
-    .map((g) => ({
-      grant: g,
-      title: who(g),
-      sub: `${g.role.name} · added by ${nameOf(g.addedBy)}`,
-      tag: canConfirm(staff, self, g)
-        ? { text: 'Confirm', tone: 'act' }
-        : g.status === 'waitingConfirm'
-          ? { text: 'Waiting to be confirmed', tone: 'plain' }
-          : { text: g.startsAt ? `Starts ${fullDay(g.startsAt)}` : 'Starts later', tone: 'plain' },
-    }));
-  const active = grants.filter((g) => g.status === 'active');
-  const byRole = roles
-    .map((role) => ({
-      role,
-      rows: active.filter((g) => g.role.id === role.id).map((g): GrantRow => ({ grant: g, title: who(g), sub: g.startsAt ? `Since ${monthYear(g.startsAt)}` : '–' })),
-    }))
-    .filter((x) => x.rows.length > 0);
-  return { waiting, byRole };
+  const who = (p: { userId: string; name: string | null }) => (p.userId === self ? 'You' : (p.name ?? 'No name yet'));
+  return {
+    waiting: grants
+      .filter((g) => g.status !== 'active')
+      .map((g) => ({
+        grant: g,
+        title: who(g),
+        sub: `${g.role.name} · added by ${nameOf(g.addedBy)}`,
+        tag: canConfirm(staff, self, g)
+          ? { text: 'Confirm', tone: 'act' }
+          : g.status === 'waitingConfirm'
+            ? { text: 'Waiting to be confirmed', tone: 'plain' }
+            : { text: g.startsAt ? `Starts ${fullDay(g.startsAt)}` : 'Starts later', tone: 'plain' },
+      })),
+    members: staffPeople(grants).map((m) => ({
+      member: m,
+      title: who(m),
+      sub: [...m.active.map((g) => g.role.name), ...m.waiting.map((g) => `${g.role.name} waiting`)].join(', '),
+      mine: m.userId === self,
+    })),
+  };
 }
 
-/** What a tap on a person's row offers: Confirm (and Cancel access beside it) on a waiting grant, Take away on a
- * started one; and who the reason reaches, as the API tells them (roles/routes.ts): a confirm everyone with Staff, an end
- * the person too. Confirm and Cancel access share one reason. */
+/** What a tap on a waiting row offers: Confirm, and Cancel access beside it, or Cancel access alone; and who the reason
+ * reaches, as the API tells them (roles/routes.ts): a confirm everyone with Staff, an end the person too. Confirm and
+ * Cancel access share one reason. */
 export function grantActs(staff: Staff | null, self: string, g: StaffGrant) {
   const confirm = canConfirm(staff, self, g);
-  const end = canEnd(staff, self, g) ? (g.status === 'active' ? 'Take away' : 'Cancel access') : null;
   // A confirm always comes with Cancel access beside it (both need Staff and someone else's grant).
   const told = confirm ? 'Reason · everyone with Staff sees this; they do too if you cancel' : 'Reason · they and everyone with Staff see this';
-  return { confirm, end, told };
+  return { confirm, end: canEnd(staff, self, g), told };
 }
 
 // ─── Roles ───
 /** Who a role save's reason reaches: everyone with Staff, and an edit the role's holders too. */
 export const roleTold = (editing: boolean) => (editing ? 'Everyone with Staff and with this role sees this' : 'Everyone with Staff sees this');
-export const roleRow = (r: StaffRole) => ({ title: r.name, sub: describePages(r.permissions), side: `${r.holders} ${r.holders === 1 ? 'person' : 'people'}` });
+export const roleRow = (r: StaffRole) => ({ title: r.name, sub: rolePages(r.permissions), side: `${r.holders} ${r.holders === 1 ? 'person' : 'people'}` });
 
 // ─── Invites ───
 // Galaxy's pills, word for word.
@@ -119,6 +133,21 @@ export const afterEnd = (l: StaffLists, id: string): StaffLists => {
     }),
   };
 };
+// The grants just given, on top as the API lists them, each raising its role's holders.
+export const afterGrant = (l: StaffLists, made: readonly Granted[], who: Pick<StaffMember, 'userId' | 'name'>, addedBy: string, now: number): StaffLists => ({
+  ...l,
+  grants: [
+    ...made.flatMap((m): StaffGrant[] => {
+      const role = l.roles.find((r) => r.id === m.roleId);
+      if (!role) return [];
+      const { id, name, permissions } = role;
+      return [{ id: m.id, userId: who.userId, name: who.name, role: { id, name, permissions }, addedBy, status: m.status, startsAt: m.status === 'active' ? new Date(now).toISOString() : null }];
+    }),
+    ...l.grants,
+  ],
+  roles: l.roles.map((r) => (made.some((m) => m.roleId === r.id) ? { ...r, holders: r.holders + 1 } : r)),
+});
+
 export const afterWithdraw = (l: StaffLists, id: string): StaffLists => ({ ...l, invites: l.invites.map((i) => (i.id === id ? { ...i, state: 'withdrawn' } : i)) });
 
 /** A sent invite as GET /galaxy/staff/invites would list it, built from what the Invite screen held, so the Staff page

@@ -1,4 +1,4 @@
-import { describePages, FEATURE_PAGES, featuresOf, pageGroups, ROLE_PAGES, sections, STAFF_FEATURES, STAFF_PAGES, type Staff, type StaffPage } from "@orbit/contract";
+import { FEATURE_PAGES, featuresOf, pageGroups, ROLE_PAGES, sections, STAFF_FEATURES, STAFF_PAGES, type Staff, type StaffPage } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canOpen, crumbFor, home, navFor, opens } from "./app/nav.ts";
@@ -19,12 +19,12 @@ test("every staff page is exactly one nav item, and the role editor lists them a
   assert.deepEqual(STAFF_FEATURES.flatMap((f) => FEATURE_PAGES[f]).sort(), [...ROLE_PAGES].sort());
 });
 
-// A page opens its own item; Users opens the Notifications log, Staff the Users search and Documents, Hosts Documents.
+// A page opens its own item; Users opens the Notifications log, Staff and Hosts open Documents.
 test("navFor shows only the pages a staff member holds", () => {
   const cases: [StaffPage[], string[]][] = [
     [["refunds"], ["/", "/money/refunds", "/tickets", "/papers"]],
     [["users"], ["/", "/users", "/notifications", "/tickets", "/papers"]],
-    [["staff"], ["/", "/users", "/staff", "/documents", "/tickets", "/papers"]],
+    [["staff"], ["/", "/staff", "/documents", "/tickets", "/papers"]],
     [["hosts"], ["/", "/hosts", "/documents", "/tickets", "/papers"]],
     [["support", "reports"], ["/", "/support", "/reports", "/tickets", "/papers"]],
     [[...FEATURE_PAGES.platform], ["/", "/app-content", "/notifications", "/tickets", "/papers"]],
@@ -69,9 +69,7 @@ test("canOpen gates a path by its nav item", () => {
 });
 
 // Older HQ builds draw sections from features: one is listed while any of its pages is held.
-test("features for older HQ builds, and a role's pages in few words", () => {
+test("features for older HQ builds", () => {
   assert.deepEqual(featuresOf(["refunds", "staff"]), ["money", "staff"]);
   assert.deepEqual(featuresOf([]), []);
-  assert.equal(describePages([...FEATURE_PAGES.money, "support"]), "Community: Support · Money");
-  assert.equal(describePages(["hosts", "events"]), "Hosts and events: Hosts, Events");
 });

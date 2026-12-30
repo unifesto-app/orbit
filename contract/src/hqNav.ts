@@ -29,8 +29,7 @@ export const sections: { title: string; items: NavItem[] }[] = [
     // in one. add them in sidebar").
     title: "Community",
     items: [
-      // Holders of Staff alone search it by exact phone or email, masked, to find who to give access to.
-      { label: "Users", href: "/users", page: "users", openedBy: ["staff"] },
+      { label: "Users", href: "/users", page: "users" },
       // Help's Write to us from the Orbit app, Event Partner and Play Partner (X16).
       { label: "Support", href: "/support", page: "support" },
       // People's reports of events and hosts (X15).
@@ -88,7 +87,7 @@ export const sections: { title: string; items: NavItem[] }[] = [
     // Orbit the company: who works in Galaxy, hiring and the plan.
     title: "Company",
     items: [
-      // Who has access to HQ, and the roles that give it, page by page.
+      // Who has access to HQ, and the roles that give it, page by page: the one place access is given or taken (HQ50).
       { label: "Staff", href: "/staff", page: "staff" },
       // Every staff action from the audit log, in sentences (HQ46); the platform owner's alone (OWNER_PAGES).
       { label: "Activity", href: "/activity", page: "activity" },
@@ -124,13 +123,3 @@ const owners: readonly StaffPage[] = OWNER_PAGES;
 export const pageGroups = sections
   .map((s) => ({ title: s.title, pages: s.items.flatMap((i) => (i.page && !owners.includes(i.page) ? [{ page: i.page, label: i.label }] : [])) }))
   .filter((g) => g.pages.length);
-
-/** A role's pages in few words: a whole section by its title, else "Section: Page, Page". */
-export const describePages = (pages: readonly string[]) =>
-  pageGroups
-    .map((g) => {
-      const held = g.pages.filter((p) => pages.includes(p.page));
-      return !held.length ? null : held.length === g.pages.length ? g.title : `${g.title}: ${held.map((p) => p.label).join(", ")}`;
-    })
-    .filter(Boolean)
-    .join(" · ");

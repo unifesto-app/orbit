@@ -128,3 +128,118 @@ details > .form {
   color: var(--color-text-body-secondary);
   font: 400 14px/1.5 var(--font-family-base);
 }
+
+/* The side panel (Panel). Its corner is the canvas's 39px squircle, as a card's is. */
+.panel {
+  position: fixed;
+  inset: 16px 16px 16px auto;
+  width: 520px;
+  max-width: calc(100% - 32px);
+  height: auto;
+  max-height: none;
+  overflow: hidden;
+  border: 1px solid rgb(var(--orbit-stone-rgb) / 0.16);
+  border-radius: var(--border-radius-container);
+  background: #1b1a21; /* the boards' sheet, a step up from Charcoal */
+  color: var(--color-text-heading-default);
+  font: 400 16px/1.5 var(--font-family-base);
+}
+
+.panel::backdrop {
+  background: rgb(9 8 17 / 0.72); /* Shade */
+}
+
+.panel > form {
+  --side: 28px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-m);
+  padding: var(--side) var(--side) var(--space-s);
+}
+
+.panelHead h2 {
+  flex: 1;
+  min-width: 0;
+  font-size: 26px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: var(--border-width-button) solid var(--color-border-button-normal-default);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--color-background-button-normal-default);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--color-text-button-normal-default);
+  cursor: pointer;
+}
+
+.close:hover:not(:disabled) {
+  border-color: var(--color-border-button-normal-hover);
+}
+
+.panelBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-xxl);
+  min-height: 0;
+  padding: var(--space-xxs) var(--side) var(--side);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.panelFoot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  padding: var(--space-l) var(--side) var(--side);
+  border-top: var(--border-divider-section-width) solid var(--color-border-divider-default);
+}
+
+.panel .reason {
+  min-height: 76px;
+}
+
+/* Two lines' room, said or not: a foot that grew at the first tick would cover the next box to tick. */
+.panelFoot .note {
+  min-height: 2lh;
+}
+
+/* Off, it's glass with quiet words, as the board has it. */
+.panelFoot button:first-child:disabled {
+  border-color: var(--color-border-button-normal-default);
+  background: var(--color-background-button-normal-default);
+  color: var(--color-text-button-normal-disabled);
+}
+
+@media (max-width: 688px) {
+  .panel {
+    inset: 24px 0 0;
+    width: 100%;
+    max-width: none;
+    border-width: 1px 0 0;
+    border-radius: var(--border-radius-container) var(--border-radius-container) 0 0;
+  }
+
+  .panel > form {
+    --side: 20px;
+  }
+
+  .panelHead h2 {
+    font-size: 22px;
+  }
+}

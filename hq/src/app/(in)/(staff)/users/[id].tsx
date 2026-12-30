@@ -1,4 +1,4 @@
-import { type ApiError, type GalaxyPersonFile, hasPage, type StaffRole } from '@orbit/contract';
+import { type ApiError, type GalaxyPersonFile, hasPage } from '@orbit/contract';
 import { Header, layout, styles as ui } from '@orbit/mobile/parts';
 import { space } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -9,16 +9,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../lines';
 import { openPage, Page } from '../../../../page';
 import { actionsOn, detailLines, deviceLines, historyLines, personTags } from '../../../../people';
-import { GiveSheet, LiftSheet, SuspendSheet, UnbarSheet } from '../../../../personSheets';
+import { LiftSheet, SuspendSheet, UnbarSheet } from '../../../../personSheets';
 import { api, useSession } from '../../../../session';
 import { Failed, Loading } from '../../../../states';
 
-type Got = { file: GalaxyPersonFile | null; roles: StaffRole[] | null; rolesFailed: boolean; error: ApiError | null };
+type Got = { file: GalaxyPersonFile | null; error: ApiError | null };
 
 // A person (User3; Galaxy's users/[id]): Details, Hosts, Devices and History from GET /galaxy/people/:id (each read
-// logged: on opening and on a pull only), and the roles Give access offers (GET /galaxy/staff/roles, holders of Staff).
-// The bar: Suspend or Lift suspension (Users) and Give access (Staff); Rooms' Lift bar is the Rooms line, for holders of
-// Rooms when they're barred. None on one's own account. Each act opens its reason sheet; done, the person is read again.
+// logged: on opening and on a pull only). Staff access, sent to holders of Staff alone, opens Staff, where it's changed.
+// The bar: Suspend or Lift suspension (Users); Rooms' Lift bar is the Rooms line, for holders of Rooms when they're barred. None on one's own account. Each act opens its reason sheet; done, the person is read again.
 export default function User() {
   return (
     <Page web="/users/[id]" title="User">
@@ -27,33 +26,24 @@ export default function User() {
   );
 }
 
-type Sheet = 'suspend' | 'lift' | 'give' | 'unbar' | null;
+type Sheet = 'suspend' | 'lift' | 'unbar' | null;
 
 function Person() {
   const insets = useSafeAreaInsets();
   const me = useSession()?.me;
   const staff = me?.staff ?? null;
   const { id = '' } = useLocalSearchParams<{ id: string }>();
-  const [got, setGot] = useState<Got>({ file: null, roles: null, rolesFailed: false, error: null });
+  const [got, setGot] = useState<Got>({ file: null, error: null });
   const [pulled, setPulled] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const turn = useRef(0);
-  const gives = hasPage(staff, 'staff');
 
   const read = useCallback(async () => {
     const at = ++turn.current;
-    const [r, roles] = await Promise.all([
-      api.authed<GalaxyPersonFile>('GET', `/galaxy/people/${encodeURIComponent(id)}`),
-      gives ? api.authed<StaffRole[]>('GET', '/galaxy/staff/roles') : null,
-    ]);
+    const r = await api.authed<GalaxyPersonFile>('GET', `/galaxy/people/${encodeURIComponent(id)}`);
     if (at !== turn.current) return;
-    setGot((g) => ({
-      file: r.ok ? r.data : g.file,
-      roles: roles?.ok ? roles.data : g.roles,
-      rolesFailed: !!roles && !roles.ok,
-      error: r.ok ? null : r.error,
-    }));
-  }, [id, gives]);
+    setGot((g) => ({ file: r.ok ? r.data : g.file, error: r.ok ? null : r.error }));
+  }, [id]);
   useEffect(() => void read(), [read]);
   const pull = () => {
     setPulled(true);
@@ -74,7 +64,7 @@ function Person() {
   const name = p.name ?? 'No name yet';
   const close = () => setSheet(null);
   const done = () => void read();
-  const bar = can.suspend || can.lift || can.give;
+  const bar = can.suspend || can.lift;
 
   return (
     <View style={ui.page}>
@@ -91,7 +81,7 @@ function Person() {
         </Tags>
         <Group title="Details">
           {detailLines(p).map((l) => (
-            <Line key={l.key} label={l.label} value={l.value} />
+            <Line key={l.key} label={l.label} value={l.value} onPress={l.key === 'staff' ? () => openPage('/staff') : undefined} />
           ))}
           {can.unbar && <Line key="unbar" label="Lift bar from rooms" onPress={() => setSheet('unbar')} />}
         </Group>
@@ -126,12 +116,10 @@ function Person() {
         <ActionBar>
           {can.suspend && <Button label="Suspend" bad onPress={() => setSheet('suspend')} />}
           {can.lift && <Button label="Lift suspension" onPress={() => setSheet('lift')} />}
-          {can.give && <Button label="Give access" onPress={() => setSheet('give')} />}
         </ActionBar>
       )}
       {can.suspend && <SuspendSheet key={`s${p.id}`} id={p.id} name={name} open={sheet === 'suspend'} onClose={close} onDone={done} />}
       {can.lift && <LiftSheet key={`l${p.id}`} id={p.id} open={sheet === 'lift'} onClose={close} onDone={done} />}
-      {can.give && <GiveSheet key={`g${p.id}`} id={p.id} name={name} roles={got.roles} failed={got.rolesFailed} open={sheet === 'give'} onClose={close} onDone={done} />}
       {can.unbar && <UnbarSheet key={`u${p.id}`} id={p.id} open={sheet === 'unbar'} onClose={close} onDone={done} />}
     </View>
   );

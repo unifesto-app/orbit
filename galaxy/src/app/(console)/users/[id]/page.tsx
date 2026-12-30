@@ -1,4 +1,4 @@
-import { describePages, type GalaxyPersonFile, type StaffPage, type StaffRole } from "@orbit/contract";
+import { type GalaxyPersonFile, rolePages } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -47,7 +47,6 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
   if (!r.ok) return <Alert>{r.error.message}</Alert>;
   const p = r.data;
   const pages = viewer.ok ? [...(viewer.data.staff?.pages ?? [])] : [];
-  const roles = pages.includes("staff") ? await read<StaffRole[]>("/galaxy/staff/roles") : null; // what Give access offers
   const verified = (yes: boolean) => <span className={ui.secondary}>{yes ? "Verified" : "Not verified"}</span>;
 
   return (
@@ -71,7 +70,10 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
             ["Date of birth", p.dob && <span key="b" className="num">{day(p.dob)}</span>],
             ["Gender", p.gender],
             ...(p.waitlistedAt ? [["Waitlist", <>On the waitlist since <span className="num">{day(p.waitlistedAt)}</span></>] as [string, ReactNode]] : []),
-            ...(p.staff ? [["Staff access", p.owner ? "Platform owner" : p.staff.length ? describePages(p.staff) : "None"] as [string, string]] : []),
+            // Sent to holders of Staff only, so the link always opens. No prefetch: opening Staff is logged too.
+            ...(p.staff
+              ? [["Staff access", <Link key="s" href="/staff" prefetch={false}>{p.owner ? "Platform owner" : rolePages(p.staff) || "None"}</Link>] as [string, ReactNode]]
+              : []),
             ...(p.suspensionReason ? [["Suspended for", p.suspensionReason] as [string, string]] : []),
             ...(p.roomBarredAt ? [["Rooms", <Badge key="r" tone="error">Barred from rooms since <span className="num">{day(p.roomBarredAt)}</span></Badge>] as [string, ReactNode]] : []),
             ...(p.deletionDue ? [["Deletion", <Badge key="d" tone="warning">Deletes on <span className="num">{day(p.deletionDue)}</span> unless they keep the account</Badge>] as [string, ReactNode]] : []),
@@ -171,7 +173,7 @@ async function User({ params }: Pick<PageProps<"/users/[id]">, "params">) {
 
       {viewer.ok && viewer.data.id !== p.id && (
         <Container title="Actions">
-          <PersonActions person={p} pages={pages} roles={roles?.ok ? roles.data : []} stack />
+          <PersonActions person={p} />
           {p.roomBarredAt && pages.includes("rooms") && <Act label="Lift bar from rooms" action={unbarFromRooms} hidden={{ id: p.id }} who="Staff see this" />}
         </Container>
       )}

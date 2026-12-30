@@ -4,7 +4,7 @@
 // and keeps what was typed. Sent, the invite's row goes back to the Staff page (staff.ts newInvite); to a phone, the
 // share sheet first offers HQ's onboarding link to send them, as Galaxy's page says to ("Invited by phone? Send them this
 // link"); an email is sent it by the API. The platform owner alone gets Edit roles, which opens a role in the editor.
-import { type ApiError, describePages, type DocList, ONBOARDING_LINK, type StaffRole } from '@orbit/contract';
+import { type ApiError, type DocList, ONBOARDING_LINK, rolePages, type StaffRole } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, layout, Pill, Section, styles as ui } from '@orbit/mobile/parts';
@@ -106,7 +106,7 @@ function Invite() {
             {/* Each role's pages under its name, as Galaxy shows them. */}
             {roles.map((r) => {
               const on = shownRoles.includes(r.id);
-              return <Line key={r.id} label={r.name} sub={describePages(r.permissions)} lead={<Tick on={on} />} checked={on} chevron={false} onPress={() => setRoleIds(toggle(shownRoles, r.id))} />;
+              return <Line key={r.id} label={r.name} sub={rolePages(r.permissions)} lead={<Tick on={on} />} checked={on} chevron={false} onPress={() => setRoleIds(toggle(shownRoles, r.id))} />;
             })}
             {owner && <Line key="edit" label="Edit roles" muted onPress={() => setEditing(true)} />}
           </Group>
@@ -130,11 +130,11 @@ function Invite() {
               ))}
             </Group>
           )}
-          {/* Not on StaffInvite3: Galaxy's "Role on the papers", which fills a paper's {{role}}; the API refuses a paper
+          {/* Not on StaffInvite3: Galaxy's "Job title on the papers", which fills a paper's {{role}}; the API refuses a paper
               with that blank unfilled. */}
           <View style={s.gap}>
             <Stack>
-              <TextLine label="Role on the papers" value={paperRole} onChangeText={setPaperRole} maxLength={120} />
+              <TextLine label="Job title on the papers" value={paperRole} onChangeText={setPaperRole} maxLength={120} />
             </Stack>
           </View>
           <Section title="Reason" />
