@@ -25,6 +25,7 @@ export const STAFF_PAGES = [
   "payments",
   "bookings",
   "refunds",
+  "disputes",
   "payouts",
   "payout-accounts",
   "fees",
@@ -54,7 +55,7 @@ export const FEATURE_PAGES: Record<StaffFeature, readonly StaffPage[]> = {
   people: ["analytics", "website", "users", "careers"],
   hosts: ["requests", "hosts", "teams", "events", "check-in", "venues", "slot-holds"],
   queues: ["support", "reports", "rooms"],
-  money: ["payments", "bookings", "refunds", "payouts", "payout-accounts", "fees", "failed-webhooks"],
+  money: ["payments", "bookings", "refunds", "disputes", "payouts", "payout-accounts", "fees", "failed-webhooks"],
   platform: ["app-content", "notifications"],
   staff: ["staff"],
 };

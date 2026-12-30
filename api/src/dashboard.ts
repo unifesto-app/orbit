@@ -9,6 +9,7 @@ import { istDay } from "./activity.ts";
 import { auditLog, documents, eventRequests, events, follows, hosts, payoutAccounts, payouts, pmTasks, refunds, signatures, supportThreads } from "./db/schema.ts";
 import { forStaff as ownerForStaff } from "./hosts/owner.ts";
 import { REFUNDS_FAILED } from "./payments/galaxy.ts";
+import { disputesToAnswer } from "./payments/disputes.ts";
 import { orbitAskCount } from "./payments/refund-requests.ts";
 import { openReports } from "./reports.ts";
 import { UNSIGNED } from "./sign/routes.ts";
@@ -117,6 +118,7 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
   if (has("reports")) waiting.reports = await openReports(db, user, at); // /galaxy/reports
   if (has("refunds")) waiting.refunds = await n(db.select({ n: count() }).from(refunds).where(REFUNDS_FAILED)); // /galaxy/money/refunds, failed
   if (has("refunds")) waiting.refundAsks = await orbitAskCount(db, at); // /galaxy/money/refund-requests
+  if (has("disputes")) waiting.disputes = await disputesToAnswer(db); // /galaxy/money/disputes?state=toAnswer
   if (has("payouts")) waiting.payouts = await n(db.select({ n: count() }).from(payouts).where(eq(payouts.status, "requested"))); // /galaxy/money/payouts
   if (has("payout-accounts")) waiting.payoutAccounts = await n(db.select({ n: count() }).from(payoutAccounts).where(eq(payoutAccounts.state, "checking"))); // /galaxy/money/payout-accounts
   // /galaxy/pm/board, any staff: the board's Mine, less Done and the shelved (parked, dropped).

@@ -123,7 +123,8 @@ async function Body() {
   if (!people && !week.length && !waiting.length)
     return (
       <p className={ui.secondary}>
-        {hasQueue(r.data.waiting) ? "Nothing is waiting on you." : "Nothing here for your access yet: the Dashboard shows each page’s numbers to those who hold it."}
+        {/* Disputes have no line under Waiting on you till their page is built (HQ23 D5). */}
+        {r.data.waiting?.disputes ? `Disputed payments to answer in Razorpay’s dashboard: ${r.data.waiting.disputes}.` : hasQueue(r.data.waiting) ? "Nothing is waiting on you." : "Nothing here for your access yet: the Dashboard shows each page’s numbers to those who hold it."}
       </p>
     );
 
