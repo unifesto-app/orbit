@@ -35,6 +35,7 @@ import { slotsRoutes } from "./slots/routes.ts";
 import { domainRoutes } from "./hosts/domains.ts";
 import { hostsRoutes } from "./hosts/routes.ts";
 import { requestsRoutes } from "./hosts/requests.ts";
+import { ownerRoutes } from "./hosts/owner.ts";
 import { mediaRoutes } from "./media.ts";
 import { pmRoutes } from "./pm/routes.ts";
 import { contentRoutes } from "./content.ts";
@@ -70,6 +71,7 @@ export function createApp(deps?: Deps) {
     app.route("/", hostsRoutes(deps));
     app.route("/", domainRoutes(deps));
     app.route("/", requestsRoutes(deps));
+    app.route("/", ownerRoutes(deps));
     app.route("/", eventsRoutes(deps));
     app.route("/", statsRoutes(deps));
     app.route("/", galaxyEventsRoutes(deps));

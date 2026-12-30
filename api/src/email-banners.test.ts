@@ -25,7 +25,7 @@ test("each type gets its own banner; bad news, staff alerts and unknown kinds ge
   assert.equal(banner("venueAsked"), "hosts");
   const bare = [
     ...["accountSuspended", "accountDeleted", "inRoomCardRemoved", "inRoomBarred", "refundDeclined", "bookingCancelled", "seatTakenBack"],
-    ...["slotReleased", "slotCancelledByVenue", "eventCancelled", "orbitNotice", "teamRemoved", "hostUnverified", "hostVerifyDeclined", "hostSuspended"],
+    ...["slotReleased", "slotCancelledByVenue", "eventCancelled", "orbitNotice", "teamRemoved", "hostUnverified", "hostVerifyDeclined", "hostSuspended", "hostOwnerAsked", "hostOwnerClosed", "ownerChange"],
     ...["eventTakenDown", "loveRemoved", "venueDeclined", "noSuchKind"],
     ...Object.keys(KINDS).filter((k) => KINDS[k as NoticeKind].group === "staff"),
   ];

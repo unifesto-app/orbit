@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { EventCategory, When } from "./events.ts";
 import { CityName, HostKind } from "./roles.ts";
-import type { HostStatus } from "./hosts.ts";
+import type { HostStatus, OwnerWhy } from "./hosts.ts";
 import { Text } from "./text.ts";
 
 // Event Requests (Orbit flows: Hosts, H1.1–H1.7; docs/context/event-partner-api.md 2b): anyone signed in asks to host,
@@ -60,10 +60,15 @@ export type StaffEventRequest = EventRequest & { kind?: "host"; user: Sender; de
 
 // The queue's second kind (EVENT23): a host's Admin asks Orbit to verify it. GET /galaxy/event-requests?kind=verify lists
 // them; the list without `kind` never does. Approve and changes answer 404: Verify is POST /galaxy/hosts/:id/verify.
-export const REQUEST_KINDS = ["host", "verify"] as const;
+// The third (EVENT27), `owner`, the same way: a host's Admin asks Orbit to be its owner. Approve is POST …/:id/owner.
+export const REQUEST_KINDS = ["host", "verify", "owner"] as const;
 export const RequestKind = z.enum(REQUEST_KINDS);
 export type RequestKind = z.infer<typeof RequestKind>;
 // `host` is the host as it is now, `askedName` its name when it asked. `link` goes once the asker's account is deleted.
+type RequestedHost = {
+  id: string; slug: string; name: string; kind: RequestHost["kind"]; city: string; about: string | null; logo: string | null; website: string | null;
+  status: HostStatus; visibility: "public" | "private"; verified: boolean; followers: number;
+};
 export type StaffVerifyRequest = {
   id: string;
   kind: "verify";
@@ -71,15 +76,47 @@ export type StaffVerifyRequest = {
   note: string | null; // Orbit's reason, once declined
   link: string | null;
   askedName: string;
-  host: {
-    id: string; slug: string; name: string; kind: RequestHost["kind"]; city: string; about: string | null; logo: string | null; website: string | null;
-    status: HostStatus; visibility: "public" | "private"; verified: boolean; followers: number;
-  };
+  host: RequestedHost;
   user: Sender;
   createdAt: string;
   updatedAt: string;
   decidedAt: string | null;
   decidedBy: string | null;
 };
-// GET /galaxy/event-requests/:id answers either.
-export type StaffRequest = StaffEventRequest | StaffVerifyRequest;
+// A change of a host's owner (EVENT27). Asks, and once approved the hand overs too (`why` null: the owner offered it), so
+// Undo reaches both; an offer that hasn't landed is never shown. `user` sent it.
+type Named = { id: string; name: string | null };
+export type StaffOwnerRequest = {
+  id: string;
+  kind: "owner";
+  status: Exclude<RequestStatus, "changes">;
+  note: string | null; // Orbit's reason, once declined
+  why: OwnerWhy | null;
+  askedName: string;
+  host: RequestedHost;
+  user: Sender;
+  to: Sender; // who'd get the host, or got it
+  from: Sender; // its owner when it was sent
+  owner: Named; // its owner now
+  decideFrom: string | null; // when an ask may first be approved; null on a hand over
+  canUndo: boolean; // the host's latest change, still standing, and `from` can take it back
+  createdAt: string;
+  updatedAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null; // staff; on a hand over who accepted; on a stopped ask who stopped it
+  evidence?: OwnerEvidence; // GET /galaxy/event-requests/:id and the answers to approve, decline and undo; never in the list
+};
+// What Orbit already holds, for deciding an ask.
+export type OwnerEvidence = {
+  ownerLastActiveAt: string | null; // `from`'s last use of Orbit, on any device
+  ownerSuspended: boolean;
+  ownerTold: { channel: "email" | "push"; status: string }[]; // how our message to them went (DeliveryRow's status); empty after 180 days
+  adminSince: string | null; // `to`'s seat on the host
+  addedBy: Named | null;
+  bankChangedAt: string | null;
+  payouts: { count: number; amountPaise: number }; // asked for, not yet paid or cancelled
+  otherAdmins: Named[]; // besides `to` and `from`
+  earlierAsks: number; // on this host, by anyone, whatever became of them
+};
+// GET /galaxy/event-requests/:id answers any of them.
+export type StaffRequest = StaffEventRequest | StaffVerifyRequest | StaffOwnerRequest;

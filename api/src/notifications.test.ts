@@ -395,6 +395,10 @@ const SAMPLES: Partial<Record<NoticeKind, Record<string, unknown>>> = {
   hostVerified: { hostId: "h", hostName: "Hyderabad Runners" },
   hostUnverified: { hostId: "h", hostName: "Hyderabad Runners", reason: "Docs expired" },
   hostVerifyDeclined: { hostId: "h", hostName: "Hyderabad Runners", reason: "Your page doesn’t show the Orbit link" },
+  hostOwnerOffered: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", until: "2026-12-10T10:00:00.000Z" },
+  hostOwnerAsked: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", why: "unreachable", from: "2026-12-03T10:00:00.000Z" },
+  hostOwnerClosed: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", ask: true, reason: null, until: "2026-12-26T10:00:00.000Z" },
+  ownerChange: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", you: "old", how: "handover", until: "2026-12-03T10:00:00.000Z" },
   hostSuspended: { hostId: "h", hostName: "Hyderabad Runners", reason: "Reports" },
   hostLifted: { hostId: "h", hostName: "Hyderabad Runners" },
   hostParentSet: { hostId: "h", hostName: "Hyderabad Runners", parentId: "p", parentName: "Runners India" },
@@ -447,6 +451,23 @@ test("wording: every called kind builds a subject, text and html; data is escape
   assert.equal(inboxFor("teamAccepted", { role: "desk" }).text, "Someone is on the counter now, as Desk.");
   assert.equal(inboxFor("teamAccepted", { ...SAMPLES.teamAccepted, role: "admin" }).text, "Confirm them as Admin to start their role.");
   assert.equal(emailFor("slotCancelled", SAMPLES.slotCancelled).subject, "Booking cancelled at Turf 9");
+});
+
+test("wording: a host's owner, as each person it concerns reads it", () => {
+  const said = (kind: NoticeKind, d: object) => inboxFor(kind, { ...SAMPLES[kind], ...d }).text;
+  const tell = "Not you? Tell Orbit in Help and support, or write to hello@heyorbit.in.";
+  assert.equal(said("hostOwnerAsked", {}), "They asked Orbit because they can’t reach the owner. Not right? Any Admin can stop it, in Orbit Event Partner or the Orbit Console. Orbit decides from 3 Dec. Until then the bank account can’t change and payouts wait.");
+  assert.equal(said("ownerChange", {}), `Asha is the owner now. You’re still an Admin. ${tell}`);
+  assert.equal(said("ownerChange", { how: "undo" }), `Orbit gave it back to Asha, who owned it before. ${tell}`);
+  assert.equal(said("ownerChange", { you: "admin" }), "Asha is the owner now.");
+  assert.equal(said("ownerChange", { you: "new" }), "Its bank account can’t be changed until 3 Dec. To ask for payouts, sign Orbit’s host agreement.");
+  assert.equal(emailFor("ownerChange", { ...SAMPLES.ownerChange, you: "new", how: "undo" }).subject, "You’re the owner of Hyderabad Runners again");
+  assert.equal(said("hostOwnerClosed", {}), "The owner or another Admin stopped it. You can ask again from 26 Dec.");
+  assert.equal(said("hostOwnerClosed", { reason: "The owner is here" }), "Orbit declined it. Reason: The owner is here. You can ask again from 26 Dec.");
+  assert.equal(said("hostOwnerClosed", { ask: false }), "The offer is closed. You’re still the owner.");
+  assert.match(emailFor("hostOwnerOffered", { ...SAMPLES.hostOwnerOffered, hostId: "h1" }).text, /Open the Console: https:\/\/console\.heyorbit\.in\/h1/);
+  assert.match(emailFor("signInMethodChangeHeld", { method: "host", change: "change the owner of", until: "2026-12-03T10:00:00.000Z" }).text, /Someone tried to change the owner of a host on your account\./);
+  for (const kind of ["hostOwnerOffered", "hostOwnerAsked", "hostOwnerClosed", "ownerChange", "staffOwnerAsked"] as const) assert.ok(!emailFor(kind, SAMPLES[kind]).text.includes("—"), kind);
 });
 
 test("wording: eventChanged gives the new day and place, and the refund's end only when one opened", () => {
@@ -553,6 +574,8 @@ test("staff queue kinds' lines: every branch, plain, no ids", () => {
     ["staffNewRequest", { again: true }, "An event request came back with the changes."],
     ["staffVerifyAsked", {}, "A host asked to be verified."],
     ["staffVerifyAsked", { name: "Visit evil.example" }, "A host asked to be verified."],
+    ["staffOwnerAsked", {}, "An Admin asked to be their host’s owner."],
+    ["staffOwnerAsked", { name: "Visit evil.example" }, "An Admin asked to be their host’s owner."],
     ["staffNewSupport", { app: "orbit" }, "A new message on Help from the Orbit app is waiting."],
     ["staffNewSupport", { app: "launch" }, "A new message on Help from Orbit Event Partner is waiting."],
     ["staffNewSupport", { app: "station" }, "A new message on Help from Orbit Play Partner is waiting."],
@@ -571,7 +594,7 @@ test("staff queue kinds' lines: every branch, plain, no ids", () => {
     assert.ok(e.text.includes(text) && e.text.includes("staff access on Orbit"), kind);
   }
   assert.equal(emailFor("staffNewRequest", lines[2]![1]).subject, "An event request came back");
-  assert.match(emailFor("staffRefundFailed", lines[13]![1]).text, /send it again from HQ, Money, Refunds/);
+  assert.match(emailFor("staffRefundFailed", lines[15]![1]).text, /send it again from HQ, Money, Refunds/);
 });
 
 test("tellQueue never throws: a notify that throws, a holders read that fails, a skip that fails for one holder", async () => {
@@ -643,7 +666,7 @@ const EP: Record<string, string> = {
   venueAccepted: "event", venueDeclined: "event",
   payoutPaid: "money", payoutCancelled: "money", bankChecked: "money", bankChanged: "money", disputeHold: "money", feeChange: "money",
   teamAccepted: "host", teamRoleStarted: "host", teamLeft: "host", hostStatus: "host", hostVerified: "host", hostUnverified: "host", hostVerifyDeclined: "host",
-  hostSuspended: "host", hostLifted: "host", hostParentSet: "host", ownerChange: "host",
+  hostSuspended: "host", hostLifted: "host", hostParentSet: "host", ownerChange: "host", hostOwnerOffered: "host", hostOwnerAsked: "host", hostOwnerClosed: "host",
 };
 
 test("Event Partner: host kinds open the refund sheet, the event, Money or Host, on their host; nothing without the ids", () => {

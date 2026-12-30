@@ -14,6 +14,7 @@ import { type Banner, esc, frame } from "./email-frame.ts";
 // replaces the subject and line here; the rest of the email (the "why", the unsubscribe link) and the inbox's sender stay.
 
 const SITE = "https://heyorbit.in";
+const CONSOLE = "https://console.heyorbit.in";
 type Data = Record<string, unknown>;
 type Words = { subject: string; line?: string };
 
@@ -39,7 +40,7 @@ const dayOf = (v: unknown) => {
   return isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 };
 const METHOD: Record<string, string> = { email: "email", phone: "phone number", passkey: "passkey", google: "Google", apple: "Apple" };
-const THE_METHOD: Record<string, string> = { email: "your email", phone: "your phone number", passkey: "a passkey", google: "Google", apple: "Apple" };
+const THE_METHOD: Record<string, string> = { email: "your email", phone: "your phone number", passkey: "a passkey", google: "Google", apple: "Apple", host: "a host" }; // host: its owner, which waits the same (hosts/owner.ts)
 const AUDIT = "See the audit log in Orbit HQ.";
 
 const UNCONFIRMED: Record<string, string> = {
@@ -55,6 +56,21 @@ const UNCONFIRMED: Record<string, string> = {
   full: "That slot filled up",
   notHeld: "That hold ran out",
   doorLate: "The door’s QR ran out",
+};
+
+// Why an Admin asks Orbit to be the owner (OWNER_WHYS), after "because".
+const OWNER_WHY: Record<string, string> = { left: "the owner has left", unreachable: "they can’t reach the owner", lostAccount: "the owner lost their account" };
+const ownerWhy = (v: unknown) => OWNER_WHY[str(v)] ?? str(v);
+const NOT_YOU = `Not you? Tell Orbit in Help and support, or write to ${CONTACT}.`;
+// EVENT27: the owner changed, or was changed back (`how` undo), as each reads it: `you` is the new owner, the old one, or
+// another Admin.
+const ownerChanged = (d: Data): Words => {
+  const [host, name] = [str(d.hostName), str(d.name) || "Another Admin"];
+  const undo = d.how === "undo";
+  if (d.you === "new")
+    return { subject: `You’re the owner of ${host}${undo ? " again" : ""}`, line: `Its bank account can’t be changed until ${day(d.until)}. To ask for payouts, sign Orbit’s host agreement${undo ? " if you haven’t" : ""}.` };
+  const line = undo ? `Orbit gave it back to ${name}, who owned it before.` : `${name} is the owner now.`;
+  return { subject: `${host} has ${undo ? "its last owner back" : "a new owner"}`, line: d.you === "old" ? `${line}${undo ? "" : " You’re still an Admin."} ${NOT_YOU}` : line };
 };
 
 const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
@@ -116,6 +132,22 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   hostVerified: (d) => ({ subject: `${str(d.hostName)} is verified` }),
   hostUnverified: (d) => ({ subject: `${str(d.hostName)} is no longer verified`, line: `Reason: ${str(d.reason)}.` }),
   hostVerifyDeclined: (d) => ({ subject: `${str(d.hostName)} wasn’t verified`, line: `Orbit declined your ask to be verified. ${because(d)}` }),
+  hostOwnerOffered: (d) => ({
+    subject: `${str(d.name) || "The owner"} wants to hand you ${str(d.hostName)}`,
+    line: `You’d be its owner. Accept by ${day(d.until)} in Orbit Event Partner or the Orbit Console, or say no.`,
+  }),
+  hostOwnerAsked: (d) => ({
+    subject: `${str(d.name) || "An Admin"} asked to be the owner of ${str(d.hostName)}`,
+    line: `They asked Orbit because ${ownerWhy(d.why)}. Not right? Any Admin can stop it, in Orbit Event Partner or the Orbit Console. Orbit decides from ${day(d.from)}. Until then the bank account can’t change and payouts wait.`,
+  }),
+  hostOwnerClosed: (d) =>
+    d.ask
+      ? {
+          subject: `Your ask to own ${str(d.hostName)} was ${d.reason ? "declined" : "stopped"}`,
+          line: `${d.reason ? `Orbit declined it. ${because(d)}` : "The owner or another Admin stopped it."} You can ask again from ${day(d.until)}.`,
+        }
+      : { subject: `${str(d.name) || "They"} won’t be taking over ${str(d.hostName)}`, line: "The offer is closed. You’re still the owner." },
+  ownerChange: ownerChanged,
   hostSuspended: (d) => ({ subject: `${str(d.hostName)} is suspended`, line: `Reason: ${str(d.reason)}.` }),
   hostLifted: (d) => ({ subject: `${str(d.hostName)} is open again` }),
   hostParentSet: (d) => ({
@@ -236,6 +268,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   // event's title or host's name. Subjects take no vars.
   staffNewRequest: (d) => ({ subject: d.again ? "An event request came back" : "A new event request", line: `${QUEUE.staffNewRequest(d)} Answer it in HQ, Hosts, Requests.` }),
   staffVerifyAsked: () => ({ subject: "A new verify request", line: `${QUEUE.staffVerifyAsked()} Answer it in HQ, Hosts, Requests.` }),
+  staffOwnerAsked: () => ({ subject: "A new request to change a host’s owner", line: `${QUEUE.staffOwnerAsked()} Answer it in HQ, Hosts, Requests.` }),
   staffNewSupport: (d) => ({ subject: "A new support message", line: QUEUE.staffNewSupport(d) }),
   staffNewReport: (d) => ({ subject: "A new report", line: QUEUE.staffNewReport(d) }),
   staffPayoutAsked: (d) => ({ subject: "A payout was asked for", line: QUEUE.staffPayoutAsked(d) }),
@@ -261,6 +294,7 @@ const REASON: Record<string, string> = { misleading: "misleading", scam: "a scam
 const QUEUE = {
   staffNewRequest: (d: Data) => (d.again ? "An event request came back with the changes." : "A new event request is waiting."),
   staffVerifyAsked: () => "A host asked to be verified.",
+  staffOwnerAsked: () => "An Admin asked to be their host’s owner.",
   staffNewSupport: (d: Data) => `A new message on Help from ${SUPPORT_APP[str(d.app)] ?? "the Orbit app"} is waiting.`,
   staffNewReport: (d: Data) => `${d.about === "person" ? `Someone in the room for ${str(d.title)}` : str(d.title)} was reported: ${REASON[str(d.reason)] ?? "another reason"}.`,
   staffPayoutAsked: (d: Data) => `${str(d.name)} asked for a payout of ${rupees(d.amountPaise)}${d.title ? ` for ${str(d.title)}` : ""}.`,
@@ -285,6 +319,10 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   hostVerified: H,
   hostUnverified: { ...H, ...R },
   hostVerifyDeclined: { ...H, ...R },
+  hostOwnerOffered: { ...H, name: ["Riya Kapoor"], until: [SOON, day] },
+  hostOwnerAsked: { ...H, name: ["Riya Kapoor"], why: ["left", ownerWhy], from: [SOON, day] },
+  hostOwnerClosed: { ...H, name: ["Riya Kapoor"], ask: [true], ...R, until: [SOON, day] },
+  ownerChange: { ...H, name: ["Riya Kapoor"], you: ["old"], how: ["handover"], until: [SOON, day] },
   hostSuspended: { ...H, ...R },
   hostLifted: H,
   hostParentSet: { ...H, parentName: ["City Arts Collective"] },
@@ -356,6 +394,8 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   teamRemoved: ALL, // from the host or an event
   teamLeft: ALL,
   hostParentSet: ALL,
+  hostOwnerClosed: ALL, // an offer or an ask, stopped or declined
+  ownerChange: ALL, // by who's reading, and undone or not
   eventRequestAnswered: ALL,
   hostAnnouncement: ["email"],
   followedHostEvent: ["email"],
@@ -490,6 +530,9 @@ const KIND_BANNER: Partial<Record<NoticeKind, Banner | null>> = {
   teamRemoved: null,
   hostUnverified: null,
   hostVerifyDeclined: null,
+  hostOwnerAsked: null,
+  hostOwnerClosed: null,
+  ownerChange: null, // the old owner may not have meant it
   hostSuspended: null,
   eventTakenDown: null,
   loveRemoved: null,
@@ -517,7 +560,14 @@ export function emailFor(kind: string, data: Data = {}, site = SITE, unsubscribe
         : kind === "waitlistSeatsFree"
           ? WHY_WAITLIST
           : WHY;
-  const button = kind === "waitlistSeatsFree" && data.slug ? { href: `${site}/event/${encodeURIComponent(str(data.slug))}/book`, label: "Book now" } : undefined;
+  // An offer or an ask to be a host's owner: the Console has both, whatever build of the app they have (EVENT27).
+  const console = (kind === "hostOwnerOffered" || kind === "hostOwnerAsked") && data.hostId;
+  const button =
+    kind === "waitlistSeatsFree" && data.slug
+      ? { href: `${site}/event/${encodeURIComponent(str(data.slug))}/book`, label: "Book now" }
+      : console
+        ? { href: `${CONSOLE}/${encodeURIComponent(str(data.hostId))}`, label: "Open the Console" }
+        : undefined;
   // Names kept out of the subject stay out of the inbox preview too.
   let html = frame({ banner: bannerFor(kind), plainPreview: Object.hasOwn(SUBJECT_OFF, kind), subject, heading: subject, lead: esc(line), button, why }, site);
   if (unsubscribe) html = html.replace(esc(unsubscribe.link), `<a class="t2" href="${esc(unsubscribe.link)}" style="color:inherit">${esc(unsubscribe.link)}</a>`);

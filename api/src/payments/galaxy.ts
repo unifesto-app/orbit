@@ -13,6 +13,7 @@ import { auditLog, bookings, coupons, doorSales, events, failedWebhooks, hosts, 
 import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
 import { realHost } from "../auth/review.ts";
 import { endClaims, holdParent, seatBack } from "../seats.ts";
+import { ownerAsked } from "../hosts/owner.ts";
 import { adminsOf, changeable, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
@@ -324,6 +325,7 @@ export function spread(pots: Pot[], amountPaise: number): Pot[] | null {
 
 type No = { no: [400 | 404 | 409, string, string, object?] };
 type Payout = typeof payouts.$inferSelect;
+const OWNER_ASKED: [409, string, string] = [409, "ownerAsked", "An Admin has asked Orbit to be this host's owner. Payouts wait until that's settled."];
 // A payout asked for: an event's (`eventId`), a Venue's slot money (`hostId` alone), or a host Admin's one ask across an
 // event host's ready events (`hostId` alone, B8), one payout per event, oldest first. Serialised by row locks, so two
 // asks never both take what's available: an event's ask by the event's, slot money by its host's, and one across events
@@ -377,6 +379,9 @@ export async function askPayout(
       await tx.update(payouts).set({ idemKey: null }).where(eq(payouts.id, o.id)); // a cancel never comes back
     }
   }
+  // EVENT27: nobody asks, staff neither, while an Admin's ask to be the owner is open. That ask takes the host's lock too, so
+  // it's either seen here or finds this payout made.
+  if (await ownerAsked(tx, hostId)) return { no: OWNER_ASKED };
   let pots: Pot[];
   if (b.eventId) {
     const [e] = await tx.select({ id: events.id, hostId: events.hostId, endsAt: events.endsAt }).from(events).where(eq(events.id, b.eventId)); // held above
@@ -650,7 +655,9 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // A requested payout moved on by `set`, under its event's lock, or its host's for slot money, as askPayout takes, then
   // its own. Paid only to a verified account, and only while what it's from still covers it: refunds since the ask can
   // take available below 0. A cancel since the ask doesn't stop it (B50, MoneyOwes "asked this morning"): that money is
-  // on its way, and the charge is owed, shown in `owes`, off what opens next.
+  // on its way, and the charge is owed, shown in `owes`, off what opens next. Not paid while an Admin's ask to be the host's
+  // owner is open (EVENT27), a plain read: an event's payout holds its event, and a booking takes the event before the host,
+  // so a host lock here could deadlock. An ask landing at this very moment comes after the transfer it would have held.
   const settlePayout = (id: string, actorId: string, action: string, reason: string, set: Partial<typeof payouts.$inferInsert>) =>
     db.transaction(async (tx) => {
       const [from] = await tx.select({ eventId: payouts.eventId, hostId: payouts.hostId }).from(payouts).where(eq(payouts.id, id));
@@ -661,6 +668,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       if (!o) return "notFound" as const;
       if (o.status !== "requested") return "notOpen" as const;
       if (set.status === "paid") {
+        if (await ownerAsked(tx, o.hostId)) return "ownerAsked" as const;
         const [a] = await tx.select({ state: payoutAccounts.state }).from(payoutAccounts).where(eq(payoutAccounts.hostId, o.hostId)).for("share");
         if (a?.state !== "verified") return "unverified" as const;
         // This payout is already off available as requested; paid moves it, so available stays as it is now.
@@ -692,6 +700,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     }
     if (o === "notFound") return fail(c, 404, "notFound", "There's nothing here.");
     if (o === "notOpen") return fail(c, 409, "notOpen", "Only a requested payout can be marked paid.");
+    if (o === "ownerAsked") return fail(c, ...OWNER_ASKED);
     if (o === "unverified") return fail(c, 409, "accountNotVerified", "This host's bank account isn't verified. Check it on Accounts first.");
     if (o === "short") return fail(c, 409, "short", "Refunds since this ask leave less than its amount. Cancel it and pay what's available.");
     await tell(notify, await adminsOf(db, o.hostId), "payoutPaid", { hostId: o.hostId, amountPaise: o.amountPaise, utr: b.utr.toUpperCase() });

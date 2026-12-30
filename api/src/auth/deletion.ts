@@ -9,7 +9,7 @@ import { type Env, fail, type Notify, signedIn } from "../http.ts";
 import { drop, type Media } from "../media.ts";
 import { dropPicks, orderKey } from "../picks/routes.ts";
 import { holdersOf, holdIfUnanswered, ownerOnlySql } from "../roles/access.ts";
-import { fresh, heldUntil, otherAddress, waysIn } from "./security.ts";
+import { provedIt } from "./security.ts";
 import type { User } from "./sessions.ts";
 import type { Store } from "./store.ts";
 
@@ -41,7 +41,7 @@ export async function blockersOf(db: Db | Tx, u: User, now: number): Promise<Blo
 
 // What the one screen lists (User flow): what goes, what is scrubbed, what stays.
 const WHAT = {
-  deleted: ["Sign-in methods and passkeys", "Sessions", "Roles on hosts and staff access", "Hosts you follow", "Photo", "Requests to host, or to be verified, that weren't approved", "Messages to Orbit support and our replies", "Room cards, connections and blocks", "Papers you were asked to sign and didn't"],
+  deleted: ["Sign-in methods and passkeys", "Sessions", "Roles on hosts and staff access", "Hosts you follow", "Photo", "Requests to host, to be verified, or to own a host, that weren't approved", "Messages to Orbit support and our replies", "Room cards, connections and blocks", "Papers you were asked to sign and didn't"],
   scrubbed: ["Name", "Phone", "Email", "Date of birth", "Gender", "City"],
   kept: [
     "Bookings, payments, refunds and payouts, with your details scrubbed, kept 8 years as books of account",
@@ -65,19 +65,9 @@ export function deletionRoutes({ db, store, notify, secret, now = Date.now }: De
   // POST /me/deletion: a fresh code, then Delete. Every session ends, this one too.
   app.post("/me/deletion", auth, async (c) => {
     const u = c.var.user;
-    const [s] = await db.select().from(sessions).where(eq(sessions.id, c.var.sid));
-    if (!fresh(s!, now())) return fail(c, 403, "needsFresh", "For your security, confirm it's you first.");
-    // The 7-day hold after "Is this you?" covers deleting the account too: it would take every other way in with it.
-    const held = (await waysIn(db, u)) > (u.phone ? 1 : 0) ? heldUntil(u, s!, now()) : null;
-    if (held) {
-      // The other way in hears someone tried, at most once an hour, as for a held email change.
-      const to = await otherAddress(db, u);
-      if (to && (await store.incr(`heldNotice:${u.id}`, 3600 * 1000)) === 1)
-        await notify({ to: { contact: to }, kind: "signInMethodChangeHeld", data: { method: "account", change: "delete", until: held.toISOString() } });
-      return fail(c, 403, "held", "You signed in with your number on a new phone. To delete your account this week, confirm it's you with a way in you had before then.", {
-        until: held.toISOString(),
-      });
-    }
+    // The hold covers this too: it would take every other way in with it.
+    const no = await provedIt({ db, store, notify, now }, c, u, c.var.sid, { method: "account", change: "delete", to: "delete your account this week" });
+    if (no) return no;
     if (u.deletionDueAt) return fail(c, 409, "pending", "Your account is already set to be deleted.");
     const blockers = await blockersOf(db, u, now());
     if (blockers.length) return fail(c, 409, "blocked", "Some things need sorting out before your account can be deleted.", { blockers });
@@ -235,6 +225,9 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         const asks = and(eq(eventRequests.userId, u.id), eq(eventRequests.kind, "verify"));
         await tx.delete(eventRequests).where(and(asks, ne(eventRequests.status, "approved")));
         await tx.update(eventRequests).set({ note: null, link: null }).where(asks);
+        // A change of a host's owner they'd sent or were offered goes too, unless it landed (hosts/owner.ts); a landed one
+        // stays as the host's, with no words of theirs on it. Every step of one locks its people first, then the host.
+        await tx.delete(eventRequests).where(and(eq(eventRequests.kind, "owner"), ne(eventRequests.status, "approved"), or(eq(eventRequests.userId, u.id), eq(eventRequests.toUserId, u.id))));
         // Their places and invites keep no contact. Invites still open to them end too: an open row can't share
         // "deleted" with another, and nobody is left to accept it.
         const contacts = [u.phone, u.email].filter((x): x is string => !!x);

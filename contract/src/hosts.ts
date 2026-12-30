@@ -124,6 +124,39 @@ export const HostVerification = z.object({
 });
 export type HostVerification = z.infer<typeof HostVerification>;
 
+// Changing a host's owner (EVENT27; api/src/hosts/owner.ts). The owner offers it to another Admin (POST /hosts/:id/owner),
+// who accepts within 14 days (POST …/owner/accept). With the owner gone, an Admin asks Orbit for themselves (POST
+// …/owner/ask), and staff decide after 7 days. DELETE /hosts/:id/owner withdraws, turns down or stops the open one.
+export const OfferOwner = z.object({ to: z.uuid() });
+export const OWNER_WHYS = ["left", "unreachable", "lostAccount"] as const; // the owner left, can't be reached, lost their account
+export const OwnerWhy = z.enum(OWNER_WHYS);
+export type OwnerWhy = z.infer<typeof OwnerWhy>;
+export const AskOwner = z.object({ why: OwnerWhy });
+// Why someone can't ask now: the host is archived or suspended, a demo, or has a change open already; their account is set
+// to be deleted; under 30 days an Admin; stopped or declined in the last 30 days; or asked 3 times in them.
+export const OWNER_ASK_BLOCKS = ["closed", "review", "leaving", "open", "tooNew", "cooldown", "tooMany"] as const;
+export type OwnerAskBlock = (typeof OWNER_ASK_BLOCKS)[number];
+const OwnerName = z.object({ id: z.string(), name: z.string().nullable() }); // null once their account is deleted
+// Where a change stands, for the host's Admins. An offer shows only to its two people; to any other Admin it's `none`.
+export const HostOwnership = z.object({
+  state: z.enum(["none", "offered", "asked"]),
+  from: OwnerName.nullable(), // the owner; this and the next five are null with none open
+  to: OwnerName.nullable(),
+  why: OwnerWhy.nullable(), // an ask's
+  at: z.string().nullable(), // when it was sent
+  until: z.string().nullable(), // an offer's last moment to accept
+  decideFrom: z.string().nullable(), // when Orbit may first answer an ask
+  mine: z.boolean(), // the reader sent it
+  forMe: z.boolean(), // it's offered to the reader
+  canStop: z.boolean(), // another Admin's ask, which the reader may stop
+  canAsk: z.boolean(), // the reader may ask Orbit now; always false for the owner
+  askBlock: z.enum(OWNER_ASK_BLOCKS).nullable(), // why not; null for the owner
+  askFrom: z.string().nullable(), // when they may, for tooNew, cooldown and tooMany
+  admins: z.array(OwnerName), // who the owner can offer it to; empty for anyone else
+  lockedUntil: z.string().nullable(), // the bank account can't be replaced till then: the owner just changed
+});
+export type HostOwnership = z.infer<typeof HostOwnership>;
+
 // The team's view: GET /hosts/:id and what PATCH returns.
 export const HostPage = PublicHost.omit({ followers: true, following: true, loves: true }).extend({
   status: z.enum(HOST_STATUSES),
@@ -133,6 +166,7 @@ export const HostPage = PublicHost.omit({ followers: true, following: true, love
   owner: z.boolean(), // the person reading is the owner
   feePlan: FeePlan,
   verification: HostVerification.optional(), // Admins only; older APIs don't send it
+  ownership: HostOwnership.optional(), // the same
 });
 export type HostPage = z.infer<typeof HostPage>;
 
