@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { renderCss, renderJson } from "./css.ts";
-import { contrast, font, palette, role } from "./index.ts";
+import { channels, contrast, font, palette, role } from "./index.ts";
 
 const root = new URL("../", import.meta.url);
 
@@ -70,6 +70,32 @@ test("Inverter is 1.0.1: accents, @, − and the narrow no-break space", () => {
   for (const c of ["é", "Ç", "@", "#", "×", "−", " "]) assert.notEqual(glyphFor(otf, c.codePointAt(0)!), 0, `Inverter has ${c}`);
   assert.equal(glyphFor(otf, 0x4e00), 0); // and it can say no
   assert.ok(otf.includes(Buffer.from("Version 1.001", "utf16le").swap16()), "name table reads Version 1.001");
+});
+
+/** An `rgba(r, g, b, a)` shade laid over a `#rrggbb` ground, as the `#rrggbb` the eye sees. */
+function over(rgba: string, ground: string): string {
+  const m = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(rgba);
+  if (!m) throw new Error(`not an rgba colour: ${rgba}`);
+  const a = Number(m[4]);
+  const bg = channels(ground);
+  return "#" + [m[1], m[2], m[3]].map((c, i) => Math.round(Number(c) * a + bg[i]! * (1 - a)).toString(16).padStart(2, "0")).join("");
+}
+
+test("the Take 3 muted words stay readable on their grounds", () => {
+  for (const [shade, ground] of [
+    [role.pearl2, palette.indigo],
+    [role.pearl2, palette.ink],
+    [role.ink2, palette.pearl],
+    [role.paper2, palette.pearl],
+  ] as const) {
+    const ratio = contrast(over(shade, ground), ground);
+    assert.ok(ratio >= 4.5, `${shade} on ${ground} is ${ratio.toFixed(2)}:1`);
+  }
+});
+
+test("Take 3 leaves the old hairline, text-2 and glass border as they were", () => {
+  const css = renderCss();
+  for (const line of ["--orbit-hairline: rgba(223, 218, 215, 0.08);", "--orbit-text-2: rgba(223, 218, 215, 0.64);", "--orbit-glass-border: rgba(223, 218, 215, 0.22);"]) assert.ok(css.includes(line), line);
 });
 
 test("labels on the accent are Charcoal: Stone on it is too faint", () => {

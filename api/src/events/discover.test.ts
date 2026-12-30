@@ -361,6 +361,30 @@ test("search: words across title, host, area and category; the description is no
   assert.equal((await pub("/public/discover?city=a%00b")).status, 400);
 });
 
+test("search total: how many match past the cap of 50, by the same filters", async () => {
+  await clear();
+  const a = await join();
+  const h = await start(a);
+  const walrus = await publish(a, h.id, { title: "Walrus Night" });
+  await publish(a, h.id, { title: "Otter Hour", category: "jams" });
+  const under = (await pub("/public/search?q=otter")).body;
+  assert.deepEqual([under.events.length, under.total], [1, 1]);
+  // 52 more Walrus Nights, straight into the table, 50 of them listed.
+  const [row] = await t.db.select().from(events).where(eq(events.id, walrus.id));
+  const [tt] = await t.db.select().from(ticketTypes).where(eq(ticketTypes.eventId, walrus.id));
+  const ids = Array.from({ length: 50 }, () => randomUUID());
+  // Two of them not listed: one cancelled, one link-only.
+  await t.db.insert(events).values(ids.map((id, i) => ({ ...row!, id, slug: `${row!.slug}-${i}`, ...(i === 0 && { status: "cancelled" as const }), ...(i === 1 && { visibility: "link" as const }) })));
+  ids.push(randomUUID(), randomUUID());
+  await t.db.insert(events).values(ids.slice(50).map((id, i) => ({ ...row!, id, slug: `${row!.slug}-x${i}` })));
+  await t.db.insert(ticketTypes).values(ids.map((eventId) => ({ ...tt!, id: randomUUID(), eventId })));
+  const s = async (q: string) => (await pub(`/public/search?${q}`)).body;
+  for (const [q, total] of [["q=walrus", 51], ["category=comedy", 51], ["", 52], ["category=jams", 1]] as const) {
+    const r = await s(q);
+    assert.deepEqual([r.events.length, r.total], [Math.min(total, 50), total], q);
+  }
+});
+
 test("search with in: events in that city and online-only ones, hosts in it; city alone filters nothing", async () => {
   await clear();
   const a = await join();
@@ -633,7 +657,7 @@ test("big ones: 50 seats taken or more, starting on India days 8 to 90", async (
   assert.equal(got[0].tiers.length, 1);
 });
 
-test("big ones: top 3 by taken, soonest on a tie; capacity never ranks; hidden events and cancelled seats left out", async () => {
+test("big ones: top 4 by taken, soonest on a tie; capacity never ranks; hidden events and cancelled seats left out", async () => {
   await clear();
   const day = bigClock();
   const a = await join();
@@ -650,6 +674,8 @@ test("big ones: top 3 by taken, soonest on a tie; capacity never ranks; hidden e
   assert.equal((await as(a)("PATCH", `/events/${small.id}/tickets/${st!.id}`, { quantity: 52 })).status, 200);
   await seat(small.id, 52);
   await seat(small.id, 30, { status: "cancelled" }); // cancelled seats don't count
+  const fifth = await on(40, "Fifth");
+  await seat(fifth.id, 51);
   const later = await on(20, "Tie Later");
   const sooner = await on(15, "Tie Sooner");
   await seat(later.id, 60);
@@ -664,9 +690,9 @@ test("big ones: top 3 by taken, soonest on a tie; capacity never ranks; hidden e
   await t.db.update(hosts).set({ status: "paused" }).where(eq(hosts.id, paused.id));
 
   const got = await big();
-  assert.deepEqual(got.map((e) => [e.slug, e.taken]), [[huge.slug, 70], [sooner.slug, 60], [later.slug, 60]]);
+  assert.deepEqual(got.map((e) => [e.slug, e.taken]), [[huge.slug, 70], [sooner.slug, 60], [later.slug, 60], [small.slug, 52]]);
   assert.deepEqual(got[0].tiers.map((x: any) => [x.name, x.quantity, x.left]), [["General", null, null], ["Mega", 100_000, 99_970]]);
-  // With one tie gone, the full small event is third, its cancelled seats not counted.
+  // With one tie gone, the full small event is third, its cancelled seats not counted, and the fifth comes in.
   await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, later.id));
-  assert.deepEqual((await big()).map((e) => [e.slug, e.taken]), [[huge.slug, 70], [sooner.slug, 60], [small.slug, 52]]);
+  assert.deepEqual((await big()).map((e) => [e.slug, e.taken]), [[huge.slug, 70], [sooner.slug, 60], [small.slug, 52], [fifth.slug, 51]]);
 });

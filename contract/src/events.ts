@@ -531,13 +531,15 @@ export type EventCard = {
   // statusEvent() doesn't read it: a surface passes it to eventStatus() once it can join.
   waitlist?: boolean;
 };
-// GET /public/big: `taken` is confirmed seats across every tier.
+// GET /public/big (top 4): `taken` is confirmed seats across every tier.
 export type BigEvent = EventCard & { taken: number };
 // GET /public/loved: the web Home's Most loved this month, hosts and people together, most loved first; empty hides it.
 // A person's `line` is their headline (no photo; the web draws a monogram, links /p/<id>); a host's is its kind's label (/h/<slug>).
+// `next`: its soonest event on or coming up (a host's own or one it's an act on; a person's one they're on), any date of
+// a series; null with nothing on or coming up. Optional: older APIs don't send it.
 export type LovedItem =
-  | { kind: "person"; id: string; name: string; line: string; loves: number }
-  | { kind: "host"; id: string; slug: string; name: string; line: string; logo: string | null; loves: number };
+  | { kind: "person"; id: string; name: string; line: string; loves: number; next?: EventCard | null }
+  | { kind: "host"; id: string; slug: string; name: string; line: string; logo: string | null; loves: number; next?: EventCard | null };
 export type Loved = { items: LovedItem[] };
 // GET /public/kinds: how many events of each kind are on in the next 7 days, near a place when one is given (Account ›
 // Interests, APP40). A kind with none is left out.
@@ -567,7 +569,8 @@ export const WHEN = [
 export type WhenChip = (typeof WHEN)[number]["id"];
 
 export const MAX_QUERY = 100;
-/** What one search returns at most: events, then hosts and people (only for words). The web counts "50+ events" at the cap. */
+/** What one search returns at most: events, then hosts and people (only for words). The web counts "50+ events" at the cap.
+ * /public/search also sends `total`: how many events match, past the cap (absent from older APIs). */
 export const SEARCH_EVENTS = 50;
 export const SEARCH_HOSTS = 20;
 export const SEARCH_PEOPLE = 20;

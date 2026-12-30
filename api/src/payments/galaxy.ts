@@ -3,8 +3,8 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   CheckAccount, type EventEarnings, type FailedWebhook, type HostFees, NewPayout, PAYMENT_STATUSES, type PaymentDetail, type PaymentList, type PaymentRow,
-  MoneyReason, PayoutPaid, type Payouts, readPhone, type RefundQueue, type RefundRow, SetFees, type StaffBooking, type StaffPayoutAccount, StaffRefund,
-  type VenueEarnings, type StaffPage, type HostMoney,
+  MoneyReason, PayoutPaid, type Payouts, PAYOUTS_MAX, readPhone, type RefundQueue, type RefundRow, SetFees, type StaffBooking, type StaffPayoutAccount, StaffRefund,
+  type VenueEarnings, type StaffPage, type HostMoney, ACCOUNTS_MAX, BOOKINGS_MAX, REFUNDS_MAX, WEBHOOKS_MAX,
 } from "@orbit/contract";
 import { alias } from "drizzle-orm/pg-core";
 import type { Deps } from "../auth/routes.ts";
@@ -43,7 +43,7 @@ const refundRow = (r: Ref, byName: string | null): RefundRow => ({
 // Refunds that failed: the refunds queue's second list, and the Dashboard's waiting count.
 export const REFUNDS_FAILED = eq(refunds.status, "failed");
 const refundsWhere = async (db: Db, where: SQL) =>
-  (await db.select({ r: refunds, by: users.name }).from(refunds).leftJoin(users, eq(users.id, refunds.by)).where(where).orderBy(desc(refunds.createdAt)).limit(200)).map(
+  (await db.select({ r: refunds, by: users.name }).from(refunds).leftJoin(users, eq(users.id, refunds.by)).where(where).orderBy(desc(refunds.createdAt)).limit(REFUNDS_MAX)).map(
     (x) => refundRow(x.r, x.by),
   );
 
@@ -584,7 +584,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     return c.json((await refundsWhere(db, eq(refunds.id, id)))[0]);
   });
 
-  // GET /galaxy/money/payouts: every payout, newest first (slot money has no event), with who asked, each event's
+  // GET /galaxy/money/payouts: the newest PAYOUTS_MAX payouts (slot money has no event), with who asked, each event's
   // earnings and each Venue's slot money.
   app.get("/galaxy/money/payouts", ...staff("payouts"), async (c) => {
     const asker = alias(users, "asker");
@@ -596,7 +596,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .leftJoin(users, eq(users.id, payouts.by))
       .leftJoin(asker, eq(asker.id, payouts.askedBy))
       .orderBy(desc(payouts.createdAt))
-      .limit(500);
+      .limit(PAYOUTS_MAX);
     // ponytail: one venueEarningsOf per Venue with slot sales; a grouped query when there are hundreds of venues.
     const venueIds = await db.selectDistinct({ id: payments.hostId }).from(payments).where(eq(payments.slotBooked, true));
     const venues: VenueEarnings[] = [];
@@ -721,7 +721,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .innerJoin(hosts, eq(hosts.id, payoutAccounts.hostId))
       .leftJoin(users, eq(users.id, payoutAccounts.checkedBy))
       .orderBy(sql`${payoutAccounts.state} <> 'checking'`, desc(payoutAccounts.updatedAt))
-      .limit(500);
+      .limit(ACCOUNTS_MAX);
     const out: StaffPayoutAccount[] = rows.map(({ a, hostName, checkedByName }) => ({
       hostId: a.hostId, hostName, kind: a.kind, holder: a.holder, accountNumber: a.accountNumber, ifsc: a.ifsc, upi: a.upi, bankName: a.bankName,
       state: a.state, reason: a.reason, checkedByName, checkedAt: a.checkedAt?.toISOString() ?? null, updatedAt: a.updatedAt.toISOString(),
@@ -762,14 +762,17 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return c.json({ ok: true });
     });
 
-  // GET /galaxy/money/fees?q=&page=: hosts by name with their fee plan.
+  // GET /galaxy/money/fees?q=&page=: hosts by name with their fee plan, and how many are on each plan (`plans`: every real
+  // host, whatever `q` or the page).
   app.get("/galaxy/money/fees", ...staff("fees"), async (c) => {
     const { page, limit, offset } = listPage(c);
     const q = c.req.query("q")?.trim();
     const where = q ? ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`) : realHost(hosts.id);
     const rows = await db.select({ id: hosts.id, name: hosts.name, plan: hosts.feePlan, feeIncluded: hosts.feeIncluded }).from(hosts).where(where).orderBy(hosts.name).limit(limit).offset(offset);
     const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(hosts).where(where)) as [{ n: number }];
-    const out: HostFees = { hosts: rows, total: n, page, pageSize: PAGE_SIZE };
+    const on = await db.select({ plan: hosts.feePlan, n: sql<number>`count(*)::int` }).from(hosts).where(realHost(hosts.id)).groupBy(hosts.feePlan);
+    const plans = { "3+2": 0, "5+0": 0, ...Object.fromEntries(on.map((r) => [r.plan, r.n])) };
+    const out: HostFees = { hosts: rows, total: n, page, pageSize: PAGE_SIZE, plans };
     return c.json(out);
   });
 
@@ -794,7 +797,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
 
   // GET /galaxy/money/failed-webhooks: the last 200 refused.
   app.get("/galaxy/money/failed-webhooks", ...staff("failed-webhooks"), async (c) => {
-    const rows = await db.select().from(failedWebhooks).orderBy(desc(failedWebhooks.receivedAt)).limit(200);
+    const rows = await db.select().from(failedWebhooks).orderBy(desc(failedWebhooks.receivedAt)).limit(WEBHOOKS_MAX);
     const out: FailedWebhook[] = rows.map((r) => ({ id: r.id, receivedAt: r.receivedAt.toISOString(), reason: r.reason, excerpt: r.excerpt }));
     return c.json(out);
   });
@@ -831,7 +834,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .leftJoin(coupons, sql`${coupons.id} = coalesce(${bookings.couponId}, ${payments.couponId})`)
       .where(who || what ? and(who, what) : isNull(users.review))
       .orderBy(desc(bookings.createdAt))
-      .limit(100);
+      .limit(BOOKINGS_MAX);
     await db.insert(auditLog).values({ actorId: c.var.actor.id, action: "bookings.search", data: { by, event: !!event, results: rows.map((r) => r.b.id) }, at: at() });
     const out: StaffBooking[] = rows.map(({ b, pay, couponCode, ...r }) => ({
       id: b.id, status: b.status, quantity: b.quantity, createdAt: b.createdAt.toISOString(), cancelledAt: b.cancelledAt?.toISOString() ?? null,

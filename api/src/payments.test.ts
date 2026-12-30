@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
-import { feeTerms, HOST_AGREEMENT, MySlot, type SlotTicket, PHONE_HEADER } from "@orbit/contract";
+import { type EventEarnings, feeTerms, HOST_AGREEMENT, MySlot, type SlotTicket, PHONE_HEADER } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { keyed } from "./http.ts";
 import { testApp } from "./testkit.ts";
@@ -404,6 +404,26 @@ test("Galaxy Money: only holders of Money; staff refunds up to what's left; payo
   const listed = (await as(boss)("GET", "/galaxy/money/fees")).body.hosts.find((h: { id: string }) => h.id === e.hostId);
   assert.deepEqual([listed.plan, listed.feeIncluded], ["5+0", false]);
   assert.ok(Array.isArray((await as(boss)("GET", "/galaxy/money/failed-webhooks")).body));
+});
+
+test("Galaxy Fees: how many hosts are on each plan, over every real host, whatever the search or page", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const club = (u: P, name: string) => as(u)("POST", "/hosts", { name, kind: "comedy-group", city: "Hyderabad" });
+  const h = (await club(a, "Plan Count Club")).body.id as string;
+  const fees = async (query = "") => (await as(boss)("GET", `/galaxy/money/fees${query}`)).body;
+  const was = await fees();
+  assert.equal(was.plans["3+2"] + was.plans["5+0"], was.total);
+  for (const query of ["?q=Plan%20Count", "?q=nobody-has-this-name", "?page=2"]) assert.deepEqual((await fees(query)).plans, was.plans, query);
+
+  assert.equal((await as(boss)("PUT", `/galaxy/money/fees/${h}`, { plan: "5+0", feeIncluded: false, reason: "Host asked" })).status, 200);
+  assert.deepEqual((await fees()).plans, { "3+2": was.plans["3+2"] - 1, "5+0": was.plans["5+0"] + 1 });
+
+  // A review account's host isn't one, though a search still finds it.
+  await club(b, "Plan Count Demo");
+  await t.db.update(users).set({ review: "guest5" }).where(eq(users.id, b.me.id));
+  const now = await fees("?q=Plan%20Count");
+  assert.deepEqual([now.total, now.plans], [2, { "3+2": was.plans["3+2"] - 1, "5+0": was.plans["5+0"] + 1 }]);
 });
 
 test("a refund is sent once when two senders race for it", async () => {
@@ -2707,6 +2727,13 @@ test("B50: a host's cancel charges Orbit's 5% on both plans, fee on top or inclu
   assert.deepEqual([money.readyPaise, money.heldPaise, money.owesPaise], [0, 0, charged]);
   const galaxy = (await as(boss)("GET", "/galaxy/money/payouts")).body;
   assert.equal(galaxy.earnings.filter((e: { hostId: string; chargePaise: number }) => e.hostId === h && e.chargePaise > 0).length, 4);
+  // Every row Payouts draws adds up, the charge in it (HQ30).
+  for (const e of galaxy.earnings as EventEarnings[])
+    assert.deepEqual(
+      [e.salesPaise - e.commissionPaise - e.includedPaise - e.refundedPaise - (e.chargePaise ?? 0), e.earningsPaise - e.paidOutPaise - e.requestedPaise],
+      [e.earningsPaise, e.availablePaise],
+      e.eventTitle ?? "",
+    );
 });
 
 test("B50: Orbit's cancel charges the same and says so; an event cancelled before B50 stays at ₹0; a part refund before the cancel; two cancels at once charge once", async () => {

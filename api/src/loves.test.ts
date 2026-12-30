@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import type { LovedItem, Ticket } from "@orbit/contract";
 import { testApp } from "./testkit.ts";
-import { bookings, eventActs, eventLoves, eventPeople, events, hosts, persons, teamRoles, users } from "./db/schema.ts";
+import { bookings, eventActs, eventLoves, eventPeople, events, eventSeries, hosts, persons, teamRoles, users } from "./db/schema.ts";
 
 // Loved it (W10): only after the event is over, only by people who were checked in, once each, private to the account.
 
@@ -297,12 +297,12 @@ test("loved: hosts for their own events and acts, people for their line-ups, eac
   const [h] = await t.db.select({ slug: hosts.slug, name: hosts.name }).from(hosts).where(eq(hosts.id, b.hostId));
   // A tie at 11: "Heart Club …" before "Meera Rao".
   assert.deepEqual(await loved(), [
-    { kind: "host", id: b.hostId, slug: h!.slug, name: h!.name, line: "Comedy group", logo: null, loves: 11 },
-    { kind: "person", id: pid, name: "Meera Rao", line: "Meera Rao line", loves: 11 },
+    { kind: "host", id: b.hostId, slug: h!.slug, name: h!.name, line: "Comedy group", logo: null, loves: 11, next: null },
+    { kind: "person", id: pid, name: "Meera Rao", line: "Meera Rao line", loves: 11, next: null },
   ]);
 });
 
-test("loved: most first, a tie by name, hosts and people mixed, top 5", async () => {
+test("loved: most first, a tie by name, hosts and people mixed, top 9", async () => {
   fresh();
   const es = [await ev(), await ev(), await ev(), await ev()];
   await love(es[0]!, 14);
@@ -313,15 +313,62 @@ test("loved: most first, a tie by name, hosts and people mixed, top 5", async ()
   await t.db.update(hosts).set({ name: "Aye Club" }).where(eq(hosts.id, es[2]!.hostId));
   const p1 = await person("Kabir", es[0]!); // 14, after es[0]'s "Heart Club …"
   const p2 = await person("Anu", es[3]!); // 10, before es[3]'s "Heart Club …", which is sixth
+  const more = [await person("Nia", es[3]!), await person("Om", es[3]!), await person("Ravi", es[3]!)];
+  await person("Zara", es[3]!); // tenth: cut
   const items = await loved();
-  assert.equal(items.length, 5);
+  assert.equal(items.length, 9);
   assert.deepEqual(items.map((i) => [i.id, i.loves]), [
-    [es[0]!.hostId, 14], [p1, 14], [es[2]!.hostId, 12], [es[1]!.hostId, 12], [p2, 10],
+    [es[0]!.hostId, 14], [p1, 14], [es[2]!.hostId, 12], [es[1]!.hostId, 12], [p2, 10], [es[3]!.hostId, 10], ...more.map((id) => [id, 10]),
   ]);
   const p = items.find((i) => i.kind === "person")!;
-  assert.deepEqual(Object.keys(p).sort(), ["id", "kind", "line", "loves", "name"]);
+  assert.deepEqual(Object.keys(p).sort(), ["id", "kind", "line", "loves", "name", "next"]);
   const h = items.find((i) => i.kind === "host")!;
-  assert.deepEqual(Object.keys(h).sort(), ["id", "kind", "line", "logo", "loves", "name", "slug"]);
+  assert.deepEqual(Object.keys(h).sort(), ["id", "kind", "line", "logo", "loves", "name", "next", "slug"]);
+});
+
+test("loved: next is the soonest listed event, a host's own or one it's an act on, a person's one they're on; else null", async () => {
+  fresh();
+  const o1 = await join(), o2 = await join(), o3 = await join(), o4 = await join();
+  const own = await ev(HOUR, o1), actor = await ev(HOUR, o2), none = await ev(HOUR, o3), hid = await ev(HOUR, o4);
+  for (const e of [own, actor, none, hid]) await love(e, 10);
+  // own's host: one of its own a day on, one in an hour (soonest wins).
+  const later = await publish(o1, own.hostId), sooner = await publish(o1, own.hostId);
+  await t.db.update(events).set({ startsAt: new Date(t.now() + DAY), endsAt: new Date(t.now() + DAY + 2 * HOUR) }).where(eq(events.id, later.id));
+  const pid = await person("Meera Rao", own, later); // 10 from own; next is later, the one they're on
+  // actor's host is only an act on another host's event.
+  const other = await publish(o2, await newHost(o2));
+  await act(other, actor.hostId);
+  // hid's host: a link-only and a cancelled one of its own, and an act on a private host's.
+  const link = await publish(o4, hid.hostId), off = await publish(o4, hid.hostId), priv = await publish(o4, await newHost(o4));
+  await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, link.id));
+  await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, off.id));
+  await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, priv.hostId));
+  await act(priv, hid.hostId);
+  const items = await loved();
+  const next = (id: string) => items.find((i) => i.id === id)!.next;
+  const n = next(own.hostId)!;
+  assert.equal(n.id, sooner.id);
+  assert.ok(n.slug && n.poster);
+  assert.equal(n.tiers.length, 1);
+  assert.equal(next(actor.hostId)!.id, other.id);
+  assert.equal(next(pid)!.id, later.id);
+  assert.equal(next(none.hostId), null);
+  assert.equal(next(hid.hostId), null);
+});
+
+test("loved: a person on only a later date of a series gets that date as next", async () => {
+  fresh();
+  const o = await join();
+  const e = await ev(HOUR, o);
+  await love(e, 10);
+  const first = await publish(o, e.hostId), second = await publish(o, e.hostId);
+  const [s] = await t.db.insert(eventSeries).values({ hostId: e.hostId, every: "week", count: 2, anchor: new Date(t.now() + HOUR), lengthMs: 2 * HOUR, createdBy: o.me.id }).returning({ id: eventSeries.id });
+  await t.db.update(events).set({ seriesId: s!.id, seriesIndex: 0 }).where(eq(events.id, first.id));
+  await t.db.update(events).set({ seriesId: s!.id, seriesIndex: 1, startsAt: new Date(t.now() + 7 * DAY + HOUR), endsAt: new Date(t.now() + 7 * DAY + 3 * HOUR) }).where(eq(events.id, second.id));
+  const pid = await person("Week Two", e, second);
+  const items = await loved();
+  assert.equal(items.find((i) => i.id === pid)!.next!.id, second.id);
+  assert.equal(items.find((i) => i.id === e.hostId)!.next!.id, first.id);
 });
 
 // ---------- Totals on the host's and the person's page (APP13) ----------

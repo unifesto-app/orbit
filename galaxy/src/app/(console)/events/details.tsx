@@ -3,6 +3,7 @@
 import { type EventDetails, type EventLanguage, FEST_TYPES, LANGUAGES, languagesLine, NO_WORDS, type StaffEvent, toggleLanguage } from "@orbit/contract";
 import { type ReactNode, useActionState, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { boxOf, DETAIL_LABELS as LABELS, isLong, keysOf } from "@orbit/contract";
+import { sendKeeping, useCleared } from "../../live-search";
 import { Pairs, ui } from "../../ui";
 import { type Done, setEventDetails } from "../actions";
 import styles from "../act.module.css";
@@ -26,22 +27,25 @@ export function KindDetails({ event: e }: { event: StaffEvent["event"] }) {
   );
 }
 
-// Edit saves the category's boxes whole. Staff may flip inRoom after the start, which hosts can't.
+// Edit saves the category's boxes whole. A select is keyed by what's saved: React never updates a select's default, so the
+// form's reset after a save would put the old choice back, and the next save would send it. Staff may flip inRoom after
+// the start, which hosts can't.
 export function EditKindDetails({ event: e }: { event: StaffEvent["event"] }) {
   const [state, submit, pending] = useActionState<Done, FormData>(setEventDetails, {});
+  const form = useCleared(state, (s) => s.ok);
   const keys = keysOf(e.category);
   const meetup = e.category === "meetups";
   return (
     <details>
       <summary className={ui.btn}>Edit</summary>
-      <form action={submit} className={styles.form}>
+      <form ref={form} action={submit} onSubmit={sendKeeping(submit)} className={styles.form}>
         <input type="hidden" name="id" value={e.id} />
         <input type="hidden" name="category" value={e.category ?? ""} />
         {keys.map((k) => (
           <label key={k} className={styles.label}>
             {LABELS[k]}
             {k === "festType" ? (
-              <select name={k} defaultValue={e.details.festType ?? ""} className={ui.input}>
+              <select key={e.details.festType} name={k} defaultValue={e.details.festType ?? ""} className={ui.input}>
                 <option value="">None</option>
                 {FEST_TYPES.map((t) => (
                   <option key={t}>{t}</option>
@@ -65,7 +69,7 @@ export function EditKindDetails({ event: e }: { event: StaffEvent["event"] }) {
         )}
         <label className={styles.label}>
           Age
-          <select name="minAge" defaultValue={e.minAge ?? ""} className={ui.input}>
+          <select key={e.minAge} name="minAge" defaultValue={e.minAge ?? ""} className={ui.input}>
             <option value="">Any</option>
             <option value="18">18+</option>
             <option value="21">21+</option>
@@ -85,13 +89,13 @@ export function EditKindDetails({ event: e }: { event: StaffEvent["event"] }) {
   );
 }
 
-// Any of the four, or No words alone. The ticks are state, so the form's reset (React's, after a save) puts them back to
+// Any of the four, or No words alone. The ticks are state, so the form's reset (after a save) puts them back to
 // the event's own, as staff/pages-field.tsx.
 function Languages({ held }: { held: readonly EventLanguage[] }) {
   const [on, setOn] = useState(held);
   const box = useRef<HTMLDivElement>(null);
-  // Read at the reset itself: React resets the form before the effects of the render that brought the saved ones. A
-  // new list each time, or a reset with nothing changed would leave the boxes as the browser put them.
+  // Read at the reset itself: sent before hydration, React resets the form before the effects of the render that brought
+  // the saved ones. A new list each time, or a reset with nothing changed would leave the boxes as the browser put them.
   const now = useRef(held);
   useLayoutEffect(() => {
     now.current = held;
