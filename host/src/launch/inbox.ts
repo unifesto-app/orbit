@@ -32,6 +32,7 @@ const WORD: Record<string, string> = {
   teamRoleStarted: 'Team',
   teamRemoved: 'Team',
   teamLeft: 'Team',
+  hostVerifyDeclined: 'Not verified',
 };
 // Event Partner's Inbox board words; Play Partner keeps the catalog's.
 const LAUNCH_WORD: Record<string, string> = {

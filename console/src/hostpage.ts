@@ -1,6 +1,8 @@
 // Console Host page's words and checks (WEB22, plan F42 B45; docs/context/web22-console-host-page.md, board
 // HostPage.dc.html, Take 8): worked out here so they can be tested without a browser. The page reads; these only shape.
-import { allCities, EditHost, hasClip, HOST_KINDS, HostSlug, type HostPage, type HostStats, type HostStatus, PHOTO_MAX_BYTES, typedClip } from "@orbit/contract";
+import {
+  allCities, EditHost, hasClip, HOST_KINDS, HostSlug, type HostPage, type HostStats, type HostStatus, type HostVerification, indiaDay, PHOTO_MAX_BYTES, typedClip, type VerifyNeed,
+} from "@orbit/contract";
 import { count } from "./home.ts";
 
 // ---------- The form ----------
@@ -135,4 +137,18 @@ export function confirmOf(action: Action, name: string) {
   if (action === "pause") return { title: `Pause ${name}?`, line: "Its page and events stop showing till you resume it.", go: "Pause" };
   if (action === "archive") return { title: `Archive ${name}?`, line: "It closes till you restore it.", go: "Archive" };
   return null;
+}
+
+// ---------- Verification (EVENT23) ----------
+// The line's word: "Asked 30 Dec" while Orbit has it.
+export function verifyWord(v: HostVerification) {
+  if (v.state === "asked") return v.at ? `Asked ${indiaDay(v.at).slice(4)}` : "Asked";
+  return { none: "Not verified", declined: "Declined", verified: "Verified" }[v.state];
+}
+
+// What to finish before asking, in one line; null when nothing is.
+const NEED: Record<VerifyNeed, string> = { logo: "add a logo", about: "say what you do", public: "make it public", live: "have it live" };
+export function verifyNeedsLine(missing: readonly VerifyNeed[]) {
+  const all = missing.map((m) => NEED[m]);
+  return all.length ? `Finish your page first: ${all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]}.` : null;
 }

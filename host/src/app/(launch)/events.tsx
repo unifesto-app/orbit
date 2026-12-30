@@ -65,16 +65,18 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
   const team = useLoad<TeamList>(`team|${id}`, () => api.authed<TeamList>('GET', `/hosts/${id}/team`));
   const refunds = useLoad<RefundAsk[]>(`asks|${id}|`, () => api.authed<RefundAsk[]>('GET', `/hosts/${id}/refund-requests`));
   const money = useHostMoney(id); // read again on focus by itself
+  const { reload: reloadPage } = page; // the tick beside the name
   const { reload: reloadEvents } = events;
   const { reload: reloadStats } = stats;
   const { reload: reloadTeam } = team;
   const { reload: reloadRefunds } = refunds;
   const again = useCallback(() => {
+    reloadPage();
     reloadEvents();
     reloadStats();
     reloadTeam();
     reloadRefunds();
-  }, [reloadEvents, reloadStats, reloadTeam, reloadRefunds]);
+  }, [reloadPage, reloadEvents, reloadStats, reloadTeam, reloadRefunds]);
   const seen = useRef(false);
   // Back from the editor or the door, its changes show; the first view is the load itself.
   useFocusEffect(
@@ -86,7 +88,6 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
   const reloadAll = () => {
     again();
     money.reload();
-    page.reload();
   };
   const retry = () => {
     setRetrying(true);

@@ -93,6 +93,7 @@ test('a row: the API’s words, who and what in the board’s words, the venue�
   assert.deepEqual(toMessage(row('e', 'eventSummary', '2026-11-20T10:00:00', { picture: { event: { id: 'e1', title: 'T', poster: 'https://x/p.webp' } } })).picture, { poster: 'https://x/p.webp', title: 'T' }); // the event's poster
   assert.equal(toMessage(row('e', 'eventSummary', '2026-11-20T10:00:00', { picture: { event: { id: 'e1', title: 'T', poster: '' } } as unknown as InboxRow['picture'] })).picture, null); // no poster: the orb
   assert.equal(kindWord('teamInvite'), 'Team invite');
+  assert.equal(kindWord('hostVerifyDeclined'), 'Not verified');
 });
 
 test('Mark all read clears every dot and the count', () => {

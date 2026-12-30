@@ -62,6 +62,7 @@ test("kind words and the meta", () => {
   assert.equal(kindLabel("teamInvite"), "Team invite");
   assert.equal(kindLabel("slotBooked"), "New booking");
   assert.equal(kindLabel("slotCancelled"), "Booking cancelled");
+  assert.equal(kindLabel("hostVerifyDeclined"), "Not verified");
   assert.equal(metaOf({ at: "2026-12-11T10:38:00Z", kind: "payoutPaid", from: "Orbit" }, NOW), "4:08 PM · Payout paid");
   assert.equal(metaOf({ at: "2026-12-11T10:38:00Z", kind: "slotBooked", from: "Kickoff Arena" }, NOW), "4:08 PM · New booking · Kickoff Arena");
 });

@@ -121,8 +121,9 @@ type Drop = { label: string; doing: string; title?: string; line?: string; yes?:
 /** A sheet from the foot of the page: grabber, title and X, what's in it, then its refusal line and Done. `foot`: a line
  * of the sheet's own over Done, outside the scroll. `drop`: a pill (or some) under what's in it that removes or stops the
  * thing, once confirmed. One write at a time, Done's or the pill's; until it's answered (the API gives up by itself) neither goes
- * again and nothing closes the sheet, so its refusal is always seen. `busy`: a write of the sheet's own is out. */
-export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, busy = false, drop, foot, scroll, children }: { title: string; onClose: () => void; onDone: Done; done?: string; doing?: string; canDone?: boolean; busy?: boolean; drop?: Drop | Drop[]; foot?: ReactNode; scroll?: RefObject<ComponentRef<typeof ScrollView> | null>; children: ReactNode }) {
+ * again and nothing closes the sheet, so its refusal is always seen. `busy`: a write of the sheet's own is out. `done`
+ * null: no button, for a sheet whose rows go elsewhere. */
+export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, busy = false, drop, foot, scroll, children }: { title: string; onClose: () => void; onDone: Done; done?: string | null; doing?: string; canDone?: boolean; busy?: boolean; drop?: Drop | Drop[]; foot?: ReactNode; scroll?: RefObject<ComponentRef<typeof ScrollView> | null>; children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const [out, setOut] = useState<string | null>(null); // the write that's out: 'done', or its pill's label
   const [error, setError] = useState<string | null>(null);
@@ -185,9 +186,11 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Savi
               <FailedLine>{error}</FailedLine>
             </View>
           )}
-          <View style={s.done}>
-            <Wide label={out === 'done' ? doing : done} onPress={() => void finish('done', onDone)} disabled={off || !canDone} />
-          </View>
+          {done !== null && (
+            <View style={s.done}>
+              <Wide label={out === 'done' ? doing : done} onPress={() => void finish('done', onDone)} disabled={off || !canDone} />
+            </View>
+          )}
         </View>
       </KeyboardAvoidingView>
     </Modal>

@@ -2,7 +2,7 @@ import type { HostPage } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  BUSY, canSave, editable, SEEN, viewable, changesOf, confirmOf, confirmRename, draftOf, followersLine, movesOf, nameLine, NOT_OWNER, pictureProblem, RENAME, slugLine, websiteOk,
+  BUSY, canSave, editable, SEEN, viewable, changesOf, confirmOf, confirmRename, draftOf, followersLine, movesOf, nameLine, NOT_OWNER, pictureProblem, RENAME, slugLine, verifyNeedsLine, verifyWord, websiteOk,
 } from "./hostpage.ts";
 
 const page = (o: Partial<HostPage> = {}): HostPage => ({
@@ -107,4 +107,14 @@ test("editable, viewable and the Link only line", () => {
   assert.equal(viewable(page({ status: "paused" })), false);
   assert.equal(SEEN.private.line, "The page is hidden, and its events open only by link. Search and Discover leave them out.");
   assert.equal(BUSY, "Pausing or archiving waits till every booking has ended and no refund or payout is open. Only you, the owner, can do it.");
+});
+
+test("verifyWord and verifyNeedsLine: where the host stands, and what to finish", () => {
+  const v = (state: "none" | "asked" | "verified" | "declined", at: string | null = null) => ({ state, at, link: null, reason: null, missing: [] });
+  assert.equal(verifyWord(v("asked", "2026-12-30T10:50:00Z")), "Asked 30 Dec");
+  assert.equal(verifyWord(v("asked", "2026-12-31T19:00:00Z")), "Asked 1 Jan"); // India's day
+  assert.deepEqual([verifyWord(v("none")), verifyWord(v("declined")), verifyWord(v("verified"))], ["Not verified", "Declined", "Verified"]);
+  assert.equal(verifyNeedsLine([]), null);
+  assert.equal(verifyNeedsLine(["logo"]), "Finish your page first: add a logo.");
+  assert.equal(verifyNeedsLine(["logo", "about", "public", "live"]), "Finish your page first: add a logo, say what you do, make it public and have it live.");
 });

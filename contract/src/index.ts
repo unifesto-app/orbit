@@ -11,6 +11,7 @@ export * from "./questions.ts";
 export * from "./series.ts";
 export * from "./health.ts";
 export * from "./hosts.ts";
+export * from "./verify.ts";
 export * from "./media.ts";
 export * from "./money.ts";
 export * from "./sale.ts";
