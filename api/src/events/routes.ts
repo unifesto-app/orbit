@@ -4,11 +4,11 @@ import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  AskVenue, CancelEvent, CancelRest, datesOf, EditCoupon, EditEvent, EditRest, EditTicketType, type EventRow, hiddenFrom, type HostEvents, MAX_COUPONS, NewCoupon, NewEvent, NewTicketType, PHOTO_MAX_BYTES, type PosterSaved, type PublishMissing, type Question, type RestPreview,
+  AFTER_DAYS, AskVenue, CancelEvent, CancelRest, datesOf, EditAfter, EditCoupon, EditEvent, EditRest, EditTicketType, type EventRow, hiddenFrom, type HostEvents, MAX_COUPONS, NewCoupon, NewEvent, NewTicketType, PHOTO_MAX_BYTES, PHOTOS_MAX, type PosterSaved, type PublishMissing, type Question, type RestPreview,
   Repeat, type Series, SetEventActs, StopCoupon, type TeamEvent, type TicketType, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, coupons, eventActs, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
+import { bookings, coupons, eventActs, eventPhotos, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { type Coupon, dropTicket, toTeamCoupons } from "../coupons.ts";
 import { fail, invalid, isUuid, type Notify, parse, pgCode, signedIn, taken, type Env, unlinked } from "../http.ts";
@@ -30,13 +30,14 @@ import { HOUR } from "../slots/rules.ts";
 import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type Asked, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
 import { notAllowed, objectionable } from "../words.ts";
+import { hostAfter, isOver, mayFollow, openUntil, photosOf, removePhoto, takesOf, tidyPhoto, toHostPhoto } from "./after.ts";
 import { addDates, anchorOf, copyInto, copyPictures, hasOthers, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, sameTickets, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
 import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, stillAt, timesRule, visibilityRule } from "./rules.ts";
 
 // Events a host's team makes and edits: drafts, the host's list, and the team's read (Orbit flows: Hosts and Discover).
 // Publishing, cancelling (H5.3), ticket types (H5.4) and the poster come with Discover slice 1.
 
-type Deps = { db: Db; store: Store; notify: Notify; secret: string; now?: () => number; media?: Media; razorpay?: Razorpay; refundCutoff?: boolean; questions?: boolean; coupons?: boolean };
+type Deps = { db: Db; store: Store; notify: Notify; secret: string; now?: () => number; media?: Media; razorpay?: Razorpay; refundCutoff?: boolean; questions?: boolean; coupons?: boolean; photos?: boolean };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Event = typeof events.$inferSelect;
 type HostVisibility = typeof hosts.$inferSelect["visibility"];
@@ -51,6 +52,7 @@ const MAX_TICKETS = 20; // ticket types an event may have
 // publishing it tells them.
 export const ACTS_PER_HOUR = 100;
 const PUT_ONS_PER_DAY = 3; // the same act on the same published event, an India day; taking one off is never refused
+const PHOTOS_PER_DAY = 60; // tries at adding a photo to an event, so adding and removing in a loop stops
 const MOVES_PER_HOUR = 20; // edits that tell acts of a move: a lone event's, or a series' over all its dates (up to 12, fixed one by one)
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const closed = (c: Context) => fail(c, 409, "hostClosed", "This host can't change anything right now.");
@@ -314,7 +316,7 @@ export function tellChanged(db: Db, notify: Notify, e: Event, was: Date | null, 
   });
 }
 
-export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, now = Date.now, refundCutoff, questions, coupons: couponsOn }: Deps) {
+export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, now = Date.now, refundCutoff, questions, coupons: couponsOn, photos: photosOn }: Deps) {
   const app = new Hono<Env>();
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
@@ -763,7 +765,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
   // seat (who they are on the event, one of `who`), then the event. `step` runs on what was read under them; a seat or
   // host that changed since the first read answers like the first read would have.
   const locked = async <T>(
-    c: Context<Env>, got: { event: Event }, who: readonly EventRole[], step: (tx: Tx, host: typeof hosts.$inferSelect, cur: Event) => Promise<T>,
+    c: Context<Env>, got: { event: Event }, who: readonly EventRole[], step: (tx: Tx, host: typeof hosts.$inferSelect, cur: Event, role: EventRole) => Promise<T>,
   ): Promise<Response | T> => {
     const hostId = got.event.hostId;
     const out = await db.transaction(async (tx) => {
@@ -771,7 +773,8 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
       // booking or pay holds them (mine) as it waits for the event.
       await tx.select({ id: users.id }).from(users).where(eq(users.id, c.var.user.id)).for("key share");
       const [host] = await tx.select().from(hosts).where(eq(hosts.id, hostId)).for("share");
-      if (!(await eventAs(tx, got.event.id, c.var.user.id, now(), who))) return "gone" as const;
+      const seat = await eventAs(tx, got.event.id, c.var.user.id, now(), who);
+      if (!seat) return "gone" as const;
       if (!changeable(host!)) return "closed" as const;
       // EVENT16: an event's series row before the event, as restOf and "Add dates" take them, so publish and PUT or
       // DELETE repeat (which write the row under the event's lock) don't cross an edit of the rest.
@@ -779,7 +782,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
       const [peek] = await tx.select({ seriesId: events.seriesId }).from(events).where(eq(events.id, got.event.id));
       if (peek?.seriesId) await tx.select({ id: eventSeries.id }).from(eventSeries).where(eq(eventSeries.id, peek.seriesId)).for("no key update");
       const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)).for("update");
-      return step(tx, host!, cur!);
+      return step(tx, host!, cur!, seat.role);
     });
     return out === "gone" ? nothing(c) : out === "closed" ? closed(c) : (out as Response | T);
   };
@@ -1240,6 +1243,11 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
 
   // ---------- Poster and 4:3 (Discover slice 1) ----------
 
+  const badImage = (c: Context, error: "notImage" | "wrongShape" | "tooSmall", ratio: string, size: string) =>
+    error === "wrongShape" ? fail(c, 400, "wrongShape", `That image isn't ${ratio}. Make it ${size}.`)
+    : error === "tooSmall" ? fail(c, 400, "tooSmall", `That image is too small to look sharp on a phone. Make it ${size}.`)
+    : fail(c, 400, "notImage", "That file isn't an image we can use. Choose a JPG, PNG or WebP.");
+
   // An event's image from the form's `image`, kept as a WebP in the shape it's for. Only an Admin or its lead, on a host
   // that can change, on an event that isn't cancelled. As setPhoto does for people: the new file goes in, then one transaction under the
   // locks swaps the link and hands back the old one, which is deleted after the commit; a refusal or a throw removes the
@@ -1260,12 +1268,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     if (!(file instanceof File)) return invalid(c);
     if (file.size > PHOTO_MAX_BYTES) return fail(c, 413, "tooBig", TOO_BIG);
     const image = await contentImage(new Uint8Array(await file.arrayBuffer()), shape);
-    if ("error" in image) {
-      const [ratio, size] = shape === "poster" ? ["3:4", "900 × 1200"] : ["4:3", "1200 × 900"];
-      if (image.error === "wrongShape") return fail(c, 400, "wrongShape", `That image isn't ${ratio}. Make it ${size}.`);
-      if (image.error === "tooSmall") return fail(c, 400, "tooSmall", `That image is too small to look sharp on a phone. Make it ${size}.`);
-      return fail(c, 400, "notImage", "That file isn't an image we can use. Choose a JPG, PNG or WebP.");
-    }
+    if ("error" in image) return shape === "poster" ? badImage(c, image.error, "3:4", "900 × 1200") : badImage(c, image.error, "4:3", "1200 × 900");
     const key = newKey("events", got.event.id);
     await media.files.put(key, image.bytes, "image/webp");
     const link = linkOf(media, key);
@@ -1556,6 +1559,96 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
       return null;
     }),
   );
+
+  // ---------- After the show (EVENT26; after.ts) ----------
+
+  // The host's Admins, and the event's lead while they have a seat. `adding`: closes AFTER_DAYS after the end, as removing
+  // never does.
+  const afterClosed = (c: Context<Env>, e: Event, adding: boolean) =>
+    e.status === "cancelled" ? fail(c, 409, "cancelled", "A cancelled event can't be edited.")
+    : !isOver(e, now()) ? fail(c, 409, "notEnded", "This opens once the event has ended.")
+    : adding && openUntil(e) <= now() ? fail(c, 409, "tooLate", `You can add to an event for ${AFTER_DAYS} days after it ends. You can still take things off.`)
+    : null;
+
+  // GET /events/:id/after: EventAfter.
+  app.get("/events/:id/after", auth, async (c) => {
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
+    if (!got) return nothing(c);
+    return afterClosed(c, got.event, false) ?? c.json(await hostAfter(db, got.event, got.host.visibility, now(), got.role === "lead", photosOn));
+  });
+
+  // PUT /events/:id/after {setlist?, winners?, nextEventId?}: answers EventAfter.
+  app.put("/events/:id/after", auth, async (c) => {
+    const b = await parse(c, EditAfter);
+    if (!b) return invalid(c);
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
+    if (!got) return nothing(c);
+    if (!changeable(got.host)) return closed(c);
+    const done = await locked(c, got, LEAD_TOO, async (tx, host, cur, role) => {
+      const lead = role === "lead";
+      const no = afterClosed(c, cur, !!(b.setlist?.length || b.winners?.length || b.nextEventId));
+      if (no) return no;
+      for (const k of ["setlist", "winners"] as const)
+        if (b[k] && !takesOf(cur.category).includes(k)) return fail(c, 409, "notThisKind", `This kind of event doesn't have ${k === "setlist" ? "a setlist" : "winners"} to add.`);
+      if (b.nextEventId && !(await mayFollow(tx, cur, host.visibility, b.nextEventId, now(), lead))) return fail(c, 409, "cantFollow", "Pick one of this host's published events that hasn't started and that this page's visitors can open.");
+      const { nextEventId, ...typed } = b;
+      const [row] = await tx.update(events).set({ after: { ...cur.after, ...typed }, ...(nextEventId !== undefined && { nextEventId }), updatedAt: at() }).where(eq(events.id, cur.id)).returning();
+      return { row: row!, host: host.visibility, lead };
+    });
+    return done instanceof Response ? done : c.json(await hostAfter(db, done.row, done.host, now(), done.lead, photosOn));
+  });
+
+  // POST /events/:id/photos: the form's `image`, 4:3 or 3:4, and `agreed` "true", the host's word that everyone clearly shown
+  // is OK with it and nobody is under 18. One at a time, PHOTOS_MAX an event. Stored as picture() does. Answers HostPhoto.
+  app.post("/events/:id/photos", tooBig, auth, async (c) => {
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
+    if (!got) return nothing(c);
+    if (!photosOn) return fail(c, 409, "photosOff", "Photos can't be added yet.");
+    if (!media) return fail(c, 503, "notSetUp", "Uploads aren't working right now. Try again later.");
+    if (!changeable(got.host)) return closed(c);
+    const no = afterClosed(c, got.event, true);
+    if (no) return no;
+    const { image: file, agreed } = (await c.req.parseBody().catch(() => null)) ?? {};
+    if (!(file instanceof File)) return invalid(c);
+    if (agreed !== "true") return fail(c, 400, "notAgreed", "Confirm that everyone clearly shown is OK with it, and no one is under 18.");
+    if (file.size > PHOTO_MAX_BYTES) return fail(c, 413, "tooBig", TOO_BIG);
+    const s = await spend([{ key: `photos:${got.event.id}`, ms: DAY, max: PHOTOS_PER_DAY, why: "Too many photos added to this event today. Try again tomorrow." }]);
+    if (s.why) return tooMany(c, s.why);
+    const image = await contentImage(new Uint8Array(await file.arrayBuffer()), "either");
+    if ("error" in image) return badImage(c, image.error, "4:3 or 3:4", "1200 × 900 or 900 × 1200");
+    const key = newKey("photos", got.event.id);
+    await media.files.put(key, image.bytes, "image/webp");
+    const link = linkOf(media, key);
+    const unused = () => drop(media, link, "photos", got.event.id);
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
+      const no = afterClosed(c, cur, true);
+      if (no) return no;
+      if ((await photosOf(tx, cur.id)).length >= PHOTOS_MAX) return fail(c, 409, "tooManyPhotos", `An event can have ${PHOTOS_MAX} photos. Remove one to add another.`);
+      const [row] = await tx.insert(eventPhotos).values({ eventId: cur.id, link, ratio: image.shape === "poster" ? "3:4" : "4:3", tone: image.tone, addedBy: c.var.user.id, addedAt: at() }).returning();
+      return row!;
+    }).catch(async (e) => {
+      await unused();
+      throw e;
+    });
+    if (done instanceof Response) {
+      await unused();
+      return done;
+    }
+    return c.json(toHostPhoto(done), 201);
+  });
+
+  // DELETE /events/:id/photos/:photoId: whenever, and whatever has become of the event; a reported one too, whose reports
+  // stay for staff. Again is the same answer.
+  app.delete("/events/:id/photos/:photoId", auth, async (c) => {
+    const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
+    const pid = c.req.param("photoId");
+    if (!got || !isUuid(pid)) return nothing(c);
+    if (!changeable(got.host)) return closed(c);
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => (await removePhoto(tx, cur.id, pid, c.var.user.id, at())) ?? nothing(c));
+    if (done instanceof Response) return done;
+    await tidyPhoto(db, media, pid);
+    return c.body(null, 204);
+  });
 
   // ---------- Acts: other hosts on the event (A1) ----------
 

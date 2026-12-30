@@ -220,6 +220,8 @@ export const KINDS = {
   // act's host. And to the event's Admins and Event lead, once an act has left it.
   showUpdate: host("normal", "PIE", "launch", ["eventId", "title", "hostName", "actName", "change", "name", "start", "venue", "later"], "shows"),
   actLeft: host("normal", "PIE", "launch", ["eventId", "title", "hostName", "actName", "start", "later"], "event"),
+  // EVENT26: Orbit took a photo or the winners off an ended event's page (`what`: photo, winners). The inbox only.
+  takenOff: host("normal", "I", "launch", ["eventId", "title", "what", "reason"], "event"),
   loveSummary: host("normal", "PIE", "launch", [], "event"),
   loveRemoved: host("normal", "PIE", "launch", [], "event"),
   slotBooked: host("normal", "PI", "station", ["hostName", "station", "start", "count"], "today"),

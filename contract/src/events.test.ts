@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { categories } from "./categories.ts";
-import { AskVenue, detailsFor, venueUnits, EditEvent, EditEventDetails, EditTicketType, EventDetails, EventLanguages, formatLines, languagesLine, readLanguages, toggleLanguage, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, span, TeamEvent, TicketTypeFields } from "./events.ts";
+import { AFTER_KEYS, AskVenue, detailsFor, venueUnits, EditAfter, EditEvent, EditEventDetails, EditTicketType, EventDetails, EventLanguages, formatLines, languagesLine, readLanguages, toggleLanguage, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, span, TeamEvent, TicketTypeFields } from "./events.ts";
 import { TeamName } from "./bookings.ts";
+import { DecideReport, NewReport, PHOTO_REPORT_REASONS, REPORT_REASON_LABELS, REPORT_REASONS, ReportReason } from "./reports.ts";
 
 type S = { safeParse: (v: unknown) => { success: boolean } };
 const ok = (s: S, v: unknown) => assert.equal(s.safeParse(v).success, true, JSON.stringify(v));
@@ -256,4 +257,26 @@ test("TeamName: a letter or a number in it, 40 characters at most, nothing that 
   for (const n of ["", "  ", "!!!", "x".repeat(41), "No\u202eva", "No\nva", 5]) bad(TeamName, n);
   assert.equal(TeamName.parse(" Nova "), "Nova");
   assert.equal(TeamName.parse("Cafe\u0301  \u00a0X"), "Caf\u00e9 X"); // looks the same, is the same
+});
+
+test("After the show: which kinds take what, and the limits on it", () => {
+  assert.deepEqual(categories.filter((c) => AFTER_KEYS[c.slug]).map((c) => [c.slug, AFTER_KEYS[c.slug]]), [
+    ["jams", ["setlist"]], ["fests", ["setlist", "winners"]], ["gaming", ["winners"]], ["sports", ["winners"]], ["run-clubs", ["winners"]], ["events", ["setlist"]],
+  ]);
+  const win = { place: "1st", name: "Nova" };
+  for (const b of [{ setlist: [] }, { setlist: Array(40).fill("x".repeat(120)) }, { winners: Array(10).fill({ place: "p".repeat(30), name: "n".repeat(60) }) }, { nextEventId: null }]) ok(EditAfter, b);
+  for (const b of [{}, { setlist: Array(41).fill("x") }, { setlist: ["x".repeat(121)] }, { setlist: [" "] }, { winners: Array(11).fill(win) }, { winners: [{ ...win, place: "" }] }, { winners: [{ ...win, name: "n".repeat(61) }] }, { nextEventId: "x" }]) bad(EditAfter, b);
+  assert.deepEqual(EditAfter.parse({ winners: [{ ...win, project: "typed", link: "https://x" }] }).winners, [win]); // EVENT31's alone
+});
+
+test("a photo's report: from its event only, and two reasons of its own; every reason has a label", () => {
+  const eventId = "0b8f6f0e-1111-4111-8111-111111111111", photoId = "0b8f6f0e-2222-4222-8222-222222222222";
+  for (const reason of PHOTO_REPORT_REASONS) ok(NewReport, { eventId, photoId, reason });
+  for (const reason of REPORT_REASONS) ok(NewReport, { eventId, reason });
+  for (const reason of ["inPhoto", "under18"]) bad(NewReport, { eventId, reason });
+  for (const b of [{ photoId }, { hostId: eventId, photoId }, { eventId, photoId, memberId: photoId }]) bad(NewReport, { ...b, reason: "spam" });
+  for (const b of [{}, { photo: "remove" }, { photo: "keep", seen: [...PHOTO_REPORT_REASONS] }]) ok(DecideReport, b);
+  for (const b of [{ photo: "hide" }, { photo: "keep", seen: ["boring"] }]) bad(DecideReport, b);
+  assert.equal(REPORT_REASONS.length, 6); // the pickers for events, hosts and people
+  assert.deepEqual(Object.keys(REPORT_REASON_LABELS).sort(), [...ReportReason.options].sort());
 });
