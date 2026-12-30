@@ -221,10 +221,10 @@ test('the activity: never a hold, a walk-in, a block, or one refunded or let go'
   assert.equal(dueNow(undefined, now), null);
 });
 
-test('the activity: its tap only opens Today there, and it’s kept by venue and time till it ends or the seat does', () => {
-  const due = { host: 'v', start: ist('19:00'), end: ist('20:00') };
-  assert.deepEqual(dueAt(due), { link: 'orbitstation://go?to=today&host=v', key: String(ist('19:00')), ends: ist('20:00'), as: { on: 'due', id: 'v', at: '2027-01-09T13:30:00.000Z' } });
-  assert.deepEqual([dueUp({ hosts: {}, due }, ist('19:59'))?.link, dueUp({ hosts: {}, due }, ist('20:00')), dueUp({ hosts: {} }, now)], [dueAt(due).link, null, null]);
+test('the activity: its tap only opens Today there, and it’s kept by venue and time till Today’s read or the seat ends it', () => {
+  const due = { host: 'v', start: ist('19:00') };
+  assert.deepEqual(dueAt(due), { link: 'orbitstation://go?to=today&host=v', key: String(ist('19:00')), ends: null, as: { on: 'due', id: 'v', at: '2027-01-09T13:30:00.000Z' } });
+  assert.deepEqual([dueUp({ hosts: {}, due }), dueUp({ hosts: {} })], [dueAt(due), null]); // past its end too: the API may have moved the card to the next
   assert.deepEqual(prune({ hosts: {}, due }, who), { hosts: {}, due });
   assert.deepEqual(prune({ hosts: {}, due: { ...due, host: 'w' } }, who), { hosts: {} });
 });

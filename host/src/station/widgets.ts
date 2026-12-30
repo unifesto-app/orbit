@@ -13,9 +13,9 @@ export const sawVenue = (hostId: string, d: Parameters<typeof venueSeen>[0], at:
   quiet('day not shown', () => {
     if (!signedInAs()) return;
     const now = venueSeen(d, at.getTime(), o);
-    const on = dueActivity.on(dueAt({ host: hostId, start: 0, end: 0 }));
+    const on = dueActivity.on(dueAt({ host: hostId, start: 0 }));
     const next = o.offline ? undefined : dueNow(now.day, at.getTime(), on === null ? undefined : Number(on));
-    const due = next ? { host: hostId, start: next.start, end: next.end } : undefined;
+    const due = next ? { host: hostId, start: next.start } : undefined;
     seen((k: Kept) => {
       const was = k.hosts[hostId];
       const to = o.offline ? k.due : due;

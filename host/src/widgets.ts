@@ -111,7 +111,7 @@ export function widgetsFor(me: Me | null, picked: string | null) {
     return left;
   });
   // What's still up from before the app was closed: followed again if it's the one we know of, else ended.
-  if (first) quiet('Live Activity not taken over', () => activity.takeOver(isStation ? station.dueUp(kept as station.Kept, Date.now()) : launch.doorUp(kept as launch.Kept, Date.now())));
+  if (first) quiet('Live Activity not taken over', () => activity.takeOver(isStation ? station.dueUp(kept as station.Kept) : launch.doorUp(kept as launch.Kept, Date.now())));
 }
 /** What the Live Activity is for: a door, or the next booking due. */
 const about = (k: Kept) => ('door' in k ? k.door : 'due' in k ? k.due : undefined);

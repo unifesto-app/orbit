@@ -23,8 +23,8 @@ export type VenueNow = {
   offline?: boolean; // the last read got no answer
   day?: { open: [number, number]; opens: number; closes: number; types: Type[]; claims: Held[]; next?: number }; // none: the venue isn't set up
 };
-/** The booking the Live Activity is on: its venue and times, no more. */
-export type DueSeen = { host: string; start: number; end: number };
+/** The booking the Live Activity is on: its venue and start, no more. */
+export type DueSeen = { host: string; start: number };
 export type Kept = { hosts: Record<string, VenueNow>; due?: DueSeen };
 
 /** The next opening after the day that starts at `day`, from the venue's week (Sunday first; only an Admin reads it). */
@@ -274,7 +274,8 @@ export function dueNow(d: VenueNow['day'], at: number, was?: number): { start: n
   return is(Math.min(at + STALE, end), { ...late, ...nobody });
 }
 
-/** Its tap, and the key of the booking it's for: today's day at that venue. It never checks in or releases. */
-export const dueAt = ({ host, start, end }: DueSeen) => ({ link: linkTo('station', { to: 'today', host }), key: String(start), ends: end, as: { on: 'due' as const, id: host, at: new Date(start).toISOString() } });
-/** The booking the activity still up at a launch is for, till it ends. */
-export const dueUp = ({ due }: Kept, t: number) => (due && due.end > t ? dueAt(due) : null);
+/** Its tap, and the key of the booking it's for: today's day at that venue. It never checks in or releases. No end of its
+ * own: the API may have moved the card on to the next booking, so Today's next read ends it, or the API does. */
+export const dueAt = ({ host, start }: DueSeen) => ({ link: linkTo('station', { to: 'today', host }), key: String(start), ends: null, as: { on: 'due' as const, id: host, at: new Date(start).toISOString() } });
+/** The booking the activity still up at a launch was last for. */
+export const dueUp = ({ due }: Kept) => (due ? dueAt(due) : null);
