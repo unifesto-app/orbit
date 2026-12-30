@@ -241,6 +241,8 @@ export type RefundAsk = {
   buyerFeePaise?: number; refundedBeforePaise?: number; reason: string; status: RefundAskStatus; decides: "host" | "orbit" | null; hostUntil: string;
   answer: string | null; decidedAs: "host" | "orbit" | null; decidedAt: string | null; createdAt: string;
 };
+// GET /galaxy/money/refund-requests?page=: Orbit's to answer, oldest first. With no page, RefundAsk[].
+export type RefundAsks = { asks: RefundAsk[]; total: number; page: number; pageSize: number };
 export type PayoutStatus = "requested" | "paid" | "cancelled";
 // `eventId` null: a Venue's slot money. `fromHost`: a host Admin asked (Event Partner, Play Partner), else staff.
 export type PayoutRow = {
@@ -278,7 +280,7 @@ export const PAYOUTS_MAX = 500;
 export const REFUNDS_MAX = 200;
 export const ACCOUNTS_MAX = 500;
 export const WEBHOOKS_MAX = 200;
-export const BOOKINGS_MAX = 100;
+export const BOOKINGS_MAX = 100; // of a read with no page (the HQ app); Galaxy pages them
 // `accounts`: each host's bank account state by host id, so staff see it before marking anything paid; none if not added.
 // `owes` (B50): by host id, what a host owes Orbit for its cancels that its ready money doesn't cover (HostMoney's
 // owesPaise); hosts that owe nothing aren't in it. Optional: APIs before B50 don't send it.
@@ -375,7 +377,8 @@ export type MyRefund = {
   id: string; eventId: string | null; eventTitle: string | null; hostName: string; amountPaise: number; status: (typeof REFUND_STATUSES)[number]; createdAt: string; updatedAt: string;
 };
 
-// Galaxy's Bookings and tickets (X3): a booking with its ticket and the payment that paid for it, if any.
+// Galaxy's Bookings and tickets (X3): a booking with its ticket and the payment that paid for it, if any. With no page,
+// the newest as StaffBooking[]; with one, StaffBookings.
 export type StaffBooking = {
   id: string; status: BookingStatus; quantity: number; createdAt: string; cancelledAt: string | null;
   userId: string; userName: string | null; eventId: string; eventTitle: string; hostId: string; hostName: string;
@@ -385,3 +388,4 @@ export type StaffBooking = {
   claimed?: true; // a seat a friend claimed off someone's booking (APP16): that booking paid for it, so its price isn't theirs
   couponCode?: string; // EVENT19: the code it was booked with: `pricePaise` 0 is free by it, else it's the ticket's price before it. Only with one
 };
+export type StaffBookings = { bookings: StaffBooking[]; total: number; page: number; pageSize: number };

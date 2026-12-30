@@ -201,7 +201,7 @@ export type StaffGrant = {
 };
 
 // A person as GET /galaxy/people finds them: contacts in full for holders of Users, masked for holders of Staff alone.
-// A search answers GalaxyPerson[]; no q, a page of everyone (GalaxyPeople).
+// No q, a page of everyone (GalaxyPeople); a search, a page of who it found, or with no page the first as GalaxyPerson[].
 export type GalaxyPerson = { id: string; name: string | null; phone: string | null; email: string | null; suspended: boolean; since: string };
 export type GalaxyPeople = { people: GalaxyPerson[]; total: number; page: number; pageSize: number };
 // GET /galaxy/people/:id. `owner` and `staff` are null for viewers without Staff.

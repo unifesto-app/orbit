@@ -3,25 +3,27 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, ListTable, PageHeader, ui } from "../../ui";
+import { Alert, ListTable, PageHeader, Pages, ui } from "../../ui";
 import { time } from "../requests/status";
 
 // Rooms (inRoom, Feature 3; API: GET /galaxy/rooms), for holders of Queues: meetups whose checked-in guests meet in the
 // app, newest first. Rooms of a host the viewer is on are left out.
 export const metadata: Metadata = { title: "Rooms" };
 
-export default function Rooms() {
+export default function Rooms({ searchParams }: PageProps<"/rooms">) {
   return (
     <div className={ui.page}>
       <Suspense fallback={<PageHeader title="Rooms" />}>
-        <Body />
+        <Body searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Body() {
-  const r = await read<StaffRooms>("/galaxy/rooms");
+async function Body({ searchParams }: Pick<PageProps<"/rooms">, "searchParams">) {
+  const raw = (await searchParams).page;
+  const page = Array.isArray(raw) ? raw[0] : raw; // the API answers page 1 for anything it can't read
+  const r = await read<StaffRooms>(`/galaxy/rooms?page=${encodeURIComponent(page ?? "1")}`);
   if (!r.ok)
     return (
       <>
@@ -33,10 +35,10 @@ async function Body() {
     );
   return (
     <>
-      <PageHeader title="Rooms" count={r.data.rooms.length} />
+      <PageHeader title="Rooms" count={r.data.total} />
       <div className={ui.listing}>
         {r.data.rooms.length === 0 ? (
-          <p className={ui.secondary}>No meetups with a room yet.</p>
+          <p className={ui.secondary}>{r.data.total === 0 ? "No meetups with a room yet." : "Nothing on this page."}</p>
         ) : (
           <ListTable label="Rooms">
             <thead>
@@ -69,6 +71,7 @@ async function Body() {
             </tbody>
           </ListTable>
         )}
+        <Pages path="/rooms" {...r.data} />
       </div>
     </>
   );

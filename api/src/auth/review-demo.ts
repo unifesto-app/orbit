@@ -73,6 +73,7 @@ import {
   type StaffRoomRow,
   type StaffRooms,
   type StaffSlotHolds,
+  type StaffSupportList,
   type StaffSupportRow,
   type StaffSupportThread,
   type StaffVenues,
@@ -449,8 +450,8 @@ export function hostsSample(_at: number, query: Query = {}) {
   return rows.map(({ id, slug, name, city, status, verified }) => ({ id, slug, name, city, status, verified }));
 }
 
-// GET /galaxy/bookings?person=&event= (payments/galaxy.ts): by exact phone or email or by name, and/or by event id or
-// title; newest 100.
+// GET /galaxy/bookings?person=&event= (payments/galaxy.ts): by exact phone or email or by name, and/or by event id,
+// booking id or event title; newest 100.
 export function bookingsSample(at: number, query: Query = {}): StaffBooking[] {
   const person = (query.person ?? "").trim(), event = (query.event ?? "").trim();
   if ((person && person.length < 3) || (event && event.length < 3)) return []; // the real one's 400
@@ -460,12 +461,13 @@ export function bookingsSample(at: number, query: Query = {}): StaffBooking[] {
     return !person || (phone ? u.phone === phone : person.includes("@") ? u.email === person.toLowerCase() : has(u.name, person));
   };
   return payments(at)
-    .filter((p) => p.bookingId && who(p.userId) && (!event || (isUuid(event) ? p.eventId === event : has(p.eventTitle!, event))))
+    .filter((p) => p.bookingId && who(p.userId) && (!event || (isUuid(event) ? p.eventId === event || p.bookingId === event : has(p.eventTitle!, event))))
     .map(bookingOf)
     .slice(0, 100);
 }
 
-// GET /galaxy/money/payments?status=&host=&event=&q=&page= (payments/galaxy.ts): `q` an exact Razorpay order or payment id.
+// GET /galaxy/money/payments?status=&host=&event=&q=&page= (payments/galaxy.ts): `q` an exact Razorpay order
+// or payment id, a payment or booking id, or (2+) any part of the event title or host name.
 export function paymentsSample(at: number, query: Query = {}) {
   const { page, limit, offset } = pageOf(query.page);
   const { status, host, event } = query, q = query.q?.trim();
@@ -474,7 +476,7 @@ export function paymentsSample(at: number, query: Query = {}) {
       (!status || !(PAYMENT_STATUSES as readonly string[]).includes(status) || p.status === status) &&
       (!host || !isUuid(host) || p.hostId === host) &&
       (!event || !isUuid(event) || p.eventId === event) &&
-      (!q || p.razorpayOrderId === q || p.razorpayPaymentId === q),
+      (!q || p.razorpayOrderId === q || p.razorpayPaymentId === q || p.id === q || p.bookingId === q || (q.length >= 2 && (has(p.eventTitle ?? "", q) || has(p.hostName, q)))),
   );
   return { payments: rows.slice(offset, offset + limit), total: rows.length, page, pageSize: limit } satisfies PaymentList;
 }
@@ -542,10 +544,10 @@ const supportRow = (at: number, t: (typeof SUPPORT)[number]): StaffSupportRow =>
 
 // GET /galaxy/support?status=&q= (support.ts): no q, up to 200 in one status (open unless given); with q (3+), up to 20
 // of the people found by exact phone or email or by name, in every status unless one is given. Contacts masked.
-export function supportSample(at: number, query: Query = {}) {
+export function supportSample(at: number, query: Query = {}): StaffSupportList {
   const { status } = query, q = query.q?.trim();
-  if (status !== undefined && !(SUPPORT_STATUSES as readonly string[]).includes(status)) return { threads: [] }; // the real one's 400
-  if (q !== undefined && q.length < 3) return { threads: [] }; // the real one's 400
+  const cap = q === undefined ? 200 : 20;
+  if ((status !== undefined && !(SUPPORT_STATUSES as readonly string[]).includes(status)) || (q !== undefined && q.length < 3)) return { threads: [], total: 0, page: 1, pageSize: cap }; // the real one's 400
   const phone = q ? phoneOf(q) : null;
   const threads: StaffSupportRow[] = SUPPORT.flatMap((t) => {
     const u = PEOPLE.find((x) => x.id === t.userId)!;
@@ -553,7 +555,7 @@ export function supportSample(at: number, query: Query = {}) {
     if (!found) return [];
     return [supportRow(at, t)];
   });
-  return { threads: threads.slice(0, q === undefined ? 200 : 20) };
+  return { threads: threads.slice(0, cap), total: threads.length, page: 1, pageSize: cap };
 }
 
 // ---------- Every other HQ page: the same cast, from each page's list to its detail ----------
@@ -690,7 +692,8 @@ const reportRow = (at: number, r: (typeof REPORTS)[number]): StaffReport => {
 // GET /galaxy/reports?status= (reports.ts): one status, open unless given, newest first.
 export function reportsSample(at: number, query: Query = {}): StaffReportList {
   const status = query.status ?? "open";
-  return { reports: REPORTS.filter((r) => r.status === status).map((r) => reportRow(at, r)) };
+  const reports = REPORTS.filter((r) => r.status === status).map((r) => reportRow(at, r));
+  return { reports, total: reports.length, page: 1, pageSize: 200 };
 }
 // GET /galaxy/reports/:id: with what staff decided.
 export function reportSample(at: number, _q: Query = {}, p: Query = {}): StaffReportDetail {
@@ -708,7 +711,7 @@ const roomRow = (at: number): StaffRoomRow => ({
   startsAt: startOf(at, ROOM), closesAt: startOf(at, ROOM, ROOM.long + ROOM_OPEN_DAYS * 24), members: MEMBERS.length, removed: 0,
 });
 // GET /galaxy/rooms (rooms.ts), GET /galaxy/rooms/:eventId: the one meetup with its room on.
-export const roomsSample = (at: number): StaffRooms => ({ rooms: [roomRow(at)] });
+export const roomsSample = (at: number): StaffRooms => ({ rooms: [roomRow(at)], total: 1, page: 1, pageSize: 200 });
 export function roomSample(at: number): StaffRoom {
   return {
     room: roomRow(at),
@@ -1277,7 +1280,7 @@ const broadcastOf = (at: number, b: (typeof BROADCASTS)[number]): Broadcast => (
   audienceCount: b.audienceCount, sent: b.sent, failed: b.failed, reason: b.reason, createdAt: ago(at, b.hours), autoAt: null, autoSent: false, canConfirm: b.status === "waiting",
 });
 // GET /galaxy/notifications/broadcasts (broadcasts.ts), GET …/broadcasts/:id.
-export const broadcastsSample = (at: number): Broadcasts => ({ items: BROADCASTS.map((b) => broadcastOf(at, b)) });
+export const broadcastsSample = (at: number): Broadcasts => ({ items: BROADCASTS.map((b) => broadcastOf(at, b)), total: BROADCASTS.length, page: 1, pageSize: 100 });
 export const broadcastSample = (at: number, _q: Query = {}, p: Query = {}) => broadcastOf(at, pick(BROADCASTS, p.id));
 
 // ---------- Website: GET /galaxy/website/stats (visits.ts), its last 7 days the Dashboard's website block ----------
