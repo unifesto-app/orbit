@@ -19,6 +19,7 @@
       "package": "in.heyorbit.hq",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon-android.png",
+        "backgroundImage": "./assets/icon-android-ground.png",
         "monochromeImage": "./assets/icon-android-mono.png",
         "backgroundColor": "#121215"
       }

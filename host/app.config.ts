@@ -23,7 +23,7 @@ const config: ExpoConfig = {
   version: '1.0.0',
   platforms: ['ios', 'android'],
   orientation: 'portrait',
-  icon: `./assets/icons/${key}.png`, // docs/context/artifacts/orbit-icons/export.py
+  icon: `./assets/icons/${key}.png`, // the or/bit brand set (30 Dec 2026), docs/context/artifacts/orbit-brand-set/export.py
   userInterfaceStyle: 'dark',
   scheme: v.scheme,
   ios: {
@@ -43,8 +43,9 @@ const config: ExpoConfig = {
     adaptiveIcon: {
       foregroundImage: `./assets/icons/${key}-android.png`,
       monochromeImage: `./assets/icons/${key}-android-mono.png`,
-      // the iOS icon's ground: Iris for Event Partner, Indigo for Play Partner
-      backgroundColor: key === 'launch' ? '#8E7ECF' : '#493F6F',
+      // the iOS icon's ground, Iris for Event Partner and Pearl for Play Partner; the flat colour is only the fallback
+      backgroundImage: `./assets/icons/${key}-android-ground.png`,
+      backgroundColor: key === 'launch' ? '#8E7ECF' : '#F5EEE0',
     },
   },
   plugins: [
