@@ -242,6 +242,12 @@ test("the Dashboard counts the asks that are Orbit's to answer, as the queue lis
   assert.equal(await more(), 2);
   await t.db.update(bookings).set({ status: "cancelled", cancelledAt: new Date(t.now()) }).where(eq(bookings.id, two.bookingId));
   assert.equal(await more(), 1);
+  // The event's own cut-off comes before the 3 days: 48 hours before a start 3 days out is a day from now.
+  const soon = await publish(a, { startIn: 3 * DAY, cutoff: 48 });
+  assert.equal((await ask(b, (await buy(b, soon)).bookingId)).status, 201);
+  assert.equal(await more(), 1);
+  t.tick(DAY + MIN);
+  assert.equal(await more(), 2);
 });
 
 test("approve: the ticket cancelled and its seat free, the price back and the fee kept, the host earns nothing on it; twice sends one refund", async () => {

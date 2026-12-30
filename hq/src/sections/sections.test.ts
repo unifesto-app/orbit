@@ -134,6 +134,12 @@ test('parts are left out when their block is missing', () => {
   assert.deepEqual(m.pages, { Payouts: '4 asked', Fees: '3%+2% · 5%' });
 });
 
+test('Money: an API that sends no refund asks yet says only what failed', () => {
+  const m = money({ waiting: { refunds: 1 } });
+  assert.deepEqual(m.blocks, [{ kind: 'facts', heading: 'To do', facts: [{ value: '1', key: 'Refunds', words: 'failed' }] }]);
+  assert.equal(m.pages.Refunds, '1 failed');
+});
+
 test('zeros are shown, not dropped', () => {
   const zero: DashboardStats = {
     people: { total: 0, today: 0, week: 0, prevWeek: 0, days: [], active: { day: 0, week: 0, month: 0 } },
