@@ -1,6 +1,6 @@
 import type { Team } from "@orbit/contract";
-import { me } from "../../api";
-import { eventSeats, seatOnly } from "../../nav";
+import { me, showsOf } from "../../api";
+import { eventSeats, seatOnly, venueAdmin } from "../../nav";
 import { type Account, Shell } from "../shell";
 import { eventOf, guestsOf } from "./[host]/events/[id]/load";
 
@@ -9,10 +9,27 @@ import { eventOf, guestsOf } from "./[host]/events/[id]/load";
 // read is null: no switcher, and each page shows the API's own error.
 export default function ConsoleLayout({ children }: LayoutProps<"/">) {
   const account: Promise<Account> = me().then(
-    async (r) => (r.ok ? { name: r.data.name, teams: r.data.teams, titles: await titlesOf(r.data.teams) } : null),
+    async (r) => {
+      if (!r.ok) return null;
+      const { name, teams } = r.data;
+      const [titles, onShows] = await Promise.all([titlesOf(teams), onShowsOf(teams)]);
+      return { name, teams, titles, onShows };
+    },
     () => null,
   );
   return <Shell account={account}>{children}</Shell>;
+}
+
+// The venues they run that are on someone else's event, for Events in the nav; a failed read leaves it out.
+// ponytail: one read per venue, the first 5; a count in /me drops these.
+async function onShowsOf(teams: Team[]) {
+  const got = await Promise.all(
+    teams.filter(venueAdmin).slice(0, TITLED).map(async (t) => {
+      const r = await showsOf(t.hostId);
+      return r.ok && r.data.upcoming.length + r.data.past.length > 0 ? [t.hostId] : [];
+    }),
+  );
+  return got.flat();
 }
 
 // An Event lead's or Crew's nav items are their events, titled (WEB21 part B): /me has ids only, so a lead's title comes

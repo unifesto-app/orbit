@@ -1,4 +1,4 @@
-import type { Me } from "@orbit/contract";
+import type { HostShows, Me } from "@orbit/contract";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
@@ -23,3 +23,10 @@ export async function read<T>(path: string): Promise<Result<T>> {
 
 // Once a request: the shell, a host's layout and its page all read it.
 export const me = cache(() => read<Me>("/me"));
+
+// The shows a host is on (EVENT25), for its Admins: the nav and Events both read it. Not `read`: an API without the route
+// answers 404, which is no shows, never Page not found.
+export const showsOf = cache(async (host: string): Promise<Result<HostShows>> => {
+  const r = await call<HostShows>("GET", `/hosts/${encodeURIComponent(host)}/shows`);
+  return !r.ok && r.status === 404 ? { ok: true, data: { upcoming: [], past: [] } } : r;
+});

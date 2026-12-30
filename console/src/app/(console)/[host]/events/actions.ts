@@ -80,6 +80,14 @@ export async function setActs(host: unknown, id: unknown, body: unknown): Promis
   return answer(host, id, await call<TeamAct[]>("PUT", `/events/${id}/acts`, b.data));
 }
 
+// Takes this host off another host's event (EVENT25), `rest`: and the later dates of its series. 404: it's off already.
+export async function leaveShow(host: unknown, id: unknown, rest: unknown): Promise<Said> {
+  if (!isUuid(host) || !isUuid(id)) return { ok: false, message: "Couldn't leave. Try again." };
+  const r = await call("DELETE", `/hosts/${host}/shows/${id}${rest === true ? "?rest=1" : ""}`);
+  revalidatePath(`/${host}/events`);
+  return r.ok || r.status === 404 ? { ok: true } : { ok: false, message: r.error.message, error: r.error.error };
+}
+
 // With's search: hosts whose name, city or about has every word; 2 to 100 letters.
 export async function findHosts(q: unknown): Promise<{ ok: true; hosts: HostCard[] } | { ok: false }> {
   const text = typeof q === "string" ? q.trim() : "";

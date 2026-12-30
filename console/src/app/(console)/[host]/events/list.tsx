@@ -4,8 +4,9 @@ import Link from "next/link";
 import { unstable_rethrow, useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { type Dot, type EventsView, type Row, settle, shown, type Tab, TABS } from "../../../../events";
-import { type Answer, rupees } from "../../../../home";
+import { type Answer, count, rupees } from "../../../../home";
 import { askTarget, dropKey, dropsKey, keyFor } from "../../../../key";
+import type { ShowsView } from "../../../../shows";
 import ui from "../../../ui.module.css";
 import { askPayout } from "../actions";
 import { Figs } from "../figs";
@@ -13,6 +14,7 @@ import home from "../home.module.css";
 import { useReveal } from "../reveal";
 import t from "../today.module.css";
 import styles from "./events.module.css";
+import { EVENTS_TITLE, Shows } from "./shows";
 
 // Events' header, tabs and table (Events.dc.html). The tab, the search and Show older live here; the rows come shaped
 // from the server (events.ts). Request settles its row in place: done turns it to Payout requested, a settled answer
@@ -25,11 +27,14 @@ const HEADS: Record<Tab, [string, string, string]> = {
 };
 const FAILED = "Couldn't request. Try again."; // home.ts's FAILED.request
 
-// The header alone is also the loading state's: the search field is plain until the list is in. New event (WEB19).
-export function Header({ host, q, onSearch }: { host: string; q?: string; onSearch?: (q: string) => void }) {
+// The header alone is also the loading state's: the search field is plain until the list is in. New event (WEB19), not
+// for a venue, which makes none here.
+export function Header({ host, q, onSearch, venue = false }: { host: string; q?: string; onSearch?: (q: string) => void; venue?: boolean }) {
   return (
     <header className={styles.header}>
-      <h1 className={`${ui.h1} ${styles.grow}`}>Events</h1>
+      <h1 id={EVENTS_TITLE} tabIndex={-1} className={`${ui.h1} ${styles.grow}`}>
+        Events
+      </h1>
       <label className={styles.search}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -37,15 +42,24 @@ export function Header({ host, q, onSearch }: { host: string; q?: string; onSear
         </svg>
         <input type="search" aria-label="Search your events" placeholder="Search your events" value={q} onChange={onSearch && ((e) => onSearch(e.target.value))} />
       </label>
-      <Link href={`/${host}/events/new`} className={`${home.btn} ${home.glass} ${t.go}`}>
-        New event
-      </Link>
+      {!venue && (
+        <Link href={`/${host}/events/new`} className={`${home.btn} ${home.glass} ${t.go}`}>
+          New event
+        </Link>
+      )}
     </header>
   );
 }
 
-export function List({ host, view }: { host: string; view: EventsView | null }) {
-  const [tab, setTab] = useState<Tab>("upcoming");
+type AnyTab = Tab | "shows";
+type MaybeShows = ShowsView | "failed" | null; // null: on none
+
+// Until a tab is picked: Upcoming, or the shows it's on for a host with nothing of its own.
+export function List({ host, view, shows = null }: { host: string; view: EventsView | null; shows?: MaybeShows }) {
+  const [picked, setTab] = useState<AnyTab | null>(null);
+  const on = shows !== "failed" && shows;
+  const own = !!view && TABS.some(([id]) => view.rows[id].length > 0);
+  const tab = picked === "shows" && !on ? "upcoming" : (picked ?? (on && view && !own ? "shows" : "upcoming"));
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
@@ -55,7 +69,7 @@ export function List({ host, view }: { host: string; view: EventsView | null }) 
       <Header host={host} q={q} onSearch={setQ} />
       {view ? (
         <Tabs
-          host={host} view={view} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={onAnswer}
+          host={host} view={view} shows={shows} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={onAnswer}
         />
       ) : (
         <Failed />
@@ -64,14 +78,34 @@ export function List({ host, view }: { host: string; view: EventsView | null }) 
   );
 }
 
+// A venue's: the shows it's on, no tabs.
+export function VenueShows({ host, shows }: { host: string; shows: MaybeShows }) {
+  const [q, setQ] = useState("");
+  return (
+    <>
+      <Header host={host} q={q} onSearch={setQ} venue />
+      {shows === "failed" ? (
+        <Failed />
+      ) : (
+        <div className={styles.body}>
+          {shows && (
+            <h2 className={home.h2}>
+              Shows you’re on <span className={`num ${home.count}`}>{count(shows.upcoming)}</span>
+            </h2>
+          )}
+          <Shows host={host} view={shows ?? { rows: [], upcoming: 0 }} q={q} />
+        </div>
+      )}
+    </>
+  );
+}
+
 function Tabs({
-  host, view, tab, setTab, q, open, setOpen, answers, onAnswer,
+  host, view, shows, tab, setTab, q, open, setOpen, answers, onAnswer,
 }: {
-  host: string; view: EventsView; tab: Tab; setTab: (t: Tab) => void; q: string; open: boolean; setOpen: (o: boolean) => void;
+  host: string; view: EventsView; shows: MaybeShows; tab: AnyTab; setTab: (t: AnyTab) => void; q: string; open: boolean; setOpen: (o: boolean) => void;
   answers: Record<string, Answer>; onAnswer: (id: string, a: Answer | undefined) => void;
 }) {
-  const { rows, older, line } = shown(view.rows[tab], tab, q, open);
-  const heads = HEADS[tab];
   return (
     <div className={styles.body}>
       <div role="group" aria-label="Which events" className={styles.tabs}>
@@ -80,7 +114,37 @@ function Tabs({
             {label} <span className={styles.count}><Figs text={view.counts[id]} /></span>
           </button>
         ))}
+        {shows && shows !== "failed" && (
+          <button type="button" aria-pressed={tab === "shows"} onClick={() => setTab("shows")}>
+            Shows you’re on <span className={styles.count}><Figs text={count(shows.upcoming)} /></span>
+          </button>
+        )}
       </div>
+      {tab !== "shows" ? (
+        <Own host={host} view={view} tab={tab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={onAnswer} />
+      ) : (
+        shows && shows !== "failed" && <Shows host={host} view={shows} q={q} />
+      )}
+      {shows === "failed" && (
+        <p role="alert" className={ui.secondary}>
+          The shows you’re on didn’t load. Reload to try again.
+        </p>
+      )}
+    </div>
+  );
+}
+
+// One of the host's own tabs: its table, or the grey line, and Show older.
+function Own({
+  host, view, tab, q, open, setOpen, answers, onAnswer,
+}: {
+  host: string; view: EventsView; tab: Tab; q: string; open: boolean; setOpen: (o: boolean) => void;
+  answers: Record<string, Answer>; onAnswer: (id: string, a: Answer | undefined) => void;
+}) {
+  const { rows, older, line } = shown(view.rows[tab], tab, q, open);
+  const heads = HEADS[tab];
+  return (
+    <>
       {rows.length > 0 && (
         <div className={styles.scroll}>
           <div className={styles.grid}>
@@ -105,7 +169,7 @@ function Tabs({
           </span>
         </button>
       )}
-    </div>
+    </>
   );
 }
 
