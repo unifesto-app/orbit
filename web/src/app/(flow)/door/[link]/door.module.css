@@ -1,0 +1,24 @@
+/* The Door's QR page (EVENT15, Take 28), on Book's Review (book.module.css): only what it adds. Tokens only. */
+
+.list {
+  margin: 0; /* level with the sums beside it */
+}
+
+.refund {
+  margin-top: 28px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+@media (width < 768px) {
+  /* The bar says these */
+  .free,
+  .missing {
+    display: none;
+  }
+
+  .refund + .terms,
+  .terms.terms {
+    margin-top: 12px;
+  }
+}

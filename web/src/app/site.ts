@@ -83,9 +83,9 @@ export const OPEN_GRAPH = {
 };
 
 // The page a path is, as the contract's PAGES names it for the visit log (visit.tsx): never a slug, an id or a ticket's
-// link. "/event/x/book" is booking, "/event/book" the event called book; "/h/x/book/<claim>" is
+// link. "/door/[id]" (EVENT15) isn't in PAGES, so the API drops it: not counted. "/event/x/book" is booking, "/event/book" the event called book; "/h/x/book/<claim>" is
 // booking a slot, "/h/book" the host called book.
-const PATTERNS: Record<string, string> = { careers: "/careers/[slug]", event: "/event/[slug]", h: "/h/[slug]", p: "/p/[id]", t: "/t/[id]", claim: "/claim/[id]" };
+const PATTERNS: Record<string, string> = { careers: "/careers/[slug]", event: "/event/[slug]", h: "/h/[slug]", p: "/p/[id]", t: "/t/[id]", claim: "/claim/[id]", door: "/door/[id]" };
 export function pageOf(path: string): string {
   const parts = path.split("/"); // "/event/x/book" → ["", "event", "x", "book"]
   const page = parts.length > 2 ? PATTERNS[parts[1]!] : undefined;
@@ -93,3 +93,7 @@ export function pageOf(path: string): string {
   if (page === "/event/[slug]" && parts[3] === "book") return "/event/[slug]/book";
   return page === "/h/[slug]" && parts[3] === "book" && parts[4] ? "/h/[slug]/book" : page;
 }
+
+/** Where a visit came from, for the visit log: nothing when it's this site, as our own pages are no source (contract
+ * sourceOf) and their address may be a ticket's or a door's link. */
+export const cameFrom = (referrer: string, origin: string) => (referrer === origin || referrer.startsWith(`${origin}/`) ? undefined : referrer.slice(0, 1000) || undefined);
