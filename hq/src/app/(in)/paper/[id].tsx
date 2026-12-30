@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openFile } from '../../../files';
 import { afterFail, isPaperId, shortDay } from '../../../onboarding';
 import { api, refreshMe, useSession } from '../../../session';
+import { paperSigned } from '../../../widgets/widgets';
 import { clock, secondsLeft } from '../../../signinSteps';
 import { PAPER_FILE, paperPdf } from '../../../staff';
 
@@ -98,6 +99,7 @@ export default function PaperScreen() {
   const finish = () => {
     sentFor.delete(id);
     setDone(true);
+    paperSigned(); // the widgets' count
     void refreshMe();
     if (live.current) back();
   };

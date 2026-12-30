@@ -7,7 +7,7 @@ import { ChangePill, Header, MEDIUM, PagePill, Pill, Section, Stat, layout, styl
 import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, figures, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,23 +16,9 @@ import { initials } from '../../../../account';
 import { openPage } from '../../../../page';
 import { homeSections } from '../../../../sections/model';
 import { api, refreshMe, useSession } from '../../../../session';
-
-
-// "Needs you": each count in `waiting` with its words and its Galaxy list (galaxy/src/app/(console)/).
-const WAITING: { key: keyof NonNullable<DashboardStats['waiting']>; one: string; many?: string; href: string }[] = [
-  { key: 'requests', one: 'event request', href: '/requests' },
-  { key: 'verifyRequests', one: 'host to verify', many: 'hosts to verify', href: '/requests?kind=verify' },
-  { key: 'ownerRequests', one: 'change of owner to answer', many: 'changes of owner to answer', href: '/requests?kind=owner' },
-  { key: 'support', one: 'support thread', href: '/support' },
-  { key: 'reports', one: 'report', href: '/reports' },
-  { key: 'refundAsks', one: 'refund ask to answer', many: 'refund asks to answer', href: '/money/refunds' },
-  { key: 'refunds', one: 'failed refund', href: '/money/refunds' },
-  { key: 'payouts', one: 'payout', href: '/money/payouts' },
-  { key: 'payoutAccounts', one: 'payout account to check', many: 'payout accounts to check', href: '/money/payout-accounts' },
-  { key: 'tickets', one: 'ticket for you', many: 'tickets for you', href: '/tickets' },
-  // Papers staff asked others to sign, still out; not the viewer's own (those are Account's My papers).
-  { key: 'papers', one: 'paper out for signing', many: 'papers out for signing', href: '/documents' },
-];
+import { WAITING } from '../../../../waiting';
+import { useWorkReads } from '../../../../widgets/host';
+import { widgetsSee } from '../../../../widgets/widgets';
 
 type Facts = { value: string; sub: string; days?: DayCount[]; now?: number; last?: number };
 
@@ -65,9 +51,13 @@ export default function Home() {
   const me = useSession()?.me;
   const [pulled, setPulled] = useState(false); // a pull or Try again, until its answer lands
   const onTabScroll = useTabBarScroll(); // shrinks the tab bar on the way down
-  const { data, error, reload } = useLoad<DashboardStats>(me?.staff ? `dashboard|${me.id}` : null, () =>
+  const { data, error, asOf, reload } = useLoad<DashboardStats>(me?.staff ? `dashboard|${me.id}` : null, () =>
     api.authed<DashboardStats>('GET', '/galaxy/dashboard').then((r) => (setPulled(false), r)),
   );
+  useEffect(() => {
+    if (data && asOf) widgetsSee({ dash: { stats: data, at: asOf.getTime() } });
+  }, [data, asOf]);
+  useWorkReads(me?.staff ? me.id : null);
   // The bell's dot: HQ's inbox count, read on coming into view (opening too) and on a pull. Only the count, so no audit
   // row and fine to read on focus, unlike the dashboard. A failed read leaves the dot as it was; a 404 is staff access
   // ended, so the dot goes and the account is read again for the staff gate to show No access.

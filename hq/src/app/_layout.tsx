@@ -16,6 +16,7 @@ import { SheetsHidden } from '../sheet';
 import { PushHost } from '../push';
 import { refreshMe, signOut, useSession } from '../session';
 import { Cover, splashArt } from '../splash';
+import { WidgetHost } from '../widgets/host';
 
 let auth: typeof import('expo-local-authentication') | null = null;
 if (requireOptionalNativeModule('ExpoLocalAuthentication')) {
@@ -135,6 +136,7 @@ export default function Layout() {
       </Stack>
       </View>
       <PushHost ready={signedIn && !locked} relocks={relocks} />
+      <WidgetHost ready={signedIn && !locked} relocks={relocks} />
       {!splashDone && <Splash art={splashArt} ready onDone={() => setSplashDone(true)} />}
       {/* Last, so it covers the splash too. */}
       {covered && <Cover />}

@@ -50,7 +50,7 @@ function List() {
     const r = await api.authed<PmBoard>('GET', '/galaxy/pm/board');
     if (at !== turn.current) return;
     setError(r.ok ? null : r.error);
-    if (r.ok) board.set(r.data);
+    if (r.ok) board.read(r.data);
   }, []);
   useEffect(() => void read(), [read]);
   const pull = () => {

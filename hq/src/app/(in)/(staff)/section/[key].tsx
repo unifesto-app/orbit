@@ -5,7 +5,7 @@ import { useLoad } from '@orbit/mobile/load';
 import { ChangePill, Figures, GraphCard, Header, MEDIUM, Pill, Section, Segments, layout, styles as ui } from '@orbit/mobile/parts';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -14,6 +14,7 @@ import { Facts } from '../../../../board';
 import { openPage } from '../../../../page';
 import { type Block, BUILT, type Graph, type Hero, keyOf, type Page, pagesFor, TITLES } from '../../../../sections/model';
 import { api, useSession } from '../../../../session';
+import { widgetsSee } from '../../../../widgets/widgets';
 
 
 // A section screen (hq-canvas/Community, Hosts, Money, Content, Company .dc.html), from a Sections row on Home: the section's big number, a
@@ -39,7 +40,10 @@ export default function SectionScreen() {
       return r;
     });
   };
-  const { data, error, reload } = useLoad<DashboardStats>(shown && me ? `dashboard|${me.id}` : null, read('/galaxy/dashboard'));
+  const { data, error, asOf, reload } = useLoad<DashboardStats>(shown && me ? `dashboard|${me.id}` : null, read('/galaxy/dashboard'));
+  useEffect(() => {
+    if (data && asOf) widgetsSee({ dash: { stats: data, at: asOf.getTime() } });
+  }, [data, asOf]);
   // The by-day numbers are Analytics': someone with Website alone reads only the Dashboard.
   const byDay = k === 'insights' && hasPage(me?.staff, 'analytics');
   const more = useLoad<AnalyticsStats>(shown && me && byDay ? `analytics|${me.id}` : null, read('/galaxy/analytics'));

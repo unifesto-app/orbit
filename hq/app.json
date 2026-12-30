@@ -31,7 +31,70 @@
       "expo-secure-store",
       ["expo-notifications", { "color": "#8e7ecf", "defaultChannel": "default" }],
       ["expo-local-authentication", { "faceIDPermission": "Orbit HQ uses Face ID to unlock." }],
-      ["expo-splash-screen", { "backgroundColor": "#121215" }]
+      ["expo-splash-screen", { "backgroundColor": "#121215" }],
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.in.heyorbit.hq",
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "YourWork",
+              "displayName": "Your work",
+              "description": "Your tickets, and papers to sign.",
+              "ios": { "supportedFamilies": ["systemSmall"], "contentMarginsDisabled": true, "initialLayout": "./src/widgets/made.ts" },
+              "android": { "minWidth": 110, "minHeight": 110, "targetCellWidth": 2, "targetCellHeight": 2, "resizeMode": "none", "initialLayout": "./src/widgets/made.android.ts" }
+            },
+            {
+              "name": "NeedsYou",
+              "displayName": "Needs you",
+              "description": "What waits on your role.",
+              "ios": { "supportedFamilies": ["systemSmall", "systemMedium", "systemLarge"], "contentMarginsDisabled": true, "initialLayout": "./src/widgets/made.ts" },
+              "android": { "minWidth": 110, "minHeight": 110, "targetCellWidth": 2, "targetCellHeight": 2, "resizeMode": "none", "initialLayout": "./src/widgets/made.android.ts" }
+            },
+            {
+              "name": "NeedsYouLock",
+              "displayName": "Needs you",
+              "description": "What waits on your role.",
+              "ios": { "supportedFamilies": ["accessoryCircular", "accessoryRectangular", "accessoryInline"], "initialLayout": "./src/widgets/made.ts" },
+              "android": null
+            },
+            {
+              "name": "NeedsYouWide",
+              "displayName": "Needs you, wide",
+              "description": "What waits on your role, list by list.",
+              "ios": null,
+              "android": { "minWidth": 250, "minHeight": 110, "targetCellWidth": 4, "targetCellHeight": 2, "resizeMode": "none", "initialLayout": "./src/widgets/made.android.ts" }
+            },
+            {
+              "name": "NeedsYouShort",
+              "displayName": "Needs you, short",
+              "description": "How many need you.",
+              "ios": null,
+              "android": { "minWidth": 110, "minHeight": 40, "targetCellWidth": 2, "targetCellHeight": 1, "resizeMode": "none", "initialLayout": "./src/widgets/made.android.ts" }
+            },
+            {
+              "name": "OrbitToday",
+              "displayName": "Orbit today",
+              "description": "People active and sign-ups. For roles that open Analytics.",
+              "ios": { "supportedFamilies": ["systemMedium"], "contentMarginsDisabled": true, "initialLayout": "./src/widgets/made.ts" },
+              "android": { "minWidth": 250, "minHeight": 110, "targetCellWidth": 4, "targetCellHeight": 2, "resizeMode": "none", "initialLayout": "./src/widgets/made.android.ts" }
+            }
+          ]
+        }
+      ],
+      [
+        "expo-quick-actions",
+        {
+          "androidIcons": {
+            "shortcut_search": { "foregroundImage": "./assets/shortcuts/search.png", "backgroundColor": "#dfdad7" },
+            "shortcut_tickets": { "foregroundImage": "./assets/shortcuts/tickets.png", "backgroundColor": "#dfdad7" },
+            "shortcut_support": { "foregroundImage": "./assets/shortcuts/support.png", "backgroundColor": "#dfdad7" },
+            "shortcut_requests": { "foregroundImage": "./assets/shortcuts/requests.png", "backgroundColor": "#dfdad7" },
+            "shortcut_login": { "foregroundImage": "./assets/shortcuts/login.png", "backgroundColor": "#dfdad7" }
+          }
+        }
+      ]
     ],
     "owner": "unifesto-app",
     "extra": { "eas": { "projectId": "59580e95-85d7-4bdc-ab46-e92f1c53f3a9" } }

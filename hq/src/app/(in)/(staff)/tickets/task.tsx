@@ -97,7 +97,7 @@ function Body() {
       board.get() ? null : api.authed<PmBoard>('GET', '/galaxy/pm/board'),
     ]);
     if (at !== turn.current) return;
-    if (all?.ok) board.set(all.data);
+    if (all?.ok) board.read(all.data);
     const failed = (t && !t.ok && t.error) || (all && !all.ok && all.error) || null;
     setError(failed);
     if (t?.ok) {
@@ -175,7 +175,7 @@ function Body() {
     const r = await api.authed<PmBoard>('GET', '/galaxy/pm/board');
     if (!r.ok) return;
     const old = board.get()?.tasks ?? [];
-    board.set(r.data);
+    board.read(r.data);
     setDraft((d) => d && (d.key === nextKey(d.track, old) ? { ...d, key: nextKey(d.track, r.data.tasks) } : d));
   };
   const note = async (message: string): Promise<ApiError | null> => {
