@@ -17,6 +17,7 @@ CREATE TABLE "disputes" (
 	"orbit_bears" boolean DEFAULT false NOT NULL,
 	"closed_at" timestamp with time zone,
 	"synced_at" timestamp with time zone,
+	"noted_at" timestamp with time zone NOT NULL,
 	"created_at" timestamp with time zone NOT NULL
 );
 --> statement-breakpoint

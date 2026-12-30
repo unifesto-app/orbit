@@ -271,6 +271,14 @@ test("one that ended days before we heard of it is listed, not announced; a list
   rzState.down.add("list");
   await poll();
   assert.deepEqual([(await rowOf(open.id)).status, (await told(boss, open.id)).length], ["lost", 2]);
+  // One we knew that was lost while Razorpay couldn't be read for days: still told.
+  const known = dispute("pay_known");
+  await hook("created", known);
+  await poll();
+  t.tick(3 * DAY);
+  change(known, { status: "lost", resolved_at: sec(-2 * DAY) });
+  await poll();
+  assert.equal((await told(boss, known.id)).at(-1), "The dispute on a payment of ₹615.94 was lost.");
 });
 
 test("two webhooks at once for a new dispute write it once", async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "177b30e3-2760-4b97-a71e-19d085664133",
+  "id": "31868045-8b5f-4494-9b00-d45f59a1dd8e",
   "prevId": "cddc9129-c4d6-4406-b4c1-f519c6131497",
   "version": "7",
   "dialect": "postgresql",
@@ -1926,6 +1926,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "noted_at": {
+          "name": "noted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",

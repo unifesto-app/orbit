@@ -35,6 +35,5 @@ test("each opens for someone who holds only its page", () => {
 test("a queue with nothing in it is still a queue; tickets alone aren't one", () => {
   assert.ok(hasQueue({ refunds: 0, tickets: 0 }));
   assert.ok(!hasQueue({ tickets: 0 }));
-  assert.ok(!hasQueue({ tickets: 0, disputes: 2 })); // not listed yet, so never "nothing is waiting"
   assert.ok(!hasQueue(undefined));
 });

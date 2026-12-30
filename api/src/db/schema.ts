@@ -1509,7 +1509,7 @@ export const refunds = pgTable(
 // its own. `paymentId` null: not a sale of ours, or not settled yet. `phase` and `status` are Razorpay's words with no check,
 // so a new one is kept; any status but won, lost and closed is open. `submittedAt`: when evidence last
 // went, kept if the bank then wants more. `submittedBy`, `acceptedBy`: staff. `orbitBears`: Orbit takes the loss, not the host. `syncedAt`: when
-// Razorpay was last read for it, null until the first time.
+// Razorpay was last read for it, null until the first time. `notedAt`: when we first heard of it; `createdAt` is Razorpay's.
 export const disputes = pgTable(
   "disputes",
   {
@@ -1531,6 +1531,7 @@ export const disputes = pgTable(
     orbitBears: boolean("orbit_bears").notNull().default(false),
     closedAt: at("closed_at"),
     syncedAt: at("synced_at"),
+    notedAt: at("noted_at").notNull(),
     createdAt: at("created_at").notNull(),
   },
   (t) => [index().on(t.paymentId)],

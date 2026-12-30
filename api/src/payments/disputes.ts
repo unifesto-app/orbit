@@ -1,4 +1,4 @@
-import { count, desc, eq, gte, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, notInArray, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { DISPUTE_STATES, type DisputeDetail, type DisputeList, type DisputeRow, type DisputeState } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
@@ -56,7 +56,7 @@ export async function noteDispute(db: Db, d: RzDispute | undefined, now: number)
   if (!had)
     await db.transaction(async (tx) => {
       const paymentId = await lockSale(tx, d.payment_id);
-      await tx.insert(disputes).values({ id: d.id, paymentId, ...askOf(d), createdAt: when(d.created_at) ?? new Date(now) }).onConflictDoNothing();
+      await tx.insert(disputes).values({ id: d.id, paymentId, ...askOf(d), notedAt: new Date(now), createdAt: when(d.created_at) ?? new Date(now) }).onConflictDoNothing();
     });
   return true;
 }
@@ -121,8 +121,9 @@ export async function pollDisputes({ db, rz, notify, now }: { db: Db; rz: Razorp
     }
   try {
     for (const { id } of await db.select({ id: disputes.id }).from(disputes).where(OPEN)) await syncDispute(db, rz, id, now).catch(log(id));
-    // Ended in the last day: not one that ended long before we first heard of it.
-    for (const r of await joined(db).where(or(OPEN, gte(disputes.closedAt, new Date(now - DAY))))) await tellDispute(db, notify, r, now);
+    // The open ones, and those read as ended in the last day, but not one that ended over a day before we first heard of it.
+    const news = and(gte(disputes.syncedAt, new Date(now - DAY)), sql`${disputes.closedAt} >= ${disputes.notedAt} - interval '1 day'`);
+    for (const r of await joined(db).where(or(OPEN, news))) await tellDispute(db, notify, r, now);
   } catch (e) {
     log("pass")(e as Error);
   }
