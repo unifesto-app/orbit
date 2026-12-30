@@ -25,6 +25,7 @@ const config: ExpoConfig = {
   orientation: 'portrait',
   icon: `./assets/icons/${key}.png`, // the or/bit brand set (30 Dec 2026), docs/context/artifacts/orbit-brand-set/export.py
   userInterfaceStyle: 'dark',
+  backgroundColor: '#121215', // the window behind React Native, so launch never flashes white or black
   scheme: v.scheme,
   ios: {
     supportsTablet: false,
@@ -51,6 +52,7 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     'expo-font',
+    ['expo-splash-screen', { backgroundColor: '#121215' }], // plain Charcoal, which src/splash.ts's splash starts on
     'expo-secure-store', // the sign-in's Keychain (src/session.ts); on Android, kept out of backups
     ['expo-notifications', { color: '#8e7ecf', defaultChannel: 'default' }], // push (src/push.tsx); Iris, as the Orbit app's
     // The ticket scanner (host apps plan, decision 16). Camera only: no microphone on either platform. The full name, not
