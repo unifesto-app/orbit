@@ -1,6 +1,6 @@
 import { alpha, palette } from '@orbit/tokens';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, AppState, Easing, Image, type ImageSourcePropType, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, type ImageSourcePropType, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useAccessibility } from './glass';
 import { BLOOM_END, BLOOM_R, BLOOM_RATIO, BRIGHT, FAR, fit, INTRO_MS, LIGHT, NEAR, ROOM, TURN } from './splashMotion';
@@ -58,7 +58,7 @@ export function Splash({ art, ready, onLeave, onDone }: { art: SplashArt; ready:
   const reduced = useAccessibility('reduceMotionChanged');
   const reducedRef = useRef(reduced);
   const [v] = useState(() => ({ light: new Animated.Value(0), bright: new Animated.Value(0), turn: new Animated.Value(0), shown: new Animated.Value(1) }));
-  const live = useRef({ alive: true, started: false, waiting: false, art: 0, settled: false, introDone: false, held: false, ready, exiting: false, done: false });
+  const live = useRef({ alive: true, started: false, art: 0, settled: false, introDone: false, held: false, ready, exiting: false, done: false });
   const calls = useRef({ onLeave, onDone });
   useEffect(() => {
     reducedRef.current = reduced;
@@ -95,11 +95,7 @@ export function Splash({ art, ready, onLeave, onDone }: { art: SplashArt; ready:
   const start = () => {
     const l = live.current;
     if (l.started || l.exiting || !l.alive) return;
-    // Behind a system prompt (HQ's Face ID comes up at launch) it holds its first frame and plays once back in front.
-    if (AppState.currentState === 'inactive' || AppState.currentState === 'background') {
-      l.waiting = true;
-      return;
-    }
+    // Never held for HQ's Face ID prompt at launch: it plays on behind it, so nobody waits for it again once unlocked.
     l.started = true;
     const introDone = () => {
       l.introDone = true;
@@ -135,15 +131,9 @@ export function Splash({ art, ready, onLeave, onDone }: { art: SplashArt; ready:
     });
     later(CAP_MS, startExit);
     later(CAP_MS + EXIT_MS + FALLBACK_MS, finish); // the last word
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active' || !l.waiting) return;
-      l.waiting = false;
-      later(SETTLE_MS, start);
-    });
     const pending = timers.current;
     return () => {
       l.alive = false;
-      sub.remove();
       pending.forEach(clearTimeout);
       pending.length = 0;
     };

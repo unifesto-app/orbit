@@ -58,7 +58,8 @@ export default function Layout() {
   const [splashDone, setSplashDone] = useState(false);
   const stack = (
     <>
-      <PushHost />
+      {/* Once the splash is gone: a launching push can open a sheet, which iOS would show over it. */}
+      {splashDone && <PushHost />}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}>
         {/* Station's own: in Launch a link to them goes nowhere, since they read Station's state. */}
         <Stack.Protected guard={onStation}>
