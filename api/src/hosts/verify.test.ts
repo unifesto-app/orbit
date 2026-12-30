@@ -329,7 +329,7 @@ test("at once: an ask or a withdrawal against staff's answer", async () => {
   assert.deepEqual([d[0].status, d[1].status, (await last()).status, told(a, "hostVerifyDeclined").length], [200, 404, "declined", 1]);
 });
 
-test("Requests alone sees and declines an ask but can't verify; Hosts alone verifies, which answers it", async () => {
+test("Requests alone sees an ask but can't verify; Hosts alone verifies, which answers it", async () => {
   const a = await join();
   const role = async (page: "requests" | "hosts") =>
     staff((await t.db.insert(staffRoles).values({ name: `Only ${page}`, permissions: [page], createdBy: a.me.id }).returning({ id: staffRoles.id }))[0]!.id);

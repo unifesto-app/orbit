@@ -1,4 +1,4 @@
-import { and, asc, count, countDistinct, desc, eq, gt, ilike, inArray, isNotNull, isNull, max, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, countDistinct, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, max, ne, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
@@ -150,7 +150,7 @@ export async function verificationOf(q: Db | Tx, h: Host): Promise<HostVerificat
   const [r] = await q.select().from(eventRequests).where(and(eq(eventRequests.hostId, h.id), eq(eventRequests.kind, "verify"))).orderBy(desc(eventRequests.createdAt)).limit(1);
   if (r?.status === "open") return { ...none, state: "asked", at: r.createdAt.toISOString(), link: r.link };
   if (r?.status === "declined") {
-    const later = and(eq(auditLog.targetHost, h.id), eq(auditLog.action, "hosts.verify"), gt(auditLog.at, r.decidedAt!));
+    const later = and(eq(auditLog.targetHost, h.id), eq(auditLog.action, "hosts.verify"), gte(auditLog.at, r.decidedAt!));
     const [verified] = await q.select({ id: auditLog.id }).from(auditLog).where(later).limit(1);
     if (!verified) return { ...none, state: "declined", at: r.decidedAt!.toISOString(), link: r.link, reason: r.note };
   }

@@ -115,8 +115,8 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     return t?.mine.role === "admin" ? t.host : null;
   };
   // The host locked, then it and the person's seat read again: a rename, suspension, removal or answer that landed first
-  // stands. Every write to a verify ask takes the host's row before the ask's, and any person's (`lock`) before both, as a
-  // booking takes its person, then the host.
+  // stands. Asking, withdrawing and declining take any person's row (`lock`), the host's, then the ask's, as a booking takes
+  // its person, then the host. Staff Verify (routes.ts) takes the host's, then the ask's.
   const lockedHost = async (tx: Tx, hostId: string, userId: string) => {
     await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, hostId)).for("update");
     return adminHost(tx, hostId, userId);
