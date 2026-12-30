@@ -70,7 +70,7 @@ const urlOf = (e: EventCard) => e.wide ?? e.poster;
 
 // One thing they're going to, as it is at `now`, with everything but what comes after it.
 type Shown = { card: Omit<PlanCard, 'next'> | Omit<NoteCard, 'next'>; lock: Omit<LockCard, 'link' | 'title'> };
-type Going = Shown & { start: number; end: number; leads: boolean; line: Line };
+type Going = Shown & { start: number; end: number; leads: boolean; line: Line; off?: true }; // `off`: cancelled, or released
 
 /** The lock screen's words for when: the time alone today, as the date is above it. */
 function lockWords(title: string, start: number, now: number, fixed: boolean, when: string, place?: string): Shown['lock'] {
@@ -93,7 +93,7 @@ function ofTicket(t: Ticket, i: Input, now: number, fixed: boolean): Going | nul
   const today = indiaMidnight(start) === indiaMidnight(now);
   const line = (said: string): Line => ({ title: e.title, when: said, link: to, ...(photo && { photo }) });
   const news = (said: string, more?: string): Going => ({
-    start, end, leads: today, line: line(more ?? said),
+    start, end, leads: today, line: line(more ?? said), ...(!more && { off: true }),
     card: { ...base, is: 'note', paper: true, line: said, button: 'View ticket', ...(more && { when: more }) },
     lock: { line: more ?? said, brief: `${e.title}, ${said.toLowerCase()}` },
   });
@@ -142,7 +142,7 @@ function ofSlot(s: SlotTicket, now: number, fixed: boolean): Going | null {
   const base = { link: to, title: s.venue.name };
   const day = dayOf(start, now, fixed);
   return {
-    start, end, leads: start <= now || indiaMidnight(start) === indiaMidnight(now),
+    start, end, leads: start <= now || indiaMidnight(start) === indiaMidnight(now), ...(over && { off: true }),
     line: { title: `${s.venue.name}, ${s.station.whole ? s.station.name : slotOf(s)}`, when, link: to },
     card: { ...base, is: 'note', line: over ?? what, ...(!over && { when }) },
     lock: over
@@ -151,9 +151,15 @@ function ofSlot(s: SlotTicket, now: number, fixed: boolean): Going | null {
   };
 }
 
-// Everything they're going to at `now`, soonest first.
+// What's on, or starts today within 3 hours, leads, the latest day's first: tonight's show goes ahead of a fest that
+// started yesterday, till it ends. Then the rest, soonest first.
+const dayOn = (g: Going, now: number) => {
+  const day = indiaMidnight(g.start);
+  return !g.off && (g.start <= now || (day === indiaMidnight(now) && g.start - now <= SOON)) ? day : 0;
+};
+// Everything they're going to at `now`, in that order.
 const goingAt = (i: Input, now: number, fixed: boolean): Going[] =>
-  [...i.tickets.map((t) => ofTicket(t, i, now, fixed)), ...[...i.slots, ...i.gone].map((s) => ofSlot(s, now, fixed))].filter((g) => g !== null).sort((a, b) => a.start - b.start);
+  [...i.tickets.map((t) => ofTicket(t, i, now, fixed)), ...[...i.slots, ...i.gone].map((s) => ofSlot(s, now, fixed))].filter((g) => g !== null).sort((a, b) => dayOn(b, now) - dayOn(a, now) || a.start - b.start);
 
 // Seats that freed up on an event they're waiting for, then booking that opens today on one they saved.
 function lead(i: Input, now: number, fixed: boolean): Shown | null {
@@ -172,7 +178,7 @@ function lead(i: Input, now: number, fixed: boolean): Shown | null {
     const st = eventStatus(s, now);
     if (!['opensSoon', 'open', 'justAnnounced', 'fillingFast', 'almostFull'].includes(st.kind)) continue;
     const book = s.pricePaise ? 'Booking' : 'Registration'; // eventStatus's words
-    const when = st.kind === 'opensSoon' ? `${book} opens ${fixed ? `${dayLabel(opens)} ` : ''}${short(opens)}` : `${book} open`;
+    const when = fixed ? `${book} from ${dayLabel(opens)} ${short(opens)}` : st.kind === 'opensSoon' ? `${book} opens ${short(opens)}` : `${book} open`;
     const url = urlOf(e);
     const photo = url ? i.photos[url] : undefined;
     const soon = st.kind === 'opensSoon';
@@ -198,7 +204,8 @@ function noneAt(i: Input, now: number): NoneCard {
 // What leads at `now`: today's plan, else what they're waiting to book, else the next plan; and every plan.
 function leading(i: Input, now: number, fixed: boolean) {
   const all = goingAt(i, now, fixed);
-  const other = all[0]?.leads ? null : lead(i, now, fixed);
+  // Fixed, it could stay up for days, so nothing they're only waiting to book hides a plan.
+  const other = all[0]?.leads || (fixed && all.length) ? null : lead(i, now, fixed);
   return { all, other };
 }
 export function ticketAt(i: Input, now: number, fixed = false): TicketCard {
@@ -254,6 +261,7 @@ function over<T>(draw: (now: number, fixed: boolean) => T, moments: readonly num
 const moments = (i: Input) => [
   ...[...i.tickets.map((t) => t.event), ...i.near].flatMap((e) => turns(at(e.startsAt), at(e.endsAt))),
   ...[...i.slots, ...i.gone].flatMap((s) => turns(at(s.start), at(s.end))),
+  ...[...i.tickets.map((t) => at(t.event.startsAt)), ...i.slots.map((s) => at(s.start))].map((start) => start - SOON),
   ...i.tickets.flatMap((t) => (t.cancelledAt ? [at(t.cancelledAt) + NEWS] : [])),
   ...Object.values(i.starts).flatMap((s) => (s.moved ? [s.moved + NEWS] : [])),
   ...i.free.map((f) => f.at + FRESH),
@@ -290,6 +298,10 @@ export function startsNow(had: Starts, tickets: readonly Ticket[], now: number):
       }),
   );
 }
+
+/** Whether the tickets are asked for again as the app comes to the front: not within a minute of the last time. A clock
+ * set back counts as long ago. */
+export const loadDue = (asked: number | null, now: number) => asked === null || now < asked || now - asked >= MIN;
 
 export type MenuItem = { id: 'ticket' | 'search' | 'saved' | 'chat' | 'login'; title: string; subtitle?: string; href: string };
 /** The icon's long-press menu. Nothing moves it on by itself on either phone, so its time has its date. Android shows at

@@ -1,13 +1,14 @@
 // The next ticket and near you this week outside the app, and the icon's long-press menu (boards orbit-widgets, 30 Dec
 // 2026). host.tsx gathers what they show and hands it over; signing out, and a launch that starts signed out, clear all
 // of it (src/session.ts). A build from before the native modules has none of it, and nothing here throws into the app.
-import { Directory, File } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import * as QuickActions from 'expo-quick-actions'; // does nothing on a build without its module
 import Storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
 
 import { font } from '../theme';
 import type { Look } from './look';
+import { getPhotos } from './photos';
 import { EMPTY, type Input, lockTimeline, menuFor, NONE, type Photo, photosFor, type Starts, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan';
 
 const android = Platform.OS === 'android';
@@ -82,13 +83,31 @@ function putMenu(i: Input | null, now: number) {
 
 // The pictures, 400 px at most, in the folder a widget can read, each named by its link's own random end.
 const folder = () => (made?.dir ? new Directory(made.dir) : null);
-const nameOf = (url: string) => `p-${url.split(/[?#]/)[0]!.split('/').pop()!.replace(/\.\w+$/, '').replace(/[^\w-]/g, '').slice(-60)}.png`;
+const nameOf = (url: string) => `p-${url.split(/[?#]/)[0]!.split('/').pop()!.replace(/\.\w+$/, '').replace(/[^\w-]/g, '').slice(-60)}.jpg`;
 const files = () => (folder()?.list() ?? []).filter((f): f is File => f instanceof File && f.name.startsWith('p-'));
 const forget = (keep: readonly string[]) => files().forEach((f) => !keep.includes(f.name) && f.delete());
 const onPhone = (urls: readonly string[]) => {
   const has = new Map((quiet('pictures not read', files) ?? []).map((f) => [f.name, f.uri]));
   return Object.fromEntries(urls.flatMap((u) => (has.has(nameOf(u)) ? [[u, has.get(nameOf(u))!]] : [])));
 };
+
+// A picture's copy, 400 px at its longest, as a file of the app's own; null when any step fails.
+let nth = 0;
+async function smaller({ url, wide }: Photo): Promise<File | null> {
+  const full = new File(Paths.cache, `widget-poster-${++nth}`); // its own name, as another can be on its way too
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- optional: a static import throws on a build without it
+    const { ImageManipulator, SaveFormat }: typeof import('expo-image-manipulator') = require('expo-image-manipulator');
+    await File.downloadFileAsync(url, full, { idempotent: true });
+    const small = await ImageManipulator.manipulate(full.uri).resize(wide ? { width: 400 } : { height: 400 }).renderAsync();
+    return new File((await small.saveAsync({ compress: 0.8, format: SaveFormat.JPEG })).uri);
+  } catch (e) {
+    warn('no picture', e);
+    return null;
+  } finally {
+    quiet('picture not deleted', () => full.exists && full.delete());
+  }
+}
 
 const STARTS = 'orbit.widgets.starts';
 function starts(tickets: Input['tickets'], now: number): Starts {
@@ -107,9 +126,8 @@ let turn = 0; // moved by every newer draw and by clearing, so a slow picture ne
 let showing = false; // something of theirs is up, since this launch
 
 export type Given = Omit<Input, 'starts' | 'photos' | 'near'>;
-/** Draw it all. `near` null: Home hasn't said yet, so what's up of it stays. `shrink` makes a picture's small copy, as
- * PNG in base64; null when it can't. */
-export function drawWidgets(given: Given | null, near: Input['near'] | null, shrink: (p: Photo) => Promise<string | null>) {
+/** Draw it all. `near` null: Home hasn't said yet, so what's up of it stays. */
+export function drawWidgets(given: Given | null, near: Input['near'] | null) {
   const now = Date.now();
   const mine = ++turn;
   const base: Input = { ...(given ?? EMPTY), near: near ?? [], starts: given ? starts(given.tickets, now) : {}, photos: {} };
@@ -125,15 +143,14 @@ export function drawWidgets(given: Given | null, near: Input['near'] | null, shr
     draw();
     void (async () => {
       const has = onPhone(urls);
-      let more = false;
-      for (const p of made.dir ? wanted.filter((x) => !has[x.url]) : []) {
-        const png = await shrink(p);
-        if (mine !== turn) return;
-        if (!png) continue;
-        new File(folder()!, nameOf(p.url)).write(png, { encoding: 'base64' });
-        more = true;
-      }
-      if (more) draw();
+      const got = await getPhotos(made.dir ? wanted.filter((x) => !has[x.url]) : [], {
+        make: smaller,
+        put: (p, cut) => new File(folder()!, nameOf(p.url)).write(cut.bytesSync()),
+        drop: (cut) => quiet('picture not deleted', () => cut.delete()),
+        still: () => mine === turn,
+      });
+      if (mine !== turn) return;
+      if (got) draw();
       if (near !== null) forget(urls.map(nameOf)); // the ones nothing shows any more, once the widgets have moved on
     })().catch((e) => warn('no picture', e));
   });

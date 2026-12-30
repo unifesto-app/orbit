@@ -4,16 +4,15 @@
 import type { EventCard, SlotTicket } from '@orbit/contract';
 import * as QuickActions from 'expo-quick-actions';
 import { type Href, router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { AppState, PixelRatio, Platform, StyleSheet, View } from 'react-native';
-import Svg, { Image } from 'react-native-svg';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
 
 import { eventsApi } from '../events';
 import { onInbox, seatsFreed } from '../inboxStore';
-import { api, onSession, widgetsNow } from '../session';
+import { api, loadTickets, onSession, ticketsAskedAt, widgetsNow } from '../session';
 import { slotLive, slotOn, slotsApi } from '../slots';
 import { eventStatus, statusEvent } from '../status';
-import type { Input, Photo } from './plan';
+import { type Input, loadDue } from './plan';
 import { drawWidgets } from './widgets';
 
 let near: readonly EventCard[] | null = null;
@@ -37,7 +36,9 @@ function goneSlots(s: NonNullable<ReturnType<typeof widgetsNow>>, now: number) {
         soon();
       });
     }
-  mine.had = s.slots;
+  // One its own page read as gone, still in the list from before.
+  for (const x of s.slots) if (!slotOn(x) && !s.slotChanged(x.id) && !mine.gone.some((y) => y.id === x.id)) mine.gone.push(x);
+  mine.had = s.slots.filter(slotOn);
   return mine.gone;
 }
 
@@ -59,7 +60,6 @@ function freeSeats(now: number): Input['free'] {
   });
 }
 
-let shrink: (p: Photo) => Promise<string | null> = async () => null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 // Once for a burst of changes.
 function soon() {
@@ -67,7 +67,8 @@ function soon() {
   timer = setTimeout(() => {
     const now = Date.now();
     const s = widgetsNow();
-    drawWidgets(s && { tickets: s.tickets, slots: s.slots, gone: goneSlots(s, now), saved: s.saved, free: freeSeats(now) }, near, shrink);
+    if (s === undefined) return; // can't tell: what's up stays
+    drawWidgets(s && { tickets: s.tickets, slots: s.slots.filter(slotOn), gone: goneSlots(s, now), saved: s.saved, free: freeSeats(now) }, near);
   }, 100);
 }
 
@@ -83,51 +84,17 @@ export function WidgetHost() {
     if (QuickActions.initial) open(QuickActions.initial);
     const menu = QuickActions.addListener(open);
     const offs = [onSession(soon), onInbox(soon)];
-    const app = AppState.addEventListener('change', (s) => s === 'active' && soon());
+    const app = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      soon();
+      // Cancelled, moved or passed on since: read again, and drawn again once it's in.
+      if (loadDue(ticketsAskedAt(), Date.now())) void loadTickets();
+    });
     return () => {
       menu.remove();
       app.remove();
       offs.forEach((off) => off());
     };
   }, []);
-  return <Shrinker />;
+  return null;
 }
-
-// Makes a poster's small copy: drawn at 400 px under the screens, then read back as a PNG by react-native-svg, as the app
-// has nothing else that resizes a picture.
-const LONG = 400;
-const SLOW = 15_000;
-function Shrinker() {
-  const [job, setJob] = useState<(Photo & { done: (png: string | null) => void }) | null>(null);
-  const svg = useRef<Svg>(null);
-  useEffect(() => {
-    shrink = (p) =>
-      new Promise((resolve) => {
-        const slow = setTimeout(() => done(null), SLOW);
-        const done = (png: string | null) => {
-          clearTimeout(slow);
-          setJob((j) => (j?.done === done ? null : j));
-          resolve(png || null);
-        };
-        setJob({ ...p, done });
-      });
-    soon();
-    return () => {
-      shrink = async () => null;
-    };
-  }, []);
-  if (!job) return null;
-  const px = job.wide ? { width: LONG, height: LONG * 0.75 } : { width: LONG * 0.75, height: LONG };
-  const dp = { width: px.width / PixelRatio.get(), height: px.height / PixelRatio.get() };
-  // iOS draws it at the screen's scale, Android pixel for pixel.
-  const out = Platform.OS === 'ios' ? { width: Math.floor(dp.width), height: Math.floor(dp.height) } : px;
-  return (
-    <View style={styles.under} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Svg key={job.url} ref={svg} {...dp}>
-        <Image href={{ uri: job.url }} {...dp} preserveAspectRatio="xMidYMid slice" onLoad={() => setTimeout(() => (svg.current ? svg.current.toDataURL(job.done, out) : job.done(null)), 50)} />
-      </Svg>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({ under: { position: 'absolute', top: 0, left: 0, zIndex: -1 } });

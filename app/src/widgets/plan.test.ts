@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { EventCard, SlotTicket, Ticket } from '@orbit/contract';
 
-import { EMPTY, type Input, lockAt, lockTimeline, menuFor, photosFor, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan.ts';
+import { EMPTY, type Input, loadDue, lockAt, lockTimeline, menuFor, photosFor, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan.ts';
 
 const ms = (iso: string) => Date.parse(`${iso}:00+05:30`);
 const NOW = ms('2027-01-09T18:48'); // the boards' Saturday
@@ -109,6 +109,36 @@ test('booking that opens today on a saved event, and freed seats: after today’
   assert.deepEqual(is(ticketAt(free, NOW), 'note').when, 'Seats are free');
   assert.equal(ticketAt(free, NOW + 2 * 3_600_000).is, 'none');
   assert.equal(is(ticketAt({ ...free, tickets: [ticket(jam)] }, NOW), 'plan').title, 'Rooftop Jam');
+});
+
+test('Android: a saved event’s booking only with no ticket or slot to come, in words that stay true', () => {
+  const run = sale(event('run', 'City 10K', '2027-01-17T06:00', '2027-01-17T09:00'), '2027-01-09T19:00');
+  const card = is(ticketAt(input({ saved: [run] }), NOW, true), 'plan');
+  assert.deepEqual([card.title, card.when, card.link], ['City 10K', 'Booking from Sat 9 Jan 7 PM', 'heyorbit://event/run-slug']);
+  assert.equal(is(ticketAt(input({ saved: [run], tickets: [ticket(jam)] }), NOW, true), 'plan').title, 'Rooftop Jam');
+  assert.equal(is(ticketAt(input({ saved: [run], slots: [slot('2027-01-12T19:00', '2027-01-12T20:00')] }), NOW, true), 'note').title, 'Kickoff Arena');
+});
+
+test('tonight’s show goes ahead of a fest that started yesterday, from 3 hours before till it ends', () => {
+  const fest = event('fest', 'Two Day Fest', '2027-01-08T10:00', '2027-01-10T23:00');
+  const i = input({ tickets: [ticket(fest), ticket(late)] });
+  const said = (line: { date: Date; card: { title?: string } }[]) => line.map((e) => [e.date.getTime(), e.card.title]).filter(([, title], k, all) => title !== all[k - 1]?.[1]);
+  const turns = [[ms('2027-01-09T12:00'), 'Two Day Fest'], [ms('2027-01-09T17:00'), 'The Late Show'], [ms('2027-01-09T22:00'), 'Two Day Fest']];
+  assert.deepEqual(said(ticketTimeline(i, ms('2027-01-09T12:00')) as Parameters<typeof said>[0]).slice(0, 3), turns);
+  assert.deepEqual(said(lockTimeline(i, ms('2027-01-09T12:00'))).slice(0, 3), turns);
+  for (const android of [true, false]) {
+    assert.equal(menuFor(i, NOW, android)[0]!.href, '/ticket/b-late');
+    assert.equal(menuFor(i, ms('2027-01-09T16:59'), android)[0]!.href, '/ticket/b-fest');
+  }
+  // A show past midnight keeps its place till it ends; one the host cancelled takes nobody's.
+  const past = input({ tickets: [ticket(fest), ticket({ ...late, endsAt: new Date(ms('2027-01-10T01:00')).toISOString() })] });
+  assert.equal(is(ticketAt(past, ms('2027-01-10T00:30')), 'plan').title, 'The Late Show');
+  const off = input({ tickets: [ticket(fest), ticket(late, { status: 'cancelledByHost', cancelledAt: new Date(NOW).toISOString() })] });
+  assert.equal(is(ticketAt(off, NOW), 'plan').title, 'Two Day Fest');
+});
+
+test('back at the front, the tickets are asked for again unless they were within a minute', () => {
+  assert.deepEqual([loadDue(null, NOW), loadDue(NOW - 59_999, NOW), loadDue(NOW - 60_000, NOW), loadDue(NOW + 5, NOW)], [true, false, true, true]);
 });
 
 test('nothing booked: how many are near you this week, or no number', () => {

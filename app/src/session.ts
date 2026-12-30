@@ -79,7 +79,7 @@ try {
 }
 const KEYCHAIN = secure ? { keychainAccessible: secure.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY } : {};
 let token: string | null | undefined; // undefined: not read from the Keychain yet
-let unreadable = false; // the Keychain failed to answer (a launch before the first unlock): signed out this time only
+let unreadable = false; // the phone failed to answer (the Keychain, at a launch before the first unlock): signed out this time only
 // Keychain writes go one after another, in order: a delete still under way must never land after the next sign-in's
 // token and wipe it. Reads come from memory once the first one is done.
 let writes = Promise.resolve();
@@ -104,8 +104,15 @@ const refreshToken = {
 };
 
 function stored(): Session | null {
+  let raw: string | null;
   try {
-    const s = JSON.parse(Storage.getItemSync(KEY) ?? 'null');
+    raw = Storage.getItemSync(KEY);
+  } catch {
+    unreadable = true;
+    return null;
+  }
+  try {
+    const s = JSON.parse(raw ?? 'null');
     const ok = typeof s?.via === 'string' && Array.isArray(s.saved) && Array.isArray(s.follows) && typeof s.me?.id === 'string';
     if (ok && refreshToken.get()) {
       // Interests picked before the eight tiles move with their category (Music to Jams; Film and Startups to Events),
@@ -123,7 +130,9 @@ function stored(): Session | null {
 }
 
 let current = stored();
-if (!current) clearWidgets(); // a session that ended without a sign-out here: nothing of that account's stays on the home screen
+// A session that ended without a sign-out here: nothing of that account's stays on the home screen. Not when it only
+// couldn't be read.
+if (!current && !unreadable) clearWidgets();
 model = fresh(current ? { saved: current.saved, lists: current.lists } : { saved: [], lists: [] });
 const listeners = new Set<() => void>();
 
@@ -146,6 +155,7 @@ function set(next: Session | null) {
     picks.reset();
     clearWidgets(); // the home and lock screens, and the icon's menu; it never throws
   }
+  unreadable = false; // known from here on
   current = next;
   for (const fn of listeners) fn();
   try {
@@ -212,7 +222,10 @@ const slots = ticketStore<SlotTicket, SlotTicket[]>({
   over: (x) => !slotLive(x, Date.now()),
 });
 // Both, each on its own: neither waits for the other, or fails with it.
+let ticketsAsked: number | null = null; // when they last were, this launch
+export const ticketsAskedAt = () => ticketsAsked;
 export async function loadTickets() {
+  ticketsAsked = Date.now();
   await Promise.all([tickets.load(), slots.load()]);
 }
 export const keepTicket = tickets.keep;
@@ -240,18 +253,19 @@ export function useSlots() {
 // The account's live ticket for an event, outside a component (a tapped push, src/push.tsx).
 export const ticketNow = (eventId: string) =>
   tickets.now().owner === current?.me.id ? tickets.now().data?.upcoming.find((t) => t.event.id === eventId && t.status === 'confirmed')?.id : undefined;
-// What the widgets draw from (src/widgets/host.tsx), outside a component; null signed out. The tickets are as they were
-// last changed here, so one just cancelled or passed on goes at once.
+// What the widgets draw from (src/widgets/host.tsx), outside a component; null signed out, undefined when this launch
+// couldn't read whether it is. Each ticket is as its page last read it, or was last changed here, so one cancelled or
+// passed on goes at once.
 export const onSession = subscribe;
 export function widgetsNow() {
-  if (!current) return null;
+  if (!current) return unreadable ? undefined : null;
   const { me, saved } = current;
   const own = <L>(b: Booked<L>) => (b.owner === me.id ? b.data : null);
   const mine = own(tickets.now());
   return {
     who: me.id,
-    tickets: [...(mine?.upcoming ?? []), ...(mine?.past ?? [])].map((t) => latest(t, tickets.changed(t.id))!),
-    slots: own(slots.now()) ?? [],
+    tickets: [...(mine?.upcoming ?? []), ...(mine?.past ?? [])].map((t) => latest(tickets.seen(t.id) ?? t, tickets.changed(t.id))!),
+    slots: (own(slots.now()) ?? []).map((x) => slots.seen(x.id) ?? x),
     slotsRead: slots.now().owner === me.id && slots.now().fresh,
     slotChanged: (id: string) => !!slots.changed(id),
     saved: shownTo(saved.flatMap((x) => cardOf(x.id) ?? []), me, Date.now()),
