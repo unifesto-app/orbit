@@ -51,7 +51,7 @@ const MAX_TICKETS = 20; // ticket types an event may have
 // publishing it tells them.
 export const ACTS_PER_HOUR = 100;
 const PUT_ONS_PER_DAY = 3; // the same act on the same published event, an India day; taking one off is never refused
-const MOVES_PER_HOUR = 10; // edits of one event that tell its acts it moved
+const MOVES_PER_HOUR = 20; // edits that tell acts of a move: a lone event's, or a series' over all its dates (up to 12, fixed one by one)
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const closed = (c: Context) => fail(c, 409, "hostClosed", "This host can't change anything right now.");
 const venueClosed = (c: Context, name: string) => fail(c, 409, "venueClosed", `${name} isn't taking events right now.`);
@@ -693,16 +693,16 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     return { why: null, back };
   };
   const tooMany = (c: Context, why: string) => fail(c, 429, "tooMany", why);
-  // An edit of event `id` (`run`), counted when it tells acts of a move. Only the locks say whether it does, so the first
+  // An edit of event `e` (`run`), counted with its series' other dates when it tells acts of a move. Only the locks say whether it does, so the first
   // run finds out: `tells` throws, the edit is taken back, and once counted it runs again. Most edits run once and never
   // ask the store. A second run that told nobody after all (`told`) gives its count back.
-  const counted = async <T>(c: Context, id: string, run: (paid: boolean) => Promise<T>, told: (out: T) => boolean): Promise<T | Response> => {
+  const counted = async <T>(c: Context, e: Pick<Event, "id" | "seriesId">, run: (paid: boolean) => Promise<T>, told: (out: T) => boolean): Promise<T | Response> => {
     try {
       return await run(false);
     } catch (e) {
       if (!(e instanceof Uncounted)) throw e;
     }
-    const s = await spend([{ key: `moves:${id}`, ms: HOUR, max: MOVES_PER_HOUR, why: "This event's time or place has changed too often in the last hour. Try again later." }]);
+    const s = await spend([{ key: `moves:${e.seriesId ?? e.id}`, ms: HOUR, max: MOVES_PER_HOUR, why: "This event's time or place has changed too often in the last hour. Try again later." }]);
     if (s.why) return tooMany(c, s.why);
     let kept = false;
     try {
@@ -727,7 +727,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     try {
-      const out = await counted(c, got.event.id, (paid) => db.transaction(async (tx) => {
+      const out = await counted(c, got.event, (paid) => db.transaction(async (tx) => {
         // The host, the person's seat and the event are read again under locks, the host first as everywhere else:
         // whatever landed since the first read stands. The host's lock is shared, as in POST.
         const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.host.id)).for("share");
@@ -1101,7 +1101,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     try {
-      const out = await counted(c, got.event.id, (paid) => db.transaction(async (tx) => {
+      const out = await counted(c, got.event, (paid) => db.transaction(async (tx) => {
         const dates = await restOf(tx, got.event, now());
         const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.event.hostId)); // share-locked by restOf
         if (!changeable(host!)) throw new Refused({ error: "closed" });

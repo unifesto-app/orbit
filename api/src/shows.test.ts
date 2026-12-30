@@ -609,38 +609,38 @@ test("a host puts at most 100 new acts an hour on published events, taken off ag
   assert.equal((await put(a, last, acts)).status, 200);
 });
 
-test("moves that tell acts: 10 an hour an event, each told; the 11th is refused, alone or with the rest; other edits, refusals and events without acts don't count", async () => {
+test("moves that tell acts: 20 an hour an event or a whole series, each told; the 21st is refused, alone, with the rest or from another date; other edits, refusals and events without acts don't count", async () => {
   const { a, b, act, d } = await weekly(3);
   await told(b, "showUpdate", 1);
   const at = d[0]!.startsAt!.getTime();
   const move = (k: number, rest = false, id = d[0]!.id) => (t.tick(1000), as(a)("PATCH", `/events/${id}${rest ? "/rest" : ""}`, rest ? { place: { ...place, venue: `Hall ${k}` } } : { startsAt: new Date(at + k * 60_000).toISOString() }));
-  for (let k = 1; k <= 5; k++) assert.equal((await move(k)).status, 200);
-  for (let k = 6; k <= 9; k++) assert.equal((await move(k, true)).status, 200); // three dates, one count
+  for (let k = 1; k <= 15; k++) assert.equal((await move(k)).status, 200);
+  for (let k = 16; k <= 19; k++) assert.equal((await move(k, true)).status, 200); // three dates, one count
   assert.equal((await as(a)("PATCH", `/events/${d[0]!.id}`, { endsAt: iso(-HOUR) })).status, 400);
-  assert.equal((await move(5)).status, 200); // the same start as now: not a move
+  assert.equal((await move(15)).status, 200); // the same start as now: not a move
   assert.equal((await as(a)("PATCH", `/events/${d[0]!.id}`, { about: "Words" })).status, 200);
-  assert.equal((await move(10)).status, 200);
+  assert.equal((await move(20)).status, 200);
   for (const rest of [false, true]) {
-    const no = await move(11, rest);
+    const no = await move(21, rest);
     assert.deepEqual([no.status, no.body.error, no.body.message], [429, "tooMany", "This event's time or place has changed too often in the last hour. Try again later."]);
   }
   const [row] = await t.db.select().from(events).where(eq(events.id, d[0]!.id));
-  assert.deepEqual([row!.startsAt!.getTime(), row!.venue], [at + 10 * 60_000, "Hall 9"]);
-  assert.equal((await told(b, "showUpdate", 11)).filter((x) => x.change === "moved").length, 10);
-  assert.equal((await rows(b, "showUpdate")).length, 11);
+  assert.deepEqual([row!.startsAt!.getTime(), row!.venue], [at + 20 * 60_000, "Hall 19"]);
+  assert.equal((await told(b, "showUpdate", 21)).filter((x) => x.change === "moved").length, 20);
+  assert.equal((await rows(b, "showUpdate")).length, 21);
   assert.equal((await as(a)("PATCH", `/events/${d[0]!.id}`, { about: "Still fine", title: "Renamed" })).status, 200);
-  assert.equal((await as(a)("PATCH", `/events/${d[1]!.id}`, { place: { ...place, venue: "Elsewhere" } })).status, 200); // each date its own
+  assert.equal((await as(a)("PATCH", `/events/${d[1]!.id}`, { place: { ...place, venue: "Elsewhere" } })).status, 429); // the series' dates share it
   // Once nobody's on it, it moves as it likes.
   assert.equal((await put(a, d[0]!.id, [])).status, 200);
-  for (let k = 12; k <= 23; k++) assert.equal((await move(k)).status, 200);
+  for (let k = 22; k <= 33; k++) assert.equal((await move(k)).status, 200);
   assert.equal((await put(a, d[0]!.id, [act.id])).status, 200);
-  assert.equal((await move(24)).status, 429);
+  assert.equal((await move(34)).status, 429);
   t.tick(HOUR);
-  assert.equal((await move(24)).status, 200);
-  // All at once: never more than 10.
+  assert.equal((await move(34)).status, 200);
+  // All at once: never more than 20.
   const x = await pair();
-  const rs = await Promise.all(Array.from({ length: 14 }, (_, k) => as(x.a)("PATCH", `/events/${x.e.id}`, { place: { ...place, venue: `Room ${k}` } })));
-  assert.equal(rs.filter((r) => r.status === 200).length, 10);
+  const rs = await Promise.all(Array.from({ length: 24 }, (_, k) => as(x.a)("PATCH", `/events/${x.e.id}`, { place: { ...place, venue: `Room ${k}` } })));
+  assert.equal(rs.filter((r) => r.status === 200).length, 20);
   assert.equal(rs.filter((r) => r.status === 429).length, 4);
 });
 

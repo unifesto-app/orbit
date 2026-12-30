@@ -105,9 +105,9 @@ then the event or events. The Admin's seat and the clock are read after that.
 - `setActs` refuses a new act with a leave record unless HQ is asking.
 - `PUT /events/:id/acts` takes at most 100 new acts an hour from one host on published events, over all of them, taken off
   again or not, and the same act on the same event at most 3 times an India day: 429 `tooMany`. Taking one off is never
-  refused. HQ isn't counted, nor are acts put on a draft.
-- An edit that moves a published event with acts on it is taken at most 10 times an hour per event (429 `tooMany`), in
-  `PATCH /events/:id` and `/rest`; an edit of the rest counts once, on the date it's made from.
+  refused, unless the same save also puts one on past a limit. HQ isn't counted, nor are acts put on a draft.
+- An edit that moves a published event with acts on it is taken at most 20 times an hour (429 `tooMany`), in
+  `PATCH /events/:id` and `/rest`. A series' dates share the count, and an edit of the rest counts once.
 
 **Messages**, replacing the three unused kinds:
 
