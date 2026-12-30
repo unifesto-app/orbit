@@ -1,10 +1,9 @@
 // 10 Dec 2026: Event Partner (launch) and Play Partner (station) are now the Take 4 indigo set, drawn by
-// docs/context/artifacts/orbit-icons/export.py (owner's Mac, untracked). Running this puts their old green icons back;
-// Crew is still drawn here.
+// docs/context/artifacts/orbit-icons/export.py (owner's Mac, untracked). Running this puts their old green icons back.
 // The host apps' icons (owner, 23 Nov 2026, after "logo's are not good at all", then "add glass pill and center. symbol
 // behind"): the main Glass icon's centred glass pill with ORBIT on it, and one big 3D symbol of the brand's four behind
-// it, frosted where the glass covers it. Event Partner the spark, Play Partner the pearl (a ball), Crew the star; the
-// heart stays the people's. Drawn with the main icon's own pieces (app/scripts/app-icon.cjs), so the letters, symbols,
+// it, frosted where the glass covers it. Event Partner the spark, Play Partner the pearl (a ball); the heart stays
+// the people's. Drawn with the main icon's own pieces (app/scripts/app-icon.cjs), so the letters, symbols,
 // glass and 3D match it exactly.
 // Run from the repo root: node host/scripts/app-icon.cjs [outDir] (outDir defaults to host/assets/icons), then prebuild
 // and rebuild each app. Writes <app>.png (iOS), <app>-android.png and <app>-android-mono.png (adaptive foreground and
@@ -16,9 +15,8 @@ const { P, SYM, word, sym, svg, at, GROUND, GLASS_DEFS, onGlass } = require(path
 const sharp = require(require.resolve('sharp', { paths: [path.join(root, 'app')] }));
 const out = process.argv[2] ? path.resolve(process.argv[2]) : path.join(root, 'host', 'assets', 'icons');
 
-// [symbol, scale, centre y]: each about 540 across, so it shows well above and below the pill; the star a little low,
-// its legs are lighter than its top point.
-const MARK = { launch: ['spark', 15, 512], station: ['pearl', 17.7, 512], crew: ['star', 14.4, 530] };
+// [symbol, scale, centre y]: each about 540 across, so it shows well above and below the pill.
+const MARK = { launch: ['spark', 15, 512], station: ['pearl', 17.7, 512] };
 const art = ([name, s, y]) => onGlass(sym(name, 512, y, s));
 // Android 13 themed icon: one flat colour the launcher tints. The symbol only where the glass doesn't cover it, the
 // pill as an outline, ORBIT on it.

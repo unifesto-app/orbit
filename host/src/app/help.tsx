@@ -1,10 +1,9 @@
 // Help and support in Event Partner and Play Partner (X16), from the Help row on Host (team.tsx) and Venue (venue.tsx),
 // and from a supportReply message or push (notices.ts pushHref). The conversation with Orbit's support (GET
 // /me/support?app=, the latest thread from this app) as plain text rows, oldest first, then Write to us (POST
-// /me/support). Staff answer in Galaxy's Support. Crew has no Help: opened there anyway (a link), it says so and sends
-// nothing, never filing a crew message as another app's.
+// /me/support). Staff answer in Galaxy's Support. Crew have no row for it: they ask the event's lead.
 // Laid out as the Event Request's steps (request.tsx Frame): the back circle, the title, the box, Send at the foot.
-import { type MySupport, SUPPORT_BODY_MAX, type SupportApp } from '@orbit/contract';
+import { type MySupport, SUPPORT_BODY_MAX } from '@orbit/contract';
 import { useAmounts } from '@orbit/mobile/amounts';
 import { Glass } from '@orbit/mobile/glass';
 import { useLoad } from '@orbit/mobile/load';
@@ -18,23 +17,10 @@ import { api, useSession } from '../session';
 import { thisApp } from '../variant';
 import { Frame, Label, s } from './request';
 
+const app = thisApp.word;
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 export default function Help() {
-  if (thisApp.word === 'crew') {
-    return (
-      <Frame step={null} onBack={back}>
-        <Text style={s.title} accessibilityRole="header">
-          Help and support
-        </Text>
-        <Text style={s.line}>Ask the event’s lead, or write to Orbit from the Orbit app’s Help.</Text>
-      </Frame>
-    );
-  }
-  return <Conversation app={thisApp.word} />;
-}
-
-function Conversation({ app }: { app: SupportApp }) {
   const me = useSession()?.me.id;
   const { seen, voice } = useAmounts();
   const load = useLoad<MySupport>(me ? `support|${me}|${app}` : null, () => api.authed<MySupport>('GET', `/me/support?app=${app}`));

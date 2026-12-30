@@ -20,13 +20,14 @@ test("appsOf: the apps by seat", () => {
   assert.deepEqual(appsOf([admin]), ["launch"]);
   assert.deepEqual(appsOf([venueAdmin]), ["launch", "station"]);
   assert.deepEqual(appsOf([desk]), ["station"]);
-  assert.deepEqual(appsOf([crew]), ["crew"]);
+  assert.deepEqual(appsOf([crew]), ["launch"]);
   assert.deepEqual(appsOf([lead]), ["launch"]);
   assert.deepEqual(appsOf([]), ["launch"]);
-  assert.deepEqual(appsOf([crew, desk, admin]), ["launch", "station", "crew"]);
-  assert.equal(appOf("crew", ["launch", "crew"]), "crew");
-  assert.equal(appOf("station", ["launch", "crew"]), "launch");
-  assert.equal(appOf(undefined, ["crew"]), "crew");
+  assert.deepEqual(appsOf([crew, desk]), ["launch", "station"]);
+  assert.deepEqual(appsOf([crew, desk, admin]), ["launch", "station"]);
+  assert.equal(appOf("station", ["launch", "station"]), "station");
+  assert.equal(appOf("crew", ["launch", "station"]), "launch"); // Crew is a role, not an app
+  assert.equal(appOf(undefined, ["station"]), "station");
 });
 
 test("badge: nothing at 0, the number to 9, then 9+", () => {
@@ -93,10 +94,13 @@ test("switchBody: the three switches, one at a time", () => {
 
 test("the aside's words", () => {
   assert.equal(pushNote(["launch"], true), "To Orbit Event Partner");
-  assert.equal(pushNote(["launch", "station", "crew"], true), "To Orbit Event Partner, Orbit Play Partner and Orbit Crew");
+  assert.equal(pushNote(["launch", "station"], true), "To Orbit Event Partner and Orbit Play Partner");
   assert.equal(pushNote(["launch"], false), "Push is off for this account. Turn it on in the Orbit app.");
   assert.equal(emailNote(null), "No email on this account");
   assert.equal(emailNote("sana@punchline.in"), "To sana@punchline.in");
+  for (const teams of [[crew], [crew, desk]]) assert.equal(hereLine("launch", teams), "Messages about your role always reach this Inbox.");
+  for (const teams of [[], [admin], [lead], [crew, admin]])
+    assert.equal(hereLine("launch", teams), "Messages about your hosts, their events and their team always reach this Inbox.");
   assert.equal(hereLine("station", [desk]), "Bookings and cancellations at Kickoff Arena always reach this Inbox.");
   assert.equal(hereLine("station", [desk, team({ hostId: "v2", kind: "venue", name: "Turf 9", admin: true })]), "Bookings and cancellations at your venues always reach this Inbox.");
   assert.equal(alwaysSent([admin]).length, 6);

@@ -13,7 +13,7 @@ import { PushHost } from '../push';
 import { refreshMe, useSession } from '../session';
 import { seats } from '../station/seats';
 import { StationProvider } from '../station/state';
-import { isCrew, isLaunch, isStation } from '../variant';
+import { isLaunch, isStation } from '../variant';
 
 // The short sheets (Station's walk-in and block, you, Venue's edits; Money's payout and bank in both apps) are see-through, so their own frosted glass shows, as the Orbit
 // app's venue sheet: as tall as what's in them, with a grabber.
@@ -27,16 +27,14 @@ const SHEET = {
 export default function Layout() {
   const [loaded, error] = useFonts({ Sacramento_400Regular, DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold, 'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf') });
   // Every host app signs in: signed out it shows Sign in. Signed in, Event Partner shows its tabs on a host the account is
-  // an Admin of (else a lead's event, Crew's Door, or welcome with no seat), Station its tabs, Crew its Door (or its name
-  // screen, index, with no event yet).
+  // an Admin of (else a lead's event, Crew's Door, or welcome with no seat), Station its tabs.
   const session = useSession();
   const signedIn = !!session;
   const admin = isLaunch && !!session && adminHosts(session.me).length > 0;
   // EVENT13: an Event lead reaches their event, its Edit, Messages, Door and Money; Crew the Door alone. The API checks
-  // each event (anyone else gets its 404); these only keep the rest of Event Partner out of reach. The Crew app (EVENT14)
-  // reads the seats too, for its Door, but never opens a lead's screens: those are Event Partner's.
-  const held = (isLaunch || isCrew) && session ? eventSeats(session.me) : [];
-  const lead = isLaunch && held.some((x) => x.role === 'lead');
+  // each event (anyone else gets its 404); these only keep the rest of Event Partner out of reach.
+  const held = isLaunch && session ? eventSeats(session.me) : [];
+  const lead = held.some((x) => x.role === 'lead');
   const crew = held.some((x) => x.role === 'crew');
   const onStation = isStation && !!session && seats(session.me).length > 0;
   const stationAdmin = isStation && !!session && seats(session.me).some((s) => s.role === 'admin'); // Desk has no money
@@ -44,8 +42,8 @@ export default function Layout() {
     if (signedIn) void refreshMe(); // once a launch: the account as the API has it now
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, at launch or sign-in
   }, [signedIn]);
-  // And on each return to the front, so a phone left running drops a seat that ended: the Door moves on to the
-  // next Crew door (scan.tsx), or index with none.
+  // And on each return to the front, so a phone left running drops a seat that ended: the Door moves on to
+  // wherever they land now (scan.tsx).
   useEffect(() => {
     if (!signedIn) return;
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshMe());
@@ -57,7 +55,7 @@ export default function Layout() {
       <StatusBar style="light" />
       <PushHost />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}>
-        {/* Station's own: in Launch and Crew a link to them goes nowhere, since they read Station's state. */}
+        {/* Station's own: in Launch a link to them goes nowhere, since they read Station's state. */}
         <Stack.Protected guard={onStation}>
           <Stack.Screen name="(station)" />
           <Stack.Screen name="walkin" options={SHEET} />
@@ -72,12 +70,9 @@ export default function Layout() {
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="signin" />
         </Stack.Protected>
-        {/* Orbit Launch's own: in Station and Crew a link to them goes nowhere. */}
-        <Stack.Protected guard={(isLaunch || isStation) && signedIn}>
+        <Stack.Protected guard={signedIn}>
           <Stack.Screen name="welcome" />
-        </Stack.Protected>
-        {/* The request's steps, from welcome: Event Partner's three, Play Partner's venue two (X9). */}
-        <Stack.Protected guard={(isLaunch || isStation) && signedIn}>
+          {/* The request's steps, from welcome: Event Partner's three, Play Partner's venue two (X9). */}
           <Stack.Screen name="request" />
         </Stack.Protected>
         <Stack.Protected guard={admin}>
@@ -104,8 +99,8 @@ export default function Layout() {
           <Stack.Screen name="lead-money" />
         </Stack.Protected>
         <Stack.Protected guard={admin || lead || crew}>
-          {/* The ticket scanner, full screen over Events, from an open event's Scan or Find someone (X6), a lead's Door;
-              where Crew land. */}
+          {/* The ticket scanner, full screen over Events, from an open event's Scan or Find someone (X6), a lead's Door or
+              Account's; where Crew land. */}
           <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', contentStyle: { backgroundColor: '#000' } }} />
         </Stack.Protected>
         {/* Money's sheets (X4), for a host's Admins in either app: ask for a payout, add or replace the bank account; and
@@ -117,11 +112,11 @@ export default function Layout() {
           <Stack.Screen name="feeplan" options={SHEET} />
           <Stack.Screen name="agreement" />
         </Stack.Protected>
-        {/* Pushed over the tabs (welcome, Crew's screen), with its own back circle: anyone signed in, on every app, so a
+        {/* Pushed over the tabs (welcome, Crew's Account), with its own back circle: anyone signed in, on both apps, so a
             push about a seat just ended still opens it. */}
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="inbox" />
-          {/* The Inbox's Settings, and Account (ways in, Delete account, Sign out) from Host, Venue, Crew and welcome. */}
+          {/* The Inbox's Settings, and Account (ways in, Delete account, Sign out) from Host, Venue, Crew's Door and welcome. */}
           <Stack.Screen name="notifications" />
           <Stack.Screen name="account" />
           {/* An event's announcements and automatic messages, from Messages on its page. */}

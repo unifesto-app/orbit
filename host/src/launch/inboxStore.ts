@@ -1,5 +1,5 @@
-// Each host app's Inbox and the count on its round Inbox button, from the API (plan F31, L7; all three apps since
-// Notifications PR 5): GET /me/inbox?app=<launch|station|crew>, read at sign-in, when the app comes back, when a push
+// Each host app's Inbox and the count on its round Inbox button, from the API (plan F31, L7; both apps since
+// Notifications PR 5): GET /me/inbox?app=<launch|station>, read at sign-in, when the app comes back, when a push
 // lands, when the Inbox opens, and every minute while the Inbox button shows; POST /me/inbox/read marks rows
 // read (all of them with no ids). A tap shows read at once. A read of the inbox that set out before a tap's POST came
 // back is dropped, so it can't flip the row back to unread; the next one has the final word.

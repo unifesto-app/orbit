@@ -533,6 +533,13 @@
       "when": 1798538043217,
       "tag": "0076_coupons",
       "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798587382453,
+      "tag": "0077_crew_into_event_partner",
+      "breakpoints": true
     }
   ]
 }

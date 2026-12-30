@@ -651,8 +651,8 @@ test("Event Partner: host kinds open the refund sheet, the event, Money or Host,
     assert.equal(opensIn("launch", kind as NoticeKind, { eventId: e }, "x"), null, kind); // no host
     assert.equal(opensIn("launch", kind as NoticeKind, { hostId: 7, eventId: e }, "x"), null, kind);
     if (to === "refund" || to === "event") assert.equal(opensIn("launch", kind as NoticeKind, { hostId: h }, "x"), null, kind); // no event
-    // Play Partner and Crew keep what they had: nothing.
-    for (const app of ["station", "crew"] as const) assert.equal(opensIn(app, kind as NoticeKind, { hostId: h, eventId: e }, "x"), null, kind);
+    // Play Partner keeps what it had: nothing.
+    assert.equal(opensIn("station", kind as NoticeKind, { hostId: h, eventId: e }, "x"), null, kind);
   }
   // The rest of the host kinds still open nothing anywhere; no other kind's target changes.
   for (const kind of ["teamRemoved", "linkAsked", "linkAnswered", "linkRemoved", "venueAsked", "judgeReady", "judgeDue"] as const) assert.equal(KINDS[kind].opens, null, kind);
@@ -699,16 +699,16 @@ test("push: a live device gets title, body and {id, opens}, and the row keeps th
   assert.ok(after.sentAt);
 });
 
-test("Event Partner: the inbox row and the push carry the same target; Play Partner and Crew get nothing", async () => {
-  // One person per app, each with a live device there; quiet hours off so the Normal kinds push now.
-  const person = async (app: "launch" | "station" | "crew") => {
+test("Event Partner: the inbox row and the push carry the same target; Play Partner gets nothing", async () => {
+  // An Admin, a Desk and a Crew, each with a live device on their app; quiet hours off so the Normal kinds push now.
+  const person = async (app: "launch" | "station") => {
     const a = await join();
     assert.equal((await t.call("PUT", "/me/notification-settings", { quiet: false }, a.access)).status, 200);
     const [s] = await t.db.select().from(sessions).where(eq(sessions.userId, a.me.id));
     await t.db.insert(pushDevices).values({ userId: a.me.id, sessionId: s!.id, app, platform: "ios", env: "sandbox", token: `${app}-${++n}`, seenAt: new Date(t.now()) });
     return a;
   };
-  const a = await person("launch"), b = await person("station"), c = await person("crew");
+  const a = await person("launch"), b = await person("station"), c = await person("launch");
   const hostOf = async (kind: "venue" | "comedy-group") =>
     (await t.db.insert(hosts).values({ name: "H", slug: `h-${randomBytes(6).toString("hex")}`, kind, city: "Hyderabad", ownerId: a.me.id, createdBy: a.me.id }).returning({ id: hosts.id }))[0]!.id;
   const hostId = await hostOf("comedy-group"), venueId = await hostOf("venue");
@@ -725,7 +725,8 @@ test("Event Partner: the inbox row and the push carry the same target; Play Part
   await t.notify({ to: to(a), kind: "venueAccepted", data: { eventId, venueName: "Arena", title: "Open Mic", start: "s", end: "e" } });
   // An event kind without its event: nothing, never half a target.
   await t.notify({ to: to(a), kind: "eventSummary", data: { hostId } });
-  // A Venue's money lands in Play Partner, a Crew role in Crew: both open nothing, as before; Today is unchanged.
+  // A Venue's money lands in Play Partner and opens nothing, as before; Today is unchanged. A Crew role lands in Event
+  // Partner naming its host, which the app opens only for that host's Admins (else its Inbox: host/src/notices.ts).
   await t.notify({ to: to(b), kind: "payoutPaid", data: { hostId: venueId, amountPaise: 100, utr: "U2" } });
   await t.notify({ to: to(b), kind: "slotBooked", data: { hostId: venueId, hostName: "H", station: "Court", start: "s", count: 1 } });
   await t.notify({ to: to(c), kind: "teamRoleStarted", data: { hostId, hostName: "H", eventId, role: "crew" } });
@@ -739,7 +740,7 @@ test("Event Partner: the inbox row and the push carry the same target; Play Part
     [a, "eventSummary", "launch", null],
     [b, "payoutPaid", "station", null],
     [b, "slotBooked", "station", { to: "today", host: venueId }],
-    [c, "teamRoleStarted", "crew", null],
+    [c, "teamRoleStarted", "launch", { to: "host", host: hostId }],
   ];
   for (const [u, kind, app, opens] of want) {
     const item = (await inbox(u.me.id)).find((i) => i.kind === kind)!;

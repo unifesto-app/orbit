@@ -127,7 +127,7 @@ async function Body({ searchParams }: Pick<PageProps<"/inbox">, "searchParams">)
                         <Picture pic={pictureOf(r)} />
                         <span className={styles.text}>
                           <span className={styles.line} data-unread={!r.read || undefined}>
-                            <RowText text={r.text} href={helpHref(r.opens, app)} />
+                            <RowText text={r.text} href={helpHref(r.opens, app, m.data.teams)} />
                           </span>
                           <span className={home.small}>
                             <Figs text={metaOf(r, now)} />

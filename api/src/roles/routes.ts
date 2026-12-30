@@ -347,8 +347,8 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       if (done === "eventCancelled" || done === "eventOver") return refuse(c, done);
       if (done === "onHost") return fail(c, 409, "onTeam", "You're on this host's team, so you have this event already.");
       if (!done) return refuse(c, "notWaiting");
-      // Desk or Crew started: Desk lands in Play Partner (the notifier reads the host's kind), Crew in Orbit Crew (the
-      // event's id keeps a Venue's out of Play Partner). An Admin's or lead's starts on confirm.
+      // Desk or Crew started: Desk lands in Play Partner (the notifier reads the host's kind), Crew in Event Partner
+      // (the event's id keeps a Venue's out of Play Partner). An Admin's or lead's starts on confirm.
       const about = { hostId: seat.hostId, hostName: done.hostName, ...(seat.eventId && { eventId: seat.eventId, eventTitle: done.eventTitle }) };
       if (starts) await notify({ to: { userId: c.var.user.id }, kind: "teamRoleStarted", key: seat.id, data: { ...about, role } });
     } catch (e) {

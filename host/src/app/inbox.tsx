@@ -1,4 +1,4 @@
-// Each host app's Inbox (Play Partner's NewInbox and NewDeskInbox, plan NB28 PLAY13; Event Partner and Crew the same),
+// Each host app's Inbox (Play Partner's NewInbox and NewDeskInbox, plan NB28 PLAY13; Event Partner the same),
 // from the round Inbox button. Back beside the title, Mark all read while anything is new, Settings (which messages push
 // and email: notifications.tsx). A heading per India day, newest first, the last 180 days; each row is the venue's or
 // host's mark (Play Partner's venue square; Event Partner's host circle, its logo when it has one, per the Event
@@ -123,7 +123,7 @@ function MessageRow({ m }: { m: Message }) {
 }
 
 // As rowLook says: an event's poster tile, the host's circle with its logo or monogram (Event Partner), the venue's or
-// host's square (Play Partner, Crew), else Orbit's orb.
+// host's square (Play Partner), else Orbit's orb.
 function Picture({ of }: { of: Look }) {
   if ('poster' in of)
     return (

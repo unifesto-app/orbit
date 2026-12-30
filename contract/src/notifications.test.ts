@@ -28,8 +28,8 @@ test("no kind uses a channel outside email, push and inbox", () => {
   }
 });
 
-test("the role's app: crew, desk, else Event Partner", () => {
-  assert.equal(inboxApp("teamRoleStarted", { role: "crew" }), "crew");
+test("the role's app: Desk's Play Partner, else (Crew too) Event Partner", () => {
+  assert.equal(inboxApp("teamRoleStarted", { role: "crew" }), "launch");
   assert.equal(inboxApp("teamRoleStarted", { role: "desk" }), "station");
   assert.equal(inboxApp("teamRoleStarted", { role: "admin" }), "launch");
   assert.equal(inboxApp("teamRemoved", {}), "launch");
@@ -40,7 +40,7 @@ test("a Venue's team gets its host notices in Play Partner", () => {
   assert.equal(inboxApp("payoutPaid", { hostKind: "venue" }), "station");
   assert.equal(inboxApp("payoutPaid", {}), "launch");
   assert.equal(inboxApp("teamRoleStarted", { role: "admin", hostKind: "venue" }), "station");
-  assert.equal(inboxApp("teamRoleStarted", { role: "crew", hostKind: "comedy-group" }), "crew");
+  assert.equal(inboxApp("teamRoleStarted", { role: "crew", hostKind: "comedy-group" }), "launch");
   assert.equal(inboxApp("teamRemoved", { hostKind: "venue" }), "station");
   assert.equal(inboxApp("staffRiskyAction", { hostKind: "venue" }), "hq");
   assert.equal(inboxApp("teamInvite", { hostKind: "venue" }), "orbit");
@@ -52,7 +52,7 @@ test("a support reply lands in the app it was asked from, opening Help", () => {
   assert.equal(inboxApp("supportReply", { app: "station" }), "station");
   assert.equal(inboxApp("supportReply", { app: "launch" }), "launch");
   assert.equal(inboxApp("supportReply", { app: "orbit" }), "orbit");
-  assert.equal(inboxApp("supportReply", { app: "crew" }), "crew");
+  assert.equal(inboxApp("supportReply", { app: "crew" }), "orbit"); // Crew is a role, not an app
   assert.equal(inboxApp("supportReply", { app: "nope" }), "orbit");
   assert.equal(inboxApp("supportReply"), "orbit");
   assert.equal(KINDS.supportReply.opens, "help");

@@ -50,7 +50,7 @@ export default function DeleteAccount() {
       <Band
         className={d.band}
         title="Delete your Orbit account"
-        lead="One Orbit account works in the Orbit app, in Orbit’s apps for hosts (Event Partner, Play Partner and Crew), in Orbit HQ for Orbit’s staff and on heyorbit.in. Deleting it deletes it everywhere."
+        lead="One Orbit account works in the Orbit app, in Orbit’s apps for hosts (Event Partner and Play Partner), in Orbit HQ for Orbit’s staff and on heyorbit.in. Deleting it deletes it everywhere."
       />
 
       <section aria-labelledby="how" className={`${d.section} ${d.how}`}>
@@ -64,9 +64,9 @@ export default function DeleteAccount() {
           <li>
             <h3>In the host apps and HQ</h3>
             <p>
-              In Orbit Event Partner, Orbit Play Partner or Orbit Crew, tap Account (on Event Partner’s Host tab, Play Partner’s
-              Venue tab or Crew’s main screen), then Delete account. In Orbit HQ, tap your initials on Home to open Account, then
-              Delete account under Sign-in, or on the No access screen if you see that.
+              In Orbit Event Partner or Orbit Play Partner, tap Account (on Event Partner’s Host tab or Play Partner’s Venue
+              tab; Event leads and Crew tap their initials at the top), then Delete account. In Orbit HQ, tap your initials on
+              Home to open Account, then Delete account under Sign-in, or on the No access screen if you see that.
             </p>
           </li>
           <li>

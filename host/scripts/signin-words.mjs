@@ -19,7 +19,7 @@ const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const W = 286;
 const H = 125;
 // The app's word, by its variant's codename (host/variants.ts).
-const WORDS = { station: 'play partner', launch: 'event partner', crew: 'crew' };
+const WORDS = { station: 'play partner', launch: 'event partner' };
 
 const page = (word) => `<!doctype html><html><head><style>
 @font-face{font-family:'Sacramento';src:url(data:font/ttf;base64,${TTF}) format('truetype');font-display:block}

@@ -5,15 +5,15 @@
 
 // Every request from the app says what it is in this header: "ios/1.0.0", "android/1.0.0"; the website "web"; Galaxy
 // "galaxy" and the Orbit HQ phone app "hq-ios/1.0.0" or "hq-android/1.0.0" (staff at work, both read as "galaxy", never
-// counted as people using Orbit); the host apps their name before it, "launch-ios/1.0.0",
-// "station-android/1.0.0" or "crew-ios/1.0.0" (hosts at work, kept out of the people's counts, host apps plan decision
+// counted as people using Orbit); the host apps their name before it, "launch-ios/1.0.0" or
+// "station-android/1.0.0" (hosts at work, kept out of the people's counts, host apps plan decision
 // 19). A request without it, or with anything else, counts as "app" (an older build, or an unknown one). Nothing in it
 // is trusted: it only sorts the counts.
 // ponytail: host apps aren't counted at all yet; they get counts of their own when Galaxy shows host activity.
 export const CLIENT_HEADER = "x-orbit-client";
 export const PLATFORMS = { ios: "iOS", android: "Android", web: "Web", app: "App (older build)" } as const;
 export type Platform = keyof typeof PLATFORMS;
-export const HOST_APPS = ["launch", "station", "crew"] as const;
+export const HOST_APPS = ["launch", "station"] as const;
 export type HostApp = (typeof HOST_APPS)[number];
 export type Client =
   | { platform: Platform; version: string | null }
