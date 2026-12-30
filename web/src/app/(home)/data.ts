@@ -23,7 +23,7 @@ export async function homeData() {
   // days; a day filter on /public/search lifts that (plan F48).
   const [week, big, play, loved] = await Promise.allSettled([
     read("/public/search?when=week", (r: { events?: EventCard[] }) => ({ days: byDay(r.events ?? [], now), count: r.events?.length ?? 0, floor: floorEvents(r.events ?? []) })),
-    read("/public/big", (r: { events?: BigEvent[] }) => r.events ?? []),
+    read("/public/big", (r: { events?: BigEvent[] }) => r.events?.slice(0, 3) ?? []), // the board's three until WEB65 draws four
     playRead(now),
     read("/public/loved", (r: Loved) => r.items?.slice(0, 5) ?? []), // the board's five (loved.module.css colours them)
   ]);
