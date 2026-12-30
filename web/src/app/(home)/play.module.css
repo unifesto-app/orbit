@@ -4,7 +4,7 @@
 .play {
   max-width: 1280px;
   margin: 0 auto;
-  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+  padding: clamp(96px, 10vw, 128px) var(--page-side) 0;
 }
 
 .top {
@@ -151,7 +151,7 @@
 
 @media (width < 768px) {
   .play {
-    padding: 80px 20px 0;
+    padding: 80px var(--page-side) 0;
   }
 
   .top {

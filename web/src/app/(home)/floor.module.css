@@ -9,7 +9,7 @@
 }
 
 .res {
-  padding: 0 20px;
+  padding: 0 var(--page-side);
   font: 400 clamp(40px, 5vw, 64px) / 1 var(--font-res);
 }
 
@@ -175,7 +175,7 @@
     flex-direction: column;
     gap: 14px;
     margin-top: 14px;
-    padding: 0 20px;
+    padding: 0 var(--page-side);
   }
 
   .go a {

@@ -19,7 +19,7 @@ import { Line, Status } from "../../../../event/[slug]/book/book";
 import b from "../../../../event/[slug]/book/book.module.css";
 import { review } from "../../../../event/[slug]/book/fee";
 import { onLeave } from "../../../../leave";
-import { Qr } from "../../../../t/[link]/qr";
+import { PearlTicket } from "../../../../pearl";
 import t from "../../../../t/[link]/ticket.module.css";
 import { book, cancel, letGo, look, paidFor } from "./actions";
 import { Down } from "./down";
@@ -458,30 +458,18 @@ export function Hold({ host, where, me, station, drawn }: Props) {
       <>
         {band}
         <div className={t.tk}>
-          <section aria-label="Your booking" className={t.pearl}>
-            {/* A group is checked in once the first of them is, and the API doesn't say how many are: the rest still need it
-                sharp */}
-            {live && <Qr value={live.qr} used={state === "in" && (whole || slot.count === 1)} of="Booking" />}
-            {!live && qr && (
-              <div aria-hidden="true">
-                <Qr value={qr} used />
-              </div>
-            )}
-            <div className={t.row}>
-              <span className={`num ${t.admits}`}>{howMany}</span>
-              {live && (
-                <span className={`num ${t.code}`} aria-label={`Booking code ${[...live.code].join(" ")}`}>
-                  {live.code.slice(0, 4)} {live.code.slice(4)}
-                </span>
-              )}
-            </div>
-            {live && <p className={t.hint}>Show it at the desk. The code works if the QR won’t scan.</p>}
-            <div aria-hidden="true" className={t.tear} />
-            <div className={t.row}>
-              <span className={t.type}>{name}</span>
-              <span className={slot.paid ? `num ${t.paid}` : t.paid}>{slot.paid ? `${formatPrice(slot.paid.amountPaise)} · paid` : "Free"}</span>
-            </div>
-          </section>
+          {/* A group is checked in once the first of them is, and the API doesn't say how many are: the rest still need it
+              sharp. Over, the last QR there was stays, faded. */}
+          <PearlTicket
+            of="Booking"
+            qr={live?.qr ?? qr}
+            used={live ? state === "in" && (whole || slot.count === 1) : true}
+            old={!live}
+            main={howMany}
+            code={live?.code}
+            hint={live ? "Show it at the desk. The code works if the QR won’t scan." : undefined}
+            foot={[name, slot.paid ? `${formatPrice(slot.paid.amountPaise)} · paid` : "Free"]}
+          />
           <div className={t.rest}>
             <Status className={s.refund!} text={refund ?? undefined} />
             {twice && order && <Status className="" text={sentBack(order.amountPaise, "booked")} />}

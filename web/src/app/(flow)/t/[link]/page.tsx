@@ -5,10 +5,10 @@ import { Suspense } from "react";
 import { calendarLink, day, directions, oneDay, runtime, timeUp } from "../../../format";
 import { Icon, Verified } from "../../../icons";
 import { Band } from "../../../(home)/band";
-import { Disc, Fact } from "../../../(home)/detail";
+import { Fact, Mono } from "../../../(home)/detail";
 import { Figures } from "../../../(home)/figures";
 import { Share } from "../../../(home)/event/[slug]/share";
-import { Qr } from "./qr";
+import { PearlTicket } from "../../pearl";
 import s from "./ticket.module.css";
 import { ticket } from "./ticket";
 
@@ -74,23 +74,14 @@ async function TicketPage({ params }: { params: PageProps<"/t/[link]">["params"]
       </Band>
 
       <div className={s.tk}>
-        <section aria-label="Your ticket" className={s.pearl} data-tone="light">
-          <Qr value={tk.qr} used={allIn} />
-          <div className={s.row}>
-            <span className={`num ${s.admits}`}>{tk.admitted > 0 ? `${tk.admitted} of ${tk.quantity} in` : `Admits ${tk.quantity}`}</span>
-            <span className={`num ${s.code}`} aria-label={`Ticket code ${[...tk.code].join(" ")}`}>
-              {tk.code.slice(0, 4)} {tk.code.slice(4)}
-            </span>
-          </div>
-          <p className={s.hint}>{allIn ? "Everyone on this ticket is in" : "Type the code at the gate if the QR won’t scan"}</p>
-          <div aria-hidden="true" className={s.tear} />
-          <div className={s.row}>
-            <span className={s.type}>
-              {tk.ticketType.name} {tk.teamName ? `· ${tk.teamName}` : `× ${tk.quantity}`}
-            </span>
-            {tk.paidPaise !== null && <span className={`num ${s.paid}`}>{formatPrice(tk.paidPaise)} · paid</span>}
-          </div>
-        </section>
+        <PearlTicket
+          qr={tk.qr}
+          used={allIn}
+          main={tk.admitted > 0 ? `${tk.admitted} of ${tk.quantity} in` : `Admits ${tk.quantity}`}
+          code={tk.code}
+          hint={allIn ? "Everyone on this ticket is in" : "Type the code at the gate if the QR won’t scan"}
+          foot={[`${tk.ticketType.name} ${tk.teamName ? `· ${tk.teamName}` : `× ${tk.quantity}`}`, tk.paidPaise !== null && `${formatPrice(tk.paidPaise)} · paid`]}
+        />
 
         <div className={s.rest}>
           {!!tk.teamOpen && (
@@ -160,7 +151,7 @@ function HostSays({ host, says }: { host: LinkedTicket["event"]["host"]; says: N
         // eslint-disable-next-line @next/next/no-img-element
         <img src={host.logo} alt="" width={44} height={44} className={s.mark} />
       ) : (
-        <Disc name={host.name} size={44} />
+        <Mono name={host.name} size={44} />
       )}
       <div className={s.words}>
         <p className={s.bubble}>{says.text}</p>

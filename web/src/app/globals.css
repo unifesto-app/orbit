@@ -5,6 +5,8 @@
   --text: var(--font-text), system-ui, sans-serif;
   --script: var(--font-script), cursive;
   --num: var(--font-inverter), system-ui, sans-serif;
+  /* A page's sides (Take 3: M = 64 at 1280, PM = 24 on a phone): every page body, band and plane */
+  --page-side: clamp(24px, 5vw, 64px);
   color-scheme: dark;
 }
 
@@ -123,7 +125,8 @@ html:not([data-young]) [data-under21] {
 }
 
 .lq::before,
-.button::before {
+.button::before,
+.rim::before {
   content: "";
   position: absolute;
   inset: -1px; /* over the border, on the outer edge */
@@ -171,6 +174,23 @@ html:not([data-young]) [data-under21] {
 
 :is(.lq, .button)[data-tint="light"] {
   background-color: var(--orbit-glass-tint-light);
+}
+
+/* The glass rim on a card (Take 3 .rim): the same ring and glow as the glass, over the card's picture and words, no
+   tint and no frost. The card is .sq with overflow hidden; the rim is its last child. */
+.rim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  corner-shape: inherit;
+  box-shadow: var(--orbit-glass-rim-glow);
+  pointer-events: none;
+  --lit: var(--orbit-glass-rim-lit);
+  --side: var(--orbit-glass-rim-side);
+}
+
+.rim::before {
+  inset: 0; /* no border under it */
 }
 
 /* Cards and containers: a squircle, and a plain 22px corner where the browser has no corner-shape. Buttons, pills and

@@ -38,6 +38,8 @@
   --orbit-ink-line: rgba(42, 35, 66, 0.16);
   --orbit-pearl-line: rgba(245, 238, 224, 0.16);
   --orbit-veil: rgba(18, 18, 21, 0.3);
+  --orbit-paper-line: rgba(18, 18, 21, 0.22);
+  --orbit-photo-shade: rgba(9, 8, 17, 0.45);
   /* Shape and space */
   --orbit-radius: 6px;
   --orbit-radius-pill: 999px;

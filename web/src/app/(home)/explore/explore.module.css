@@ -103,7 +103,7 @@
   font-size: 64px;
   line-height: 1.1;
   margin: -4px 0;
-  padding: 4px clamp(20px, 5vw, 64px) 4px max(clamp(20px, 5vw, 64px), calc((100% - 1152px) / 2));
+  padding: 4px var(--page-side) 4px max(var(--page-side), calc((100% - 1152px) / 2));
 }
 
 .kinds::-webkit-scrollbar,
@@ -141,7 +141,7 @@
   gap: 16px 48px;
   max-width: 1280px;
   margin: 28px auto -4px;
-  padding: 4px clamp(20px, 5vw, 64px);
+  padding: 4px var(--page-side);
 }
 
 .when {
@@ -207,7 +207,7 @@
 .section {
   max-width: 1280px;
   margin: 0 auto;
-  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+  padding: clamp(96px, 10vw, 128px) var(--page-side) 0;
 }
 
 .filters + .section {
@@ -321,7 +321,7 @@
 
   .kinds {
     font-size: 44px;
-    padding: 4px 20px;
+    padding: 4px var(--page-side);
   }
 
   .more {
@@ -337,13 +337,13 @@
     gap: 16px;
     overflow-x: auto;
     scrollbar-width: none;
-    padding: 4px 20px;
+    padding: 4px var(--page-side);
   }
 
   .languages {
     gap: 4px 24px;
     margin-top: 8px;
-    padding: 0 20px;
+    padding: 0 var(--page-side);
   }
 
   .days {
@@ -368,7 +368,7 @@
 
   .section,
   .filters + .section {
-    padding: 80px 20px 0;
+    padding: 80px var(--page-side) 0;
   }
 
   .bar {
@@ -391,7 +391,7 @@
   }
 
   .section:has(.cards) .bar {
-    padding: 0 20px;
+    padding: 0 var(--page-side);
   }
 
   .cards {
@@ -401,8 +401,8 @@
     scroll-snap-type: x mandatory;
     gap: 16px;
     margin: 26px 0 -6px;
-    padding: 6px 20px;
-    scroll-padding: 0 20px;
+    padding: 6px var(--page-side);
+    scroll-padding: 0 var(--page-side);
   }
 
   .cards::-webkit-scrollbar {

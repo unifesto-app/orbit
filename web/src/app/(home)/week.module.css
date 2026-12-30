@@ -12,7 +12,7 @@
 .week {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 64px clamp(20px, 5vw, 64px) 0;
+  padding: 64px var(--page-side) 0;
 }
 
 /* In the Duo’s 4:3 screen (hero.module.css’s .weekFace, a container): three across, and sized to the screen, so a short
@@ -303,7 +303,7 @@
   font-size: clamp(48px, 7vw, 88px);
   line-height: 1.1;
   margin-top: -6px;
-  padding: 6px clamp(20px, 5vw, 64px) 8px max(clamp(20px, 5vw, 64px), calc((100% - 1152px) / 2));
+  padding: 6px var(--page-side) 8px max(var(--page-side), calc((100% - 1152px) / 2));
 }
 
 .star {
@@ -372,7 +372,7 @@
 
   /* on the page, under the line's right end, on the 1152 column */
   .kinds .pause {
-    margin: 16px max(clamp(20px, 5vw, 64px), calc((100% - 1152px) / 2)) 0 auto;
+    margin: 16px max(var(--page-side), calc((100% - 1152px) / 2)) 0 auto;
   }
 
   /* ⏸: the two I's pulled apart to a bar's width; the last I's spacing taken back so the pair stays centred */
@@ -417,7 +417,7 @@
 
   .top {
     display: block;
-    padding: 0 20px;
+    padding: 0 var(--page-side);
   }
 
   .top h2 {
@@ -436,8 +436,8 @@
     overflow-x: auto;
     scrollbar-width: none;
     scroll-snap-type: x mandatory;
-    padding: 6px 20px;
-    scroll-padding: 0 20px;
+    padding: 6px var(--page-side);
+    scroll-padding: 0 var(--page-side);
     margin: 26px 0 -6px;
   }
 
@@ -495,7 +495,7 @@
 
   .none {
     margin-top: 32px;
-    padding: 0 20px;
+    padding: 0 var(--page-side);
   }
 
   .kinds {
@@ -509,7 +509,7 @@
 
   .line {
     font-size: 44px;
-    padding: 6px 20px 8px;
+    padding: 6px var(--page-side) 8px;
   }
 
   .track {
