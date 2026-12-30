@@ -46,8 +46,7 @@ export function start(dsn: string) {
 }
 
 // `routePath` is the file's, "/users/[id]", never whose page it was. The digest is the one Next writes in the server's log.
-export async function report(error: unknown, { routePath, routeType }: { routePath: string; routeType: string }) {
+export function report(error: unknown, { routePath, routeType }: { routePath: string; routeType: string }) {
   const digest = error && typeof error === "object" && "digest" in error ? String(error.digest) : undefined;
   Sentry.captureException(error, { tags: { route: routePath, kind: routeType, digest } });
-  await Sentry.flush(2000);
 }

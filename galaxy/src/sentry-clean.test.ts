@@ -16,6 +16,15 @@ test("an event leaves without its request, user, breadcrumbs, searches or contac
   assert.doesNotMatch(JSON.stringify(out), /secret|1\.2\.3\.4|asha|42/i);
 });
 
+test("a search with an apostrophe, a cause and the SDK's extras are cleaned too", () => {
+  const out = clean({
+    exception: { values: [{ value: "failed" }, { value: "/galaxy/people?q=Pat%20D'Souza%20Rao&page=2 timed out" }] },
+    extra: { sent: ["asha@example.com"] },
+  } as { exception: { values: { value: string }[] }; extra: { sent: string[] }; user?: unknown });
+  assert.equal(out.exception.values[1]!.value, "/galaxy/people timed out");
+  assert.deepEqual(out.extra.sent, ["[email]"]);
+});
+
 test("a question in an error's words stays", () => {
   assert.equal(clean({ message: "Is it there? No." } as { message: string; user?: unknown }).message, "Is it there? No.");
 });
