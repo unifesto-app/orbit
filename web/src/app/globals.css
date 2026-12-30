@@ -5,6 +5,8 @@
   --text: var(--font-text), system-ui, sans-serif;
   --script: var(--font-script), cursive;
   --num: var(--font-inverter), system-ui, sans-serif;
+  /* A page's sides (Take 3: M = 64 at 1280, PM = 24 on a phone): every page body, band and plane */
+  --page-side: clamp(24px, 5vw, 64px);
   color-scheme: dark;
 }
 

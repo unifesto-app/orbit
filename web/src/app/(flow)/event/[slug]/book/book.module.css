@@ -19,7 +19,7 @@
 .bk {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 48px clamp(20px, 5vw, 64px) 0;
+  padding: 48px var(--page-side) 0;
 }
 
 /* The step rail, drawn as Explore's When rail: the number over the name, a Lilac bar under the step you're on */
@@ -432,7 +432,7 @@ button.step:disabled {
 .shut {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 64px clamp(20px, 5vw, 64px) 0;
+  padding: 64px var(--page-side) 0;
 }
 
 .shut h2 {
@@ -508,7 +508,7 @@ button.step:disabled {
   }
 
   .bk {
-    padding: 32px 20px 0;
+    padding: 32px var(--page-side) 0;
   }
 
   /* The status line moves above the steps, under the band */
@@ -622,7 +622,7 @@ button.step:disabled {
   }
 
   .shut {
-    padding: 32px 20px 0;
+    padding: 32px var(--page-side) 0;
   }
 
   .shut h2 {

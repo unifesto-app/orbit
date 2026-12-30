@@ -98,7 +98,7 @@
 .cards {
   max-width: 1280px;
   margin: 0 auto;
-  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+  padding: clamp(96px, 10vw, 128px) var(--page-side) 0;
 }
 
 .cards h2 {
@@ -192,13 +192,13 @@
     line-height: 1.15;
   }
 
-  /* Week's rail runs to the screen's edges, so only the heading keeps the page's 20 */
+  /* Week's rail runs to the screen's edges, so only the heading keeps the page's sides */
   .cards {
     padding: 64px 0 0;
   }
 
   .cards h2 {
-    padding: 0 20px;
+    padding: 0 var(--page-side);
     font-size: 28px;
     line-height: 1.15;
   }

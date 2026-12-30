@@ -47,7 +47,7 @@
   align-items: start;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 48px clamp(20px, 5vw, 64px) 0;
+  padding: 48px var(--page-side) 0;
 }
 
 .pick {
@@ -362,7 +362,7 @@
 .parts {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 64px clamp(20px, 5vw, 64px) 0;
+  padding: 64px var(--page-side) 0;
 }
 
 .go.go {
@@ -460,12 +460,12 @@
 
   .left .facts {
     margin-top: 0;
-    padding: 32px 20px 0;
+    padding: 32px var(--page-side) 0;
   }
 
   .pick {
     margin-top: 56px;
-    padding: 0 20px;
+    padding: 0 var(--page-side);
   }
 
   .side {
@@ -478,7 +478,7 @@
 
   .here {
     margin-top: 64px;
-    padding: 0 20px;
+    padding: 0 var(--page-side);
   }
 
   .here h2 {
@@ -491,9 +491,9 @@
 
   .days {
     gap: 24px;
-    margin: 22px -20px -6px;
-    padding: 6px 20px;
-    scroll-padding: 0 20px;
+    margin: 22px calc(-1 * var(--page-side)) -6px;
+    padding: 6px var(--page-side);
+    scroll-padding: 0 var(--page-side);
   }
 
   .n {
@@ -527,7 +527,7 @@
   }
 
   .parts {
-    padding: 0 20px;
+    padding: 0 var(--page-side);
   }
 
   .tile.tile {

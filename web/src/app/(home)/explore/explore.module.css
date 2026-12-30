@@ -103,7 +103,7 @@
   font-size: 64px;
   line-height: 1.1;
   margin: -4px 0;
-  padding: 4px clamp(20px, 5vw, 64px) 4px max(clamp(20px, 5vw, 64px), calc((100% - 1152px) / 2));
+  padding: 4px var(--page-side) 4px max(var(--page-side), calc((100% - 1152px) / 2));
 }
 
 .kinds::-webkit-scrollbar,
@@ -141,7 +141,7 @@
   gap: 16px 48px;
   max-width: 1280px;
   margin: 28px auto -4px;
-  padding: 4px clamp(20px, 5vw, 64px);
+  padding: 4px var(--page-side);
 }
 
 .when {
@@ -207,7 +207,7 @@
 .section {
   max-width: 1280px;
   margin: 0 auto;
-  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+  padding: clamp(96px, 10vw, 128px) var(--page-side) 0;
 }
 
 .filters + .section {

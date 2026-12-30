@@ -895,7 +895,7 @@
 
   .duo h1 {
     margin-inline: calc(50% - 50vw);
-    padding-inline: 20px;
+    padding-inline: var(--page-side);
   }
 
   /* moved in by the half of the hinge that shows, so the pair stays centred */

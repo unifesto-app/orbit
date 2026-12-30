@@ -10,7 +10,7 @@
 .loved {
   max-width: 1280px;
   margin: 0 auto;
-  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 0;
+  padding: clamp(96px, 10vw, 128px) var(--page-side) 0;
 }
 
 .top {
@@ -127,7 +127,7 @@
   .top {
     flex-wrap: nowrap;
     align-items: baseline;
-    padding: 0 20px;
+    padding: 0 var(--page-side);
   }
 
   .top h2 {
@@ -142,8 +142,8 @@
     scrollbar-width: none;
     scroll-snap-type: x mandatory;
     /* 4px above and below, inside the scroll box, so a focus ring isn't clipped; 28 + 4 keeps the 32 gap */
-    padding: 4px 20px;
-    scroll-padding: 0 20px;
+    padding: 4px var(--page-side);
+    scroll-padding: 0 var(--page-side);
     margin-top: 28px;
   }
 

@@ -85,7 +85,7 @@
   align-items: start;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 48px clamp(20px, 5vw, 64px) 0;
+  padding: 48px var(--page-side) 0;
 }
 
 /* The Pearl ticket: the QR first (it's what the gate needs), then the tear and what was bought */
@@ -323,7 +323,7 @@
   .tk {
     grid-template-columns: minmax(0, 1fr);
     gap: 56px;
-    padding: 32px 20px 0;
+    padding: 32px var(--page-side) 0;
   }
 
   .pearl {
