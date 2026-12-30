@@ -90,7 +90,7 @@ export function places({ me }: Who): Place[] {
   return all;
 }
 /** The one the app is on, as its landing has it: '' with several hosts and none picked. */
-const on = (who: Who) => {
+export const on = (who: Who) => {
   const hosts = adminHosts(who.me);
   return hosts.length ? (chosen(hosts, who.picked)?.id ?? '') : (places(who)[0]?.id ?? '');
 };

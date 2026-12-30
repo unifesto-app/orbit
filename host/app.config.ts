@@ -37,6 +37,7 @@ const widgets: [string, object] = [
   {
     groupIdentifier: `group.${v.id}`,
     enableAndroid: true,
+    enablePushNotifications: true, // a push token for each Live Activity (src/liveActivity.ts)
     widgets:
       key === 'launch'
         ? [

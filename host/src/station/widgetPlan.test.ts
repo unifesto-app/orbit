@@ -195,7 +195,11 @@ test('the activity: several at once, the soonest first, and part of a group afte
   const two = [claim('five', '19:00', '20:00'), claim('box', '19:00', '21:00'), claim('five', '19:10', '20:00')];
   const both = dueOn(two, '18:56')!;
   assert.deepEqual([...face(both)!, both.now.name, both.end], ['2 due at 7 PM', '5-a-side, Box cricket', 'timer', 'to start', 'Check-in open', '2 due', ist('21:00')]);
-  assert.deepEqual(face(dueOn(two, '19:20'))!.slice(0, 1), ['2 due at 7 PM']);
+  // 7 PM's are 15 minutes late by then, so 7:10's goes ahead; and with an open one too, till only no-shows are left.
+  assert.equal(face(dueOn(two, '19:20'))![0], '5-a-side, 7:10 PM');
+  assert.equal(face(dueOn(two.slice(0, 2), '19:20'))![0], '2 due at 7 PM');
+  const next = [claim('five', '19:00', '21:00'), claim('box', '20:00', '21:00')];
+  assert.deepEqual([dueOn(next, '19:44'), dueOn(next, '19:45'), dueOn(next, '20:15')].map((d) => face(d)![0]), ['Nobody’s here yet', 'Box cricket, 8 PM', 'Nobody’s here yet']);
   const four = { count: 4, status: 'checked_in' as const, admitted: 2, checkedInAt: iso('18:58') };
   const part = dueOn([claim('five', '19:00', '20:00', four)], '19:05')!;
   assert.deepEqual([...face(part)!, part.now.share, part.stale], ['4 pitches', '7 to 8 PM', '2 of 4', 'in', '2 still to come', 0.5, ist('19:20')]);

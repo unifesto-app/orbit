@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { Me } from '@orbit/contract';
 
-import { ask, type Go, linkTo, onLink, readLink, where } from './links.ts';
+import { ask, type Go, linkTo, onLink, readLink, staysPut, tabMove, tapHref, where } from './links.ts';
 
 type Team = Me['teams'][number];
 const team = (hostId: string, o: Partial<Team> = {}): Team => ({ hostId, name: hostId, kind: 'other', owner: false, admin: false, desk: false, events: {}, eventRoles: {}, status: 'live', ...o }) as Team;
@@ -61,4 +61,20 @@ test('a link before the app is ready waits, the last one only, and opens once', 
   off();
   onLink((g) => got.push(g))();
   assert.deepEqual(got.map((g) => g.to), ['pick', 'new']);
+});
+
+test('to a tab: navigate between tabs, else what’s over them closes', () => {
+  assert.deepEqual([tabMove('/today', '/money'), tabMove('/earnings', '/events'), tabMove('/today', '/today')], ['navigate', 'navigate', 'navigate']);
+  assert.deepEqual([tabMove('/today', '/walkin'), tabMove('/today', '/inbox'), tabMove('/events', '/event/e1'), tabMove('/welcome', '/events')], ['dismissTo', 'dismissTo', 'dismissTo', 'dismissTo']);
+});
+
+test('a tap for the first tab, on the one they’re on, leaves the open page as it is', () => {
+  const today = (host?: string) => ({ href: { pathname: '/today' }, host });
+  assert.deepEqual([staysPut(today('v'), 'v', '/walkin'), staysPut(today(), 'v', '/walkin')], [true, true]);
+  assert.deepEqual([staysPut(today('w'), 'v', '/walkin'), staysPut(today('v'), 'v', '/money'), staysPut({ href: { pathname: '/earnings' }, host: 'v' }, 'v', '/new')], [false, false, false]);
+});
+
+test('a booking’s push or inbox row goes to Today on its venue, asked anew each time', () => {
+  assert.deepEqual(tapHref('/today?host=a%20b', 5), { pathname: '/today', params: { host: 'a b', ask: '5' } });
+  assert.deepEqual([tapHref('/today', 5), tapHref('/welcome', 5)], ['/today', '/welcome']);
 });

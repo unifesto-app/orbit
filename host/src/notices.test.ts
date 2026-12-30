@@ -69,7 +69,7 @@ test('a tap picks the push’s host on Event Partner only, and only one of its o
   assert.deepEqual(tapTarget('launch', { to: 'money', host: 'gone' }, mine), { href: '/inbox', host: null, dismiss: false }); // no seat: no pick
   assert.deepEqual(tapTarget('launch', { to: 'money', host: 'h1' }), { href: '/inbox', host: null, dismiss: false }); // no seats known
   assert.deepEqual(tapTarget('launch', { to: 'request', host: 'h1' }, mine), { href: '/welcome', host: null, dismiss: true }); // not about a host
-  assert.deepEqual(tapTarget('station', { to: 'today', host: 'h1' }, mine), { href: '/today?host=h1', host: null, dismiss: false }); // Today switches itself
+  assert.deepEqual(tapTarget('station', { to: 'today', host: 'h1' }, mine), { href: '/today?host=h1', host: null, dismiss: true }); // Today switches itself
 });
 
 test('Changes asked opens Welcome, never a blank request form', () => {

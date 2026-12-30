@@ -7,21 +7,33 @@
 // - Signed out, a launch that starts signed out, and a seat that ended take it all away: widgets, menu, Edit Widget's
 //   list, the file and the Live Activity. A build from before the modules has none of it, and nothing here ever throws.
 import type { Me } from '@orbit/contract';
+import { font } from '@orbit/mobile/theme';
+import { alpha, palette } from '@orbit/tokens';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as QuickActions from 'expo-quick-actions';
 import { Platform } from 'react-native';
 
 import { doorActivity } from './launch/doorActivity';
 import * as launch from './launch/widgetPlan';
+import { movesOff } from './livePlan';
 import { dueActivity } from './station/dueActivity';
 import * as station from './station/widgetPlan';
 import { seats } from './station/seats';
 import { isStation, thisApp } from './variant';
-import { loading, type MenuItem, type Shown, type WidgetProps } from './widgetCard';
-import { look } from './widgetLook';
+import { type Look, loading, type MenuItem, type Shown, type WidgetProps } from './widgetCard';
 import { quiet, warn } from './widgetWarn';
 
 const android = Platform.OS === 'android';
+const look: Look = isStation
+  ? {
+      ground: palette.indigo, ink: palette.stone, dim: alpha(palette.stone, 0.8), fill: palette.lilac, track: alpha(palette.stone, 0.18), button: alpha(palette.charcoal, 0.62), label: palette.stone,
+      walkin: palette.iris, free: alpha(palette.stone, 0.1), blocked: alpha(palette.stone, 0.26), face: font.num,
+    }
+  : {
+      ground: palette.iris, ink: palette.charcoal, dim: alpha(palette.charcoal, 0.88), fill: palette.charcoal, track: alpha(palette.charcoal, 0.2), button: alpha(palette.charcoal, 0.84), label: palette.stone,
+      walkin: alpha(palette.charcoal, 0.42), free: '', blocked: '', face: font.num,
+    };
+
 // The names app.config.ts gives them, which of the plans each draws, and on Android the size, one widget each.
 type Names = [name: string, plan: 'Events' | 'Door' | 'Today', size?: WidgetProps['size']][];
 const NAMES: Names = isStation
@@ -91,19 +103,21 @@ export function widgetsFor(me: Me | null, picked: string | null) {
   if (first) {
     if (who) clear();
     kept = read(me.id);
-  } else if (who!.picked !== picked) endActivity(); // on to another host or venue
+  } else if (movesOff(about(kept), on(who!), on({ me, picked }))) activity.end();
   who = { me, picked };
   seen((k) => {
     const left = isStation ? station.prune(k as station.Kept, who!) : launch.prune(k as launch.Kept, who!);
-    if (about(k) && !about(left)) endActivity(); // the seat it was for ended
+    if (about(k) && !about(left)) activity.end(); // the seat it was for ended
     return left;
   });
   // What's still up from before the app was closed: followed again if it's the one we know of, else ended.
-  if (first) quiet('Live Activity not taken over', () => (isStation ? dueActivity.takeOver(station.dueUp(kept as station.Kept, Date.now())) : doorActivity.takeOver(launch.doorUp(kept as launch.Kept, Date.now()))));
+  if (first) quiet('Live Activity not taken over', () => activity.takeOver(isStation ? station.dueUp(kept as station.Kept, Date.now()) : launch.doorUp(kept as launch.Kept, Date.now())));
 }
 /** What the Live Activity is for: a door, or the next booking due. */
 const about = (k: Kept) => ('door' in k ? k.door : 'due' in k ? k.due : undefined);
-const endActivity = () => (isStation ? dueActivity : doorActivity).end();
+const activity = isStation ? dueActivity : doorActivity;
+/** The host or venue the app is on. */
+const on = isStation ? station.on : launch.on;
 
 function clear() {
   era++;
@@ -111,7 +125,7 @@ function clear() {
   kept = { hosts: {} };
   clearTimeout(timer);
   quiet('file not deleted', () => dropFile(store()));
-  endActivity();
+  activity.forget();
   draw();
 }
 

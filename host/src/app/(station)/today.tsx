@@ -41,13 +41,13 @@ type RowSaid = { key: string; line: string } | null;
 export default function Today() {
   const { today, load, seat, seats, setSeat, role } = useStation();
   const { reload } = load;
-  // A booking's push opens Today on its venue (src/notices.ts pushHref): that seat, read fresh even if Today is up.
-  const { host } = useLocalSearchParams<{ host?: string }>();
+  // A booking's push opens Today on its venue (src/links.ts tapHref, `ask` new each time): that seat, read fresh even if Today is up.
+  const { host, ask } = useLocalSearchParams<{ host?: string; ask?: string }>();
   useEffect(() => {
     if (!host) return;
     if (seats.some((x) => x.hostId === host)) setSeat(host);
     reload();
-  }, [host]); // eslint-disable-line react-hooks/exhaustive-deps -- once per push, not on every seat list
+  }, [host, ask]); // eslint-disable-line react-hooks/exhaustive-deps -- once per push, not on every seat list
   useFocusEffect(
     useCallback(() => {
       reload(); // back on Today: fresh at once (useLoad drops an answer still on its way)

@@ -69,6 +69,25 @@ export function where(app: Variant, me: Pick<Me, 'teams'>, go: Go, picked: strin
   return null;
 }
 
+// ---------- tabs ----------
+const TABS = ['/events', '/earnings', '/team', '/today', '/money', '/venue']; // both apps' ((launch) and (station))
+
+/** Only the app's first tab was asked for, on the host or venue they're on, with a page open over it: the app comes forward
+ * as it was, so nothing typed there is lost. */
+export const staysPut = (to: { href: { pathname: string }; host?: string }, at: string | null | undefined, path: string) =>
+  ['/events', '/today'].includes(to.href.pathname) && (!to.host || to.host === at) && !TABS.includes(path);
+
+/** How to get to `to` from `path`, where they are now. Between tabs dismissTo does nothing, as a tab bar doesn't take it;
+ * from a page over them navigate would open a second set of tabs. */
+export const tabMove = (to: string, path: string) => (TABS.includes(path) && TABS.includes(to) ? 'navigate' : 'dismissTo');
+
+/** A push's or inbox row's href (notices.ts) for toTab: Today's on its venue, `ask` new each time, so Today moves to that
+ * venue and reads it again even when the last one was for it too. */
+export function tapHref(href: string, ask: number): string | { pathname: string; params: { host: string; ask: string } } {
+  const host = /^\/today\?host=([^&]+)/.exec(href)?.[1];
+  return host ? { pathname: '/today', params: { host: decodeURIComponent(host), ask: String(ask) } } : href;
+}
+
 // A link that comes before LinkHost is up (the splash is) waits for it; the last one wins.
 let waiting: Go | null = null;
 let open: ((go: Go) => void) | null = null;

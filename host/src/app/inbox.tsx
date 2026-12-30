@@ -23,8 +23,10 @@ import { ledEvents } from '../launch/hosts';
 import { type Look, type Message, inboxDays, rowLook, settingsPill, timeLabel } from '../launch/inbox';
 import { markRead, refreshInbox, useInbox } from '../launch/inboxStore';
 import { Monogram } from '../launch/ui';
+import { tapHref } from '../links';
 import { tapTarget } from '../notices';
 import { useSession } from '../session';
+import { toTab } from '../toTab';
 import { thisApp } from '../variant';
 
 const PICTURE = 44;
@@ -100,7 +102,7 @@ function MessageRow({ m }: { m: Message }) {
         const to = tapTarget(thisApp.word, m.opens, me ? adminHosts(me).map((h) => h.id) : [], me ? ledEvents(me) : []);
         if (to.href === '/inbox') return;
         if (to.host) pickHost(to.host); // the message's host, not the one last picked
-        if (to.dismiss) router.dismissTo(to.href as Href);
+        if (to.dismiss) toTab(tapHref(to.href, Date.now()) as Href, '/inbox');
         else router.push(to.href as Href);
       }}
       accessibilityRole="button"

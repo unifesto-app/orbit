@@ -7,10 +7,10 @@ import { useEffect, useRef } from 'react';
 
 import { pickHost } from './launch/host';
 import { adminHosts, chosen } from './launch/hosts';
-import { ask, onLink, readLink, where } from './links';
+import { ask, onLink, readLink, staysPut, where } from './links';
 import { kept, PICKED_HOST, signedInAs } from './session';
 import { useVenueMove } from './station/state';
-import { staysPut, toTab } from './toTab';
+import { toTab } from './toTab';
 import { thisApp } from './variant';
 
 // The menu line that started the app is in `initial` (on iPhone by our patch), read once as this file loads; from then on

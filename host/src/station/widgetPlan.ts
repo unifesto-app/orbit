@@ -61,7 +61,7 @@ export const prune = (k: Kept, who: Who): Kept => {
   return { hosts: Object.fromEntries(Object.entries(k.hosts).filter(([id]) => mine.includes(id))), ...(k.due && mine.includes(k.due.host) && { due: k.due }) };
 };
 /** The venue it's about: the only one, or the one chosen in You; '' with several and none chosen yet. */
-const on = (who: Who) => {
+export const on = (who: Who) => {
   const mine = seats(who.me);
   return mine.length === 1 ? mine[0]!.hostId : (mine.find((s) => s.hostId === who.picked)?.hostId ?? '');
 };
@@ -229,7 +229,7 @@ export type DueNow = {
 
 /**
  * The booking the counter waits for at `at`, by the counter's own rules (day.ts door): from check-in opening, the
- * soonest nobody has come for, all at that start together; then a group partly in. `was`: the start the activity is on
+ * soonest nobody has come for, all at that start together, one 15 minutes late after the rest; then a group partly in. `was`: the start the activity is on
  * already, so once they're in it says so till the next is due. Null: nobody's due.
  */
 export function dueNow(d: VenueNow['day'], at: number, was?: number): { start: number; end: number; stale: number; now: DueNow } | null {
@@ -238,9 +238,10 @@ export function dueNow(d: VenueNow['day'], at: number, was?: number): { start: n
   const here = all.filter((c) => door(c, at) === 'here');
   const out = all.filter((c) => ['open', 'late', 'noShow'].includes(door(c, at)));
   const some = here.find((c) => (c.in ?? 0) < c.count);
-  const c = out[0] ?? some ?? here.filter((x) => x.start === was).sort((a, b) => b.checkedIn! - a.checkedIn!)[0];
+  const due = out.find((c) => door(c, at) !== 'noShow') ?? out[0]; // one nobody released never hides the next
+  const c = due ?? some ?? here.filter((x) => x.start === was).sort((a, b) => b.checkedIn! - a.checkedIn!)[0];
   if (!c) return null;
-  const group = out[0] ? out.filter((x) => x.start === c.start) : [c];
+  const group = due ? out.filter((x) => x.start === c.start) : [c];
   const type = typeOf(c)!;
   const { start } = c;
   const end = Math.max(...group.map((x) => x.end));
@@ -251,12 +252,12 @@ export function dueNow(d: VenueNow['day'], at: number, was?: number): { start: n
   const base = { name: type.name, head: hours, hours, big: '', foot: '', aged: '', old: timeLabel(at), past: at >= start, share: 0, start, end, opens: start - EARLY };
   const is = (stale: number, now: Omit<DueNow, keyof typeof base> & Partial<DueNow>) => ({ start, end, stale, now: { ...base, ...now } });
 
-  if (!out[0] && c === some) {
+  if (!due && c === some) {
     const title = units(type as StationType, c.count);
     const inside = c.in ?? 0;
     return is(at + STALE, { title, line: hours, head: title, big: `${inside} of ${c.count}`, small: 'in', foot: `${c.count - inside} still to come`, aged: 'As of', laterTitle: title, laterSmall: 'in', share: inside / c.count });
   }
-  if (!out[0]) {
+  if (!due) {
     const title = `Checked in ${timeLabel(c.checkedIn!)}`;
     return is(end, { title, line: what(type, c.count), head: title, big: till, small: 'ends', ...ended });
   }

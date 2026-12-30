@@ -19,11 +19,11 @@ import { AppState, Platform } from 'react-native';
 import { refreshInbox, markRead, useInbox } from './launch/inboxStore';
 import { adminHosts, pickHost } from './launch/host';
 import { chosen, ledEvents } from './launch/hosts';
+import { tapHref } from './links';
 import { tapTarget } from './notices';
 import { api, kept, PICKED_HOST, PUSH_ASKED, signedInAs, useSession } from './session';
-import { heldSeat, seats as seatsOf } from './station/seats';
 import { toTab } from './toTab';
-import { isStation, thisApp } from './variant';
+import { thisApp } from './variant';
 
 type Notifications = typeof import('expo-notifications');
 let N: Notifications | null = null;
@@ -122,15 +122,14 @@ function openPush(n: import('expo-notifications').Notification) {
   const { id, opens } = (n.request.content.data ?? {}) as { id?: unknown; opens?: unknown };
   if (typeof id === 'string' && id) markRead([id]);
   const to = tapTarget(app, opens, hosts, led);
-  // The push's host or venue, not the one last picked. What's open was for that one: closed first, so nothing typed there
-  // can be saved to this one, as a widget's tap does (linkHost.tsx). Play Partner's venue rides in Today's link.
+  // The push's host, not the one last picked. What's open was for that one: closed first, so nothing typed there can be
+  // saved to this one, as a widget's tap does (linkHost.tsx). `dismiss` closes it all anyway, Play Partner's Today too,
+  // which then moves to the venue in its link.
   const at = signedInAs();
-  const host = to.host ?? /^\/today\?host=([^&]+)/.exec(to.href)?.[1];
-  const picked = kept.get(PICKED_HOST);
-  const now = at && (isStation ? heldSeat(seatsOf(at), picked) : chosen(adminHosts(at), picked)?.id);
-  if (host && host !== now && !to.dismiss && router.canDismiss()) router.dismissAll(); // `dismiss` closes it all anyway
+  const now = at && chosen(adminHosts(at), kept.get(PICKED_HOST))?.id;
+  if (to.host && to.host !== now && !to.dismiss && router.canDismiss()) router.dismissAll();
   if (to.host) pickHost(to.host);
-  if (to.dismiss) toTab(to.href as Href, path);
+  if (to.dismiss) toTab(tapHref(to.href, Date.now()) as Href, path);
   else router.push(to.href as Href);
 }
 
