@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { StaffEventRequest } from '@orbit/contract';
+import type { StaffEventRequest, StaffVerifyRequest } from '@orbit/contract';
 
-import { decisions, decisionWrite, isId, own, requestFile, requestRow, sentLabel } from './requests.ts';
+import { afterVerify, decisions, decisionWrite, isId, linkOf, own, reasonHint, REQUEST_CHIPS, requestFile, requestRow, requestsIn, requestsPath, sentLabel, verifyFile } from './requests.ts';
 
 const ME = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const req = (over: Partial<StaffEventRequest> = {}): StaffEventRequest => ({
@@ -78,4 +78,67 @@ test('the page: sender opens only for Users, the new host only for Hosts', () =>
 test('isId takes only an id', () => {
   assert.ok(isId(ME));
   for (const x of ['', '../x', `${ME}/approve`, undefined, ['a']]) assert.equal(isId(x), false);
+});
+
+// ---------- A host asking to be verified ----------
+const ask = (over: Partial<StaffVerifyRequest> = {}): StaffVerifyRequest => ({
+  id: '2b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed',
+  kind: 'verify',
+  status: 'open',
+  note: null,
+  link: 'https://footlights.example/',
+  askedName: 'Footlights',
+  host: { id: 'h1', slug: 'footlights', name: 'Footlights', kind: 'college-club', city: 'Hyderabad', about: 'Theatre club.', logo: 'x', website: null, status: 'live', visibility: 'public', verified: false, followers: 46 },
+  user: { id: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', name: 'Kabir Nair', phone: '+91•••••7781', email: null },
+  createdAt: '2026-12-30T10:50:00.000Z',
+  updatedAt: '2026-12-30T10:50:00.000Z',
+  decidedAt: null,
+  decidedBy: null,
+  ...over,
+});
+const NOW = Date.parse('2026-12-30T12:00:00.000Z');
+
+test('a verify ask: Decline for Requests, Verify for Hosts too, none once answered or on your own', () => {
+  const both = { ...staff(), pages: ['requests' as const, 'hosts' as const] };
+  assert.deepEqual(decisions({ id: ME, staff: staff() }, ask()), ['decline']);
+  assert.deepEqual(decisions({ id: ME, staff: both }, ask()), ['decline', 'verify']);
+  for (const status of ['approved', 'declined', 'withdrawn'] as const) assert.deepEqual(decisions({ id: ME, staff: both }, ask({ status })), []);
+  const mine = ask({ user: { ...ask().user, id: ME } });
+  assert.deepEqual(decisions({ id: ME, staff: both }, mine), []);
+  assert.deepEqual(decisions({ id: ME, staff: staff(true) }, mine), ['decline', 'verify']);
+  assert.match(reasonHint(ask(), 'decline'), /Admins/);
+  assert.match(reasonHint(req(), 'decline'), /requester/);
+});
+
+test('a host’s link: its site in full, opened only as plain https', () => {
+  assert.deepEqual(linkOf('https://footlights.example/'), { href: 'https://footlights.example/', site: 'footlights.example', more: null });
+  assert.equal(linkOf('https://instagram.com/footlights?hl=en')?.more, 'https://instagram.com/footlights?hl=en');
+  assert.equal(linkOf('https://instagram.com-profile.evil.co/x')?.site, 'instagram.com-profile.evil.co');
+  for (const x of [null, '', 'footlights.example', 'http://a.example/', 'javascript:alert(1)', 'https://instagram.com@evil.example/', 'https://a.example:8443/', 'https://a.example\\@b.example/', 'https://\u0456nstagram.com/', 'https://a.example/\u202e'])
+    assert.equal(linkOf(x), null, String(x));
+});
+
+test('each kind reads its own list, and an older API’s answer is no verify asks', () => {
+  assert.equal(requestsPath(REQUEST_CHIPS.verify[1]!.key, 2), '/galaxy/event-requests?kind=verify&status=approved&page=2');
+  assert.deepEqual(REQUEST_CHIPS.verify.map((c) => c.label), ['Open', 'Verified', 'Declined']);
+  const page = (requests: (StaffEventRequest | StaffVerifyRequest)[]) => ({ requests, total: 1, page: 1, pageSize: 50 });
+  assert.equal(requestsIn('verify', page([ask()])).total, 1);
+  assert.deepEqual(requestsIn('verify', page([req()])), { items: [], total: 0 });
+  assert.equal(requestsIn('host', page([req()])).total, 1);
+  assert.equal(requestRow(ask({ link: 'https://instagram.com/footlights' }), NOW).sub, 'College club · Hyderabad · instagram.com');
+});
+
+test('the ask’s page: Asked as only after a rename, what’s missing, and Orbit’s answer', () => {
+  const f = verifyFile(ask(), { people: false, hosts: false }, NOW);
+  assert.deepEqual(f.host, [{ label: 'Status', value: 'Live, public page' }, { label: 'Sent by', value: 'Kabir Nair' }, { label: 'Sent', value: 'Today 16:20' }]);
+  assert.deepEqual([f.site, f.must, f.answer], ['footlights.example', 'heyorbit.in/h/footlights', []]);
+  const g = verifyFile(ask({ askedName: 'Footlights Club', host: { ...ask().host, logo: null } }), { people: true, hosts: true }, NOW);
+  assert.deepEqual(g.host[0], { label: 'Asked as', value: 'Footlights Club' });
+  assert.deepEqual(g.host[2], { label: 'Missing', value: 'Logo' });
+  assert.equal(g.host.at(-1)!.open, '/hosts/h1');
+  const no = verifyFile(ask({ status: 'declined', note: 'No Orbit link there', decidedAt: '2026-12-30T11:00:00.000Z' }), { people: false, hosts: false }, NOW);
+  assert.deepEqual(no.answer, [{ label: 'Answered', value: 'Today 16:30' }, { label: 'Reason given', sub: 'No Orbit link there' }]);
+  const yes = verifyFile(afterVerify(ask(), '2026-12-30T11:00:00.000Z'), { people: false, hosts: false }, NOW);
+  assert.equal(yes.tags[0]!.text, 'Verified');
+  assert.equal(verifyFile(ask({ link: null }), { people: false, hosts: false }, NOW).site, 'None');
 });

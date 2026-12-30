@@ -5,6 +5,7 @@ import type { DashboardStats } from "@orbit/contract";
 // people's to sign, so they say so, as the phone app does.
 const KINDS: [keyof NonNullable<DashboardStats["waiting"]>, one: string, many: string, href: string][] = [
   ["requests", "request to host", "requests to host", "/requests?status=open"],
+  ["verifyRequests", "host to verify", "hosts to verify", "/requests?kind=verify"],
   ["support", "support thread to answer", "support threads to answer", "/support?status=open"],
   ["reports", "open report", "open reports", "/reports?status=open"],
   ["refundAsks", "refund ask to answer", "refund asks to answer", "/money/refunds"],

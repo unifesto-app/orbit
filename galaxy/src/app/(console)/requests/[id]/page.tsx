@@ -1,4 +1,4 @@
-import { categories, HOST_KINDS, type StaffEventRequest } from "@orbit/contract";
+import { categories, HOST_KINDS, type StaffRequest } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
@@ -8,10 +8,11 @@ import { Act, Actions, Copy } from "../../act";
 import { PageLink } from "../../page-link";
 import { approveRequest, askChanges, declineRequest } from "../../actions";
 import { RequestBadge, time } from "../status";
+import { VerifyAsk } from "./verify";
 
 // One Event Request (Hosts flow, H1.5; API: GET /galaxy/event-requests/:id). Approve makes the host (live, Unverified)
 // and its first event as a draft; asking for changes or declining sends the reason to the requester. The API refuses
-// staff their own request, but not the platform owner.
+// staff their own request, but not the platform owner. A host's ask to be verified (EVENT23) is verify.tsx's.
 export const metadata: Metadata = { title: "Request" };
 
 export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
@@ -24,9 +25,10 @@ export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
 
 async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) {
   const { id } = await params;
-  const [r, viewer] = await Promise.all([read<StaffEventRequest>(`/galaxy/event-requests/${encodeURIComponent(id)}`), me()]);
+  const [r, viewer] = await Promise.all([read<StaffRequest>(`/galaxy/event-requests/${encodeURIComponent(id)}`), me()]);
   if (!r.ok) return <Refused title="Request" back="/requests">{r.error.message}</Refused>;
   const q = r.data;
+  if (q.kind === "verify") return <VerifyAsk q={q} viewer={viewer.ok ? viewer.data : null} />;
   const e = q.event;
   // A person's page is People's; holders of Hosts alone see the name.
   const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");

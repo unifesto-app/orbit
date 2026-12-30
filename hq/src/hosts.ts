@@ -71,7 +71,7 @@ export const HOST_ACT: Record<HostAct, { button: string; title: string; bad: boo
 export const hostWho = (h: GalaxyHostFile) => `Reason · ${h.name}'s Admins see this`;
 
 /** The write for an act, its body as Galaxy sends it: Verify carries the name staff saw, so a rename since refuses it. */
-export function hostWrite(h: GalaxyHostFile, act: HostAct, reason: string) {
+export function hostWrite(h: Pick<GalaxyHostFile, 'id' | 'name'>, act: HostAct, reason: string) {
   const at = `/galaxy/hosts/${encodeURIComponent(h.id)}`;
   if (act === 'verify') return { method: 'POST' as const, path: `${at}/verify`, body: { reason, name: h.name } };
   if (act === 'unverify') return { method: 'DELETE' as const, path: `${at}/verify`, body: { reason } };

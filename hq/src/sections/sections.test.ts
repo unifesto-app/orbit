@@ -69,6 +69,7 @@ test('Hosts and events from a full answer', () => {
     },
   ]);
   assert.deepEqual(m.pages, { Requests: '3 waiting', Hosts: '44', Events: '27 coming up', 'Check-in': '81%' });
+  assert.equal(hosts({ ...full, waiting: { ...full.waiting, requests: 3, verifyRequests: 2 } }).pages.Requests, '5 waiting');
 });
 
 test('Money from a full answer', () => {
