@@ -12,8 +12,8 @@ export const look = {
   on: palette.lilac as string, // today's bar
   off: alpha(palette.lilac, 0.34), // the days before
   clear: alpha(palette.shade, 0),
-  // Titles and numbers on iPhone, as theme.ts font.num (mobile/plugins/withWidgetFonts.js puts it in the widgets);
-  // Android always has the phone's own.
-  face: 'Inverter-Bold',
+  // Titles and numbers on iPhone, from the theme in widgets.ts (mobile/plugins/withWidgetFonts.js puts it in the widgets);
+  // the first look has no words, and Android always has the phone's own.
+  face: '',
 };
 export type Look = typeof look;

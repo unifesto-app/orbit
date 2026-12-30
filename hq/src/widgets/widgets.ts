@@ -2,6 +2,7 @@
 // from what the app reads when a person opens it (`widgetsSee`; a dashboard read writes an audit row, so none is made for a
 // widget). Signing out, a launch that starts signed out and staff access that ended clear them all: session.ts says who's
 // signed in (`sessionIs`). A build from before the native modules has none of it, and nothing here throws into the app.
+import { font } from '@orbit/mobile/theme';
 import { Platform } from 'react-native';
 
 import { board } from '../tickets';
@@ -27,7 +28,7 @@ const made = quiet('not in this build', () => {
   const it: typeof import('./made') = require('./made');
   const { look }: { look: Look } = require('./look');
   /* eslint-enable @typescript-eslint/no-require-imports */
-  return { ...it, look };
+  return { ...it, look: { ...look, face: font.num } };
 });
 /** Whether this build has widgets, so whether Home reads what only they show (host.tsx). */
 export const hasWidgets = !!made;
