@@ -64,8 +64,8 @@ export function Address({ kind, slug }: { kind: "event" | "host"; slug: string }
   );
 }
 
-// A section, open on the page. `side`: a detail page's, its title in a column on the left. `action`, with `side`: a
-// <details> whose button goes under the title and whose form opens under the content.
+// A section, open on the page. `side`: a detail page's, its title in a column on the left. `action`: a <details>
+// whose button goes under that title, or at the right of an open section's, and whose form opens over the content.
 export function Container({ title, count, side, action, children }: { title: string; count?: number; side?: boolean; action?: ReactNode; children: ReactNode }) {
   return (
     <section className={side ? `${ui.container} ${ui.side}` : ui.container}>
@@ -73,8 +73,9 @@ export function Container({ title, count, side, action, children }: { title: str
         {title}
         {count !== undefined && <span className={ui.counter}> {count}</span>}
       </h2>
+      {!side && action}
       <div className={ui.containerBody}>{children}</div>
-      {action}
+      {side && action}
     </section>
   );
 }

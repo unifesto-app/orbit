@@ -1,27 +1,4 @@
 /* Activity (pattern 52): rows open on the page, no card; a thin thread down each day joins the monograms. */
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--space-s);
-}
-
-.back {
-  display: inline-flex;
-  align-items: center;
-  height: 32px;
-  padding: 0 14px;
-  border: var(--border-divider-section-width) solid var(--orbit-border);
-  border-radius: var(--orbit-radius-pill);
-  color: var(--orbit-text);
-  font-family: var(--font-family-heading);
-  font-weight: var(--font-weight-button);
-  text-decoration: none;
-}
-
-.back:hover {
-  background: rgb(var(--orbit-stone-rgb) / 0.06);
-}
-
 .days {
   display: flex;
   flex-direction: column;

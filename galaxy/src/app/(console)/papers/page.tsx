@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Container, day, PageHeader, ui } from "../../ui";
+import { Alert, Container, day, ListTable, PageHeader, ui } from "../../ui";
 
 // My papers (API: GET /me/papers): what this account has been asked to sign, and what it has signed. Open to every
 // signed-in account, staff or not (nav.ts: it needs no page).
@@ -33,7 +33,7 @@ async function List() {
         {open.length === 0 ? (
           <p className={ui.secondary}>Nothing to sign.</p>
         ) : (
-          <table className={ui.table}>
+          <ListTable label="To sign">
             <thead>
               <tr>
                 <th>Paper</th>
@@ -54,7 +54,7 @@ async function List() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         )}
       </Container>
 
@@ -62,7 +62,7 @@ async function List() {
         {signed.length === 0 ? (
           <p className={ui.secondary}>Nothing signed yet.</p>
         ) : (
-          <table className={ui.table}>
+          <ListTable label="Signed">
             <thead>
               <tr>
                 <th>Paper</th>
@@ -89,7 +89,7 @@ async function List() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         )}
       </Container>
     </>

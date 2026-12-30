@@ -1,113 +1,49 @@
-/* The PM board: AWS-console cards in status columns, from Galaxy's tokens (globals.css). */
+/* Tickets, as HQ web's Tickets board draws it (HQ33; docs/context/artifacts/orbit-hq-web/hqw.py). */
 
-.columns {
-  display: flex;
-  gap: var(--space-s);
-  overflow-x: auto;
-  align-items: flex-start;
-  padding-bottom: var(--space-s);
-}
-
-.column {
-  flex: 0 0 272px;
-  border-radius: calc((var(--orbit-radius) + var(--space-s)) * var(--squircle));
-  padding: var(--space-s);
-}
-
-/* A lane, not a card: its tasks are the cards (owner, 4 Dec 2026: "never use card inside card/container"). A Sage
-   wash shows where a dragged task will land. */
-.column[data-over] {
-  background: rgb(var(--orbit-accent-rgb) / 0.08);
-}
-
-.columnHeader {
-  font-size: var(--font-size-heading-s);
-  line-height: var(--line-height-heading-s);
-  letter-spacing: var(--letter-spacing-heading-s);
-  font-weight: var(--font-weight-heading);
-  color: var(--color-text-heading-default);
-  margin-bottom: var(--space-s);
-}
-
-.cards {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  min-height: 48px;
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xxs);
-  padding: var(--space-xs) var(--space-s);
-  border: var(--border-divider-section-width) solid var(--color-border-divider-default);
-  border-radius: calc((var(--orbit-radius) + var(--space-xs)) * var(--squircle));
-  background: var(--color-background-container-content);
-  cursor: grab;
-}
-
-.cardTop,
-.cardFoot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-xs);
-}
-
-.key {
-  font-family: var(--font-family-num);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  font-size: var(--font-size-body-s);
-  color: var(--color-text-body-secondary);
-}
-
-.title {
-  all: unset;
-  cursor: pointer;
-  color: var(--color-text-body-default);
-  overflow-wrap: anywhere;
-}
-
-.title:hover {
-  color: var(--color-text-interactive-hover);
-}
-
-.title:focus-visible {
-  outline: 2px solid var(--color-primary-600);
-  outline-offset: 2px;
-}
-
-.labels {
+.tools {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-xxs);
+  align-items: center;
+  gap: var(--space-s) var(--space-l);
 }
 
-.status {
-  font: inherit;
-  font-size: var(--font-size-body-s);
-  background: transparent;
-  color: var(--color-text-body-secondary);
-  border: var(--border-divider-section-width) solid var(--color-border-divider-default);
-  border-radius: var(--border-radius-button);
+.tools > label {
+  font-size: 15px;
+}
+
+/* The tracks, on one line that scrolls sideways; 20 under the search. The 4px each way is for focus rings, which a
+   scrolling box would cut off. */
+.chips {
+  display: flex;
+  gap: var(--space-xs);
+  margin: -8px -4px -4px;
+  padding: 4px;
+  overflow-x: auto;
 }
 
 .chip {
-  font: inherit;
-  padding: var(--space-xxs) var(--space-s);
-  border: var(--border-divider-section-width) solid var(--color-border-divider-default);
+  flex: none;
+  min-height: 40px;
+  padding: 0 var(--space-m);
+  border: 1px solid var(--color-border-divider-default);
   border-radius: 999px;
+  corner-shape: round;
   background: transparent;
-  color: var(--color-text-body-default);
+  color: var(--color-text-body-secondary);
+  font: 600 14px/1.2 var(--font-family-base);
+  white-space: nowrap;
   cursor: pointer;
 }
 
+.chip:hover {
+  color: var(--color-text-heading-default);
+}
+
 .chip[aria-pressed="true"] {
-  border-color: var(--color-primary-600);
-  background: color-mix(in srgb, var(--color-primary-600) 18%, transparent);
+  border-color: var(--color-border-button-normal-default);
+  background: var(--color-background-button-normal-default);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--color-text-heading-default);
 }
 
 .said {
@@ -118,6 +54,142 @@
   clip-path: inset(50%);
 }
 
+/* The columns: 272 wide and 20 apart, each with 8 round it for the wash, which the box's own margin takes back. */
+.columns {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xxs);
+  margin: 0 -8px;
+  padding-bottom: var(--space-xs);
+  overflow-x: auto;
+}
+
+/* A lane, not a card: its tasks are the cards (owner, 4 Dec 2026: "never use card inside card/container"). A Lilac
+   wash shows where a dragged task will land. */
+.column {
+  flex: 0 0 288px;
+  padding: var(--space-xs);
+  border-radius: calc(30px * var(--squircle));
+}
+
+.column[data-over] {
+  background: rgb(var(--orbit-accent-rgb) / 0.08);
+}
+
+.columnHeader {
+  margin-bottom: var(--space-s);
+  color: var(--color-text-heading-default);
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-s);
+  min-height: 48px;
+  list-style: none;
+}
+
+/* The one card that goes round no graph (approved with the board). */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--space-m) 18px;
+  border: 1px solid var(--color-border-divider-default);
+  border-radius: calc(22px * var(--squircle));
+  color: var(--color-text-body-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  cursor: grab;
+}
+
+.cardTop {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-xs);
+}
+
+.cardTop span + span {
+  text-align: right;
+}
+
+.key {
+  color: var(--color-text-heading-default);
+  font-family: var(--font-family-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  all: unset;
+  color: var(--color-text-heading-default);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.title:hover {
+  color: var(--color-text-interactive-hover);
+}
+
+.title:focus-visible {
+  outline: 2px solid var(--color-border-item-focused);
+  outline-offset: 2px;
+}
+
+.labels {
+  overflow-wrap: anywhere;
+}
+
+.cardFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.cardFoot > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.due {
+  white-space: nowrap;
+}
+
+/* Overdue */
+.cardFoot > span + span {
+  color: var(--color-text-heading-default);
+}
+
+/* The arrow is drawn, as a field's is (ui.module.css). */
+.status {
+  align-self: flex-start;
+  min-height: 28px;
+  padding: 0 26px 0 var(--space-s);
+  border: 1px solid var(--color-border-divider-default);
+  border-radius: 999px;
+  corner-shape: round;
+  appearance: none;
+  background:
+    linear-gradient(45deg, transparent 50%, currentColor 50%) calc(100% - 15px) 50% / 4px 4px no-repeat,
+    linear-gradient(135deg, currentColor 50%, transparent 50%) calc(100% - 11px) 50% / 4px 4px no-repeat;
+  color: var(--color-text-body-secondary);
+  font: 400 13px/1.2 var(--font-family-base);
+  cursor: pointer;
+}
+
+@media (pointer: coarse) {
+  .status {
+    min-height: 44px;
+  }
+}
+
+/* New track: its form hangs from the button's right edge, so it can't leave the window. */
 .popover {
   position: relative;
 }
@@ -126,26 +198,35 @@
   list-style: none;
 }
 
+.popover > summary::-webkit-details-marker {
+  display: none;
+}
+
 .popoverForm,
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-s);
+  gap: var(--space-l);
 }
 
 .popoverForm {
   position: absolute;
   z-index: 2;
-  top: calc(100% + var(--space-xxs));
+  top: calc(100% + var(--space-xs));
+  right: 0;
   width: 320px;
-  padding: var(--space-m);
-  background: var(--color-background-container-content);
-  border: var(--border-divider-section-width) solid var(--color-border-divider-default);
-  border-radius: calc((var(--orbit-radius) + var(--space-m)) * var(--squircle));
+  padding: var(--space-xl);
+  border: 1px solid rgb(var(--orbit-stone-rgb) / 0.16);
+  border-radius: calc(22px * var(--squircle));
+  background: #1b1a21; /* the boards' sheet, as act.module.css's panel */
 }
 
 /* On a phone it opens in the page, on a row of its own: floating, it ran past the edge. */
 @media (max-width: 767px) {
+  .makes:has(.popover[open]) {
+    flex-basis: 100%;
+  }
+
   .popover[open] {
     flex-basis: 100%;
   }
@@ -157,36 +238,45 @@
   }
 }
 
+/* A label, with its hint beside it, over a field that fills the width. */
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xxs);
   color: var(--color-text-form-label);
+  font-size: 14px;
   font-weight: var(--font-weight-form-label);
 }
 
-/* Title and notes take the dialog's width; the grid's fields fill their cells. */
-.form > .field > input,
-.grid .field > input,
-.grid .field > select {
+.field > span {
+  font-weight: 400;
+}
+
+.field > :is(input, select, textarea) {
+  display: block;
   width: 100%;
+  margin-top: var(--space-xs);
 }
 
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: var(--space-s);
+  gap: var(--space-l) var(--space-m);
 }
 
+.notes {
+  min-height: 160px;
+  white-space: pre-wrap;
+}
+
+/* A task, open: the side panel's sheet (act.module.css), in the middle. */
 .dialog {
   width: min(760px, calc(100vw - 32px));
   max-height: calc(100vh - 64px);
   margin: auto;
-  padding: var(--space-l);
-  background: var(--color-background-container-content);
-  color: var(--color-text-body-default);
-  border: var(--border-divider-section-width) solid var(--color-border-card);
+  padding: 28px;
+  border: 1px solid rgb(var(--orbit-stone-rgb) / 0.16);
   border-radius: var(--border-radius-container);
+  background: #1b1a21;
+  color: var(--color-text-heading-default);
+  font: 400 16px/1.5 var(--font-family-base);
 }
 
 /* The page doesn't scroll behind the dialog. */
@@ -195,43 +285,46 @@
 }
 
 .dialog::backdrop {
-  background: var(--color-background-modal-overlay);
+  background: rgb(9 8 17 / 0.72); /* Shade */
 }
 
 .dialogTitle {
-  color: var(--color-text-heading-default);
-  font-size: var(--font-size-heading-m);
-  line-height: var(--line-height-heading-m);
-  letter-spacing: var(--letter-spacing-heading-m);
-  margin-bottom: var(--space-m);
+  margin-bottom: var(--space-xl);
+  font-size: 26px;
+  line-height: 1.25;
   overflow-wrap: anywhere;
 }
 
-.notes {
-  width: 100%;
-  min-height: 160px;
-  white-space: pre-wrap;
+/* In a sheet an error is red words, not a box. */
+:is(.dialog, .popoverForm) [role="alert"] {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.dialog > [role="alert"] {
+  margin-bottom: var(--space-l);
 }
 
 .history {
-  margin-top: var(--space-l);
   display: flex;
   flex-direction: column;
-  gap: var(--space-s);
+  gap: var(--space-m);
+  margin-top: var(--space-xxl);
+  padding-top: var(--space-xl);
+  border-top: 1px solid var(--color-border-divider-default);
 }
 
 .historyTitle {
-  color: var(--color-text-heading-default);
-  font-size: var(--font-size-heading-s);
-  line-height: var(--line-height-heading-s);
-  letter-spacing: var(--letter-spacing-heading-s);
+  font-size: 20px;
+  line-height: 1.2;
 }
 
 .log {
-  list-style: none;
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: var(--space-m);
+  list-style: none;
 }
 
 .log li {
@@ -239,7 +332,26 @@
   flex-direction: column;
 }
 
+.by {
+  color: var(--color-text-body-secondary);
+  font-size: 14px;
+}
+
 .message {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.when {
+  white-space: nowrap;
+}
+
+@media (max-width: 688px) {
+  .dialog {
+    padding: 20px;
+  }
+
+  .dialogTitle {
+    font-size: 22px;
+  }
 }

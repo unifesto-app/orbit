@@ -2,15 +2,18 @@
 
 import { type PmBoard, type PmPriority, PM_CLOSED, PM_STATUSES, type PmStatus, type PmTaskRow } from "@orbit/contract";
 import { useRouter } from "next/navigation";
-import { Fragment, startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
-import { Alert, Badge, ui } from "../../ui";
+import { Fragment, type ReactNode, startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
+import { Icon } from "../../icons";
+import { sendKeeping } from "../../live-search";
+import { Alert, Badge, PageHeader, ui } from "../../ui";
 import { moveTask, saveTrack } from "./actions";
 import { TaskDialog } from "./dialog";
 import styles from "./pm.module.css";
 
 // The board (owner, 17 Nov 2026: "Columns by status"): a column per status, tasks dragged between them, and a status
 // picker on every card for the keyboard and touch, which drag and drop leaves out. Text on it is partly Claude's, so it's
-// shown as plain text only. Parked and Dropped sit behind a switch.
+// shown as plain text only. Parked and Dropped sit behind a switch. It draws the page's title row, whose buttons use its
+// state; `tabs` is the server's.
 
 export const STATUS_NAMES: Record<PmStatus, string> = {
   PLANNED: "Planned",
@@ -26,7 +29,7 @@ export const PRIORITY_NAMES: Record<PmPriority, string> = { low: "Low", normal: 
 const FLOW: PmStatus[] = ["PLANNED", "NEXT", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE"];
 const SHELVED: PmStatus[] = ["PARKED", "DROPPED"];
 
-export function Board({ tracks, tasks, staff, teams, today, me, justMine }: PmBoard & { today: string; me: string; justMine: boolean }) {
+export function Board({ tabs, tracks, tasks, staff, teams, today, me, justMine }: PmBoard & { tabs: ReactNode; today: string; me: string; justMine: boolean }) {
   const router = useRouter();
   const [shown, move] = useOptimistic(tasks, (all, m: { key: string; status: PmStatus }) => all.map((t) => (t.key === m.key ? { ...t, status: m.status } : t)));
   const [q, setQ] = useState("");
@@ -83,110 +86,115 @@ export function Board({ tracks, tasks, staff, teams, today, me, justMine }: PmBo
 
   return (
     <>
-      <div className={ui.row}>
-        <input className={ui.input} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by key, title, owner, assignee, team or label" aria-label="Filter tasks" />
-        <button type="button" className={`${ui.btn} ${ui.primary}`} onClick={() => setOpen("")}>
-          New task
-        </button>
-        <NewTrack />
-        <button type="button" className={ui.btn} onClick={() => router.refresh()}>
-          Refresh
-        </button>
-        <label className={ui.row}>
-          <input type="checkbox" checked={shelved} onChange={(e) => setShelved(e.target.checked)} /> Show parked and dropped
-        </label>
-        <label className={ui.row}>
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Mine
-        </label>
-      </div>
-
-      <div className={ui.row} role="group" aria-label="Tracks">
-        <button type="button" className={styles.chip} aria-pressed={!on} onClick={() => setTrack(null)}>
-          All tracks
-        </button>
-        {live.map((t) => (
-          <button key={t.key} type="button" className={styles.chip} aria-pressed={on === t.key} onClick={() => setTrack(on === t.key ? null : t.key)}>
-            {t.key} · {t.name} <span className={`num ${ui.secondary}`}>{shown.filter((x) => x.track === t.key && !PM_CLOSED.includes(x.status)).length}</span>
+      <PageHeader
+        title="Tickets"
+        right={
+          <div className={`${ui.row} ${styles.makes}`}>
+            <button type="button" className={`${ui.btn} ${ui.primary}`} onClick={() => setOpen("")}>
+              New task
+            </button>
+            <NewTrack />
+          </div>
+        }
+      />
+      <div className={ui.listing}>
+        {tabs}
+        <div className={styles.tools}>
+          <div className={ui.search}>
+            <Icon name="search" />
+            <input className={ui.input} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by key, title, owner, assignee, team or label" aria-label="Filter tasks" />
+          </div>
+          <label className={ui.row}>
+            <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Mine
+          </label>
+          <label className={ui.row}>
+            <input type="checkbox" checked={shelved} onChange={(e) => setShelved(e.target.checked)} /> Show parked and dropped
+          </label>
+          <button type="button" className={ui.btn} onClick={() => router.refresh()}>
+            Refresh
           </button>
-        ))}
-      </div>
+        </div>
 
-      <Alert>{error}</Alert>
-      <p aria-live="polite" className={styles.said}>
-        {said}
-      </p>
+        <div className={styles.chips} role="group" aria-label="Tracks">
+          <button type="button" className={styles.chip} aria-pressed={!on} onClick={() => setTrack(null)}>
+            All tracks
+          </button>
+          {live.map((t) => (
+            <button key={t.key} type="button" className={styles.chip} aria-pressed={on === t.key} onClick={() => setTrack(on === t.key ? null : t.key)}>
+              {t.key} · {t.name} <span className="num">{shown.filter((x) => x.track === t.key && !PM_CLOSED.includes(x.status)).length}</span>
+            </button>
+          ))}
+        </div>
 
-      <div className={styles.columns}>
-        {(shelved ? [...FLOW, ...SHELVED] : FLOW).map((s) => {
-          const list = column(s);
-          return (
-            <section
-              key={s}
-              className={styles.column}
-              data-over={over === s ? "" : undefined}
-              aria-label={STATUS_NAMES[s]}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setOver(s);
-              }}
-              onDragLeave={() => setOver((o) => (o === s ? null : o))}
-              onDrop={(e) => {
-                e.preventDefault();
-                setOver(null);
-                change(e.dataTransfer.getData("text/plain"), s);
-              }}
-            >
-              <h2 className={styles.columnHeader}>
-                {STATUS_NAMES[s]} <span className={ui.counter}>({list.length})</span>
-              </h2>
-              <ul className={styles.cards}>
-                {list.map((t) => (
-                  <li
-                    key={t.key}
-                    className={styles.card}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", t.key);
-                      e.dataTransfer.effectAllowed = "move";
-                    }}
-                  >
-                    <div className={styles.cardTop}>
-                      <span className={styles.key}>{t.key}</span>
-                      <span className={ui.secondary}>{names[t.track] ?? t.track}</span>
-                    </div>
-                    <button type="button" className={styles.title} onClick={() => setOpen(t.key)}>
-                      {t.title}
-                    </button>
-                    {t.labels.length > 0 && (
-                      <div className={styles.labels}>
-                        {t.labels.map((l) => (
-                          <Badge key={l} tone="neutral">
-                            {l}
-                          </Badge>
-                        ))}
+        <Alert>{error}</Alert>
+        <p aria-live="polite" className={styles.said}>
+          {said}
+        </p>
+
+        <div className={styles.columns}>
+          {(shelved ? [...FLOW, ...SHELVED] : FLOW).map((s) => {
+            const list = column(s);
+            return (
+              <section
+                key={s}
+                className={styles.column}
+                data-over={over === s ? "" : undefined}
+                aria-label={STATUS_NAMES[s]}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setOver(s);
+                }}
+                onDragLeave={() => setOver((o) => (o === s ? null : o))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setOver(null);
+                  change(e.dataTransfer.getData("text/plain"), s);
+                }}
+              >
+                <h2 className={styles.columnHeader}>
+                  {STATUS_NAMES[s]} <span className={ui.counter}>{list.length}</span>
+                </h2>
+                <ul className={styles.cards}>
+                  {list.map((t) => (
+                    <li
+                      key={t.key}
+                      className={styles.card}
+                      draggable
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData("text/plain", t.key);
+                        e.dataTransfer.effectAllowed = "move";
+                      }}
+                    >
+                      <div className={styles.cardTop}>
+                        <span className={styles.key}>{t.key}</span>
+                        <span>{names[t.track] ?? t.track}</span>
                       </div>
-                    )}
-                    <div className={styles.cardFoot}>
-                      <span className={ui.secondary}>
-                        {[
-                          t.priority !== "normal" && PRIORITY_NAMES[t.priority],
-                          t.assignee && (t.assignee.name ?? "Unnamed"),
-                          t.owner,
-                          t.dueDate && (
-                            <>
-                              Due <span className="num">{t.dueDate}</span>
-                            </>
-                          ),
-                        ]
-                          .filter(Boolean)
-                          .map((part, i) => (
-                            <Fragment key={i}>
-                              {i > 0 && " · "}
-                              {part}
-                            </Fragment>
-                          ))}
+                      <button type="button" className={styles.title} onClick={() => setOpen(t.key)}>
+                        {t.title}
+                      </button>
+                      {t.labels.length > 0 && <p className={styles.labels}>{t.labels.join(" · ")}</p>}
+                      <div className={styles.cardFoot}>
+                        <span>
+                          {[
+                            PRIORITY_NAMES[t.priority],
+                            t.assignee && (t.assignee.name ?? "Unnamed"),
+                            t.owner,
+                            t.dueDate && (
+                              <span className={styles.due}>
+                                Due <span className="num">{t.dueDate}</span>
+                              </span>
+                            ),
+                          ]
+                            .filter(Boolean)
+                            .map((part, i) => (
+                              <Fragment key={i}>
+                                {i > 0 && " · "}
+                                {part}
+                              </Fragment>
+                            ))}
+                        </span>
                         {t.dueDate && t.dueDate < today && !PM_CLOSED.includes(t.status) && <Badge tone="error">Overdue</Badge>}
-                      </span>
+                      </div>
                       <select className={styles.status} value={t.status} aria-label={`Status of ${t.key}`} onChange={(e) => change(t.key, e.target.value as PmStatus)}>
                         {PM_STATUSES.map((x) => (
                           <option key={x} value={x}>
@@ -194,13 +202,13 @@ export function Board({ tracks, tasks, staff, teams, today, me, justMine }: PmBo
                           </option>
                         ))}
                       </select>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       </div>
 
       {open !== null && <TaskDialog taskKey={open || null} tracks={tracks} retired={tracks.filter((t) => retired(t.key)).map((t) => t.key)} tasks={shown} staff={staff} teams={teams} defaultTrack={on ?? live[0]?.key ?? ""} onClose={() => setOpen(null)} />}
@@ -212,17 +220,18 @@ export function Board({ tracks, tasks, staff, teams, today, me, justMine }: PmBo
 function NewTrack() {
   const [error, setError] = useState<string>();
   const box = useRef<HTMLDetailsElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const save = async (f: FormData) => {
+    const r = await saveTrack(String(f.get("key") ?? "").trim(), String(f.get("name") ?? "").trim());
+    setError(r.error);
+    if (r.error) return;
+    form.current?.reset();
+    if (box.current) box.current.open = false;
+  };
   return (
     <details ref={box} className={styles.popover}>
       <summary className={ui.btn}>New track</summary>
-      <form
-        className={styles.popoverForm}
-        action={async (f) => {
-          const r = await saveTrack(String(f.get("key") ?? "").trim(), String(f.get("name") ?? "").trim());
-          setError(r.error);
-          if (!r.error && box.current) box.current.open = false;
-        }}
-      >
+      <form ref={form} className={styles.popoverForm} action={save} onSubmit={(e) => sendKeeping(save)(e)}>
         <label className={styles.field}>
           Key <span className={ui.secondary}>(short, like P or WEB; an existing key renames it)</span>
           <input className={ui.input} name="key" required maxLength={16} pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" />
