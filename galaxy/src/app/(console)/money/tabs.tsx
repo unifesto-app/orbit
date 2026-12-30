@@ -86,7 +86,7 @@ export function RefundTable({ label, rows, retry, payments }: { label: string; r
             <td className="num">{f.attempts}</td>
             <td>
               {payments ? (
-                <Link href={`/money/payments/${f.paymentId}`} prefetch={false}>
+                <Link className={f.razorpayPaymentId ? "num" : undefined} href={`/money/payments/${f.paymentId}`} prefetch={false}>
                   {f.razorpayPaymentId ?? "Open"}
                 </Link>
               ) : (

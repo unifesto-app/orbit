@@ -58,12 +58,12 @@
 }
 
 .open dl > div {
-  flex: 0 1 calc((100% - 2 * var(--space-xxl)) / 3);
+  flex: 1 1 28%;
   min-width: min-content;
 }
 
-/* Payouts' tables have the most columns: wider before they scroll, so a row's words don't stack up on a phone. */
-.wide table {
+/* Payouts' tables have the most columns: wider before they scroll, so a row's words don't stack up on a phone. Twice, to beat .scroll > .table. */
+.wide.wide table {
   min-width: 920px;
 }
 
@@ -73,6 +73,6 @@
 
 @media (max-width: 688px) {
   .open dl > div {
-    flex-basis: calc((100% - var(--space-xxl)) / 2);
+    flex-basis: 40%;
   }
 }

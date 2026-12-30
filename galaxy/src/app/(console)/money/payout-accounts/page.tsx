@@ -58,7 +58,7 @@ async function Body() {
                   <td>{a.kind === "upi" ? a.upi : <><span className="num">{a.accountNumber}</span> · <span className="num">{a.ifsc}</span> · {a.bankName}</>}</td>
                   <td>
                     <Badge tone={TONES[a.state]}>{NAMES[a.state]}</Badge>
-                    {a.reason ? ` ${a.reason}` : ""}
+                    {a.reason && <div className={ui.secondary}>{a.reason}</div>}
                   </td>
                   <td>
                     {a.checkedAt ? (

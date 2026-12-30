@@ -96,7 +96,8 @@ async function Body(props: Props) {
                     <Act label="Change" title={`Change ${h.name}’s fees`} action={setFees} hidden={{ id: h.id }} who="The host's admins are told the new plan">
                       <label>
                         Plan
-                        <select className={ui.input} name="plan" defaultValue={h.plan}>
+                        {/* Keyed: React never moves a select's default after the first draw, so after a save it would offer the old plan. */}
+                        <select key={h.plan} className={ui.input} name="plan" defaultValue={h.plan}>
                           {Object.entries(PLANS).map(([k, v]) => (
                             <option key={k} value={k}>
                               {v}
