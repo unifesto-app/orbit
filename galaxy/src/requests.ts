@@ -24,13 +24,20 @@ export const OWNER_WHY_WORDS: Record<OwnerWhy, string> = { left: "They left", un
 export const ownerWhy = (q: Pick<StaffOwnerRequest, "why">) => (q.why ? OWNER_WHY_WORDS[q.why] : "Handed over");
 
 /** What this viewer may do. Nothing without the evidence: the API leaves it out for staff it's about or on the host, whose
- * answers it refuses. Approve and Undo are Hosts' too, and never give the viewer the host, not even the platform owner. */
-export function ownerActs(viewer: Pick<Me, "id" | "staff"> | null, q: Pick<StaffOwnerRequest, "status" | "canUndo" | "evidence" | "to" | "from">): ("approve" | "decline" | "undo")[] {
+ * answers it refuses. Approve waits for a suspended host to open again. Approve and Undo are Hosts' too, and never give the viewer the host, not even the platform owner. */
+export function ownerActs(viewer: Pick<Me, "id" | "staff"> | null, q: Pick<StaffOwnerRequest, "status" | "canUndo" | "evidence" | "to" | "from" | "host">): ("approve" | "decline" | "undo")[] {
   if (!viewer?.staff || !q.evidence) return [];
   const hosts = hasPage(viewer.staff, "hosts");
-  if (q.status === "open") return hosts && viewer.id !== q.to.id ? ["approve", "decline"] : ["decline"];
+  if (q.status === "open") return hosts && viewer.id !== q.to.id && (q.host.status === "live" || q.host.status === "paused") ? ["approve", "decline"] : ["decline"];
   return q.status === "approved" && q.canUndo && hosts && viewer.id !== q.from.id ? ["undo"] : [];
 }
+
+/** Undo's words: who gets the host back, who reads the reason, and that later changes go too. */
+export const undoWords = (q: Pick<StaffOwnerRequest, "to" | "from" | "owner" | "undoesLater">, called: (u: StaffOwnerRequest["from"]) => string) => ({
+  confirm: `Give it back to ${called(q.from)}`,
+  who: `${called(q.from)} and ${called(q.owner)} read this`,
+  line: q.undoesLater ? `${q.owner.id === q.to.id ? "" : `${called(q.owner)} has it now. `}Every change of owner since this one is undone too.` : null,
+});
 
 const india = (at: string | number, o: Intl.DateTimeFormatOptions) => new Date(at).toLocaleString("en-IN", { ...o, timeZone: "Asia/Kolkata" });
 /** "6 Jan". */

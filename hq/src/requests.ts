@@ -93,7 +93,7 @@ export function decisions(me: Parameters<typeof own>[0], q: StaffRequest): Decis
 function ownerDecisions(me: Parameters<typeof own>[0], q: StaffOwnerRequest): Decision[] {
   if (!me?.staff || !q.evidence) return [];
   const hosts = hasPage(me.staff, 'hosts');
-  if (q.status === 'open') return hosts && me.id !== q.to.id ? ['decline', 'owner'] : ['decline'];
+  if (q.status === 'open') return hosts && me.id !== q.to.id && (q.host.status === 'live' || q.host.status === 'paused') ? ['decline', 'owner'] : ['decline'];
   return q.status === 'approved' && q.canUndo && hosts && me.id !== q.from.id ? ['undo'] : [];
 }
 
@@ -108,17 +108,16 @@ export const DECISION: Record<Decision, { button: string; title: string; placeho
 };
 /** Who reads the reason: a declined verify ask's goes to all the host's Admins, a change of owner's to whoever asked. */
 export const reasonHint = (q: StaffRequest, d: Decision) =>
-  d === 'undo' ? 'Reason · both of them read this' : d === 'decline' && q.kind === 'verify' ? 'Reason · the host’s Admins see this' : d === 'decline' && q.kind === 'owner' ? `Reason · ${named(q.to)} sees this` : DECISION[d].placeholder;
+  d === 'undo' && q.kind === 'owner' ? `Reason · ${named(q.from)} and ${named(q.owner)} read this` : d === 'decline' && q.kind === 'verify' ? 'Reason · the host’s Admins see this' : d === 'decline' && q.kind === 'owner' ? `Reason · ${named(q.to)} sees this` : DECISION[d].placeholder;
 /** The bar's button: an ask to be owner can't be approved before its day, and the button says which. */
 export function barButton(q: StaffRequest, d: Decision, now = Date.now()): { label: string; off: boolean } {
   const from = d === 'owner' && q.kind === 'owner' ? opensFrom(q, now) : null;
   return { label: from ? `Approve from ${from}` : DECISION[d].button, off: !!from };
 }
-/** An undo's sheet: its button says who gets the host back, and its line that later changes go too, once it has gone on to
- * someone else. */
+/** An undo's sheet: its button says who gets the host back, and its line that later changes go too, if there are any. */
 export const undoSheet = (q: StaffRequest, d: Decision) =>
   d === 'undo' && q.kind === 'owner'
-    ? { confirm: `Give it back to ${named(q.from)}`, line: q.owner.id === q.to.id ? undefined : `${named(q.owner)} has it now. Every change of owner since this one is undone too.` }
+    ? { confirm: `Give it back to ${named(q.from)}`, line: q.undoesLater ? `${q.owner.id === q.to.id ? '' : `${named(q.owner)} has it now. `}Every change of owner since this one is undone too.` : undefined }
     : null;
 
 /** The write for an answer, its body exactly as Galaxy sends it. */
@@ -254,7 +253,7 @@ export function ownerFile(q: StaffOwnerRequest, can: { people: boolean; hosts: b
   ];
 
   // Who stopped one is only an id: named when they're someone this page names already.
-  const by = q.status === 'withdrawn' && q.decidedBy ? [from, owner, to, ...(e?.otherAdmins ?? [])].find((p) => p.id === q.decidedBy) : null;
+  const by = q.status === 'withdrawn' && q.decidedBy ? [from, owner, to, ...(e?.otherAdmins ?? []), ...(e?.adminsGone ?? [])].find((p) => p.id === q.decidedBy) : null;
   const word = q.status === 'declined' ? 'Declined' : q.status === 'withdrawn' ? 'Stopped' : q.why ? 'Approved' : 'Accepted';
   const bank = q.status === 'approved' && !q.undoneAt && q.decidedAt ? new Date(Date.parse(q.decidedAt) + BANK_DAYS * 86_400_000) : null;
   const answer: L[] = open

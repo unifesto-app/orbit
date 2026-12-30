@@ -1,7 +1,7 @@
-import type { OwnerEvidence, StaffPage, StaffRequest } from "@orbit/contract";
+import type { OwnerEvidence, StaffOwnerRequest, StaffPage, StaffRequest } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bankOpens, opensFrom, ownerActs, ownerWhy, requestsIn, toldOwner, verifyActs } from "./requests.ts";
+import { bankOpens, opensFrom, ownerActs, ownerWhy, requestsIn, toldOwner, undoWords, verifyActs } from "./requests.ts";
 
 test("an older API's answer, people asking to host, is no verify or owner asks", () => {
   const page = (...kinds: (StaffRequest["kind"])[]) => ({ requests: kinds.map((kind) => ({ kind }) as StaffRequest), total: kinds.length, page: 1, pageSize: 50 });
@@ -26,12 +26,13 @@ test("Verify for holders of Hosts, Decline for Requests; none on your own ask or
 test("a change of owner: Approve and Undo need Hosts and never give the viewer the host; nothing without the evidence", () => {
   const as = (pages: StaffPage[], owner = false, id = "me") => ({ id, staff: { owner, pages, features: [], confirmed: true } });
   const who = (id: string) => ({ id, name: null, phone: null, email: null });
-  const ask = { status: "open" as "open" | "approved" | "declined" | "withdrawn", canUndo: false, to: who("isha"), from: who("kabir"), evidence: {} as OwnerEvidence };
+  const ask = { status: "open" as "open" | "approved" | "declined" | "withdrawn", canUndo: false, to: who("isha"), from: who("kabir"), evidence: {} as OwnerEvidence, host: { status: "live" } as StaffOwnerRequest["host"] };
   const both = as(["requests", "hosts"]);
   assert.deepEqual(ownerActs(both, ask), ["approve", "decline"]);
   assert.deepEqual(ownerActs(as(["requests"]), ask), ["decline"]);
   assert.deepEqual(ownerActs(as([], true, "isha"), ask), ["decline"]);
   assert.deepEqual(ownerActs(both, { ...ask, evidence: undefined }), []);
+  assert.deepEqual(ownerActs(both, { ...ask, host: { ...ask.host, status: "suspended" } }), ["decline"]);
   assert.deepEqual(ownerActs(null, ask), []);
   const landed = { ...ask, status: "approved" as const, canUndo: true };
   assert.deepEqual(ownerActs(both, landed), ["undo"]);
@@ -63,4 +64,13 @@ test("how our message to the owner went, and a hand over's why", () => {
   assert.deepEqual(toldOwner([{ channel: "email", status: "dropped" }]), { words: "Email failed", went: false });
   assert.deepEqual(toldOwner([]), { words: "No record", went: false });
   assert.deepEqual([ownerWhy({ why: "unreachable" }), ownerWhy({ why: null })], ["Can’t reach them", "Handed over"]);
+});
+
+test("an undo says who gets the host back, who reads why, and that later changes go too", () => {
+  const who = (id: string) => ({ id, name: id, phone: null, email: null });
+  const q = { from: who("Kabir"), to: who("Isha"), owner: who("Isha"), undoesLater: false };
+  const say = (x: Partial<typeof q> = {}) => undoWords({ ...q, ...x }, (u) => u.name!);
+  assert.deepEqual(say(), { confirm: "Give it back to Kabir", who: "Kabir and Isha read this", line: null });
+  assert.equal(say({ owner: who("Dev"), undoesLater: true }).line, "Dev has it now. Every change of owner since this one is undone too.");
+  assert.equal(say({ undoesLater: true }).line, "Every change of owner since this one is undone too."); // it came back to them
 });
