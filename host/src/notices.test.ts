@@ -82,6 +82,21 @@ test('Changes asked opens Welcome, never a blank request form', () => {
   }
 });
 
+test('showUpdate opens Events on the push’s host; actLeft the event for its lead too', () => {
+  const mine = ['h1', 'h2'];
+  assert.deepEqual(tapTarget('launch', { to: 'shows', host: 'h2' }, mine), { href: '/events', host: 'h2', dismiss: true });
+  assert.deepEqual(tapTarget('launch', { to: 'shows', host: 'gone' }, mine), { href: '/inbox', host: null, dismiss: false });
+  assert.deepEqual(tapTarget('station', { to: 'shows', host: 'h1' }, mine), { href: '/inbox', host: null, dismiss: false });
+  const left = { to: 'event', host: 'h9', event: 'e1' };
+  // Pushed, never in place of what's open: an Admin elsewhere keeps their tabs, a lead of two events the other one.
+  assert.deepEqual(tapTarget('launch', left, mine, ['e1']), { href: '/event/e1', host: null, dismiss: false });
+  assert.deepEqual(tapTarget('launch', left, [], ['e2', 'e1']), { href: '/event/e1', host: null, dismiss: false });
+  assert.deepEqual(tapTarget('launch', left, mine, ['e2']), { href: '/inbox', host: null, dismiss: false });
+  assert.deepEqual(tapTarget('launch', { ...left, host: 'h1' }, mine, ['e1']), { href: '/event/e1', host: 'h1', dismiss: false }); // its Admin, as before
+  assert.equal(tapTarget('launch', { ...left, to: 'refund' }, mine, ['e1']).href, '/inbox'); // the host's, not a lead's
+  assert.equal(tapTarget('station', left, mine, ['e1']).href, '/inbox');
+});
+
 test('the inbox calls name the app', () => {
   assert.equal(inboxPath('station'), '/me/inbox?app=station');
   assert.equal(inboxPath('launch'), '/me/inbox?app=launch');

@@ -2,7 +2,7 @@ import { ACCOUNTS_MAX, type StaffPayoutAccount } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Alert, Badge, ListTable, ui } from "../../../ui";
+import { Alert, Badge, ListTable, LoadingList, ui } from "../../../ui";
 import { Act } from "../../act";
 import { checkAccount } from "../actions";
 import { capped, MoneyHeader, when } from "../tabs";
@@ -18,7 +18,14 @@ const NAMES = { checking: "To check", verified: "Verified", rejected: "Rejected"
 export default function PayoutAccountsPage() {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<MoneyHeader current="accounts" />}>
+      <Suspense
+        fallback={
+          <>
+            <MoneyHeader current="accounts" />
+            <LoadingList cols={7} />
+          </>
+        }
+      >
         <Body />
       </Suspense>
     </div>

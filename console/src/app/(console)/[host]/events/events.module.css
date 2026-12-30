@@ -60,9 +60,16 @@
   padding: 4px;
   border: 1px solid var(--orbit-border);
   border-radius: 999px;
+  /* Four tabs are wider than a phone: they scroll in the pill. */
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
 
 .tabs button {
+  flex-shrink: 0;
+  white-space: nowrap;
   height: 36px;
   padding: 0 16px;
   border: 0;
@@ -213,6 +220,43 @@
 
 .warn {
   color: var(--orbit-warn);
+}
+
+/* ── Shows you're on (EVENT25; ConsoleShows) ── */
+.shows {
+  min-width: 750px;
+  grid-template-columns: minmax(240px, 1fr) 190px 170px 150px;
+}
+
+/* Leave's line, under its row across the grid. */
+.leave {
+  grid-column: 1 / -1;
+  padding: 4px 0 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.keep {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  color: var(--orbit-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.keep:disabled {
+  opacity: 0.64;
+  cursor: default;
+}
+
+.flush {
+  padding-left: 0;
 }
 
 .empty {

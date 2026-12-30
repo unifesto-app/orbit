@@ -114,16 +114,16 @@ export function eventsView(events: HostEvents, money: HostMoney, now: number, he
 }
 
 // What a tab shows: searched by title (the counts stay), else Past's first PAGE with `older` behind Show older. `line`:
-// the grey line when nothing shows.
-const EMPTY: Record<Tab, string> = { upcoming: "Nothing coming up yet", drafts: "No drafts", past: "Nothing past yet" };
-export function shown(rows: readonly Row[], tab: Tab, q: string, open: boolean) {
+// the grey line when nothing shows. The shows it's on (shows.ts) are cut after those coming up (`first`).
+const EMPTY: Record<Tab | "shows", string> = { shows: "Nothing coming up yet", upcoming: "Nothing coming up yet", drafts: "No drafts", past: "Nothing past yet" };
+export function shown<R extends { title: string }>(rows: readonly R[], tab: Tab | "shows", q: string, open: boolean, first = PAGE) {
   const k = q.trim().toLowerCase();
   const found = k ? rows.filter((r) => r.title.toLowerCase().includes(k)) : rows;
-  const cut = !k && tab === "past" && !open ? PAGE : Infinity;
+  const cut = !k && (tab === "past" || tab === "shows") && !open ? first : Infinity;
   return {
     rows: found.slice(0, cut),
     older: Math.max(0, found.length - cut),
-    line: found.length ? null : k ? `No events match “${q.trim()}”.` : EMPTY[tab],
+    line: found.length && cut ? null : k ? `No events match “${q.trim()}”.` : EMPTY[tab],
   };
 }
 

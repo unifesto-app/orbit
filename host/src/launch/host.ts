@@ -23,6 +23,12 @@ export function pickHost(id: string) {
   for (const on of listeners) on();
 }
 
+/** Called on every pickHost, the same host again too: a push's tap re-reads the tab it finds already open. */
+export function onPick(run: () => void) {
+  listeners.add(run);
+  return () => void listeners.delete(run);
+}
+
 /** The host the tabs show; null with no Admin seat (welcome), or with several and none picked (/pick). */
 export function useHost() {
   const session = useSession();

@@ -53,6 +53,7 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
+  corner-shape: round;
   background: var(--orbit-fill);
   color: var(--orbit-text);
   font-family: var(--font-family-heading);

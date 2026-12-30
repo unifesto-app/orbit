@@ -730,7 +730,7 @@ a.tab:hover {
   cursor: default;
 }
 
-/* A bar where a line of text will be (LoadingPage, LoadingTable). Shorter than the letters' own height, on the baseline,
+/* A bar where a line of text will be (LoadingPage, LoadingList). Shorter than the letters' own height, on the baseline,
    so the line keeps the height the words will have. */
 .bar {
   display: inline-block;

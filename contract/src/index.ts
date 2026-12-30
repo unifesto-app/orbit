@@ -50,3 +50,4 @@ export * from "./ist.ts";
 export * from "./details.ts";
 export * from "./words.ts";
 export * from "./picks.ts";
+export * from "./scrub.ts";

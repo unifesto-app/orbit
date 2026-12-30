@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Badge, Container, ListTable, PageHeader, ui } from "../../ui";
-import { Card, Note, type Num, Numbers, Rows } from "../board";
+import { Alert, Badge, Container, ListTable, Loading, PageHeader, ui } from "../../ui";
+import { Card, LoadingNumbers, Note, type Num, Numbers, Rows } from "../board";
 import { DayArea } from "../dashboard";
 import d from "../dashboard.module.css";
 
@@ -19,7 +19,14 @@ export default function Website() {
   return (
     <div className={ui.page}>
       <PageHeader title="Website" />
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <div className={`${d.wrap} ${d.insights}`}>
+            <Loading />
+            <LoadingNumbers n={4} size={56} />
+          </div>
+        }
+      >
         <Body />
       </Suspense>
     </div>

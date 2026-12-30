@@ -43,6 +43,8 @@ const LAUNCH_WORD: Record<string, string> = {
   eventSummary: 'After the event',
   bankChecked: 'Bank account',
   bankChanged: 'Bank account',
+  showUpdate: 'Show',
+  actLeft: 'Left',
 };
 export const kindWord = (k: string, app?: Variant) => {
   if (app === 'launch' && LAUNCH_WORD[k]) return LAUNCH_WORD[k];
