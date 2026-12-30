@@ -638,9 +638,14 @@ test("taking a QR waits its turn: it's the last lock, so money landing on anothe
 
 // ---------- Locks: a row held by another transaction, and two requests seen waiting behind it before it lets go ----------
 
+let holder = 0; // the backend holding the row
+// n requests waiting behind the held row, or behind one that is. Not any lock in the database: a passing wait on another
+// row would count, and the second request could then get to this one first.
 const blocked = async (n: number) => {
   for (const until = Date.now() + 5000; Date.now() < until; await new Promise((r) => setTimeout(r, 20))) {
-    const [r] = (await t.db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)) as unknown as { n: number }[];
+    const [r] = (await t.db.execute(sql`with recursive w as materialized (select pid, pg_blocking_pids(pid) as by from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'),
+      behind as (select pid from w where ${holder}::int = any(by) union select w.pid from w join behind b on b.pid = any(w.by))
+      select count(*)::int as n from behind`)) as unknown as { n: number }[];
     if (r!.n >= n) return;
   }
   assert.fail(`never saw ${n} waiting`);
@@ -651,7 +656,8 @@ const holding = async <T extends unknown[]>(table: Held, id: string, run: () => 
   let free!: () => void, got!: () => void;
   const gate = new Promise<void>((r) => (free = r)), held = new Promise<void>((r) => (got = r));
   const side = t.db.transaction(async (tx) => {
-    await tx.execute(sql`select 1 from ${table} where ${table.id} = ${id} for update`);
+    const [r] = (await tx.execute(sql`select pg_backend_pid() as pid from ${table} where ${table.id} = ${id} for update`)) as unknown as { pid: number }[];
+    holder = r!.pid;
     got();
     await gate;
   });

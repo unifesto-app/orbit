@@ -11,8 +11,8 @@
 import type { DoorGuest, ScanRefusal, ScanResult } from '@orbit/contract';
 
 export type Shown =
-  | { kind: 'in'; guest: DoorGuest; before: number } // `before`: the count Undo goes back to
-  | { kind: 'ask'; guest: DoorGuest; again?: boolean } // `again`: after another door changed it
+  | { kind: 'in'; guest: DoorGuest; before: number; paid?: string } // `before`: the count Undo goes back to; `paid`: a walk-in's (doorSale.ts)
+  | { kind: 'ask'; guest: DoorGuest; again?: boolean; paid?: string } // `again`: after another door changed it; `paid`: kept for the retry
   | { kind: 'already'; guest: DoorGuest; by: string | null }
   | { kind: 'no'; word: string; message: string; amber: boolean; find: boolean; retry?: boolean }; // `retry`: not a refusal, scan it again
 
@@ -65,7 +65,7 @@ export const tickets = (n: number) => (n === 1 ? '1 ticket' : `${n} tickets`);
  * `at` turns an ISO time into "8:12 PM".
  */
 export function cardText(s: Shown, at: (iso: string) => string): { word: string; line: string } {
-  if (s.kind === 'in') return { word: inLine(s.guest), line: s.guest.quantity > 1 ? nameOf(s.guest) : `${nameOf(s.guest)} · 1 ticket` };
+  if (s.kind === 'in') return { word: inLine(s.guest), line: s.paid || s.guest.quantity === 1 ? `${nameOf(s.guest)} · ${s.paid ?? '1 ticket'}` : nameOf(s.guest) };
   if (s.kind === 'ask') {
     const g = s.guest;
     return { word: 'How many are here?', line: `${nameOf(g)} · ${tickets(g.quantity)}, ${g.admitted ? `${g.admitted} in` : 'none in yet'}${s.again ? ' · changed at another door' : ''}` };
