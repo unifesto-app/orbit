@@ -112,11 +112,11 @@ async function List() {
               ),
             },
             {
-              value: String(open.length),
+              value: `${open.length}${capped ? "+" : ""}`,
               label: "Invites open",
               line: (
                 <>
-                  <span className="num">{signing}</span> signing papers{capped && ", of the latest 100"}
+                  <span className="num">{signing}{capped && "+"}</span> signing papers
                 </>
               ),
             },

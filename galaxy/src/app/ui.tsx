@@ -73,8 +73,9 @@ export function Container({ title, count, side, action, children }: { title: str
         {title}
         {count !== undefined && <span className={ui.counter}> {count}</span>}
       </h2>
+      {!side && action}
       <div className={ui.containerBody}>{children}</div>
-      {action}
+      {side && action}
     </section>
   );
 }

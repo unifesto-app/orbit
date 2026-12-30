@@ -156,7 +156,7 @@
 }
 
 /* An open section's button (Staff's New role): at the right of the title, its form under them, over the content. A browser
-   without ::details-content shows the button under the content. */
+   without ::details-content shows the button under the title. */
 @supports selector(::details-content) {
   .container:not(.side):has(> details) {
     display: grid;
