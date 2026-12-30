@@ -24,7 +24,7 @@ import { changeable, holdersOf, isOwn, lock, masked, onHost, ownHost, requirePag
 //   takes an event. Staff Verify takes the host, then its verify ask, which nothing here touches.
 // - Asking to delete an account takes its person, then each host with a change of theirs open, in id order (closeLeaving).
 // - The host "no key update", not "update": signing a paper holds the paper and then names the host in its audit row (a
-//   key share), while a landing holds the host and voids the paper. The same for staff checking a bank account.
+//   key share), while a landing holds the host and voids the paper. The bank account comes after the host everywhere.
 
 type Deps = { db: Db; store: Store; notify: Notify; secret: string; now?: () => number };
 type Host = typeof hosts.$inferSelect;
@@ -190,14 +190,14 @@ async function land(tx: Tx, r: Row, x: { from: string; to: string; how: "handove
   await tx.insert(auditLog).values({ actorId: by, action: "hosts.owner", targetUser: x.to, targetHost: r.hostId, reason, data: { from: x.from, to: x.to, how: x.how, requestId: r.id, ...(x.undone && { undone: x.undone }) }, at });
 }
 
-// The old owner, the new one and every other Admin.
-async function tellChanged(db: Db, notify: Notify, r: Row, from: string, to: string, how: "handover" | "orbit" | "undo", at: Date) {
+// The old owner, the new one and every other Admin. `reason`: why staff undid it, for the two it's about.
+async function tellChanged(db: Db, notify: Notify, r: Row, from: string, to: string, how: "handover" | "orbit" | "undo", at: Date, reason: string | null = null) {
   const [h] = await db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, r.hostId!));
   const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, to));
   const admins = await db.select({ id: teamRoles.userId }).from(teamRoles).where(startedAdmin(r.hostId!));
   for (const id of new Set([from, to, ...admins.map((a) => a.id!)])) {
     const you = id === to ? "new" : id === from ? "old" : "admin";
-    await tell(notify, [id], "ownerChange", { hostId: r.hostId, hostName: h!.name, name: u!.name, you, how, until: later(at, LOCK_DAYS).toISOString() }, `owner:${r.id}:${how}`);
+    await tell(notify, [id], "ownerChange", { hostId: r.hostId, hostName: h!.name, name: u!.name, you, how, until: later(at, LOCK_DAYS).toISOString(), reason: you === "admin" ? null : reason }, `owner:${r.id}:${how}`);
   }
 }
 
@@ -259,7 +259,7 @@ export const hostForStaff = (h: Host, followers: number): StaffVerifyRequest["ho
 
 export const followersOf = (q: Db | Tx, hostId: string) => q.$count(follows, eq(follows.hostId, hostId));
 
-const evidenceOf = async (q: Db | Tx, r: Row, from: User, now: number): Promise<OwnerEvidence> => {
+const evidenceOf = async (q: Db | Tx, r: Row, from: User, now: number): Promise<Omit<OwnerEvidence, "ownerSince">> => {
   const [host, to] = [r.hostId!, r.toUserId!];
   const [used] = await q.select({ at: sessions.lastActiveAt }).from(sessions).where(eq(sessions.userId, from.id)).orderBy(desc(sessions.lastActiveAt)).limit(1);
   // Its key as the notifier writes it: the kind, the person, tellAsked's own.
@@ -306,7 +306,7 @@ export async function ownersForStaff(q: Db | Tx, rows: { r: Row; h: Host | null;
       decideFrom: r.why ? later(r.createdAt, WAIT_DAYS).toISOString() : null,
       canUndo: undoes(landed.get(h!.id), r, h!.ownerId).length > 0 && !cantOwn(from, now),
       createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), decidedAt: iso(r.decidedAt), decidedBy: r.decidedBy, undoneAt: iso(r.undoneAt),
-      ...(full ? { evidence: await evidenceOf(q, r, from, now) } : {}),
+      ...(full ? { evidence: { ...(await evidenceOf(q, r, from, now)), ownerSince: h!.ownerId === from.id ? iso(h!.ownerSince ?? h!.createdAt) : null } } : {}),
     });
   }
   return out;
@@ -553,6 +553,13 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         const when = at(); // one moment for both rows: undoneLast compares them
         const undone = still.map((x) => x.id);
         await tx.update(eventRequests).set({ undoneAt: when, updatedAt: when }).where(inArray(eventRequests.id, undone));
+        // An account saved while the host was wrongly theirs may be theirs, and staff may have verified it since: it's checked
+        // again before Orbit pays to it, and not till the owner saves one or the lock ends (checkHeld).
+        const since = new Date(Math.min(...still.map((x) => x.decidedAt!.getTime())));
+        await tx
+          .update(payoutAccounts)
+          .set({ state: "checking", reason: null, checkedBy: null, checkedAt: null })
+          .where(and(eq(payoutAccounts.hostId, h.id), eq(payoutAccounts.state, "verified"), gte(payoutAccounts.updatedAt, since)));
         await seatAgain(tx, h.id, from, actor);
         await land(tx, r, { from: loser, to: from.id, how, by: actor, reason: b.reason, at: when, undone });
         return { r: { ...r, undoneAt: when, updatedAt: when }, shut, from: loser, to: from.id };
@@ -565,7 +572,7 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       if (typeof done === "string") return refused[done](c);
       if (!done.r) return fail(c, 409, "tooSoon", `The owner has ${WAIT_DAYS} days to answer first.`, { until: done.opens.toISOString() });
       const { r, shut, from, to } = done;
-      await tellChanged(db, notify, r, from, to, how, at());
+      await tellChanged(db, notify, r, from, to, how, at(), how === "undo" ? b.reason : null);
       if (shut && shut.userId !== to) await tellClosed(db, notify, shut, actor, at(), "undone");
       await tell(notify, await holdersOf(db, ["requests", "hosts"], at()), "staffRiskyAction", { action: "hosts.owner", how, hostId: r.hostId, requestId: r.id, reason: b.reason, by: actor });
       const [h] = await db.select().from(hosts).where(eq(hosts.id, r.hostId!));

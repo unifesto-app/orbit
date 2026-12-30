@@ -109,6 +109,7 @@ export type StaffOwnerRequest = {
 };
 // What Orbit already holds, for deciding an ask.
 export type OwnerEvidence = {
+  ownerSince: string | null; // when `from` became the owner; null once the host isn't theirs
   ownerLastActiveAt: string | null; // `from`'s last use of Orbit, on any device
   ownerSuspended: boolean;
   ownerTold: { channel: "email" | "push"; status: string }[]; // how our message to them went (DeliveryRow's status); empty after 180 days

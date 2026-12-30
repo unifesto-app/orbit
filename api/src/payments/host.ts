@@ -196,7 +196,7 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     const userId = c.var.user.id;
     const a = await db.transaction(async (tx) => {
       // The host, then its account, with the person's seat and the hold read again: a removal, or an ask to be the owner, that
-      // landed first stands. No key update: staff checking the account hold it, then name the host in their audit row.
+      // landed first stands. Staff checking the account take the host, shared, then the account too.
       const [cur] = await tx.select().from(hosts).where(eq(hosts.id, host.id)).for("no key update");
       if ((await teamOf(tx, host.id, userId))?.mine.role !== "admin") return nothing(c);
       if (!changeable(cur!)) return fail(c, 409, "hostClosed", "This host can't be edited right now.");

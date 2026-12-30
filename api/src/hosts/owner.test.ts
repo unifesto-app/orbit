@@ -335,7 +335,7 @@ test("ask Orbit: everyone hears, staff approve after 7 days; HQ reads what Orbit
   assert.deepEqual([row.user.id, row.to.id, row.from.id], [b.me.id, b.me.id, a.me.id]);
   assert.ok([row.user, row.to, row.from].every((u) => u.phone.includes("••")));
   assert.deepEqual(evidence, {
-    ownerLastActiveAt: lastUse.toISOString(), ownerSuspended: false, ownerTold: evidence.ownerTold, adminSince: evidence.adminSince, addedBy: { id: a.me.id, name: "Asha Owner" },
+    ownerSince: evidence.ownerSince, ownerLastActiveAt: lastUse.toISOString(), ownerSuspended: false, ownerTold: evidence.ownerTold, adminSince: evidence.adminSince, addedBy: { id: a.me.id, name: "Asha Owner" },
     bankChangedAt: evidence.bankChangedAt, payouts: { count: 2, amountPaise: 3000 }, otherAdmins: [{ id: c.me.id, name: "Chand Admin" }, { id: on.me.id, name: "Meera Rao" }], adminsGone: [], earlierAsks: 1,
   });
   assert.deepEqual(evidence.ownerTold.map((d: any) => `${d.channel} ${d.status}`).sort(), ["email delivered", "push delivered"]);
@@ -964,6 +964,21 @@ const passed = async (o: P, thief: P, friend: P, more: P[] = []) => {
   t.tick(1000);
   return { id, first, second: await handed(thief, id, friend) };
 };
+test("undo: an account saved by the wrong owner and verified since is checked again; an older one stays verified", async () => {
+  const st = await staff();
+  for (const saved of [1, 20]) {
+    const o = await join(), thief = await join();
+    const id = await hosted(o, [thief]);
+    const r = await handed(o, id, thief);
+    await t.db.update(eventRequests).set({ decidedAt: ago(10) }).where(eq(eventRequests.id, r));
+    await t.db.update(hosts).set({ ownerSince: ago(10) }).where(eq(hosts.id, id));
+    await t.db.insert(payoutAccounts).values({ hostId: id, kind: "upi", holder: "T", upi: "thief@upi", bankName: "UPI", last4: "hief", state: "verified", checkedBy: st.me.id, checkedAt: ago(1), createdAt: ago(saved), updatedAt: ago(saved) });
+    assert.equal((await undo(st, r)).status, 200);
+    const [a] = await t.db.select().from(payoutAccounts).where(eq(payoutAccounts.hostId, id));
+    assert.deepEqual([a!.state, a!.checkedBy, a!.updatedAt.getTime()], saved === 1 ? ["checking", null, ago(1).getTime()] : ["verified", st.me.id, ago(20).getTime()]);
+  }
+});
+
 test("undoing an earlier change undoes every one since, whoever is in between: suspended, or deleted", async () => {
   const st = await staff();
   for (const gone of ["suspended", "deleted"] as const) {
@@ -988,6 +1003,7 @@ test("undoing an earlier change undoes every one since, whoever is in between: s
     assert.ok((await t.db.select().from(signatures).where(eq(signatures.id, paper!.id)))[0]!.voidedAt);
     const heard = (u: P) => told(u, "ownerChange").filter((x) => x.data?.how === "undo").map((x) => x.data?.you);
     assert.deepEqual([o, friend, c].map(heard), [["new"], ["old"], ["admin"]]);
+    assert.deepEqual([o, friend, c].map((u) => told(u, "ownerChange").at(-1)!.data!.reason), [R.reason, R.reason, null]);
     assert.deepEqual([(await own(o, id)).lockedUntil, !!(await own(o, id)).handOverFrom, !!(await own(c, id)).lockedUntil], [null, true, true]);
     const [s] = await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, id), eq(teamRoles.userId, friend.me.id)));
     assert.equal((await as(o)("DELETE", `/hosts/${id}/team/${s!.id}`)).status, 204); // nothing holds their seat
