@@ -2,7 +2,7 @@ import { HOST_STATUS_WORDS, type StaffVenue, type StaffVenues } from "@orbit/con
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Badge, ListTable, PageHeader, phone, ui } from "../../ui";
+import { Alert, Badge, ListTable, LoadingList, PageHeader, phone, ui } from "../../ui";
 import { PageLink } from "../page-link";
 import { time } from "../requests/status";
 
@@ -24,7 +24,14 @@ function VenueBadge({ host, venue, stations }: StaffVenue) {
 export default function Venues() {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<PageHeader title="Venues" />}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Venues" />
+            <LoadingList cols={6} />
+          </>
+        }
+      >
         <Body />
       </Suspense>
     </div>

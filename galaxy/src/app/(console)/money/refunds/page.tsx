@@ -2,7 +2,7 @@ import { hasPage, REFUNDS_MAX, type RefundAsk, type RefundAsks, type RefundQueue
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Container, ListTable, Pages, ui } from "../../../ui";
+import { Alert, Container, ListTable, LoadingSections, Pages, ui } from "../../../ui";
 import { Act } from "../../act";
 import { answerAsk } from "../actions";
 import styles from "../money.module.css";
@@ -19,7 +19,7 @@ export default function Refunds({ searchParams }: PageProps<"/money/refunds">) {
   return (
     <div className={ui.page}>
       <MoneyHeader current="refunds" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingSections sections={[10, 8, 7]} />}>
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

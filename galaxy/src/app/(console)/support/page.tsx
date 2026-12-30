@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, ListTable, PageHeader, Pages, StatusTabs, ui } from "../../ui";
+import { Alert, ListTable, LoadingList, PageHeader, Pages, StatusTabs, ui } from "../../ui";
 import { time } from "../requests/status";
 import { appLabel, STATUS_LABELS, who } from "./status";
 
@@ -17,7 +17,7 @@ export default function Support({ searchParams }: PageProps<"/support">) {
   return (
     <div className={ui.page}>
       <PageHeader title="Support" />
-      <Suspense fallback={<nav aria-label="Thread status" className={ui.tabs} />}>
+      <Suspense fallback={<LoadingList tabs cols={4} />}>
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

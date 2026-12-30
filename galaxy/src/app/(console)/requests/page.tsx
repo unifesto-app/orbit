@@ -5,7 +5,7 @@ import { cache, Suspense } from "react";
 import { read } from "../../../api";
 import { linkOf } from "../../../link";
 import { requestsIn, type RequestsPage } from "../../../requests";
-import { Alert, ListTable, PageHeader, Pages, phone, StatusTabs, ui } from "../../ui";
+import { Alert, ListTable, LoadingList, PageHeader, Pages, phone, StatusTabs, ui } from "../../ui";
 import styles from "./requests.module.css";
 import { STATUS_LABELS, time } from "./status";
 
@@ -42,7 +42,7 @@ export default function Requests({ searchParams }: PageProps<"/requests">) {
           </Suspense>
         }
       />
-      <Suspense fallback={<nav aria-label="Request status" className={ui.tabs} />}>
+      <Suspense fallback={<LoadingList tabs cols={6} />}>
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

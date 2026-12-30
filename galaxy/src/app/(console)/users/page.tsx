@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { me, read } from "../../../api";
-import { PageHeader, ui } from "../../ui";
+import { LoadingList, PageHeader, SearchRoom, ui } from "../../ui";
 import { notFound } from "next/navigation";
 import { type Listing, PeopleSearch } from "./search";
 
@@ -13,7 +13,14 @@ export const metadata: Metadata = { title: "Users" };
 export default function Users({ searchParams }: PageProps<"/users">) {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<PageHeader title="Users" />}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Users" right={<SearchRoom />} />
+            <LoadingList cols={6} />
+          </>
+        }
+      >
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

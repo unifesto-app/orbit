@@ -4,7 +4,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { cache, Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Badge, Container, ListTable, PageHeader, Pages, ui } from "../../ui";
+import { Alert, Badge, Container, ListTable, LoadingList, PageHeader, Pages, ui } from "../../ui";
 import { Icon } from "../../icons";
 import { LiveSearch } from "../../live-search";
 import { HostStatus } from "./status";
@@ -29,7 +29,7 @@ export default function Hosts({ searchParams }: PageProps<"/hosts">) {
           </Suspense>
         }
       />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingList cols={5} />}>
         <List searchParams={searchParams} />
       </Suspense>
     </div>
