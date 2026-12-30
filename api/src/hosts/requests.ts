@@ -9,7 +9,7 @@ import { adminsOf, holdersOf, lock, onHost, ownHost, requirePage, type StaffEnv,
 import { isReview } from "../auth/review.ts";
 import { isSuspended } from "../auth/sessions.ts";
 import { NoContact, noContact, startHost } from "../roles/routes.ts";
-import { followersOf, forStaff as ownerForStaff, hostForStaff, involved, ownersForStaff, ownRequest, senderOf, tellClosed } from "./owner.ts";
+import { answeredWith, followersOf, forStaff as ownerForStaff, hostForStaff, involved, ownersForStaff, ownRequest, senderOf, tellClosed } from "./owner.ts";
 import { verificationOf, verifyNeeds } from "./routes.ts";
 
 // Event Requests (contract/src/requests.ts; docs/context/event-partner-api.md 2b): a person asks to host; staff with
@@ -236,7 +236,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const id = c.req.param("id");
     const rows = isUuid(id) ? await rowsOf(and(eq(eventRequests.id, id), known)) : [];
     // What Orbit holds about a change of owner isn't for staff it's about, or on the host: they couldn't answer it.
-    const [r] = await toStaff(rows, rows[0]?.r.kind === "owner" && !(await involved(db, c.var.user, [rows[0].r], now())));
+    const [r] = await toStaff(rows, rows[0]?.r.kind === "owner" && !(await involved(db, c.var.user, await answeredWith(db, rows[0].r, rows[0].h!), now())));
     return r ? c.json(r) : nothing(c);
   });
 
