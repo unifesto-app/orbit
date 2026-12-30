@@ -1,6 +1,6 @@
 # EVENT27: change a host's owner
 
-Covers T3.2. Status: waiting for approval, 30 Dec 2026, with Take 31 (Event Partner canvas). No code yet.
+Covers T3.2. Status: approved 30 Dec 2026, with every default below and Take 31 (Event Partner canvas).
 
 ## Today
 
@@ -153,7 +153,7 @@ HQ's list shows only the rows that are for Orbit to answer.
 Merge in that order, so nobody can ask before HQ can see it. One deploy ships the API, HQ web and Console together; EVENT23 goes in
 it too if it hasn't gone out by then. Then the HQ app build, then Event Partner.
 
-## Owner decisions
+## Owner decisions (all approved at their defaults)
 
 Recommended default first.
 
