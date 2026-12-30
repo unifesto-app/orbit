@@ -2,7 +2,7 @@ import type { CheckInEventPage } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Container, Facts, ListTable, PageHeader, Pairs, Refused, ui } from "../../../ui";
+import { Container, Facts, ListTable, LoadingPage, PageHeader, Pairs, Refused, ui } from "../../../ui";
 import { Act } from "../../act";
 import { PageLink } from "../../page-link";
 import { undoCheckIn } from "../../actions";
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Check-in" };
 
 export default function CheckInEvent({ params }: PageProps<"/check-in/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/check-in" sub facts={3} sections={["pair", "table"]} />}>
       <Body params={params} />
     </Suspense>
   );

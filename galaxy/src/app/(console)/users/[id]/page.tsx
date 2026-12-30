@@ -4,7 +4,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Badge, Container, day, Facts, PageHeader, Pairs, phone, Refused, ui } from "../../../ui";
+import { Badge, Container, day, Facts, LoadingPage, PageHeader, Pairs, phone, Refused, ui } from "../../../ui";
 import { unbarFromRooms } from "../../actions";
 import { Act, Actions, Copy } from "../../act";
 import { HostStatus } from "../../hosts/status";
@@ -34,7 +34,7 @@ const time = (iso: string) =>
 
 export default function UserPage({ params }: PageProps<"/users/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/users" sub facts={3} actions sections={["pairs", "table", "table", "table"]} />}>
       <User params={params} />
     </Suspense>
   );

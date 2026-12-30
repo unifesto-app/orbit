@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Crumb } from "./crumb";
 import { Icon } from "./icons";
 import { TabStrip } from "./tab-strip";
 import ui from "./ui.module.css";
@@ -7,13 +8,14 @@ import ui from "./ui.module.css";
 export { ui };
 
 // The title row. `back`: the list a detail page came from. `sub`: the line under the title; `description` is the same line
-// in the quieter colour. `right`: a search or the page's main action. `count`: a number, or a node that
-// reads one, so the row needn't wait for it.
+// in the quieter colour. `crumb`: a detail page's name in the breadcrumb where it isn't the title; "" for none. `right`: a
+// search or the page's main action. `count`: a number, or a node that reads one, so the row needn't wait for it.
 export function PageHeader({
   title,
   count,
   description,
   back,
+  crumb = title,
   sub = description && <span className={ui.secondary}>{description}</span>,
   right,
 }: {
@@ -21,17 +23,15 @@ export function PageHeader({
   count?: ReactNode;
   description?: ReactNode;
   back?: string;
+  crumb?: string;
   sub?: ReactNode;
   right?: ReactNode;
 }) {
   return (
     <header className={ui.pageHeader}>
       <div className={ui.titled}>
-        {back && (
-          <Link className={ui.back} href={back} prefetch={false} aria-label="Back">
-            <Icon name="angle-left" />
-          </Link>
-        )}
+        {back && <Back href={back} />}
+        {back && crumb && <Crumb name={crumb} />}
         <div>
           <h1 className={ui.h1}>
             {title}
@@ -45,11 +45,17 @@ export function PageHeader({
   );
 }
 
+const Back = ({ href }: { href: string }) => (
+  <Link className={ui.back} href={href} prefetch={false} aria-label="Back">
+    <Icon name="angle-left" />
+  </Link>
+);
+
 // A page the API won't show (a 403, or it can't be reached): its message under the page's name, with Back. A 404 is Page not found (api.ts, read).
 export function Refused({ title, back, children }: { title: string; back: string; children: string }) {
   return (
     <div className={ui.page}>
-      <PageHeader title={title} back={back} />
+      <PageHeader title={title} back={back} crumb="" />
       <Alert>{children}</Alert>
     </div>
   );
@@ -198,5 +204,141 @@ export function Pages({ path, onPage, total, page, pageSize }: Turn & { total: n
       </span>
       {turn("Next", page < last ? page + 1 : null)}
     </nav>
+  );
+}
+
+// While a page is read: quiet bars inside the same elements and classes as the real thing, so nothing moves when it
+// lands. "Loading" is there for screen readers; the drawing is hidden from them, and inert so its table's scroll box can't
+// take the focus.
+const drawing = { "aria-hidden": true, inert: true } as const;
+const Bar = ({ width }: { width: string }) => <span className={ui.bar} style={{ width }} />;
+const Loading = () => (
+  <p role="status" className={ui.srOnly}>
+    Loading
+  </p>
+);
+const times = (n: number, draw: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => draw(i));
+
+// A detail page. `back`: its list, so Back works at once; true draws only its shape, where the list isn't known (Shell).
+// `sub`: a line under the title. `facts`: how many. `actions`: a row of buttons under them. `sections`: what each holds; "pair" is one row
+// of facts; "list" is a table under its title, the rest have theirs beside them (Container's `side`).
+export function LoadingPage({
+  back,
+  sub,
+  facts = 0,
+  actions,
+  sections = [],
+}: {
+  back?: string | boolean;
+  sub?: boolean;
+  facts?: number;
+  actions?: boolean;
+  sections?: ("pair" | "pairs" | "table" | "text" | "list")[];
+}) {
+  return (
+    <div className={ui.page}>
+      <Loading />
+      <div className={ui.pageHeader}>
+        <div className={ui.titled}>
+          {typeof back === "string" ? (
+            <Back href={back} />
+          ) : (
+            back && (
+              <span className={ui.back} aria-hidden>
+                <Icon name="angle-left" />
+              </span>
+            )
+          )}
+          <div {...drawing}>
+            <h1 className={ui.h1}>
+              <Bar width="7em" />
+            </h1>
+            {sub && (
+              <p className={ui.sub}>
+                <Bar width="14em" />
+              </p>
+            )}
+          </div>
+        </div>
+      </div>
+      {facts > 0 && <LoadingFacts className={ui.facts} n={facts} />}
+      {actions && (
+        <div className={ui.row} style={{ minHeight: "var(--size-vertical-button)" }} {...drawing}>
+          <Bar width="6em" />
+          <Bar width="6em" />
+        </div>
+      )}
+      {sections.map((holds, i) => (
+        <section key={i} className={holds === "list" ? ui.container : `${ui.container} ${ui.side}`} {...drawing}>
+          <h2 className={ui.containerHeader}>
+            {/* The title is a flex row: the bar needs a line of its own in it to keep the line's height. */}
+            <span>
+              <Bar width="5em" />
+            </span>
+          </h2>
+          <div className={ui.containerBody}>
+            {holds === "pairs" || holds === "pair" ? (
+              <LoadingFacts className={ui.pairs} n={holds === "pair" ? 2 : 6} />
+            ) : holds === "text" ? (
+              <p>
+                <Bar width="100%" />
+                <Bar width="100%" />
+                <Bar width="60%" />
+              </p>
+            ) : (
+              <LoadingTable />
+            )}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const LoadingFacts = ({ className, n }: { className: string; n: number }) => (
+  <dl className={className} {...drawing}>
+    {times(n, (i) => (
+      <div key={i}>
+        <dt>
+          <Bar width="4em" />
+        </dt>
+        <dd>
+          <Bar width="6em" />
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
+
+// A list's table.
+export function LoadingTable({ rows = 3, cols = 4 }: { rows?: number; cols?: number }) {
+  return (
+    <>
+      <Loading />
+      <div className={ui.scroll} {...drawing}>
+        <table className={ui.table}>
+          <thead>
+            <tr>
+              {times(cols, (i) => (
+                <th key={i}>
+                  <Bar width="4em" />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {times(rows, (r) => (
+              <tr key={r}>
+                {times(cols, (i) => (
+                  <td key={i}>
+                    <Bar width={i ? "5em" : "8em"} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
