@@ -4,6 +4,7 @@ import { type PmBoard, type PmPriority, PM_CLOSED, PM_STATUSES, type PmStatus, t
 import { useRouter } from "next/navigation";
 import { Fragment, type ReactNode, startTransition, useEffect, useEffectEvent, useOptimistic, useRef, useState } from "react";
 import { Icon } from "../../icons";
+import { sendKeeping } from "../../live-search";
 import { Alert, Badge, PageHeader, ui } from "../../ui";
 import { moveTask, saveTrack } from "./actions";
 import { TaskDialog } from "./dialog";
@@ -219,17 +220,18 @@ export function Board({ tabs, tracks, tasks, staff, teams, today, me, justMine }
 function NewTrack() {
   const [error, setError] = useState<string>();
   const box = useRef<HTMLDetailsElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const save = async (f: FormData) => {
+    const r = await saveTrack(String(f.get("key") ?? "").trim(), String(f.get("name") ?? "").trim());
+    setError(r.error);
+    if (r.error) return;
+    form.current?.reset();
+    if (box.current) box.current.open = false;
+  };
   return (
     <details ref={box} className={styles.popover}>
       <summary className={ui.btn}>New track</summary>
-      <form
-        className={styles.popoverForm}
-        action={async (f) => {
-          const r = await saveTrack(String(f.get("key") ?? "").trim(), String(f.get("name") ?? "").trim());
-          setError(r.error);
-          if (!r.error && box.current) box.current.open = false;
-        }}
-      >
+      <form ref={form} className={styles.popoverForm} action={save} onSubmit={(e) => sendKeeping(save)(e)}>
         <label className={styles.field}>
           Key <span className={ui.secondary}>(short, like P or WEB; an existing key renames it)</span>
           <input className={ui.input} name="key" required maxLength={16} pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" />

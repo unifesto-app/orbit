@@ -2,6 +2,7 @@
 
 import type { PmToken } from "@orbit/contract";
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { sendKeeping } from "../../../live-search";
 import { Alert, Badge, Container, day, ListTable, ui } from "../../../ui";
 import { createToken, revokeToken } from "../actions";
 import styles from "../pm.module.css";
@@ -18,6 +19,7 @@ export function Connect({ url, tokens }: { url: string; tokens: PmToken[] }) {
 
   // `shown` is false while the page is hidden: a token that arrives after leaving is dropped, not kept out of sight.
   const shown = useRef(true);
+  const form = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
     shown.current = true;
     return () => {
@@ -39,8 +41,9 @@ export function Connect({ url, tokens }: { url: string; tokens: PmToken[] }) {
     startTransition(async () => {
       const r = await createToken(String(f.get("name") ?? "").trim());
       setPending(false);
-      if (r.error) setError(r.error);
-      else if (shown.current && !document.hidden) {
+      if (r.error) return setError(r.error);
+      form.current?.reset(); // still here if the token is dropped
+      if (shown.current && !document.hidden) {
         setCopied(false);
         setToken(r.token ?? null);
       }
@@ -84,7 +87,7 @@ export function Connect({ url, tokens }: { url: string; tokens: PmToken[] }) {
             </div>
           </div>
         ) : (
-          <form action={make} className={ui.row}>
+          <form ref={form} action={make} onSubmit={(e) => sendKeeping(make)(e)} className={ui.row}>
             <input className={ui.input} name="name" placeholder="This computer, like laptop" aria-label="Token name" required maxLength={80} />
             <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
               Make token

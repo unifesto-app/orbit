@@ -2,6 +2,7 @@
 
 import { type PmBoard, PM_PRIORITIES, PM_STATUSES, type PmPriority, type PmStatus, type PmTask, type PmTaskRow, type PmTrack } from "@orbit/contract";
 import { useEffect, useRef, useState } from "react";
+import { sendKeeping } from "../../live-search";
 import { Alert, ui } from "../../ui";
 import { addNote, readTask, saveTask } from "./actions";
 import { PRIORITY_NAMES, STATUS_NAMES } from "./board";
@@ -38,6 +39,7 @@ export function TaskDialog({
   onClose: () => void;
 }) {
   const box = useRef<HTMLDialogElement>(null);
+  const noteForm = useRef<HTMLFormElement>(null);
   const [task, setTask] = useState<PmTask | null>(null);
   const [error, setError] = useState<string>();
   const [ready, setReady] = useState(!taskKey);
@@ -85,8 +87,11 @@ export function TaskDialog({
     if (!task) return;
     const r = await addNote(task.key, String(f.get("message") ?? "").trim());
     if (r.error) return setError(r.error);
+    setError(undefined);
+    noteForm.current?.reset(); // before the re-read: if that fails, the note isn't there to be sent twice
     const again = await readTask(task.key);
-    if (again.task) setTask(again.task);
+    // The fields still show the task as first read, so a save is still checked against that time.
+    if (again.task) setTask({ ...again.task, updatedAt: task.updatedAt });
   };
 
   return (
@@ -98,7 +103,7 @@ export function TaskDialog({
       {!ready ? (
         <p className={ui.secondary}>Loading…</p>
       ) : taskKey && !task ? null : (
-        <form action={save} className={styles.form}>
+        <form action={save} onSubmit={(e) => sendKeeping(save)(e)} className={styles.form}>
           <div className={styles.grid}>
             <label className={styles.field}>
               Key
@@ -190,7 +195,7 @@ export function TaskDialog({
       {task && (
         <section className={styles.history}>
           <h3 className={styles.historyTitle}>Activity</h3>
-          <form action={note} className={ui.row}>
+          <form ref={noteForm} action={note} onSubmit={(e) => sendKeeping(note)(e)} className={ui.row}>
             <input className={ui.input} name="message" placeholder="Add a note" aria-label="Add a note" required maxLength={2000} />
             <button className={ui.btn}>Add</button>
           </form>
