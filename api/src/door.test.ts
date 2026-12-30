@@ -2,9 +2,9 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import type { DoorPage, DoorSale, DoorTickets } from "@orbit/contract";
+import type { DoorPage, DoorSale, DoorTickets, PaymentDetail } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
-import { bookings, coupons, doorSales, events, hosts, payments, refunds, teamRoles, ticketTypes, users } from "./db/schema.ts";
+import { bookings, coupons, doorSales, events, hosts, payments, refunds, staffGrants, teamRoles, ticketTypes, users } from "./db/schema.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
 import { pollPayments } from "./payments/routes.ts";
 import { testApp } from "./testkit.ts";
@@ -173,6 +173,25 @@ test("a walk-in pays: waiting, paying, paid; then the Door's own admit and undo"
   assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain" })).status, 200);
   const off = await read(crew, e, s);
   assert.deepEqual([off.state, off.payer, off.reason], ["refunded", "Neha", undefined]);
+});
+
+test("HQ reads who made the QR a payment was made on, and nothing on one made elsewhere", async () => {
+  const a = await join("Meera Iyer"), w = await join(), x = await join(), hq = await join("Staff Person");
+  await t.db.insert(staffGrants).values({ userId: hq.me.id, roleId: t.roles.money, addedBy: hq.me.id, addedAt: at(-2 * DAY), startsAt: at(-DAY) });
+  const e = await publish(a);
+  const s = await qr(a, e);
+  const door = (await pay(w, e, s)).body, plain = (await pay(x, e)).body;
+  const seen = async (orderId: string) => {
+    const r = await as(hq)("GET", `/galaxy/money/payments/${(await paymentOf(orderId)).id}`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const text = JSON.stringify(r.body);
+    assert.ok(!text.includes("doorSaleId") && !text.includes(s.id) && !text.includes(s.link));
+    return (r.body as PaymentDetail).payment;
+  };
+  assert.equal((await seen(door.orderId)).doorBy, "Meera Iyer");
+  assert.equal("doorBy" in (await seen(plain.orderId)), false);
+  await t.db.update(users).set({ name: null }).where(eq(users.id, a.me.id)); // as account deletion leaves it
+  assert.equal((await seen(door.orderId)).doorBy, null);
 });
 
 test("two people on one QR at once: one gets the order, the other reads used and has none", async () => {

@@ -177,6 +177,7 @@ export type PaymentRow = {
   amountPaise: number; merchant: string; razorpayOrderId: string; razorpayPaymentId: string | null;
   razorpayFeePaise: number | null; razorpayTaxPaise: number | null; bookingId: string | null; createdAt: string; updatedAt: string;
   couponCode?: string; couponOffPaise?: number; // EVENT19: what it took off each ticket; unitPricePaise is the price after it. Only with a coupon
+  doorBy?: string | null; // EVENT15: sold on a Door's QR, and who made it; null once their account is deleted. Only on those (and not from APIs before D4)
 };
 export type RefundRow = {
   id: string; paymentId: string; razorpayPaymentId: string | null; amountPaise: number; reason: string;
