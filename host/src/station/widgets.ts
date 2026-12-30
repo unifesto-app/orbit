@@ -1,5 +1,6 @@
 // What Play Partner's Today and You hand its widget (src/widgets.ts): the venue's day as Today has it, and the venue chosen.
-import { seen } from '../widgets';
+import { kept, PICKED_HOST, signedInAs } from '../session';
+import { seen, widgetsFor } from '../widgets';
 import { type Kept, venueSeen } from './widgetPlan';
 
 const FRESH = 5 * 60_000;
@@ -12,4 +13,8 @@ export const sawVenue = (hostId: string, d: Parameters<typeof venueSeen>[0], at:
     if (was && now.at - was.at < FRESH && JSON.stringify({ ...was, at: 0 }) === JSON.stringify({ ...now, at: 0 })) return k;
     return { ...k, hosts: { ...k.hosts, [hostId]: now } };
   });
-export const pickVenue = (hostId: string) => seen((k: Kept) => ({ ...k, picked: hostId }));
+/** The venue chosen, kept so the app starts on it next time, and the widget and menu follow. */
+export const pickVenue = (hostId: string) => {
+  kept.set(PICKED_HOST, hostId);
+  widgetsFor(signedInAs(), hostId);
+};

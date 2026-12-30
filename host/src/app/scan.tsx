@@ -60,7 +60,13 @@ const at = (iso: string) => timeLabel(Date.parse(iso));
 
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-export default function Scanner() {
+/** Keyed by event: a link to another door (src/links.ts) starts afresh, never on the last one's counts and card. */
+export default function Scan() {
+  const { eventId } = useLocalSearchParams<{ eventId: string }>();
+  return <Scanner key={eventId} />;
+}
+
+function Scanner() {
   const p = useLocalSearchParams<{ hostId: string; eventId: string; title?: string; find?: string }>();
   const base = `/hosts/${p.hostId}`;
   const me = useSession()?.me;
@@ -72,7 +78,7 @@ export default function Scanner() {
   const [shown, setShown] = useState<(Shown & { text?: string; seq: number }) | null>(null);
   const [n, setN] = useState(1);
   const [undo, setUndo] = useState<number | null>(null);
-  const [finding, setFinding] = useState(p.find === '1');
+  const [finding, setFinding] = useState(!!p.find);
   const [sound, setSound] = useState(true);
   const [error, setError] = useState<string | null>(null); // an admit or undo to try again
   const [offline, setOffline] = useState(false); // the last request got no answer
@@ -210,6 +216,19 @@ export default function Scanner() {
     open();
   };
   const find = from(() => setFinding(true));
+  // Find asked for by a link while the scanner is up, each ask its own value (src/linkHost.tsx): opened once the card
+  // settles. A walk-in's sheet makes way; one at their QR doesn't, and the ask is dropped.
+  const askedFind = useRef(p.find);
+  useEffect(() => {
+    if (p.find === askedFind.current) return;
+    const paying = walk.at?.on === 'sale';
+    if (p.find && !paying && (busy.current || !settled)) return; // looked at again on the next render
+    askedFind.current = p.find;
+    if (!p.find || paying) return;
+    walk.close();
+    next();
+    setFinding(true);
+  });
 
   const listening = !finding && !walk.at && shown?.kind !== 'ask' && undo === null;
   // A lead's or Crew's door that answered with a refusal (not just no signal): nothing to scan against.

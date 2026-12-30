@@ -5,6 +5,7 @@ import type { Me, VenueDay } from '@orbit/contract';
 
 import type { Card } from '../widgetCard.ts';
 import { fromApi } from './live.ts';
+import { heldSeat, seats } from './seats.ts';
 import { type Kept, opensNext, prune, stationMenu, stationMoments, stationPlan, venueSeen, type Who } from './widgetPlan.ts';
 
 const MIN = 60_000;
@@ -35,7 +36,7 @@ const evening = [
   claim('box', '17:00', '19:00', inside),
   claim('box', '20:00', '23:00', { kind: 'block', who: null, why: 'Private party' }),
 ];
-const who: Who = { me: { teams: [{ hostId: 'v', name: 'Kickoff Arena', kind: 'venue', owner: false, admin: false, desk: true, events: {}, eventRoles: {}, status: 'live' }] as unknown as Me['teams'] } };
+const who: Who = { me: { teams: [{ hostId: 'v', name: 'Kickoff Arena', kind: 'venue', owner: false, admin: false, desk: true, events: {}, eventRoles: {}, status: 'live' }] as unknown as Me['teams'] }, picked: null };
 const keep = (d: VenueDay | null, at = now, o: Parameters<typeof venueSeen>[2] = {}): Kept => ({ hosts: { v: venueSeen(d && fromApi(d, { hostId: 'v', name: 'Kickoff Arena' }, at), at, o) } });
 const cards = (k: Kept, t = now, android = false) => stationPlan(k, who, t, android).Today.hosts.v!;
 const words = (c: Card) => ('title' in c ? [c.title, c.line, c.act?.label] : c.is === 'big' ? [c.big, c.line, c.name, c.when] : [c.is]);
@@ -80,7 +81,7 @@ test('late, paying, full, quiet, before opening, closed, no signal, not set up, 
   const held = keep(api([claim('five', '21:00', '22:00', { status: 'held', holdEndsAt: iso('18:55') })]));
   assert.deepEqual(words(cards(held).small), ['7 min', 'left to pay', '5-a-side', '9 PM']);
   assert.deepEqual(words(cards(held, now, true).small), ['Someone’s paying', '5-a-side, held till 6:55 PM', undefined]);
-  assert.deepEqual(words(cards(held, ist('18:56')).small)[0], '2 of 2');
+  assert.equal(words(cards(held, ist('18:56')).small)[0], 'Nothing booked yet'); // the hold ran out
   const full = keep(api([claim('five', '18:00', '21:00', { count: 2, ...inside }), claim('box', '18:00', '23:00', inside)]));
   assert.deepEqual(words(cards(full).small), ['Full', 'right now', '5-a-side frees up', '9 PM']);
   assert.deepEqual(words(cards(keep(api([]))).small), ['Nothing booked yet', 'Open till 11 PM', 'Open']);
@@ -102,11 +103,37 @@ test('late, paying, full, quiet, before opening, closed, no signal, not set up, 
 
 test('signed out, and which venue', () => {
   assert.deepEqual(words(stationPlan({ hosts: {} }, null, now, false).Today.none.small), ['Your day here', 'Bookings and what’s free', 'Sign in']);
-  const two: Who = { me: { teams: [...who.me.teams, { ...who.me.teams[0]!, hostId: 'w' }] } };
+  const two: Who = { me: { teams: [...who.me.teams, { ...who.me.teams[0]!, hostId: 'w', name: 'Smash Court' }] }, picked: null };
   const asked = stationPlan({ hosts: {} }, two, now, false).Today;
   assert.deepEqual([asked.picked, ...words(asked.none.small)], ['', 'Which venue?', 'You’re on two teams', 'Choose']);
-  assert.equal(stationPlan({ hosts: {}, picked: 'w' }, two, now, false).Today.picked, 'w');
-  assert.deepEqual(prune({ ...keep(null), picked: 'w' }, who), keep(null));
+  assert.deepEqual(prune({ hosts: { ...keep(null).hosts, w: { at: now } } }, who), keep(null));
+});
+
+test('the app, the widget and the menu are on the venue last chosen, while it’s still theirs', () => {
+  const teams = [...who.me.teams, { ...who.me.teams[0]!, hostId: 'w', name: 'Smash Court' }];
+  const k: Kept = { hosts: { v: keep(api(evening)).hosts.v!, w: keep(api(evening)).hosts.v! } };
+  const on = (w: Who) => [heldSeat(seats(w.me), w.picked), stationPlan(k, w, now, false).Today.picked, new Set(stationMenu(k, w, now).map((i) => i.link.split('host=')[1]))];
+  assert.deepEqual(on({ me: { teams }, picked: 'w' }), ['w', 'w', new Set(['w'])]);
+  assert.deepEqual(on({ me: { teams }, picked: 'gone' }), ['v', '', new Set(['v'])]); // the first, and the widget asks which
+  assert.deepEqual(on({ me: who.me, picked: 'w' }), ['v', 'v', new Set(['v'])]);
+});
+
+test('a venue Edit Widget picked that the app never opened is named, not a skeleton for good', () => {
+  const two: Who = { me: { teams: [...who.me.teams, { ...who.me.teams[0]!, hostId: 'w', name: 'Smash Court' }] }, picked: 'v' };
+  const { hosts } = stationPlan({ hosts: {} }, two, now, false).Today;
+  assert.equal(hosts.v!.small.is, 'load'); // the app is on it: loading now
+  assert.deepEqual(words(hosts.w!.small), ['Smash Court', 'Open the app to load it', undefined]);
+});
+
+test('a hold nobody paid for is free once it lapses, and the widget steps then', () => {
+  const k = keep(api([claim('five', '19:00', '20:00', { count: 2, status: 'held', holdEndsAt: iso('18:55') })], { stations: [five] }));
+  assert.ok(stationMoments(k, now).includes(ist('18:55')));
+  const at = (t: string) => cards(k, ist(t)).round.big;
+  assert.deepEqual([at('18:54'), at('18:55'), at('19:30')], ['2', '2', '2']);
+  const busy = keep(api([claim('five', '18:00', '20:00', { count: 2, status: 'held', holdEndsAt: iso('18:55') })], { stations: [five] }));
+  assert.deepEqual([cards(busy).round.big, cards(busy, ist('18:55')).round.big, cards(busy, ist('19:30')).round.big], ['0', '2', '2']);
+  const chart = cards(busy, ist('19:30')).medium;
+  assert.ok(chart.is === 'day' && chart.kinds[0]!.steps.every((s) => s.every((p) => p.k === 'f')));
 });
 
 test('drawn again when a slot, a hold or the day turns, and once the number is 15 minutes old', () => {

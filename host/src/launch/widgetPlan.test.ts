@@ -132,6 +132,9 @@ test('signed out, which host, first load', () => {
   assert.deepEqual([ask3.picked, ...words(ask3.none.small)], ['', 'Which host?', 'You’re on three teams', 'Choose']);
   assert.equal(launchPlan({ hosts: {} }, { ...three, picked: 'h2' }, now, false).Events.picked, 'h2');
   assert.equal(cards({ hosts: {} }).small.is, 'load');
+  const picked = launchPlan({ hosts: {} }, { ...three, picked: 'h2' }, now, false);
+  assert.equal(picked.Events.hosts.h2!.small.is, 'load');
+  for (const w of [picked.Events, picked.Door]) assert.deepEqual(words(w.hosts.h1!.small), ['Punchline', 'Open the app to load it', undefined]); // Edit Widget's, never opened
 });
 
 test('a number says how old it is: 15 minutes on for iPhone, by the timeline; always, with the day, on Android', () => {
@@ -166,6 +169,11 @@ test('a host or seat that ended takes its numbers along', () => {
   const crew: Who = { me: { teams: [team('h1', { admin: false, eventRoles: { e1: 'crew' } })] }, picked: null };
   assert.deepEqual(prune(k, crew), { hosts: {}, door }); // an Admin made Crew keeps the door, not the sales
   assert.deepEqual(places(crew).map((p) => p.role), ['crew']);
+  const two: Who = { me: { teams: [team('h1', { admin: false, eventRoles: { e1: 'lead', e2: 'lead' } })] }, picked: null };
+  const second = keep(eventSeen({ id: 'e2', title: 'Open Mic Night', status: 'published', startsAt: mic.startsAt, endsAt: mic.endsAt } as TeamEvent, { days: [], types: [] } as unknown as EventStats, now, undefined, true)!);
+  assert.deepEqual(prune(second, two), second); // a lead of two on one host keeps the one last opened
+  assert.deepEqual(launchMenu(second, two, now).map((i) => i.title), ['Open Mic Night', 'Messages']);
+  assert.deepEqual(prune(second, { me: { teams: [team('h1', { admin: false, eventRoles: { e1: 'lead' } })] }, picked: null }), { hosts: {} });
 });
 
 test('no amount, name, code, QR, phone or email in what’s kept, any widget at any time, or the menu', () => {

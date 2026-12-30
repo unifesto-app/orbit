@@ -23,8 +23,9 @@ const HOURS = [1, 2, 3];
 
 export default function WalkIn() {
   const { type, mode } = useLocalSearchParams<{ type?: string; mode?: string }>();
-  const { venue: v, claims, now, hours: h, place, price, busy, today, load, seat } = useToday(); // the API's stations and claims
+  const { venue: v, claims, now, hours: h, place, price, busy, today, load, seat, seats } = useToday(); // the API's stations and claims
   const block = mode === 'block';
+  const venue = seats.length > 1 ? seat?.name : undefined; // several: say which this goes to
   const [hours, setHours] = useState(block ? 2 : 1);
   const [count, setCount] = useState(1);
   const [why, setWhy] = useState(WHY[0]);
@@ -51,7 +52,7 @@ export default function WalkIn() {
     if (type) return null; // a seat switch while the sheet is up: no day yet
     const none = today ? (h.opens === h.closes ? 'Closed today. Nothing to run at the counter.' : 'No stations set up yet. An Admin adds them in Venue.') : load.error && (whyNot(load) ?? 'Can’t reach Orbit. Try again.');
     return (
-      <Sheet title={block ? 'Block time' : 'Walk-in'}>
+      <Sheet title={block ? 'Block time' : 'Walk-in'} note={venue}>
         {today && v.types.length > 0 ? (
           <Lines flush>
             <Line label="What" block>
@@ -81,7 +82,7 @@ export default function WalkIn() {
   const says = refused?.line ?? (!tried.ok ? tried.line : !block && cost.error ? cost.error.message : null);
   const label = block ? blockLabel(count, t.unit) : addLabel(count);
   return (
-    <Sheet title={block ? 'Block time' : `Walk-in · ${t.name}`}>
+    <Sheet title={block ? 'Block time' : `Walk-in · ${t.name}`} note={venue}>
       <Lines flush>
         {block && v.types.length > 1 && (
           <Line label="What" block>

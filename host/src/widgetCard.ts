@@ -63,6 +63,9 @@ export const said = (small: Extract<Card, { is: 'say' }>, round: Cards['round'],
 });
 export const loading = (app: string, link: string): Cards => ({ ...said({ is: 'say', title: '', line: '', link }, { big: '', small: '' }, app), small: { is: 'load', link }, medium: { is: 'load', link }, large: { is: 'load', link } });
 
+/** A host or venue Edit Widget picked that the app hasn't opened: named, or it would look like loading for good. */
+export const unread = (name: string, link: string): Cards => said({ is: 'say', title: name, line: 'Open the app to load it', link }, { big: '', small: 'Open' });
+
 /** Times to draw again: now, and each of `more` still ahead, soonest first.
  * ponytail: the first 40; with more than that waiting, the last drawn stays till the app opens. */
 export const momentsOf = (t: number, more: number[]) => [t, ...[...new Set(more)].filter((x) => x > t).sort((a, b) => a - b).slice(0, 39)];

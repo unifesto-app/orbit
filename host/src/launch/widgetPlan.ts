@@ -7,10 +7,10 @@ import { plural } from '@orbit/mobile/format';
 
 import { home, linkTo } from '../links.ts';
 import { dayLabel, HOUR, indiaMidnight } from '../station/day.ts';
-import { type Card, type Cards, hm, type Line, loading, type MenuItem, momentsOf, oldLine, onTeams, said, shortDate, type Shown, STALE } from '../widgetCard.ts';
+import { type Card, type Cards, hm, type Line, loading, type MenuItem, momentsOf, oldLine, onTeams, said, shortDate, type Shown, STALE, unread } from '../widgetCard.ts';
 import { capacityOf, soldOf } from './cancel.ts';
 import { CHECK_IN_CLOSES_AFTER, checkInOpen, dayWord, istDay } from './day.ts';
-import { adminHosts, chosen, eventSeats } from './hosts.ts';
+import { adminHosts, chosen, eventSeats, ledEvents } from './hosts.ts';
 
 const DAY = 24 * HOUR;
 
@@ -108,7 +108,8 @@ export function prune(k: Kept, who: Who): Kept {
   const mine = places(who);
   const { door } = k;
   const doorMine = door && (adminHosts(who.me).some((h) => h.id === door.host) || eventSeats(who.me).some((s) => s.eventId === door.event));
-  const led = (id: string, h: HostNow) => mine.some((p) => p.id === id && (p.role === 'admin' || (p.role === 'lead' && h.events.every((e) => e.id === p.event))));
+  const leads = ledEvents(who.me); // several on one host, maybe
+  const led = (id: string, h: HostNow) => mine.some((p) => p.id === id && (p.role === 'admin' || (p.role === 'lead' && h.events.every((e) => leads.includes(e.id)))));
   return { hosts: Object.fromEntries(Object.entries(k.hosts).filter(([id, h]) => led(id, h))), ...(doorMine && { door }) };
 }
 
@@ -172,11 +173,11 @@ function lineOf(e: Ev, host: string, t: number, android: boolean): Line {
 const landingOf = (p: Place) => linkTo('launch', p.role === 'admin' ? { to: 'events', host: p.id } : { to: 'event', host: p.id, event: p.event });
 
 /** The Events widget for one host at `t`. */
-function eventsCards(p: Place, h: HostNow | undefined, door: DoorSeen | undefined, t: number, android: boolean): Cards {
+function eventsCards(p: Place, h: HostNow | undefined, door: DoorSeen | undefined, here: boolean, t: number, android: boolean): Cards {
   const go = (to: 'event' | 'edit', e: { id: string }) => linkTo('launch', { to, host: p.id, event: e.id });
   const hostLink = landingOf(p);
   if (p.role === 'crew') return door ? doorCards(door, oldLine(door.at, t, android)) : openDoor(p);
-  if (!h) return loading('Event Partner', hostLink);
+  if (!h) return here ? loading('Event Partner', hostLink) : unread(p.name, hostLink);
   const old = oldLine(h.at, t, android);
   const ahead = h.events.filter((e) => closesAt(e) >= t).sort((a, b) => a.start - b.start);
   const over = h.events.filter((e) => !e.off && closesAt(e) < t).sort((a, b) => b.end - a.end);
@@ -232,10 +233,10 @@ function eventsCards(p: Place, h: HostNow | undefined, door: DoorSeen | undefine
 }
 
 /** The Door widget for one host: the door this phone has open, else the host's own open one, as Events has it. */
-function doorOf(p: Place, h: HostNow | undefined, door: DoorSeen | undefined, t: number, android: boolean): Cards {
+function doorOf(p: Place, h: HostNow | undefined, door: DoorSeen | undefined, here: boolean, t: number, android: boolean): Cards {
   if (door) return doorCards(door, oldLine(door.at, t, android));
   if (p.role === 'crew') return openDoor(p);
-  if (!h) return loading('Event Partner', landingOf(p));
+  if (!h) return here ? loading('Event Partner', landingOf(p)) : unread(p.name, landingOf(p));
   const e = h.events.filter((x) => isOpen(x, t)).sort((a, b) => a.start - b.start)[0];
   if (e?.in !== undefined) return doorCards({ host: p.id, event: e.id, title: e.title, in: e.in, of: e.sold }, oldLine(h.at, t, android));
   if (e) {
@@ -257,9 +258,9 @@ export function launchPlan(k: Kept, who: Who | null, t: number, android: boolean
   }
   const link = linkTo('launch', { to: 'pick' });
   const none = said({ is: 'say', title: 'Which host?', line: onTeams(adminHosts(who.me).length), act: { label: 'Choose', link }, link }, { big: '', small: 'Choose' });
-  const each = (f: typeof doorOf) =>
-    Object.fromEntries(mine.map((p) => [p.id, f(p, k.hosts[p.id], doorOpen(k.door, t) && k.door.host === p.id ? k.door : undefined, t, android)]));
   const picked = on(who);
+  const each = (f: typeof doorOf) =>
+    Object.fromEntries(mine.map((p) => [p.id, f(p, k.hosts[p.id], doorOpen(k.door, t) && k.door.host === p.id ? k.door : undefined, p.id === picked, t, android)]));
   return { Events: { hosts: each(eventsCards), picked, none }, Door: { hosts: each(doorOf), picked, none } };
 }
 
@@ -288,8 +289,8 @@ export function launchMenu(k: Kept, who: Who | null, t: number): MenuItem[] {
   const scan: MenuItem[] = event ? [{ id: 'scan', title: 'Scan', ...(title && { subtitle: e ? `${title}, ${hm(e.start)}` : title }), icon: 'scan', link: linkTo('launch', { to: 'scan', ...go }) }] : [];
   if (p.role === 'crew') return [...scan, { id: 'find', title: 'Find someone', icon: 'find', link: linkTo('launch', { to: 'find', ...go }) }];
   if (p.role === 'lead') {
-    const its = { host: p.id, event: p.event };
-    const name = h?.events.find((x) => x.id === p.event)?.title;
+    const its = { host: p.id, event: h?.events[0]?.id ?? p.event }; // the one last opened
+    const name = h?.events[0]?.title;
     return [...scan, ...(name ? [{ id: 'event', title: name, icon: 'day', link: linkTo('launch', { to: 'event', ...its }) }] : []), { id: 'messages', title: 'Messages', icon: 'chat', link: linkTo('launch', { to: 'messages', ...its }) }];
   }
   const inbox: MenuItem = { id: 'inbox', title: 'Inbox', icon: 'inbox', link: linkTo('launch', { to: 'inbox' }) };

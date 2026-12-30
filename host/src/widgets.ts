@@ -94,7 +94,7 @@ export function seen<K extends Kept>(f: (k: K) => K) {
   soon();
 }
 
-/** Who's signed in, and Event Partner's picked host: at launch, sign-in, each read of the account and each pick. */
+/** Who's signed in, and the picked host or venue: at launch, sign-in, each read of the account and each pick. */
 export function widgetsFor(me: Me | null, picked: string | null) {
   if (!me) return clear();
   if (who?.me.id !== me.id) {

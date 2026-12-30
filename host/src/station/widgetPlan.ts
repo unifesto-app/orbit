@@ -7,10 +7,10 @@
 import type { Me } from '@orbit/contract';
 
 import { home, linkTo } from '../links.ts';
-import { type Card, type Cards, type Due, hm, type Kind, type Line, loading, type MenuItem, momentsOf, oldLine, onTeams, said, type Shown, STALE } from '../widgetCard.ts';
+import { type Card, type Cards, type Due, hm, type Kind, type Line, loading, type MenuItem, momentsOf, oldLine, onTeams, said, type Shown, STALE, unread } from '../widgetCard.ts';
 import { atDoor, type Claim, dayLabel, door, HOUR, indiaMidnight, MIN, noShow, nothingBooked, openingDay, type StationType, steps, taken, timeLabel, type Venue } from './day.ts';
 import type { fromApi } from './live.ts';
-import { seats } from './seats.ts';
+import { heldSeat, seats } from './seats.ts';
 import { units } from './words.ts';
 
 const DAY = 24 * HOUR;
@@ -23,7 +23,7 @@ export type VenueNow = {
   offline?: boolean; // the last read got no answer
   day?: { open: [number, number]; opens: number; closes: number; types: Type[]; claims: Held[]; next?: number }; // none: the venue isn't set up
 };
-export type Kept = { hosts: Record<string, VenueNow>; picked?: string }; // `picked`: chosen in You, with several venues
+export type Kept = { hosts: Record<string, VenueNow> };
 
 /** The next opening after the day that starts at `day`, from the venue's week (Sunday first; only an Admin reads it). */
 export function opensNext(week: readonly (readonly [number, number] | null)[] | undefined, day: number): number | undefined {
@@ -53,31 +53,31 @@ export function venueSeen(d: ReturnType<typeof fromApi> | null, at: number, o: {
   };
 }
 
-export type Who = { me: Pick<Me, 'teams'> };
+export type Who = { me: Pick<Me, 'teams'>; picked: string | null }; // `picked`: the venue last chosen, where the app starts too
 export const prune = (k: Kept, who: Who): Kept => {
   const mine = seats(who.me).map((s) => s.hostId);
-  return { hosts: Object.fromEntries(Object.entries(k.hosts).filter(([id]) => mine.includes(id))), ...(k.picked && mine.includes(k.picked) && { picked: k.picked }) };
+  return { hosts: Object.fromEntries(Object.entries(k.hosts).filter(([id]) => mine.includes(id))) };
 };
 /** The venue it's about: the only one, or the one chosen in You; '' with several and none chosen yet. */
-const on = (k: Kept, who: Who) => {
+const on = (who: Who) => {
   const mine = seats(who.me);
-  return mine.length === 1 ? mine[0]!.hostId : (mine.find((s) => s.hostId === k.picked)?.hostId ?? '');
+  return mine.length === 1 ? mine[0]!.hostId : (mine.find((s) => s.hostId === who.picked)?.hostId ?? '');
 };
 
 /** "5-a-side, 1 pitch". */
 const what = (t: Type, n: number) => `${t.name}, ${units(t as StationType, n)}`;
 
 /** A venue's day at `t`. */
-function todayCards(id: string, v: VenueNow | undefined, t: number, android: boolean): Cards {
+function todayCards({ hostId: id, name }: { hostId: string; name: string }, v: VenueNow | undefined, here: boolean, t: number, android: boolean): Cards {
   const today = linkTo('station', { to: 'today', host: id });
-  if (!v) return loading('Play Partner', today);
+  if (!v) return here ? loading('Play Partner', today) : unread(name, today);
   const d = v.day;
   const old = oldLine(v.at, t, android);
   const open = { label: 'Open', link: today };
   const say = (title: string, line: string, act: boolean, round: Cards['round'], age: string | null | undefined = old) => said({ is: 'say', title, line, link: today, ...(act && { act: open }), ...(age && { old: age }) }, round);
   if (!d) return say('Nothing set up yet', 'An Admin adds it in Venue', true, { big: '', small: 'Not set up' }, null);
   const venue = { open: d.open, types: d.types } as unknown as Venue;
-  const claims = d.claims.map((c, i): Claim => ({ ...c, id: String(i) }));
+  const claims = d.claims.filter((c) => !(c.held && (c.holdEnds ?? Infinity) <= t)).map((c, i): Claim => ({ ...c, id: String(i) })); // a hold nobody paid for is free again
   const day = d.opens - d.open[0] * HOUR;
   // Another day's opening by now: nothing here knows it.
   if (openingDay(venue, t) !== day && t > d.closes) return say('Your day here', 'Bookings and what’s free', true, { big: '', small: 'Open' }, null);
@@ -174,7 +174,7 @@ export function stationPlan(k: Kept, who: Who | null, t: number, android: boolea
   }
   const link = linkTo('station', { to: 'venues' });
   const none = said({ is: 'say', title: 'Which venue?', line: onTeams(mine.length), act: { label: 'Choose', link }, link }, { big: '', small: 'Choose' });
-  return { Today: { hosts: Object.fromEntries(mine.map((s) => [s.hostId, todayCards(s.hostId, k.hosts[s.hostId], t, android)])), picked: on(k, who), none } };
+  return { Today: { hosts: Object.fromEntries(mine.map((s) => [s.hostId, todayCards(s, k.hosts[s.hostId], s.hostId === on(who), t, android)])), picked: on(who), none } };
 }
 
 /** When what it says changes by itself: a slot starts or ends, a hold runs out, the venue opens or shuts, a number gets old. */
@@ -182,15 +182,16 @@ export const stationMoments = (k: Kept, t: number): number[] =>
   momentsOf(t, Object.values(k.hosts).flatMap((v) => {
     const d = v.day;
     if (!d) return [];
+    const lapses = d.claims.filter((c) => c.held && c.holdEnds).map((c) => c.holdEnds!);
     const holds = d.claims.filter((c) => c.held && c.paying && (c.holdEnds ?? 0) > t).flatMap((c) => Array.from({ length: Math.ceil((c.holdEnds! - t) / MIN) }, (_, n) => c.holdEnds! - n * MIN));
     const late = d.claims.some((c) => door({ ...c, id: '' }, v.at) === 'noShow') ? [5, 10, 15, 20, 25, 30].map((n) => v.at + n * MIN) : [];
-    return [v.at + STALE, d.opens, d.closes, indiaMidnight(d.closes - 1) + DAY, indiaMidnight(d.opens) + DAY + Math.max(d.open[1] - 24, 0) * HOUR, ...holds.slice(0, 12), ...late, ...d.claims.flatMap((c) => [c.start - 15 * MIN, c.start, c.end])];
+    return [v.at + STALE, d.opens, d.closes, indiaMidnight(d.closes - 1) + DAY, indiaMidnight(d.opens) + DAY + Math.max(d.open[1] - 24, 0) * HOUR, ...lapses, ...holds.slice(0, 12), ...late, ...d.claims.flatMap((c) => [c.start - 15 * MIN, c.start, c.end])];
   }));
 
 /** The long-press menu: the counter's three and the Week; the Week alone once it's shut for the day or has nothing to run. */
 export function stationMenu(k: Kept, who: Who | null, t: number): MenuItem[] {
   const mine = who ? seats(who.me) : [];
-  const seat = mine.find((s) => s.hostId === on(k, who!)) ?? mine[0];
+  const seat = mine.find((s) => s.hostId === heldSeat(mine, who!.picked)); // the one the app starts on
   if (!seat) return [];
   const d = k.hosts[seat.hostId]?.day;
   const link = (to: 'checkin' | 'walkin' | 'block' | 'week') => linkTo('station', { to, host: seat.hostId });

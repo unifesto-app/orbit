@@ -19,7 +19,7 @@ import { counter } from './counter';
 import { blank, fromApi } from './live';
 import { pickVenue, sawVenue } from './widgets';
 import { fieldWhy, fromStation, inviteBody, kindBody, notSetUp, putFor, readVenue, refusal, setupFrom, type TeamList, teamFrom, type VenueSetup, venueApi, weekSpan } from './venue';
-import { api, refreshMe, useSession } from '../session';
+import { api, kept, PICKED_HOST, refreshMe, useSession } from '../session';
 
 export type Role = 'admin' | 'desk';
 export type { VenueSetup };
@@ -35,8 +35,8 @@ function useStationState() {
   const session = useSession();
   // Signed out (or Launch's dev demo) there are no seats, and Station's screens are closed (the app's layout).
   const seats = useMemo(() => (session && 'me' in session ? seatsOf(session.me) : []), [session]);
-  // Held once seats arrive (seats.ts heldSeat), so an Archive re-sorting the list never moves you to another venue.
-  const [hostId, setSeat] = useState<string | null>(null);
+  // The one last chosen, while it's still theirs, else the first. Held once seats arrive (seats.ts heldSeat), so an Archive re-sorting the list never moves you to another venue.
+  const [hostId, setSeat] = useState<string | null>(() => kept.get(PICKED_HOST));
   const held = heldSeat(seats, hostId);
   if (held !== hostId) setSeat(held); // while rendering, as React suggests for state that follows a prop
   const seat = seats.find((x) => x.hostId === held);
@@ -240,8 +240,11 @@ export function StationProvider({ children }: { children: ReactNode }) {
   return <Station.Provider value={useStationState()}>{children}</Station.Provider>;
 }
 
-/** Moves to another venue, for a link (linkHost.tsx); undefined in Event Partner, which has none. */
-export const useSetSeat = () => useContext(Station)?.setSeat;
+/** The venue it's on and moving to another, for a link (linkHost.tsx); null in Event Partner, which has none. */
+export const useVenueMove = () => {
+  const s = useContext(Station);
+  return s && { at: s.seat?.hostId, to: s.setSeat };
+};
 
 export function useStation() {
   const s = useContext(Station);
