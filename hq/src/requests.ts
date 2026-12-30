@@ -55,7 +55,7 @@ export const sentLabel = (at: string, now: number) => {
 export const requestRow = (q: StaffRequest, now = Date.now()) => ({
   face: initials(q.host.name),
   title: q.host.name,
-  sub: [kindWord(q.host.kind), q.host.city, q.kind === 'verify' ? unbroken(linkOf(q.link)?.site ?? q.link ?? '') : (q.event?.title ?? 'Host only')].filter(Boolean).join(' · '),
+  sub: [kindWord(q.host.kind), q.host.city, q.kind === 'verify' ? (linkOf(q.link)?.site ?? q.link ?? '') : (q.event?.title ?? 'Host only')].filter(Boolean).join(' · '),
   side: sentLabel(q.createdAt, now),
 });
 
@@ -91,6 +91,9 @@ export const decisionWrite = (id: string, d: Exclude<Decision, 'verify'>, reason
   path: `/galaxy/event-requests/${encodeURIComponent(id)}/${d}`,
   body: { reason },
 });
+
+/** The API's refusals that say the request isn't as it's shown: answered or withdrawn since, or its host renamed. */
+export const outdated = (code: string) => code === 'notOpen' || code === 'changed';
 
 type L = { label: string; sub?: string; value?: string; open?: string; muted?: boolean };
 

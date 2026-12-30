@@ -95,6 +95,7 @@ function MoneyTab({ host }: { host: Host }) {
               setRefreshing(true);
               money.reload();
               stats.reload();
+              page.reload(); // the tick
             }}
             tintColor={color.secondary}
           />

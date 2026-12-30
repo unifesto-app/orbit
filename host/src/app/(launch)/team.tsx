@@ -20,14 +20,14 @@ import { color, font, space } from '@orbit/mobile/theme';
 import * as Application from 'expo-application';
 import { router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
-import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ACT_WORD, type Call, type Host as HostOf, STATUS_WORD, type TeamAct, type TeamList, agreementWord, missing, moveWord, newPill, statusCall, teamCall, teamRows, useHost } from '../../launch/host';
 import { useInvites } from '../../launch/invites';
 import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
 import { Glow, HostHead } from '../../launch/ui';
-import { VERIFY_WORD } from '../../launch/verify';
+import { standing, statusHint, VERIFY_WORD } from '../../launch/verify';
 import { VerifySheet } from '../../launch/verifySheet';
 import { api, refreshMe, signOut, useSession } from '../../session';
 
@@ -76,8 +76,7 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
 
   const p = page.data;
   const s = stats.data;
-  // A write's own answer, till a later read of the page: the row and the sheet both show it.
-  const v = answered && !(page.asOf && page.asOf.getTime() > answered.at) ? answered.v : p?.verification;
+  const v = standing(answered, page.asOf, p?.verification);
   const owner = !!p?.owner;
   const onOrbit = p?.status === 'live' || p?.status === 'paused'; // a suspended or archived host can't be edited
   const toFinish = p ? missing(p) : [];
@@ -317,8 +316,10 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
           write={verify}
           open={(go) => {
             setVerifying(false);
-            if (go === 'editor') router.push('/host');
-            else setArmed('status');
+            if (go === 'editor') return router.push('/host');
+            setArmed('status');
+            // Once the sheet is gone: VoiceOver drops what's said while a screen changes.
+            setTimeout(() => AccessibilityInfo.announceForAccessibility(statusHint(p.status)), 600);
           }}
           onClose={() => setVerifying(false)}
         />

@@ -1,18 +1,18 @@
 // Verification, from its row on the Host tab (EVENT23; board VerifyAsk, Take 29): ask with a link to the host's own page,
 // what to finish first, the ask that's waiting, Orbit's reason when it's declined, or since when it's verified. The sheet
 // stays open over a write and shows where the ask stands then. The words and rules are verify.ts and the contract's.
-import { checkLink, type HostPage, type HostVerification, linkDraft, shownLink } from '@orbit/contract';
+import { checkLink, type HostPage, type HostVerification, linkDraft, shownLink, sinceDay, TICK_GOES } from '@orbit/contract';
 import { Said } from '@orbit/mobile/orbitSays';
 import { Pill } from '@orbit/mobile/parts';
 import { FailedLine } from '@orbit/mobile/states';
 import { color, font, stoneAt } from '@orbit/mobile/theme';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { ARM_FOR, tapCancel } from './cancel';
 import { EditSheet, Group, OpenRow } from './editSheets';
 import { momentLabel } from './money';
-import { needRows, sinceLabel, VERIFY_TITLE, withdrawLabel } from './verify';
+import { needRows, sheetButton, strayTap, VERIFY_TITLE } from './verify';
 
 /** `write` sends the ask (a link) or withdraws it (null) and answers null, or the refusal in words. `open` closes the
  * sheet for the editor or the Status row. */
@@ -20,6 +20,7 @@ export function VerifySheet({ page, v, write, open, onClose }: { page: HostPage;
   const [typed, setTyped] = useState<string | null>(null); // null: as filled in for them
   const [why, setWhy] = useState<string | null>(null);
   const [armedAt, setArmedAt] = useState<number | null>(null);
+  const withdrawnAt = useRef<number | null>(null); // the last withdraw that landed
   useEffect(() => {
     if (armedAt === null) return;
     const t = setTimeout(() => setArmedAt(null), ARM_FOR);
@@ -32,6 +33,7 @@ export function VerifySheet({ page, v, write, open, onClose }: { page: HostPage;
 
   // '' keeps the sheet open, now showing the ask, or the form again.
   const ask = async () => {
+    if (strayTap(withdrawnAt.current, Date.now())) return '';
     const c = checkLink(link);
     setWhy(c.why ?? null);
     if (c.why !== undefined) return '';
@@ -43,26 +45,22 @@ export function VerifySheet({ page, v, write, open, onClose }: { page: HostPage;
     const t = tapCancel(armedAt, Date.now());
     setArmedAt(t.armedAt);
     if (!t.fire) {
-      if (t.armedAt !== armedAt) AccessibilityInfo.announceForAccessibility(withdrawLabel(true));
+      if (t.armedAt !== armedAt) AccessibilityInfo.announceForAccessibility('Tap again to withdraw');
       return '';
     }
     const no = await write(null);
     if (no === null) {
+      withdrawnAt.current = Date.now();
       if (v.link) setTyped(shownLink(v.link)); // the same link, ready to send again
       AccessibilityInfo.announceForAccessibility('Withdrawn');
     }
     return no ?? '';
   };
-  const button = needs
-    ? { done: null, onDone: () => null }
-    : asking
-      ? { done: v.state === 'declined' ? 'Ask again' : 'Ask Orbit', doing: 'Asking…', canDone: !!link.trim(), onDone: ask }
-      : v.state === 'asked'
-        ? { done: withdrawLabel(armedAt !== null), doing: 'Withdrawing…', onDone: withdraw }
-        : { done: 'Close', onDone: () => null };
+  const button = sheetButton(v.state, !!needs, armedAt !== null);
+  const run = { ask, withdraw, close: () => null };
 
   return (
-    <EditSheet title={VERIFY_TITLE[v.state]} onClose={onClose} {...button}>
+    <EditSheet title={VERIFY_TITLE[v.state]} onClose={onClose} done={button.done} doing={button.doing} canDone={button.does !== 'ask' || !!link.trim()} onDone={run[button.does]}>
       {v.state === 'declined' && !!v.reason && (
         <View style={s.said}>
           <Said>
@@ -124,8 +122,8 @@ export function VerifySheet({ page, v, write, open, onClose }: { page: HostPage;
         </>
       ) : (
         <>
-          <Group>{v.at && <OpenRow label="Since" value={sinceLabel(v.at)} />}</Group>
-          <Text style={[s.note, s.under]}>If you change your name, the tick goes and you can ask again.</Text>
+          <Group>{v.at && <OpenRow label="Since" value={sinceDay(v.at)} />}</Group>
+          <Text style={[s.note, s.under]}>{TICK_GOES}</Text>
         </>
       )}
     </EditSheet>

@@ -1,6 +1,6 @@
 "use client";
 
-import { checkLink, type HostVerification, linkDraft, shownLink } from "@orbit/contract";
+import { checkLink, type HostPage, type HostVerification, linkDraft, shownLink, sinceDay, TICK_GOES } from "@orbit/contract";
 import { useEffect, useId, useRef, useState } from "react";
 import { verifyNeedsLine, verifyWord } from "../../../../hostpage";
 import { tryIt, useWrite } from "../events/[id]/edit/try";
@@ -22,7 +22,7 @@ export const Tick = () => (
 // Verification in Status (EVENT23; ConsoleVerify.dc.html, Take 29): where the host stands, then what an Admin can do
 // about it in place. Ask with a link to the host's own page, withdraw, or read Orbit's reason and ask again. The rules
 // are Event Partner's sheet's (host/src/launch/verifySheet.tsx).
-export function Verify({ host, slug, website, v }: { host: string; slug: string; website: string | null; v: HostVerification }) {
+export function Verify({ host, h, v }: { host: string; h: HostPage; v: HostVerification }) {
   const [typed, setTyped] = useState<string | null>(null); // null: as filled in for them
   const [why, setWhy] = useState("");
   const [error, setError] = useState("");
@@ -30,9 +30,9 @@ export function Verify({ host, slug, website, v }: { host: string; slug: string;
   const id = useId();
   const row = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const link = typed ?? linkDraft(v, website);
+  const link = typed ?? linkDraft(v, h.website);
   const asking = v.state === "none" || v.state === "declined";
-  const needs = asking ? verifyNeedsLine(v.missing) : null;
+  const needs = asking ? verifyNeedsLine(v.missing, h.status, h.owner) : null;
 
   // A write that moved it takes its button away: focus goes to the row, which says where it stands now.
   const wrote = useRef(false);
@@ -41,15 +41,17 @@ export function Verify({ host, slug, website, v }: { host: string; slug: string;
     if (wrote.current) row.current?.focus();
     wrote.current = false;
   }, [stands]);
+  // A refusal that changed nothing leaves its button, and focus, where they were: a later change isn't this write's.
+  useEffect(() => {
+    if (!busy && error) wrote.current = false;
+  }, [busy, error]);
 
   const write = (act: () => ReturnType<typeof askVerify>) =>
     run(async () => {
       setError("");
       wrote.current = true;
       const r = await tryIt(act, FAILED);
-      if (r.ok) return;
-      setError(r.message);
-      if (!("moved" in r && r.moved)) wrote.current = false; // nothing was read again, so nothing goes away
+      if (!r.ok) setError(r.message);
     });
   const ask = () => {
     const c = checkLink(link);
@@ -114,7 +116,7 @@ export function Verify({ host, slug, website, v }: { host: string; slug: string;
           <div>
             <span className={styles.confirmTitle}>Put your Orbit link on it</span>
             <div className={styles.mine}>
-              <CopyValue label="Orbit link" value={`heyorbit.in/h/${slug}`} />
+              <CopyValue label="Orbit link" value={`heyorbit.in/h/${h.slug}`} />
             </div>
             <span className={home.small}>That’s how Orbit knows it’s yours.</span>
           </div>
@@ -130,6 +132,19 @@ export function Verify({ host, slug, website, v }: { host: string; slug: string;
           <button type="button" aria-disabled={busy} className={`${home.btn} ${home.glass} ${home.tall} ${styles.save} ${styles.start}`} onClick={() => !busy && withdraw()}>
             Withdraw
           </button>
+        </>
+      )}
+      {v.state === "verified" && (
+        <>
+          {v.at && (
+            <div className={styles.statusRow}>
+              <span>Since</span>
+              <span>
+                <Figs text={sinceDay(v.at)} />
+              </span>
+            </div>
+          )}
+          <span className={home.small}>{TICK_GOES}</span>
         </>
       )}
       {error && (

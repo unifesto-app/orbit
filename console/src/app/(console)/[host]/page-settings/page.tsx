@@ -94,7 +94,7 @@ async function Body({ host, owner }: { host: string; owner: boolean }) {
             word={HOST_STATUS_WORDS[h.status]}
             reason={h.status === "suspended" ? h.suspendReason : null}
             verified={h.verified}
-            verify={h.verification && <Verify host={host} slug={h.slug} website={h.website} v={h.verification} />}
+            verify={h.verification && <Verify host={host} h={h} v={h.verification} />}
             moves={moves}
             line={line}
           />

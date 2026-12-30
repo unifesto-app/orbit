@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { HostVerification } from "./hosts.ts";
-import { checkLink, linkDraft, shownLink } from "./verify.ts";
+import { checkLink, linkDraft, shownLink, sinceDay } from "./verify.ts";
 
 const v = (o: Partial<HostVerification> = {}): HostVerification => ({ state: "none", at: null, link: null, reason: null, missing: [], ...o });
 
@@ -23,4 +23,9 @@ test("a link that can't go says why in words, never zod's own", () => {
   assert.equal(checkLink("heyorbit.in/h/x").why, "Give your own website or profile, not your Orbit page");
   assert.equal(checkLink("  ").why, "Add your link first");
   assert.equal(checkLink(`myclub.com/${"a".repeat(300)}`).why, "That link is too long. Use a shorter one");
+});
+
+test("since when, by the India day", () => {
+  assert.equal(sinceDay("2026-12-30T10:50:00Z"), "Wed 30 Dec 2026");
+  assert.equal(sinceDay("2026-12-31T19:00:00Z"), "Fri 1 Jan 2027"); // past midnight in India
 });

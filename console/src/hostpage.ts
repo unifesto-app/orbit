@@ -146,9 +146,15 @@ export function verifyWord(v: HostVerification) {
   return { none: "Not verified", declined: "Declined", verified: "Verified" }[v.state];
 }
 
-// What to finish before asking, in one line; null when nothing is.
-const NEED: Record<VerifyNeed, string> = { logo: "add a logo", about: "say what you do", public: "make it public", live: "have it live" };
-export function verifyNeedsLine(missing: readonly VerifyNeed[]) {
-  const all = missing.map((m) => NEED[m]);
+// Why it can't ask yet, in one line; null when it can. A host that isn't live comes first: Orbit's to lift when it's
+// suspended, else the owner's, whose button is under it in Status. An archived host's page can't be edited, so what else is missing waits.
+const NEED: Record<Exclude<VerifyNeed, "live">, string> = { logo: "add a logo", about: "say what you do", public: "make it public" };
+export function verifyNeedsLine(missing: readonly VerifyNeed[], status: HostStatus, owner: boolean) {
+  if (status === "suspended") return "Orbit suspended this host.";
+  const back = status === "paused" ? "resume" : status === "archived" ? "restore" : null;
+  if (back && !owner) return `Only the owner can ${back} this host.`;
+  const all = missing.filter((m) => m !== "live").map((m) => NEED[m]);
+  if (back && (!all.length || back === "restore")) return `Press ${LABEL[back]} first.`;
+  if (back) all.push(`press ${LABEL[back]}`);
   return all.length ? `Finish your page first: ${all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]}.` : null;
 }

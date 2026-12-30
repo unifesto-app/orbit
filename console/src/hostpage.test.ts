@@ -114,7 +114,16 @@ test("verifyWord and verifyNeedsLine: where the host stands, and what to finish"
   assert.equal(verifyWord(v("asked", "2026-12-30T10:50:00Z")), "Asked 30 Dec");
   assert.equal(verifyWord(v("asked", "2026-12-31T19:00:00Z")), "Asked 1 Jan"); // India's day
   assert.deepEqual([verifyWord(v("none")), verifyWord(v("declined")), verifyWord(v("verified"))], ["Not verified", "Declined", "Verified"]);
-  assert.equal(verifyNeedsLine([]), null);
-  assert.equal(verifyNeedsLine(["logo"]), "Finish your page first: add a logo.");
-  assert.equal(verifyNeedsLine(["logo", "about", "public", "live"]), "Finish your page first: add a logo, say what you do, make it public and have it live.");
+  assert.equal(verifyNeedsLine([], "live", true), null);
+  assert.equal(verifyNeedsLine(["logo"], "live", false), "Finish your page first: add a logo.");
+  assert.equal(verifyNeedsLine(["logo", "about", "public"], "live", true), "Finish your page first: add a logo, say what you do and make it public.");
+});
+
+test("verifyNeedsLine, not live: the owner's button, or who can", () => {
+  assert.equal(verifyNeedsLine(["live"], "paused", true), "Press Resume host first.");
+  assert.equal(verifyNeedsLine(["logo", "live"], "paused", true), "Finish your page first: add a logo and press Resume host.");
+  assert.equal(verifyNeedsLine(["logo", "live"], "archived", true), "Press Restore host first."); // nothing else can be edited till then
+  assert.equal(verifyNeedsLine(["logo", "live"], "paused", false), "Only the owner can resume this host.");
+  assert.equal(verifyNeedsLine(["live"], "archived", false), "Only the owner can restore this host.");
+  for (const owner of [true, false]) assert.equal(verifyNeedsLine(["logo", "live"], "suspended", owner), "Orbit suspended this host.");
 });
