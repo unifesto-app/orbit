@@ -106,7 +106,7 @@ function putLive(card: LiveCard | null) {
       quiet('Live Activity not kept', () => (text ? Storage.setItemSync(LIVE, text) : kept && Storage.removeItemSync(LIVE)));
     };
     const running = live.getInstances();
-    const next = liveNext(kept, running.map((a) => a.getId()), card && card.link, Date.now());
+    const next = liveNext(kept, running.map((a) => a.getId()), card, Date.now());
     save(next.keep);
     for (const a of running) if (next.end.includes(a.getId())) quiet('Live Activity not ended', () => a.end('immediate'));
     const on = running.find((a) => a.getId() === next.update);
@@ -118,7 +118,7 @@ function putLive(card: LiveCard | null) {
     if (!next.start) return;
     try {
       const a = live.start(props, card.link, turns);
-      save({ ...next.keep, up: { id: a.getId(), link: card.link } });
+      save({ ...next.keep, up: { id: a.getId(), link: card.link, since: card.since } });
       quiet('Live Activity not heard', () => hear(a));
     } catch (e) {
       drawn.delete('live'); // switched off in Settings, or the app isn't in front: the next draw tries again

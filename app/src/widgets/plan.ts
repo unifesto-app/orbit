@@ -365,19 +365,23 @@ export function liveOn(to: string): { on: 'ticket' | 'slot'; id: string } | unde
   return id ? { on: on === 'ticket' ? 'ticket' : 'slot', id } : undefined;
 }
 
-/** Which Live Activity the app has up, by iOS's id, and the ones swiped away, by link, with when that was seen. */
-export type LiveKept = { up?: { id: string; link: string }; gone: Record<string, number> };
-/** What to do with the ones `running` for `link` to be up, or none: `end` these, then `update` that one or `start` anew.
+/** What one is for: the link it opens and its start (LiveCard `since`), so a plan moved to another time is another. */
+export type LiveFor = Pick<LiveCard, 'link' | 'since'>;
+const liveKey = (x: LiveFor) => `${x.link}|${x.since}`;
+/** Which Live Activity the app has up, by iOS's id, and the ones swiped away, by liveKey, with when that was seen. */
+export type LiveKept = { up?: LiveFor & { id: string }; gone: Record<string, number> };
+/** What to do with the ones `running` for `to` to be up, or none: `end` these, then `update` that one or `start` anew.
  * `keep` is true before any start, so one that throws leaves nothing behind. Ours that iOS has no more was swiped away,
  * and stays away for a day, longer than any of them lasts; one ended here isn't. One the API ended reads as swiped too:
- * expo-widgets lists only what's running, never why one went. It ended as there was nothing left to show. */
-export function liveNext(kept: LiveKept | null, running: readonly string[], link: string | null, now: number): { end: string[]; update?: string; start?: true; keep: LiveKept } {
+ * expo-widgets lists only what's running, never why one went. It ended as there was nothing left to show, and a plan
+ * moved to the next day still gets its own. */
+export function liveNext(kept: LiveKept | null, running: readonly string[], to: LiveFor | null, now: number): { end: string[]; update?: string; start?: true; keep: LiveKept } {
   const up = kept?.up;
   const gone = Object.fromEntries(Object.entries(kept?.gone ?? {}).filter(([, t]) => now - t < DAY));
   const swiped = !!up && !running.includes(up.id);
-  if (swiped) gone[up.link] = now;
-  const update = up && !swiped && up.link === link ? up.id : undefined;
-  return { end: running.filter((id) => id !== update), keep: { ...(update && { up }), gone }, ...(update ? { update } : link !== null && !(link in gone) && { start: true as const }) };
+  if (swiped) gone[liveKey(up)] = now;
+  const update = up && !swiped && up.link === to?.link ? up.id : undefined;
+  return { end: running.filter((id) => id !== update), keep: { ...(update && { up: { ...up!, since: to!.since } }), gone }, ...(update ? { update } : to && !(liveKey(to) in gone) && { start: true as const }) };
 }
 
 export type Photo = { url: string; wide: boolean; mini?: true };

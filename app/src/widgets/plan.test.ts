@@ -244,21 +244,26 @@ test('one Live Activity: the hold being paid for, then the widgets’ own order'
 });
 
 test('the Live Activity that’s up: taken over, swiped away, ended, or its start refused', () => {
-  const up = { id: 'A', link: 'a' };
-  assert.deepEqual(liveNext(null, [], 'a', NOW), { end: [], start: true, keep: { gone: {} } }); // kept with none up, should the start throw
-  assert.deepEqual(liveNext({ up, gone: {} }, ['A', 'Z'], 'a', NOW), { end: ['Z'], update: 'A', keep: { up, gone: {} } }); // a later launch, and a stray
+  const [a, h] = [{ link: 'a', since: 1 }, { link: 'h', since: 2 }];
+  const up = { id: 'A', ...a };
+  assert.deepEqual(liveNext(null, [], a, NOW), { end: [], start: true, keep: { gone: {} } }); // kept with none up, should the start throw
+  assert.deepEqual(liveNext({ up, gone: {} }, ['A', 'Z'], a, NOW), { end: ['Z'], update: 'A', keep: { up, gone: {} } }); // a later launch, and a stray
   assert.deepEqual(liveNext({ up, gone: {} }, ['A'], null, NOW), { end: ['A'], keep: { gone: {} } });
   // Ended for a hold, whether or not the hold's started: back after it.
-  const held = liveNext({ up, gone: {} }, ['A'], 'h', NOW);
+  const held = liveNext({ up, gone: {} }, ['A'], h, NOW);
   assert.deepEqual(held, { end: ['A'], start: true, keep: { gone: {} } });
-  assert.equal(liveNext(held.keep, [], 'a', NOW).start, true);
+  assert.equal(liveNext(held.keep, [], a, NOW).start, true);
   // Swiped away: not back, even after a hold's has run.
-  const swiped = liveNext({ up, gone: {} }, [], 'a', NOW);
-  assert.deepEqual(swiped, { end: [], keep: { gone: { a: NOW } } });
-  const after = liveNext({ up, gone: {} }, [], 'h', NOW);
+  const swiped = liveNext({ up, gone: {} }, [], a, NOW);
+  assert.deepEqual(swiped, { end: [], keep: { gone: { 'a|1': NOW } } });
+  const after = liveNext({ up, gone: {} }, [], h, NOW);
   assert.equal(after.start, true);
-  assert.equal(liveNext({ ...after.keep, up: { id: 'H', link: 'h' } }, ['H'], 'a', NOW + 5).start, undefined);
+  assert.equal(liveNext({ ...after.keep, up: { id: 'H', ...h } }, ['H'], a, NOW + 5).start, undefined);
   assert.deepEqual(liveNext(swiped.keep, [], null, NOW + day).keep, { gone: {} });
+  // Its start moved: the one that's up moves on. Ended by the API for it, it's back for the new time.
+  const moved = { ...a, since: 9 };
+  assert.deepEqual(liveNext({ up, gone: {} }, ['A'], moved, NOW), { end: [], update: 'A', keep: { up: { id: 'A', ...moved }, gone: {} } });
+  assert.equal(liveNext({ up, gone: {} }, [], moved, NOW).start, true);
 });
 
 test('a hold’s link: the app as it was, or Tickets when it was closed; any other link isn’t its', () => {
