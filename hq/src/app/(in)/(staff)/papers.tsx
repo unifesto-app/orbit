@@ -15,6 +15,7 @@ import { Page } from '../../../page';
 import { api, useSession } from '../../../session';
 import { myPapers } from '../../../staff';
 import { Empty, Failed, Loading } from '../../../states';
+import { usePapersSeen } from '../../../widgets/host';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
@@ -36,6 +37,7 @@ function Papers() {
       return r;
     }),
   );
+  usePapersSeen(read);
   const pull = () => {
     setPulled(true);
     read.reload();

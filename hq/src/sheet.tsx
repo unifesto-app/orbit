@@ -6,6 +6,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { Figures, layout } from '@orbit/mobile/parts';
 import { color, font } from '@orbit/mobile/theme';
 import { alpha, functional, palette } from '@orbit/tokens';
+import { useIsFocused } from 'expo-router';
 import { createContext, type ReactNode, useContext, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,11 +23,13 @@ const SHEET = '#1b1a21'; // the boards' sheet, a step up from the Charcoal page
  * ReasonSheet's does. Signed out it's always true, so no sheet ever opens on the sign-in or Delete account screens. */
 export const SheetsHidden = createContext(false);
 
-/** A sheet over the dimmed page. A tap on the dim or Back closes it, unless `locked` (a write on its way). `shrink`: a
+/** A sheet over the dimmed page, and over no other: a widget or the icon's menu can open a page above an open sheet, so
+ * it hides until its own page is back in front. A tap on the dim or Back closes it, unless `locked` (a write on its way). `shrink`: a
  * tall sheet whose fields scroll inside (a ScrollView) gives way to the keyboard, below the status bar. */
 export function Sheet({ open, onClose, title, locked = false, shrink = false, children }: { open: boolean; onClose: () => void; title: string; locked?: boolean; shrink?: boolean; children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const hidden = useContext(SheetsHidden);
+  const covered = !useIsFocused();
+  const hidden = useContext(SheetsHidden) || covered;
   const close = () => {
     if (!locked) onClose();
   };

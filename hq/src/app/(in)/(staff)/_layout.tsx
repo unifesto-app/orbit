@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Invite } from '../../../invite';
 import { stepOf } from '../../../onboarding';
 import { api, refreshMe, signOut, useSession } from '../../../session';
+import { widgetsSee } from '../../../widgets/widgets';
 
 // The staff gate: staff see the screens inside. An account without staff access (Join makes these) sees where its
 // invite stands (invite.tsx): one to accept, papers to sign, a wait once they're signed; or No access. The invite is
@@ -27,6 +28,13 @@ export default function Staff() {
   // or from a paper reads it again in place, the last answer staying up meanwhile.
   const invite = useLoad(outside ? me.id : null, () => api.authed<MyStaffInvite | null>('GET', '/me/staff-invite'));
   const { reload } = invite;
+  // The widgets: the papers an invite still has to sign, or nothing.
+  const answered = outside ? invite.asOf?.getTime() : undefined;
+  const step = stepOf(invite.data);
+  const toSign = step.at === 'sign' ? step.total - step.signed : 0;
+  useEffect(() => {
+    if (answered) widgetsSee({ papers: { toSign, at: answered } });
+  }, [answered, toSign]);
   useEffect(() => {
     if (!outside) return;
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshMe().then(reload));
@@ -43,7 +51,6 @@ export default function Staff() {
   if (!me) return <View style={ui.page} />; // signed out: the root guard takes over
   if (me.staff) return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }} />;
   if (invite.loading && !invite.data && !invite.error) return <View style={ui.page} />; // no answer yet
-  const step = stepOf(invite.data);
   if (!invite.error && invite.data && step.at !== 'noAccess') return <Invite invite={invite.data} step={step} me={me} reload={reload} />;
   // No access names where the invite must go: the account's own email or number (an invite to another email is lost
   // when its WhatsApp number signs in to an account that has one).

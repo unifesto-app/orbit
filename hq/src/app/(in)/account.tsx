@@ -14,6 +14,7 @@ import { day } from '../../deleteSteps';
 import { usePush } from '../../push';
 import { pushLabel } from '../../pushState';
 import { api, signOut, useSession } from '../../session';
+import { usePapersSeen } from '../../widgets/host';
 
 const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages
 const CHEVRON = require('../../../assets/chevron.png');
@@ -30,6 +31,7 @@ export default function Account() {
   const me = useSession()?.me;
   const staff = me?.staff ?? null;
   const papers = useLoad<MyPapers>(me && staff ? `papers|${me.id}` : null, () => api.authed<MyPapers>('GET', '/me/papers'));
+  usePapersSeen(papers);
   const sec = useLoad<Security>(me ? `security|${me.id}` : null, () => api.authed<Security>('GET', '/me/security'));
   const push = usePush(); // null on a build without push, its status null until read: no Notifications row
   const reloadPapers = papers.reload;
