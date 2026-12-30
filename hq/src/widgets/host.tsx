@@ -31,6 +31,7 @@ export function openOutside(href: string) {
 
 const ICONS = { search: 'magnifyingglass', tickets: 'checklist', support: 'bubble.left', requests: 'tray', login: 'person.badge.plus' } as const;
 const android = Platform.OS === 'android';
+let launched = QuickActions.initial; // the line that started the app, opened once (patches/expo-quick-actions@6.0.2.patch)
 const onMenu = (a: QuickActions.Action) => typeof a.params?.href === 'string' && openOutside(a.params.href);
 
 /** `ready`: signed in and unlocked. */
@@ -52,7 +53,8 @@ export function WidgetHost({ ready, relocks }: { ready: boolean; relocks: () => 
     set().catch((e) => warn('menu not set', e));
   }, [menu]);
   useEffect(() => {
-    if (QuickActions.initial) onMenu(QuickActions.initial);
+    if (launched) onMenu(launched);
+    launched = undefined;
     const sub = QuickActions.addListener(onMenu);
     return () => sub.remove();
   }, []);
