@@ -15,7 +15,7 @@ import { slotLive, slotOn, slotsApi } from '../slots';
 import { eventStatus, statusEvent } from '../status';
 import { type Hold, type Input, loadDue } from './plan';
 import { teller } from './tell';
-import { drawWidgets, liveList, recheckLive, whenLiveToken } from './widgets';
+import { drawWidgets, liveList, whenLiveToken } from './widgets';
 
 let near: readonly EventCard[] | null = null;
 /** Home's events near you, as it shows them. */
@@ -107,8 +107,7 @@ export function WidgetHost() {
     const app = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
       front = true;
-      recheckLive();
-      soon();
+      soon(); // the Live Activity only if what's known changed: the API may have moved it on since
       // Cancelled, moved or passed on since: read again, and drawn again once it's in.
       if (loadDue(ticketsAskedAt(), Date.now())) void loadTickets();
     });

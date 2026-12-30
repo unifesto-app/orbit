@@ -93,8 +93,6 @@ export async function liveList(): Promise<Running[] | null> {
   const token = what && (await live.getInstances().find((a) => a.getId() === up.id)?.getPushToken().catch(() => null));
   return token ? [{ token, ...what }] : [];
 }
-/** At the front: the API may have moved the card on, or they've swiped it away, so the next draw doesn't take it as known. */
-export const recheckLive = () => void drawn.delete('live');
 /** The Live Activity as `card` has it (liveNext decides): the one that's up moved on, or started; every other one ended. */
 function putLive(card: LiveCard | null) {
   const live = made?.live;
