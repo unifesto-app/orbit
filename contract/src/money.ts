@@ -272,6 +272,8 @@ export type VenueEarnings = {
   salesPaise: number; commissionPaise: number; includedPaise: number; refundedPaise: number; earningsPaise: number;
   paidOutPaise: number; requestedPaise: number; waitingPaise: number; opensAt: string | null; availablePaise: number; nextAskAt: string | null;
 };
+// GET /galaxy/money/payouts sends the newest this many payouts; at that many, a count of them isn't the total.
+export const PAYOUTS_MAX = 500;
 // `accounts`: each host's bank account state by host id, so staff see it before marking anything paid; none if not added.
 // `owes` (B50): by host id, what a host owes Orbit for its cancels that its ready money doesn't cover (HostMoney's
 // owesPaise); hosts that owe nothing aren't in it. Optional: APIs before B50 don't send it.
@@ -354,7 +356,8 @@ export type StaffPayoutAccount = {
   bankName: string; state: AccountState; reason: string | null; checkedByName: string | null; checkedAt: string | null; updatedAt: string;
 };
 export const CheckAccount = z.object({ reason: z.string().trim().min(3).max(500), seen: z.iso.datetime() });
-export type HostFees = { hosts: { id: string; name: string; plan: FeePlan; feeIncluded: boolean }[]; total: number; page: number; pageSize: number };
+// `plans`: how many hosts are on each, over every host whatever was searched. Optional: APIs before HQ30 don't send it.
+export type HostFees = { hosts: { id: string; name: string; plan: FeePlan; feeIncluded: boolean }[]; total: number; page: number; pageSize: number; plans?: Record<FeePlan, number> };
 export type FailedWebhook = { id: string; receivedAt: string; reason: string; excerpt: string };
 
 // The app's Account › Transactions and Refunds (X3): the signed-in person's own. A payment is listed once money moved

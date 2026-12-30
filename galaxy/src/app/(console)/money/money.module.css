@@ -1,0 +1,78 @@
+/* A payment's statement (board G3): each line's words on the left, its amount on the right. */
+.statement {
+  max-width: 520px;
+  font-size: 17px;
+}
+
+.statement > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xl);
+  padding: 12px 0;
+}
+
+.statement dd {
+  flex: none;
+}
+
+.statement > .side {
+  color: var(--color-text-body-secondary);
+}
+
+.statement > .total {
+  margin-top: 4px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--color-border-divider-default);
+}
+
+.total dt {
+  font-weight: 600;
+}
+
+.total dd {
+  font-size: 22px;
+}
+
+/* Bookings' two searches, side by side in the title row; one under the other where both don't fit. */
+.searches {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+
+.searches > div {
+  flex-basis: 220px;
+}
+
+/* Numbers over a page's lists, three across (two on a phone); an amount never breaks or runs under the next one, so a
+   wide one moves down. */
+.open {
+  margin: var(--space-xs) 0 var(--space-xxl);
+}
+
+.open dl {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.open dl > div {
+  flex: 0 1 calc((100% - 2 * var(--space-xxl)) / 3);
+  min-width: min-content;
+}
+
+/* Payouts' tables have the most columns: wider before they scroll, so a row's words don't stack up on a phone. */
+.wide table {
+  min-width: 920px;
+}
+
+.statement + p {
+  margin-top: var(--space-xs);
+}
+
+@media (max-width: 688px) {
+  .open dl > div {
+    flex-basis: calc((100% - var(--space-xxl)) / 2);
+  }
+}

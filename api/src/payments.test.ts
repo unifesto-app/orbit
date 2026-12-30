@@ -406,6 +406,26 @@ test("Galaxy Money: only holders of Money; staff refunds up to what's left; payo
   assert.ok(Array.isArray((await as(boss)("GET", "/galaxy/money/failed-webhooks")).body));
 });
 
+test("Galaxy Fees: how many hosts are on each plan, over every real host, whatever the search or page", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const club = (u: P, name: string) => as(u)("POST", "/hosts", { name, kind: "comedy-group", city: "Hyderabad" });
+  const h = (await club(a, "Plan Count Club")).body.id as string;
+  const fees = async (query = "") => (await as(boss)("GET", `/galaxy/money/fees${query}`)).body;
+  const was = await fees();
+  assert.equal(was.plans["3+2"] + was.plans["5+0"], was.total);
+  for (const query of ["?q=Plan%20Count", "?q=nobody-has-this-name", "?page=2"]) assert.deepEqual((await fees(query)).plans, was.plans, query);
+
+  assert.equal((await as(boss)("PUT", `/galaxy/money/fees/${h}`, { plan: "5+0", feeIncluded: false, reason: "Host asked" })).status, 200);
+  assert.deepEqual((await fees()).plans, { "3+2": was.plans["3+2"] - 1, "5+0": was.plans["5+0"] + 1 });
+
+  // A review account's host isn't one, though a search still finds it.
+  await club(b, "Plan Count Demo");
+  await t.db.update(users).set({ review: "guest5" }).where(eq(users.id, b.me.id));
+  const now = await fees("?q=Plan%20Count");
+  assert.deepEqual([now.total, now.plans], [2, { "3+2": was.plans["3+2"] - 1, "5+0": was.plans["5+0"] + 1 }]);
+});
+
 test("a refund is sent once when two senders race for it", async () => {
   const a = await join(), b = await join(), boss = await join();
   await give(boss, "money");

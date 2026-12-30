@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   CheckAccount, type EventEarnings, type FailedWebhook, type HostFees, NewPayout, PAYMENT_STATUSES, type PaymentDetail, type PaymentList, type PaymentRow,
-  MoneyReason, PayoutPaid, type Payouts, readPhone, type RefundQueue, type RefundRow, SetFees, type StaffBooking, type StaffPayoutAccount, StaffRefund,
+  MoneyReason, PayoutPaid, type Payouts, PAYOUTS_MAX, readPhone, type RefundQueue, type RefundRow, SetFees, type StaffBooking, type StaffPayoutAccount, StaffRefund,
   type VenueEarnings, type StaffPage, type HostMoney,
 } from "@orbit/contract";
 import { alias } from "drizzle-orm/pg-core";
@@ -584,7 +584,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     return c.json((await refundsWhere(db, eq(refunds.id, id)))[0]);
   });
 
-  // GET /galaxy/money/payouts: every payout, newest first (slot money has no event), with who asked, each event's
+  // GET /galaxy/money/payouts: the newest PAYOUTS_MAX payouts (slot money has no event), with who asked, each event's
   // earnings and each Venue's slot money.
   app.get("/galaxy/money/payouts", ...staff("payouts"), async (c) => {
     const asker = alias(users, "asker");
@@ -596,7 +596,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .leftJoin(users, eq(users.id, payouts.by))
       .leftJoin(asker, eq(asker.id, payouts.askedBy))
       .orderBy(desc(payouts.createdAt))
-      .limit(500);
+      .limit(PAYOUTS_MAX);
     // ponytail: one venueEarningsOf per Venue with slot sales; a grouped query when there are hundreds of venues.
     const venueIds = await db.selectDistinct({ id: payments.hostId }).from(payments).where(eq(payments.slotBooked, true));
     const venues: VenueEarnings[] = [];
@@ -762,14 +762,17 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return c.json({ ok: true });
     });
 
-  // GET /galaxy/money/fees?q=&page=: hosts by name with their fee plan.
+  // GET /galaxy/money/fees?q=&page=: hosts by name with their fee plan, and how many are on each plan (`plans`: every real
+  // host, whatever `q` or the page).
   app.get("/galaxy/money/fees", ...staff("fees"), async (c) => {
     const { page, limit, offset } = listPage(c);
     const q = c.req.query("q")?.trim();
     const where = q ? ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`) : realHost(hosts.id);
     const rows = await db.select({ id: hosts.id, name: hosts.name, plan: hosts.feePlan, feeIncluded: hosts.feeIncluded }).from(hosts).where(where).orderBy(hosts.name).limit(limit).offset(offset);
     const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(hosts).where(where)) as [{ n: number }];
-    const out: HostFees = { hosts: rows, total: n, page, pageSize: PAGE_SIZE };
+    const on = await db.select({ plan: hosts.feePlan, n: sql<number>`count(*)::int` }).from(hosts).where(realHost(hosts.id)).groupBy(hosts.feePlan);
+    const plans = { "3+2": 0, "5+0": 0, ...Object.fromEntries(on.map((r) => [r.plan, r.n])) };
+    const out: HostFees = { hosts: rows, total: n, page, pageSize: PAGE_SIZE, plans };
     return c.json(out);
   });
 
