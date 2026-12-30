@@ -4,16 +4,16 @@ import { CHANNELS, EMAIL_SWITCHES, inboxApp, KINDS, PUSH_SWITCHES } from "./noti
 
 const kinds = Object.entries(KINDS);
 
-test("109 kinds: the plan's 94, the five host kinds (D1), slotConfirmed (X8), staffInvite, the five staff queue kinds (HQ PR 17) and the three venue-ask kinds (B51)", () =>
-  assert.equal(kinds.length, 109));
+test("111 kinds: the plan's 94, the five host kinds (D1), slotConfirmed (X8), staffInvite, the five staff queue kinds (HQ PR 17), the three venue-ask kinds (B51) and the two verify-ask kinds (EVENT23)", () =>
+  assert.equal(kinds.length, 111));
 
 test("a kind has an inbox exactly when it names whose", () => {
   for (const [name, d] of kinds) assert.equal(d.inbox, d.app !== null, name);
 });
 
-test("the twelve staff kinds email, land in HQ's inbox and push to HQ, opening nothing", () => {
+test("the thirteen staff kinds email, land in HQ's inbox and push to HQ, opening nothing", () => {
   const staff = kinds.filter(([, d]) => d.group === "staff");
-  assert.equal(staff.length, 12);
+  assert.equal(staff.length, 13);
   for (const [name, d] of staff) {
     assert.deepEqual([d.push, d.inbox, d.email, d.level, d.app, d.opens], [true, true, "always", "must", "hq", null], name);
   }

@@ -196,6 +196,7 @@ export const KINDS = {
   // Not in the plan's tables, which fold them into hostStatus; the code calls them (default D1).
   hostVerified: host("must", "PIE", "launch", HOST, "host"),
   hostUnverified: host("must", "PIE", "launch", ["hostName", "reason"], "host"),
+  hostVerifyDeclined: host("must", "PIE", "launch", ["hostName", "reason"], "host"), // EVENT23: its ask to be verified
   hostSuspended: host("must", "PIE", "launch", ["hostName", "reason"], "host"),
   hostLifted: host("must", "PIE", "launch", HOST, "host"),
   hostParentSet: host("must", "PIE", "launch", ["hostName", "parentName"], "host"),
@@ -235,6 +236,7 @@ export const KINDS = {
   providerFailing: staff(),
   // Galaxy staff: a queue item waiting, to the holders of its feature (roles/access.ts tellQueue)
   staffNewRequest: staff(["again"]), // hosts; nothing the requester typed (it would reach lock screens unvetted)
+  staffVerifyAsked: staff(), // requests; nothing the host typed, not even its name
   staffNewSupport: staff(["app"]), // queues
   staffNewReport: staff(["about", "title", "reason"]), // queues
   staffPayoutAsked: staff(["name", "title", "amountPaise"]), // money

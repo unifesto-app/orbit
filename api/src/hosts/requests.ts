@@ -1,26 +1,39 @@
-import { and, count, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
-import { DecideRequest, type EventRequest, NewEventRequest, RequestStatus, type StaffEventRequest } from "@orbit/contract";
+import { AskVerify, DecideRequest, type EventRequest, NewEventRequest, type RequestHost, RequestKind, RequestStatus, type StaffEventRequest, type StaffRequest, type StaffVerifyRequest, type VerifyNeed } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, eventRequests, users } from "../db/schema.ts";
-import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, taken } from "../http.ts";
+import { auditLog, eventRequests, follows, hosts, users } from "../db/schema.ts";
+import { fail, invalid, isUuid, listPage, type Notify, parse, signedIn, taken, type Tx } from "../http.ts";
 import { newDraft } from "../events/routes.ts";
-import { holdersOf, masked, requirePage, type StaffEnv, tell, tellQueue } from "../roles/access.ts";
+import { adminsOf, holdersOf, masked, onHost, ownHost, requirePage, type StaffEnv, teamOf, tell, tellQueue } from "../roles/access.ts";
+import { isReview } from "../auth/review.ts";
 import { isSuspended } from "../auth/sessions.ts";
 import { NoContact, noContact, startHost } from "../roles/routes.ts";
+import { verificationOf, verifyNeeds } from "./routes.ts";
 
 // Event Requests (contract/src/requests.ts; docs/context/event-partner-api.md 2b): a person asks to host; staff with
 // Hosts approve, ask for changes or decline. Approving starts the host (as POST /hosts does, without its daily cap: staff
 // chose it) with the requester as owner and Admin, and the first event as a draft. Each answer reaches the requester.
+// EVENT23: the same table and page hold a second kind, `verify`: a host's Admin asks Orbit to verify it. Every read here
+// names its kind, and a verify row is never approved or sent back here: staff verify the host (hosts/routes.ts), or decline.
 
 type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
 type Row = typeof eventRequests.$inferSelect;
 
 const WAITING = ["open", "changes"] as const;
 const SENDS_PER_DAY = 5; // send, withdraw, send again: staff read each one
+const VERIFY_ASKS = 3; // per host in 30 days, whatever became of them
 const DAY = 24 * 3600 * 1000;
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
+
+const isKind = (k: Row["kind"]) => eq(eventRequests.kind, k);
+const NEED: Record<VerifyNeed, [code: string, message: string]> = {
+  live: ["notLive", "Only a live host can ask to be verified."],
+  public: ["pagePrivate", "Make your host page public first, so Orbit can check it."],
+  logo: ["noLogo", "Add a logo first."],
+  about: ["noAbout", "Write your host's about first."],
+};
 
 const toOut = (r: Row): EventRequest => ({
   id: r.id, status: r.status, note: r.note, host: r.host, event: r.event, hostId: r.hostId, eventId: r.eventId,
@@ -31,7 +44,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
-  const mineWaiting = (userId: string) => and(eq(eventRequests.userId, userId), inArray(eventRequests.status, WAITING));
+  const mineWaiting = (userId: string) => and(isKind("host"), eq(eventRequests.userId, userId), inArray(eventRequests.status, WAITING));
   // Holders of Hosts hear of a request waiting (HQ PR 17), the requester aside. Nothing the requester typed: it would go
   // by email and to lock screens before staff saw it.
   const tellHosts = (r: Row, again: boolean, key: string) => tellQueue(db, notify, ["requests"], "staffNewRequest", { again }, key, at(), (id) => id === r.userId);
@@ -55,7 +68,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       const r = await db.transaction(async (tx) => {
         // Counted under a lock on the person, as POST /hosts does.
         await tx.select({ id: users.id }).from(users).where(eq(users.id, u.id)).for("update");
-        const [sent] = await tx.select({ n: count() }).from(eventRequests).where(and(eq(eventRequests.userId, u.id), gt(eventRequests.createdAt, new Date(now() - DAY))));
+        const [sent] = await tx.select({ n: count() }).from(eventRequests).where(and(isKind("host"), eq(eventRequests.userId, u.id), gt(eventRequests.createdAt, new Date(now() - DAY))));
         if (sent!.n >= SENDS_PER_DAY) return null;
         const [r] = await tx.insert(eventRequests).values({ userId: u.id, host: b.host, event: b.event, createdAt: at(), updatedAt: at() }).returning();
         return r!;
@@ -71,7 +84,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
 
   // GET /me/event-request: the latest, whatever became of it, or null.
   app.get("/me/event-request", auth, async (c) => {
-    const [r] = await db.select().from(eventRequests).where(eq(eventRequests.userId, c.var.user.id)).orderBy(desc(eventRequests.createdAt)).limit(1);
+    const [r] = await db.select().from(eventRequests).where(and(isKind("host"), eq(eventRequests.userId, c.var.user.id))).orderBy(desc(eventRequests.createdAt)).limit(1);
     return c.json(r ? toOut(r) : null);
   });
 
@@ -82,7 +95,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     const [r] = await db
       .update(eventRequests)
       .set({ host: b.host, event: b.event, status: "open", note: null, decidedBy: null, decidedAt: null, updatedAt: at() })
-      .where(and(eq(eventRequests.userId, c.var.user.id), eq(eventRequests.status, "changes")))
+      .where(and(isKind("host"), eq(eventRequests.userId, c.var.user.id), eq(eventRequests.status, "changes")))
       .returning();
     if (!r) return fail(c, 409, "notChanges", "You can edit your request only when Orbit asks for changes.");
     await tellHosts(r, true, `request:${r.id}:${r.updatedAt.getTime()}`);
@@ -95,40 +108,136 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
     return r ? c.json(toOut(r)) : nothing(c);
   });
 
-  // ---------- Galaxy: Hosts ----------
-  const hostsOnly = requirePage(db, now, "requests");
-  const forStaff = (r: Row, u: typeof users.$inferSelect): StaffEventRequest => {
-    const m = masked(u);
-    return { ...toOut(r), user: { id: m.id, name: m.name, phone: m.phone, email: m.email }, decidedBy: r.decidedBy };
+  // ---------- A host's Admins: verify us (EVENT23) ----------
+
+  const adminHost = async (q: Db | Tx, hostId: string, userId: string) => {
+    const t = await teamOf(q, hostId, userId);
+    return t?.mine.role === "admin" ? t.host : null;
+  };
+  // The host locked, then it and the person's seat read again: a rename, suspension, removal or answer that landed first
+  // stands. Every write to a verify ask takes the host's row before the ask's.
+  const lockedHost = async (tx: Tx, hostId: string, userId: string) => {
+    await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, hostId)).for("update");
+    return adminHost(tx, hostId, userId);
   };
 
-  // GET /galaxy/event-requests?status=&page=: oldest first, so the longest waiting is answered first. Default: open.
-  app.get("/galaxy/event-requests", auth, hostsOnly, async (c) => {
-    const status = RequestStatus.safeParse(c.req.query("status") ?? "open");
-    if (!status.success) return invalid(c);
-    const { page, limit, offset } = listPage(c);
-    const where = eq(eventRequests.status, status.data);
-    const rows = await db
-      .select()
+  // POST /hosts/:id/verification: one open ask per host (the partial unique index stands behind the lock), 3 in 30 days.
+  // Orbit never opens the link: staff do.
+  app.post("/hosts/:id/verification", auth, async (c) => {
+    const b = await parse(c, AskVerify);
+    if (!b) return invalid(c);
+    const u = c.var.user;
+    const id = c.req.param("id");
+    if (!(await adminHost(db, id, u.id))) return nothing(c);
+    const waiting = () => fail(c, 409, "verifyOpen", "This host has already asked. Withdraw that ask to send another.");
+    try {
+      const done = await db.transaction(async (tx) => {
+        const h = await lockedHost(tx, id, u.id);
+        if (!h) return "gone" as const;
+        // A review account's host, or one a reviewer runs, never reaches staff's queue, as it never goes public (PATCH).
+        const [owner] = await tx.select({ review: users.review }).from(users).where(eq(users.id, h.ownerId));
+        if (isReview(owner!) || isReview(u)) return "review" as const;
+        if (h.verifiedAt) return "already" as const;
+        const asks = and(isKind("verify"), eq(eventRequests.hostId, h.id));
+        const [open] = await tx.select({ id: eventRequests.id }).from(eventRequests).where(and(asks, eq(eventRequests.status, "open")));
+        if (open) return "waiting" as const;
+        const missing = verifyNeeds(h);
+        const need = (["live", "public", "logo", "about"] as const).find((n) => missing.includes(n));
+        if (need) return { need, ask: null };
+        const [sent] = await tx.select({ n: count() }).from(eventRequests).where(and(asks, gt(eventRequests.createdAt, new Date(now() - 30 * DAY))));
+        if (sent!.n >= VERIFY_ASKS) return "tooMany" as const;
+        const was = { name: h.name, kind: h.kind, city: h.city, about: h.about } as RequestHost;
+        const [r] = await tx.insert(eventRequests).values({ userId: u.id, kind: "verify", host: was, hostId: h.id, link: b.link, createdAt: at(), updatedAt: at() }).returning();
+        return { ask: r!, host: h };
+      });
+      if (done === "gone") return nothing(c);
+      if (done === "review") return fail(c, 409, "reviewPrivate", "A demo host can't ask to be verified.");
+      if (done === "already") return fail(c, 409, "already", "This host is already verified.");
+      if (done === "waiting") return waiting();
+      if (done === "tooMany") return fail(c, 429, "tooMany", `A host can ask ${VERIFY_ASKS} times in 30 days. Try again later.`);
+      if (!done.ask) return fail(c, 409, ...NEED[done.need]);
+      // Holders of Requests hear of it, less the asker and anyone on the host's team, who couldn't answer it.
+      const skip = async (uid: string) => {
+        if (uid === u.id) return true;
+        const [s] = await db.select().from(users).where(eq(users.id, uid));
+        return !s || (await onHost(db, id, s, now()));
+      };
+      await tellQueue(db, notify, ["requests"], "staffVerifyAsked", {}, `verify:${done.ask.id}`, at(), skip);
+      return c.json(await verificationOf(db, done.host), 201);
+    } catch (e) {
+      if (taken(e)) return waiting();
+      throw e;
+    }
+  });
+
+  // DELETE /hosts/:id/verification: any Admin withdraws the open ask, whoever sent it.
+  app.delete("/hosts/:id/verification", auth, async (c) => {
+    const id = c.req.param("id");
+    if (!(await adminHost(db, id, c.var.user.id))) return nothing(c);
+    const h = await db.transaction(async (tx) => {
+      const h = await lockedHost(tx, id, c.var.user.id);
+      if (!h) return null;
+      const [r] = await tx
+        .update(eventRequests)
+        .set({ status: "withdrawn", updatedAt: at() })
+        .where(and(isKind("verify"), eq(eventRequests.hostId, h.id), eq(eventRequests.status, "open")))
+        .returning({ id: eventRequests.id });
+      return r ? h : null;
+    });
+    return h ? c.json(await verificationOf(db, h)) : nothing(c);
+  });
+
+  // ---------- Galaxy: Hosts ----------
+  const hostsOnly = requirePage(db, now, "requests");
+  const senderOf = (u: typeof users.$inferSelect) => {
+    const m = masked(u);
+    return { id: m.id, name: m.name, phone: m.phone, email: m.email };
+  };
+  const forStaff = (r: Row, u: typeof users.$inferSelect): StaffEventRequest => {
+    return { ...toOut(r), kind: "host", user: senderOf(u), decidedBy: r.decidedBy };
+  };
+  // A verify ask with its host as it is now; the ask keeps only the name it asked under.
+  const verifyForStaff = (r: Row, u: typeof users.$inferSelect, h: typeof hosts.$inferSelect, followers: number): StaffVerifyRequest => ({
+    id: r.id, kind: "verify", status: r.status, note: r.note, link: r.link, askedName: r.host.name,
+    host: {
+      id: h.id, slug: h.slug, name: h.name, kind: h.kind as RequestHost["kind"], city: h.city, about: h.about, logo: h.logo, website: h.website,
+      status: h.status, visibility: h.visibility, verified: !!h.verifiedAt, followers,
+    },
+    user: senderOf(u), createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), decidedAt: iso(r.decidedAt), decidedBy: r.decidedBy,
+  });
+  // Either kind's rows, each with who sent it, and its host when it has one.
+  const rowsOf = (where: ReturnType<typeof and>) =>
+    db
+      .select({ r: eventRequests, u: users, h: hosts, followers: sql<number>`(select count(*)::int from ${follows} where ${follows.hostId} = ${hosts.id})` })
       .from(eventRequests)
       .innerJoin(users, eq(users.id, eventRequests.userId))
+      .leftJoin(hosts, eq(hosts.id, eventRequests.hostId))
       .where(where)
-      .orderBy(eventRequests.createdAt, eventRequests.id)
-      .limit(limit)
-      .offset(offset);
+      .orderBy(eventRequests.createdAt, eventRequests.id);
+  const toStaff = ({ r, u, h, followers }: Awaited<ReturnType<typeof rowsOf>>[number]): StaffRequest => (r.kind === "verify" ? verifyForStaff(r, u, h!, followers) : forStaff(r, u));
+
+  // GET /galaxy/event-requests?kind=&status=&page=: oldest first, so the longest waiting is answered first. Default: open
+  // requests to host. Verify asks come only when asked for: older HQ apps can't show them.
+  app.get("/galaxy/event-requests", auth, hostsOnly, async (c) => {
+    const status = RequestStatus.safeParse(c.req.query("status") ?? "open");
+    const kind = RequestKind.safeParse(c.req.query("kind") ?? "host");
+    if (!status.success || !kind.success) return invalid(c);
+    const { page, limit, offset } = listPage(c);
+    const where = and(isKind(kind.data), eq(eventRequests.status, status.data));
+    const rows = await rowsOf(where).limit(limit).offset(offset);
     const [total] = await db.select({ n: count() }).from(eventRequests).where(where);
-    return c.json({ requests: rows.map((r) => forStaff(r.event_requests, r.users)), total: total!.n, page, pageSize: limit });
+    return c.json({ requests: rows.map(toStaff), total: total!.n, page, pageSize: limit });
   });
 
   app.get("/galaxy/event-requests/:id", auth, hostsOnly, async (c) => {
     const id = c.req.param("id");
-    const [r] = isUuid(id) ? await db.select().from(eventRequests).innerJoin(users, eq(users.id, eventRequests.userId)).where(eq(eventRequests.id, id)) : [];
-    return r ? c.json(forStaff(r.event_requests, r.users)) : nothing(c);
+    const [r] = isUuid(id) ? await rowsOf(eq(eventRequests.id, id)) : [];
+    return r ? c.json(toStaff(r)) : nothing(c);
   });
 
   // Each answer: under a lock on the request, only from the statuses it allows; logged, told to the requester in the same
   // transaction, and to every holder of Hosts after, as other staff actions are. Staff never answer their own request;
-  // the platform owner may.
+  // the platform owner may. A verify ask can only be declined, and never by staff on its host; its Admins are told.
   const decide = (action: "approve" | "changes" | "decline", from: readonly Row["status"][]) =>
     app.post(`/galaxy/event-requests/:id/${action}`, auth, hostsOnly, async (c) => {
       const b = await parse(c, DecideRequest);
@@ -139,9 +248,15 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       for (let tries = 0; ; tries++) {
         try {
           const done = await db.transaction(async (tx) => {
+            // A verify ask's host is locked before the ask, as verifying, asking and withdrawing do. Neither changes once sent.
+            const [sent] = await tx.select({ kind: eventRequests.kind, hostId: eventRequests.hostId }).from(eventRequests).where(eq(eventRequests.id, id));
+            const verify = sent?.kind === "verify";
+            if (verify && action !== "decline") return "missing" as const; // approving would make a second host
+            const [host] = verify ? await tx.select().from(hosts).where(eq(hosts.id, sent.hostId!)).for("update") : [];
             const [r] = await tx.select().from(eventRequests).where(eq(eventRequests.id, id)).for("update");
             if (!r) return "missing" as const;
             if (r.userId === actor && !c.var.actor.owner) return "self" as const;
+            if (host && (await onHost(tx, host.id, c.var.user, now()))) return "ownHost" as const;
             if (!from.includes(r.status)) return "notOpen" as const;
             const set: Partial<typeof eventRequests.$inferInsert> = { decidedBy: actor, decidedAt: at(), updatedAt: at() };
             if (action === "approve") {
@@ -155,8 +270,12 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
             } else Object.assign(set, { status: action === "changes" ? "changes" : "declined", note: b.reason });
             const [out] = await tx.update(eventRequests).set(set).where(eq(eventRequests.id, r.id)).returning();
             await tx.insert(auditLog).values({
-              actorId: actor, action: `requests.${action}`, targetUser: r.userId, targetHost: out!.hostId, reason: b.reason, data: { requestId: r.id }, at: at(),
+              actorId: actor, action: host ? "hosts.verifyDecline" : `requests.${action}`, targetUser: r.userId, targetHost: out!.hostId, reason: b.reason, data: { requestId: r.id }, at: at(),
             });
+            if (host) {
+              for (const userId of await adminsOf(tx, host.id)) await notify({ to: { userId }, kind: "hostVerifyDeclined", data: { hostId: host.id, hostName: host.name, reason: b.reason } }, tx);
+              return out!;
+            }
             const decision = action === "approve" ? "approved" : action === "changes" ? "changes" : "declined";
             await notify(
               { to: { userId: r.userId }, kind: "eventRequestAnswered", data: { requestId: r.id, decision, name: r.host.name, kind: r.host.kind, reason: decision === "approved" ? null : b.reason } },
@@ -166,11 +285,12 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
           });
           if (done === "missing") return nothing(c);
           if (done === "self") return fail(c, 403, "self", "Staff never answer their own request. Ask another staff member with this access.");
+          if (done === "ownHost") return ownHost(c);
           if (done === "notOpen") return fail(c, 409, "notOpen", "That request isn't waiting for this answer any more.");
           if (done === "unavailable") return fail(c, 409, "unavailable", "The account that sent this can't run a host right now.");
-          await tell(notify, await holdersOf(db, ["requests"], at()), "staffRiskyAction", { action: `requests.${action}`, requestId: id, reason: b.reason, by: actor });
-          const [u] = await db.select().from(users).where(eq(users.id, done.userId));
-          return c.json(forStaff(done, u!));
+          await tell(notify, await holdersOf(db, ["requests"], at()), "staffRiskyAction", { action: done.kind === "verify" ? "hosts.verifyDecline" : `requests.${action}`, requestId: id, reason: b.reason, by: actor });
+          const [row] = await rowsOf(eq(eventRequests.id, id));
+          return c.json(toStaff(row!));
         } catch (e) {
           if (e instanceof NoContact) return noContact(c);
           // A random slug ending met another host's or event's: try again with fresh ones.

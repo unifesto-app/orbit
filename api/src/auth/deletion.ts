@@ -153,9 +153,6 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         await tx.delete(eventInterests).where(eq(eventInterests.userId, u.id)); // I'm interested, as private as saves
         await tx.delete(eventLoves).where(eq(eventLoves.userId, u.id)); // Loved it goes too; the row stays, so no cascade
         await dropPicks(tx, u.id); // any made since they asked; a cached order runs out within the hour
-        // Requests to host that never became one go, free text and all; approved ones stay, pointing at a real host.
-        await tx.delete(eventRequests).where(and(eq(eventRequests.userId, u.id), ne(eventRequests.status, "approved")));
-        await tx.update(eventRequests).set({ note: null }).where(eq(eventRequests.userId, u.id));
         // Reports they sent stay for staff, without their free text.
         await tx.update(reports).set({ note: null }).where(eq(reports.userId, u.id));
         // Refund asks stay with the money (refund-requests.ts), without their words: hosts' Admins read them.
@@ -227,6 +224,11 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
           .where(and(eq(teamRoles.userId, u.id), isNull(teamRoles.endedAt)))
           .returning({ hostId: teamRoles.hostId });
         for (const { hostId } of seats) await holdIfUnanswered(tx, hostId, at);
+        // Requests to host that never became one go, free text and all; approved ones stay, pointing at a real host. Asks to
+        // verify a host the same, an approved one without its link. After the hosts just above, as an answer to an ask
+        // locks its host first.
+        await tx.delete(eventRequests).where(and(eq(eventRequests.userId, u.id), ne(eventRequests.status, "approved")));
+        await tx.update(eventRequests).set({ note: null, link: null }).where(eq(eventRequests.userId, u.id));
         // Their places and invites keep no contact. Invites still open to them end too: an open row can't share
         // "deleted" with another, and nobody is left to accept it.
         const contacts = [u.phone, u.email].filter((x): x is string => !!x);

@@ -2,11 +2,11 @@ import { and, asc, count, countDistinct, desc, eq, gt, ilike, inArray, isNotNull
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxySeats, hasClip, type HostClosing, HostSlug, type HostPage, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, type PublicHost, SetParent, type StaffPage, StaffReason,
-  VerifyHost,
+  type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxySeats, hasClip, type HostClosing, HostSlug, type HostPage, type HostVerification, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, type PublicHost, SetParent, type StaffPage, StaffReason,
+  VerifyHost, type VerifyNeed,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { auditLog, bookings, events, follows, hosts, hostSlugs, payments, payouts, refundRequests, refunds, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
+import { auditLog, bookings, eventRequests, events, follows, hosts, hostSlugs, payments, payouts, refundRequests, refunds, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, isUuid, maybeSignedIn, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
@@ -134,6 +134,24 @@ async function dropUnheld(tx: Tx, hostId: string, at: Date) {
   if (drop.length) await tx.update(events).set({ ...UNPUBLISHED, updatedAt: at }).where(inArray(events.id, drop));
 }
 
+// What a host still needs before it can ask Orbit to verify it (EVENT23), in VERIFY_NEEDS' order.
+export const verifyNeeds = (h: Host): VerifyNeed[] => [
+  ...(h.logo ? [] : ["logo" as const]),
+  ...(h.about?.trim() ? [] : ["about" as const]),
+  ...(h.visibility === "public" ? [] : ["public" as const]),
+  ...(h.status === "live" ? [] : ["live" as const]),
+];
+
+// Where a host stands on being verified, for its Admins: the tick, however it got there, else its last ask.
+export async function verificationOf(q: Db | Tx, h: Host): Promise<HostVerification> {
+  const none = { at: null, link: null, reason: null, missing: verifyNeeds(h) };
+  if (h.verifiedAt) return { ...none, state: "verified", at: h.verifiedAt.toISOString() };
+  const [r] = await q.select().from(eventRequests).where(and(eq(eventRequests.hostId, h.id), eq(eventRequests.kind, "verify"))).orderBy(desc(eventRequests.createdAt)).limit(1);
+  if (r?.status === "open") return { ...none, state: "asked", at: r.createdAt.toISOString(), link: r.link };
+  if (r?.status === "declined") return { ...none, state: "declined", at: r.decidedAt!.toISOString(), link: r.link, reason: r.note };
+  return { ...none, state: "none" };
+}
+
 export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
@@ -156,9 +174,9 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       about: h.about, website: h.website, clip: h.clip, logo: h.logo, banner: h.banner, parent: parent ?? null, clubs,
     };
   };
-  const pageOf = async (h: Host, userId: string): Promise<HostPage> => ({
+  const pageOf = async (h: Host, userId: string, admin: boolean): Promise<HostPage> => ({
     ...(await profile(h)), status: h.status, visibility: h.visibility, suspendReason: h.suspendReason, followers: await followersOf(h.id), owner: h.ownerId === userId,
-    feePlan: h.feePlan,
+    feePlan: h.feePlan, ...(admin ? { verification: await verificationOf(db, h) } : {}),
   });
 
   // ---------- The host's own team ----------
@@ -166,7 +184,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   // GET /hosts/:id: anyone with a started seat. Followers are exact here.
   app.get("/hosts/:id", auth, async (c) => {
     const t = await teamOf(db, c.req.param("id"), c.var.user.id);
-    return t ? c.json(await pageOf(t.host, c.var.user.id)) : nothing(c);
+    return t ? c.json(await pageOf(t.host, c.var.user.id, t.mine.role === "admin")) : nothing(c);
   });
 
   // PATCH /hosts/:id: Admins edit the profile. Renaming removes verification (Hosts flow); a new link keeps the old.
@@ -234,7 +252,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       throw e;
     }
     const [h] = await db.select().from(hosts).where(eq(hosts.id, host.id));
-    return c.json(await pageOf(h!, c.var.user.id));
+    return c.json(await pageOf(h!, c.var.user.id, true));
   });
 
   // POST /hosts/:id/pause | resume | archive | restore: the owner only. A suspended host is staff's to lift. The host row
@@ -497,6 +515,11 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       if (cur!.name !== b.name) return "changed" as const;
       if (cur!.verifiedAt) return "already" as const;
       await tx.update(hosts).set({ verifiedAt: at(), verifiedBy: c.var.actor.id, updatedAt: at() }).where(eq(hosts.id, h.id));
+      // The host's open ask to be verified is answered with it (EVENT23). The host's row, then the ask's, as everywhere.
+      await tx
+        .update(eventRequests)
+        .set({ status: "approved", decidedBy: c.var.actor.id, decidedAt: at(), updatedAt: at() })
+        .where(and(eq(eventRequests.hostId, h.id), eq(eventRequests.kind, "verify"), eq(eventRequests.status, "open")));
       await audit(tx, { actorId: c.var.actor.id, action: "hosts.verify", targetHost: h.id, reason: b.reason, data: { name: cur!.name } });
       return "done" as const;
     });

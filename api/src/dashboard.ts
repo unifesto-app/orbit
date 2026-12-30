@@ -1,6 +1,6 @@
 import { and, count, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
-import { DOC_AUDIENCES, DOC_PAGE, PM_CLOSED, PM_STATUSES, STAFF_PAGES, type DashboardStats, type DayCount, type StaffPage } from "@orbit/contract";
+import { DOC_AUDIENCES, DOC_PAGE, PM_CLOSED, PM_STATUSES, STAFF_PAGES, type DashboardStats, type DayCount, type RequestKind, type StaffPage } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
 import type { User } from "./auth/sessions.ts";
 import type { Db } from "./db/index.ts";
@@ -108,7 +108,9 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
 
   // What waits on staff, each as its Galaxy list counts it (the list's own where), only for that list's page.
   const waiting: NonNullable<DashboardStats["waiting"]> = {};
-  if (has("requests")) waiting.requests = await n(db.select({ n: count() }).from(eventRequests).where(eq(eventRequests.status, "open"))); // /galaxy/event-requests
+  const openRequests = (kind: RequestKind) => n(db.select({ n: count() }).from(eventRequests).where(and(eq(eventRequests.kind, kind), eq(eventRequests.status, "open"))));
+  if (has("requests")) waiting.requests = await openRequests("host"); // /galaxy/event-requests
+  if (has("requests")) waiting.verifyRequests = await openRequests("verify"); // /galaxy/event-requests?kind=verify
   if (has("support")) waiting.support = await n(db.select({ n: count() }).from(supportThreads).where(eq(supportThreads.status, "open"))); // /galaxy/support
   if (has("reports")) waiting.reports = await openReports(db, user, at); // /galaxy/reports
   if (has("refunds")) waiting.refunds = await n(db.select({ n: count() }).from(refunds).where(REFUNDS_FAILED)); // /galaxy/money/refunds, failed

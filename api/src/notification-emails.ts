@@ -115,6 +115,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   hostStatus: (d) => ({ subject: `${str(d.hostName)} is now ${str(d.status)}` }),
   hostVerified: (d) => ({ subject: `${str(d.hostName)} is verified` }),
   hostUnverified: (d) => ({ subject: `${str(d.hostName)} is no longer verified`, line: `Reason: ${str(d.reason)}.` }),
+  hostVerifyDeclined: (d) => ({ subject: `${str(d.hostName)} wasn’t verified`, line: `Orbit declined your ask to be verified. ${because(d)}` }),
   hostSuspended: (d) => ({ subject: `${str(d.hostName)} is suspended`, line: `Reason: ${str(d.reason)}.` }),
   hostLifted: (d) => ({ subject: `${str(d.hostName)} is open again` }),
   hostParentSet: (d) => ({
@@ -234,6 +235,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   // person's name, contact or message, nor anything a request's sender typed before staff saw it: only an existing
   // event's title or host's name. Subjects take no vars.
   staffNewRequest: (d) => ({ subject: d.again ? "An event request came back" : "A new event request", line: `${QUEUE.staffNewRequest(d)} Answer it in HQ, Hosts, Requests.` }),
+  staffVerifyAsked: () => ({ subject: "A new verify request", line: `${QUEUE.staffVerifyAsked()} Answer it in HQ, Hosts, Requests.` }),
   staffNewSupport: (d) => ({ subject: "A new support message", line: QUEUE.staffNewSupport(d) }),
   staffNewReport: (d) => ({ subject: "A new report", line: QUEUE.staffNewReport(d) }),
   staffPayoutAsked: (d) => ({ subject: "A payout was asked for", line: QUEUE.staffPayoutAsked(d) }),
@@ -258,6 +260,7 @@ const SUPPORT_APP: Record<string, string> = { orbit: "the Orbit app", launch: "O
 const REASON: Record<string, string> = { misleading: "misleading", scam: "a scam", unsafe: "unsafe", offensive: "offensive", spam: "spam", other: "another reason" };
 const QUEUE = {
   staffNewRequest: (d: Data) => (d.again ? "An event request came back with the changes." : "A new event request is waiting."),
+  staffVerifyAsked: () => "A host asked to be verified.",
   staffNewSupport: (d: Data) => `A new message on Help from ${SUPPORT_APP[str(d.app)] ?? "the Orbit app"} is waiting.`,
   staffNewReport: (d: Data) => `${d.about === "person" ? `Someone in the room for ${str(d.title)}` : str(d.title)} was reported: ${REASON[str(d.reason)] ?? "another reason"}.`,
   staffPayoutAsked: (d: Data) => `${str(d.name)} asked for a payout of ${rupees(d.amountPaise)}${d.title ? ` for ${str(d.title)}` : ""}.`,
@@ -281,6 +284,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   hostStatus: { ...H, status: ["live"] },
   hostVerified: H,
   hostUnverified: { ...H, ...R },
+  hostVerifyDeclined: { ...H, ...R },
   hostSuspended: { ...H, ...R },
   hostLifted: H,
   hostParentSet: { ...H, parentName: ["City Arts Collective"] },
@@ -485,6 +489,7 @@ const KIND_BANNER: Partial<Record<NoticeKind, Banner | null>> = {
   orbitNotice: null, // staff's own words: an outage as easily as good news
   teamRemoved: null,
   hostUnverified: null,
+  hostVerifyDeclined: null,
   hostSuspended: null,
   eventTakenDown: null,
   loveRemoved: null,

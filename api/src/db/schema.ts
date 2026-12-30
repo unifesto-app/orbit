@@ -1341,15 +1341,19 @@ export const pushDevices = pgTable(
 
 // Event Requests (contract/src/requests.ts; Hosts flow H1.1–H1.7): asking to host, answered by staff. Approving makes
 // the host and its draft event and keeps their ids here. Rows stay, so a person's past requests stay known.
+// EVENT23: `kind` verify is a host's Admin asking Orbit to verify it: `hostId` is that host, `link` the page staff check, and
+// `host` its name, kind, city and about as they were. Every reader says which kind it means.
 export const eventRequests = pgTable(
   "event_requests",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: uuid("user_id").notNull().references(() => users.id),
+    kind: text("kind", { enum: ["host", "verify"] }).notNull().default("host"),
     status: text("status", { enum: ["open", "changes", "approved", "declined", "withdrawn"] }).notNull().default("open"),
     note: text("note"), // staff's, to the requester, on changes or decline
     host: jsonb("host").$type<RequestHost>().notNull(),
     event: jsonb("event").$type<RequestEvent>(),
+    link: text("link"),
     hostId: uuid("host_id").references(() => hosts.id),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }), // a draft may be deleted later
     decidedBy: uuid("decided_by").references(() => users.id),
@@ -1358,8 +1362,9 @@ export const eventRequests = pgTable(
     updatedAt: at("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    // One open request per person: open, or sent back for changes.
-    uniqueIndex("event_requests_one_open_per_user").on(t.userId).where(sql`${t.status} in ('open', 'changes')`),
+    // One open request to host per person: open, or sent back for changes. One open verify ask per host, whoever sent it.
+    uniqueIndex("event_requests_one_open_per_user").on(t.userId).where(sql`${t.kind} = 'host' and ${t.status} in ('open', 'changes')`),
+    uniqueIndex("event_requests_one_verify_per_host").on(t.hostId).where(sql`${t.kind} = 'verify' and ${t.status} = 'open'`),
     index("event_requests_status_idx").on(t.status, t.createdAt),
     index("event_requests_user_idx").on(t.userId, t.createdAt),
   ],
