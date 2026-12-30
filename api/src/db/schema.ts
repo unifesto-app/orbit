@@ -1383,6 +1383,26 @@ export const announcements = pgTable(
 
 // ---------- Money (Orbit flows: Money; X2): Razorpay payments, refunds and payouts. Whole paise, always integers ----------
 
+// A QR the Door made for one walk-in to pay on their own phone (EVENT15; door.ts). `userId`: whoever took it, by the first
+// Pay; `bookingId`: their ticket, once it's booked. A ticket type nobody ever ordered takes its QRs with it when it goes; the
+// demo events' reset deletes bookings, which its QRs let go of.
+export const doorSales = pgTable(
+  "door_sales",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    ticketTypeId: uuid("ticket_type_id").notNull().references(() => ticketTypes.id, { onDelete: "cascade" }),
+    quantity: integer("quantity").notNull(),
+    link: text("link").notNull().unique(), // never logged, as a ticket's
+    madeBy: uuid("made_by").notNull().references(() => users.id),
+    createdAt: at("created_at").notNull(),
+    closedAt: at("closed_at"), // the Door closed it before anyone took it
+    userId: uuid("user_id").references(() => users.id),
+    bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: "set null" }),
+  },
+  (t) => [check("door_sales_quantity", sql`${t.quantity} between 1 and 10`), index().on(t.ticketTypeId, t.createdAt)],
+);
+
 // One Razorpay order and the payment that lands on it, with the terms frozen at the moment it was made. `created` until
 // money lands (verify, webhook or the poller all settle it once); `refundPending` when it landed but no seat could be
 // given. `merchant`: which Razorpay account took it (a new company takes over later). Rows stay for good.
@@ -1420,6 +1440,7 @@ export const payments = pgTable(
     // EVENT19: the coupon it was made on, and what that takes off each ticket; unitPricePaise is the price after it.
     couponId: uuid("coupon_id").references(() => coupons.id),
     couponOffPaise: integer("coupon_off_paise").notNull().default(0),
+    doorSaleId: uuid("door_sale_id").references(() => doorSales.id), // the door's QR it was paid on (EVENT15)
     // A slot payment that booked its claim (settle's success): the venue's sale. Paid twice or too late, it stays false.
     slotBooked: boolean("slot_booked").notNull().default(false),
     createdAt: at("created_at").notNull(),
@@ -1441,6 +1462,7 @@ export const payments = pgTable(
     index().on(t.hostId, t.createdAt),
     index().on(t.eventId),
     index().on(t.couponId).where(sql`${t.couponId} is not null`),
+    index().on(t.doorSaleId).where(sql`${t.doorSaleId} is not null`),
   ],
 );
 

@@ -1,5 +1,8 @@
 import { z } from "zod";
 import { MAX_PER_BOOKING } from "./bookings.ts";
+import type { EventCard } from "./events.ts";
+import type { EventFees, PayOrder } from "./money.ts";
+import type { Question } from "./questions.ts";
 
 // Check-in at an event's door (X5; Orbit flows: Event day). A started seat on the event's host (Admin or Crew) scans a
 // ticket's QR or types its 8-character code; a group ticket asks how many are here. The door is open from 24 hours
@@ -36,6 +39,32 @@ export type ScanResult =
 // `title`: the event's, for Crew, who read nothing else of it (B11). Optional: APIs before API1 don't send it.
 // `minAge` (APP17): the door checks everyone's ID. Optional likewise.
 export type DoorGuests = { guests: DoorGuest[]; booked: number; in: number; title?: string; minAge?: 18 | 21 | null };
+
+// ---------- A walk-in pays at the door on their own phone (EVENT15) ----------
+
+// GET /hosts/:hostId/events/:eventId/door-tickets: what a walk-in can take, online sales over or not. `max`: the most one
+// QR can take; `left`: seats not booked, null with no limit. The fees: the sum before the QR is feeTerms on them.
+export type DoorTickets = EventFees & { tickets: { id: string; name: string; pricePaise: number; max: number; left: number | null }[]; minAge: 18 | 21 | null };
+// POST /hosts/:hostId/events/:eventId/door-sales: 201 with the DoorSale, whose QR is heyorbit.in/door/<link>.
+export const NewDoorSale = z.object({ ticketTypeId: z.uuid(), quantity: z.number().int().min(1).max(MAX_PER_BOOKING) });
+export type NewDoorSale = z.infer<typeof NewDoorSale>;
+// GET /hosts/:hostId/door-sales/:id, which the Door reads every 2 seconds, and DELETE, which closes one nobody has taken.
+// `waiting`: nobody has tapped Pay yet, for 10 minutes. `payer`: a first name. `failed`: they can try again on their
+// phone. `paid`: let the guest in with check-in's own admit route. `refunded`: the money is on its way back, `reason` as
+// refundSays takes it. `breakdown`: null when free.
+export type DoorSale = { id: string; link: string; ticketType: { id: string; name: string }; quantity: number; breakdown: PayOrder["breakdown"] | null } & (
+  | { state: "waiting" | "ended" }
+  | { state: "paying" | "failed"; payer: string | null }
+  | { state: "paid"; guest: DoorGuest }
+  | { state: "refunded"; payer: string | null; reason?: string }
+);
+// POST /public/door {link: TicketLink}: the page the QR opens, signed in or not. Pay with POST /events/:id/pay, or /book
+// when `breakdown` is null, sending the link as `door`. `used`: someone else's. `paid`: this person's, `bookingId` theirs.
+// `questions`: only the ones that must be answered. Never who made it, or who took it.
+export type DoorPage = {
+  state: "open" | "used" | "ended" | "paid"; bookingId?: string; event: EventCard; ticketType: { id: string; name: string }; quantity: number;
+  breakdown: PayOrder["breakdown"] | null; questions: Omit<Question, "off">[]; minAge: 18 | 21 | null; askNames: boolean;
+};
 
 // ---------- Galaxy (holders of Hosts) ----------
 
