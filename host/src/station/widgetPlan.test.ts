@@ -92,7 +92,7 @@ test('late, paying, full, quiet, before opening, closed, no signal, not set up, 
   assert.equal(cards(keep(api(evening)), ist('23:10') + 5 * 60 * MIN).small.is, 'say');
   assert.deepEqual(words(cards(keep(api(evening)), ist('23:10') + 5 * 60 * MIN).small)[0], 'Your day here'); // another day: nothing known
   const lost = cards(keep(api(evening), ist('18:40'), { offline: true }));
-  assert.deepEqual([...words(lost.small), lost.small.old], ['No signal', '1 of 2 5-a-side free', undefined, 'as of 6:40 PM']);
+  assert.deepEqual([...words(lost.small), lost.small.old], ['No signal', '5-a-side, 1 of 2 free', undefined, 'as of 6:40 PM']);
   assert.equal(lost.medium.old, 'No signal, as of 6:40 PM');
   assert.deepEqual(words(cards(keep(null)).small), ['Nothing set up yet', 'An Admin adds it in Venue', 'Open']);
   assert.deepEqual(words(cards(keep(api([], { stations: [] }))).small)[0], 'Nothing set up yet');

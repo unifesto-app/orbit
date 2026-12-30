@@ -115,7 +115,7 @@ function todayCards(id: string, v: VenueNow | undefined, t: number, android: boo
   const paying = claims.filter((c) => c.held && c.paying && (c.holdEnds ?? 0) > t && typeOf(c)).sort((a, b) => a.holdEnds! - b.holdEnds!)[0];
   const small = ((): Card => {
     const all = { link: today, old };
-    if (v.offline) return { is: 'say', title: 'No signal', line: `${numbers} ${oneOf(shown)} free`, link: today, old: old ?? `as of ${timeLabel(v.at)}` };
+    if (v.offline) return { is: 'say', title: 'No signal', line: oneOf(shown) === shown.name ? `${shown.name}, ${numbers} free` : `${numbers} ${oneOf(shown)} free`, link: today, old: old ?? `as of ${timeLabel(v.at)}` };
     if (late) return { is: 'say', title: 'Nobody’s here yet', line: `${typeOf(late)!.name}, ${android ? `due ${hm(late.start)}` : `${Math.floor((t - late.start) / MIN)} min late`}`, act: open, ...all };
     if (paying) {
       const name = typeOf(paying)!.name;

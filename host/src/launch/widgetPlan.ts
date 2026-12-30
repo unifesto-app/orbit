@@ -168,10 +168,13 @@ function lineOf(e: Ev, host: string, t: number, android: boolean): Line {
   };
 }
 
+/** Where the app lands them on that host: Events, or a lead's event. */
+const landingOf = (p: Place) => linkTo('launch', p.role === 'admin' ? { to: 'events', host: p.id } : { to: 'event', host: p.id, event: p.event });
+
 /** The Events widget for one host at `t`. */
 function eventsCards(p: Place, h: HostNow | undefined, door: DoorSeen | undefined, t: number, android: boolean): Cards {
   const go = (to: 'event' | 'edit', e: { id: string }) => linkTo('launch', { to, host: p.id, event: e.id });
-  const hostLink = p.role === 'admin' ? linkTo('launch', { to: 'events', host: p.id }) : p.event ? linkTo('launch', { to: 'event', host: p.id, event: p.event }) : home('launch');
+  const hostLink = landingOf(p);
   if (p.role === 'crew') return door ? doorCards(door, oldLine(door.at, t, android)) : openDoor(p);
   if (!h) return loading('Event Partner', hostLink);
   const old = oldLine(h.at, t, android);
@@ -232,7 +235,7 @@ function eventsCards(p: Place, h: HostNow | undefined, door: DoorSeen | undefine
 function doorOf(p: Place, h: HostNow | undefined, door: DoorSeen | undefined, t: number, android: boolean): Cards {
   if (door) return doorCards(door, oldLine(door.at, t, android));
   if (p.role === 'crew') return openDoor(p);
-  if (!h) return loading('Event Partner', home('launch'));
+  if (!h) return loading('Event Partner', landingOf(p));
   const e = h.events.filter((x) => isOpen(x, t)).sort((a, b) => a.start - b.start)[0];
   if (e?.in !== undefined) return doorCards({ host: p.id, event: e.id, title: e.title, in: e.in, of: e.sold }, oldLine(h.at, t, android));
   if (e) {
@@ -240,7 +243,7 @@ function doorOf(p: Place, h: HostNow | undefined, door: DoorSeen | undefined, t:
     return said({ is: 'say', title: e.title, line: 'Check-in open', act: { label: 'Scan', link }, link }, { big: '', small: 'Scan' });
   }
   const next = h.events.filter((x) => !x.off && x.start > t).sort((a, b) => a.start - b.start)[0];
-  const link = next ? linkTo('launch', { to: 'event', host: p.id, event: next.id }) : home('launch');
+  const link = next ? linkTo('launch', { to: 'event', host: p.id, event: next.id }) : landingOf(p);
   return said({ is: 'say', title: 'No door open', line: next ? `${next.title}, ${whenOf(next.start, t, android)}` : '', link }, { big: '0', small: 'open' });
 }
 
