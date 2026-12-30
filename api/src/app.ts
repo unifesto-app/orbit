@@ -20,6 +20,7 @@ import { roomsRoutes } from "./rooms.ts";
 import { peopleRoutes } from "./people.ts";
 import { showsRoutes } from "./shows.ts";
 import { supportRoutes } from "./support.ts";
+import { liveRoutes } from "./live.ts";
 import { meNotificationsRoutes } from "./me-notifications.ts";
 import { bookingsRoutes } from "./bookings.ts";
 import { claimsRoutes } from "./claims.ts";
@@ -90,6 +91,7 @@ export function createApp(deps?: Deps) {
     app.route("/", showsRoutes(deps));
     app.route("/", supportRoutes(deps));
     app.route("/", meNotificationsRoutes(deps));
+    app.route("/", liveRoutes(deps));
     app.route("/", bookingsRoutes(deps));
     app.route("/", claimsRoutes(deps));
     app.route("/", teamsRoutes(deps));

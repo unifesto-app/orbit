@@ -575,6 +575,13 @@
       "when": 1798650473657,
       "tag": "0082_disputes",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1798656294212,
+      "tag": "0083_live_activities",
+      "breakpoints": true
     }
   ]
 }

@@ -17,12 +17,13 @@ import { pruneVisits } from "./visits.ts";
 import { defaultWays, ways, type WaysConfig } from "./auth/ways.ts";
 import { connect, migrateDb } from "./db/index.ts";
 import { checkProviders, createNotifier, pruneNotifications, runDeliveries, runNoticeJobs } from "./notifications.ts";
+import { runLive } from "./live.ts";
 import { sendReminders } from "./announcements.ts";
 import { sendNearYou, sendSavedOpens } from "./event-pushes.ts";
 import { istDay } from "./activity.ts";
 import { pgCode } from "./http.ts";
 import { runBroadcasts } from "./broadcasts.ts";
-import { apnsSender, fcmSender, type Push } from "./push.ts";
+import { apnsSenders, fcmSender, type Push } from "./push.ts";
 import { type Media, memoryFiles, s3Files } from "./media.ts";
 import { pollPayments } from "./payments/routes.ts";
 import { cloudflareDomains, sweepDomains } from "./hosts/domains.ts";
@@ -122,10 +123,9 @@ const fcmKey = (() => {
   throw new Error("FCM_SERVICE_ACCOUNT must be a service account's JSON key, on one line");
 })();
 const push: Push = {
-  ios:
-    env.APNS_KEY_ID && env.APNS_PRIVATE_KEY
-      ? apnsSender({ teamId: env.APNS_TEAM_ID?.trim() || "9AH3Z5C5DH", keyId: env.APNS_KEY_ID.trim(), privateKey: env.APNS_PRIVATE_KEY.replace(/\\n/g, "\n") })
-      : undefined,
+  ...(env.APNS_KEY_ID && env.APNS_PRIVATE_KEY
+    ? apnsSenders({ teamId: env.APNS_TEAM_ID?.trim() || "9AH3Z5C5DH", keyId: env.APNS_KEY_ID.trim(), privateKey: env.APNS_PRIVATE_KEY.replace(/\\n/g, "\n") })
+    : {}),
   android: fcmKey ? fcmSender(fcmKey) : undefined,
 };
 console.log(`[push] APNs ${push.ios ? "on" : "not set up"}, FCM ${fcmKey ? `on for ${fcmKey.projectId}` : "not set up"}`);
@@ -232,6 +232,16 @@ setInterval(() => {
   runDeliveries({ db, mail, push, now: Date.now, unsubscribe: { secret, url: apiUrl } })
     .catch((e) => console.error("[deliveries]", e))
     .finally(() => (busy = false));
+}, 5_000).unref();
+
+// iPhone Live Activities (live.ts) every 5 seconds, never two at once here; another box's are kept off by its claim.
+let living = false;
+setInterval(() => {
+  if (living) return;
+  living = true;
+  runLive({ db, live: push.live, now: Date.now })
+    .catch((e) => console.error(`[live] not run (${pgCode(e) ?? "error"})`))
+    .finally(() => (living = false));
 }, 5_000).unref();
 
 // Cancel notices (notice jobs, notifications.ts) every 5 seconds in a loop of their own, never two at once here: a cancel
