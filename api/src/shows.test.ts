@@ -1,11 +1,13 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
 import type { HostShows } from "@orbit/contract";
 import { testApp } from "./testkit.ts";
 import { runDeletions } from "./auth/deletion.ts";
-import { bookings, deliveries, eventActLeaves, eventActs, events, hosts, inboxItems, staffGrants, teamRoles, ticketTypes, users } from "./db/schema.ts";
+import { ACTS_PER_HOUR } from "./events/routes.ts";
+import { runNoticeJobs } from "./notifications.ts";
+import { auditLog, bookings, deliveries, eventActLeaves, eventActs, events, hosts, inboxItems, noticeJobs, staffGrants, teamRoles, ticketTypes, users } from "./db/schema.ts";
 
 // EVENT25: a host sees the shows it's an act on and can leave one until it starts; the start's lock; and what each side hears.
 
@@ -34,6 +36,8 @@ const staff = async () => {
   return s;
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// On to the next India noon: what is once a day is then all on one day.
+const noon = () => t.tick(DAY - ((t.now() + 5.5 * HOUR - 12 * HOUR) % DAY));
 const iso = (ms: number) => new Date(t.now() + ms).toISOString();
 let hn = 0;
 type H = { id: string; slug: string; name: string };
@@ -203,7 +207,7 @@ test("leaving takes the name off, records it, and tells the act's other Admins a
   assert.deepEqual([mine!.hostId, mine!.eventId, mine!.name, mine!.later], [act.id, e.id, "Tara Rao", 0]);
   assert.equal((await told(second, "showUpdate", 1)).length, 1);
   assert.deepEqual((await told(b, "showUpdate", 1)).map((d) => d.change), ["added"]); // not of their own leaving
-  for (const u of [a, lead]) assert.deepEqual((await told(u, "actLeft", 1)).map((d) => [d.actName, d.eventId, d.hostId]), [[act.name, e.id, h.id]]);
+  for (const u of [a, lead]) assert.deepEqual((await told(u, "actLeft", 1)).map((d) => [d.actName, d.eventId]), [[act.name, e.id]]);
   assert.equal((await told(crew, "actLeft", 0)).length, 0);
   const [item] = await rows(a, "actLeft");
   assert.deepEqual([item!.app, item!.opens], ["launch", { to: "event", host: h.id, event: e.id }]);
@@ -239,11 +243,11 @@ test("race: leaving against the host saving its acts", async () => {
   const y = await pair();
   assert.equal((await leave(y.b, y.act, y.e.id)).status, 204);
   assert.equal((await put(y.a, y.e.id, [y.act.id], [y.act.id])).body.error, "stale");
-  // Truly at once, whichever is first.
+  // Truly at once: off either way. 404 when the save was done before the leave even looked.
   for (let i = 0; i < 4; i++) {
     const z = await pair();
     const [l, p] = await Promise.all([leave(z.b, z.act, z.e.id), sleep(i * 3).then(() => put(z.a, z.e.id, [], [z.act.id]))]);
-    assert.equal(l.status, 204);
+    assert.ok([204, 404].includes(l.status), String(l.status));
     assert.ok(p.status === 200 || p.body.error === "stale", JSON.stringify(p.body));
     assert.deepEqual(await actsNow(z.e.id), []);
   }
@@ -346,6 +350,8 @@ test("dates added later: who left the last date isn't on new ones and can't be p
     assert.equal((await as(a)("POST", `/series/${seriesId}/more`)).status, 201);
     const added = (await dates())[12]!;
     assert.deepEqual(await actsNow(added.id), on ? [act.id] : []);
+    const kept = (await leaves(act.id)).map((l) => [l.eventId, l.leftBy]);
+    assert.deepEqual(kept.sort(), [[d[k]!.id, b.me.id], ...(on ? [] : [[added.id, null]])].sort()); // that they left, never who
     const again = await put(a, added.id, [act.id]);
     assert.deepEqual([again.status, again.body.error], on ? [200, undefined] : [409, "actLeft"]);
   }
@@ -372,31 +378,43 @@ test("race: leaving this and later against Add dates: off every date, whichever 
 });
 
 test("an act that left: its host can't put it back on that event, HQ can, and then the host can too", async () => {
-  const { a, b, act, e } = await pair();
+  noon();
+  const { a, b, h, act, e } = await pair(5 * DAY);
   const st = await staff();
   assert.equal((await leave(b, act, e.id)).status, 204);
   const no = await put(a, e.id, [act.id]);
   assert.deepEqual([no.status, no.body.error, no.body.message], [409, "actLeft", `${act.name} left this event, so you can't add them again.`]);
   assert.equal((await hqPut(st, e.id, [act.id])).status, 200);
   assert.equal((await leaves(act.id)).length, 0);
-  // Off by the host, back by the host.
+  const logs = async () => (await t.db.select().from(auditLog).where(and(eq(auditLog.action, "events.acts"), eq(auditLog.targetHost, h.id)))).map((l) => l.data);
+  assert.deepEqual(await logs(), [{ eventId: e.id, from: [], to: [act.id], cleared: [act.id] }]);
+  // Off by the host, back by the host, on another day.
+  t.tick(DAY);
   assert.equal((await put(a, e.id, [])).status, 200);
   t.tick(1000);
   assert.equal((await put(a, e.id, [act.id])).status, 200);
-  // It can leave again, and it's told each time it's put on or taken off: at publish, by Orbit, off, on.
+  // At publish, by Orbit the same day (heard once), off, on.
   const got = await told(b, "showUpdate", 4);
   assert.deepEqual(got.map((x) => [x.change, !!x.hostName]), [["added", true], ["added", false], ["removed", true], ["added", true]]);
-  assert.equal((await rows(b, "showUpdate")).length, 4);
-  assert.deepEqual((await rows(b, "showUpdate")).map((r) => r.fromName).filter((x) => x === "Orbit").length, 1);
+  assert.equal((await rows(b, "showUpdate")).length, 3);
+  // It can leave again.
   t.tick(1000);
   assert.equal((await leave(b, act, e.id)).status, 204);
   assert.equal((await told(a, "actLeft", 2)).length, 2);
   // HQ takes one off after the start, and off a cancelled event: told.
   assert.equal((await hqPut(st, e.id, [act.id])).status, 200);
   await setEvent(e.id, { startsAt: new Date(t.now() - HOUR) });
+  t.tick(DAY);
   assert.equal((await hqPut(st, e.id, [])).status, 200);
   const last = (await told(b, "showUpdate", 6)).at(-1)!;
   assert.deepEqual([last.change, last.hostName], ["removed", undefined]);
+  assert.equal((await rows(b, "showUpdate")).filter((x) => x.fromName === "Orbit").length, 1);
+  await setEvent(e.id, { status: "cancelled", cancelledAt: new Date(t.now()) });
+  await t.db.insert(eventActs).values({ eventId: e.id, hostId: act.id, position: 0 });
+  t.tick(DAY);
+  assert.equal((await hqPut(st, e.id, [])).status, 200);
+  await told(b, "showUpdate", 7);
+  assert.equal((await rows(b, "showUpdate")).filter((x) => x.fromName === "Orbit").length, 2);
 });
 
 test("once each: a draft tells nobody, publishing does, a republish doesn't again; only an act put on since", async () => {
@@ -451,16 +469,198 @@ test("moved and cancelled: told once, once for a series; words, tickets and nobo
   assert.equal((await rows(s.b, "showUpdate")).length, 4);
 });
 
-test("a notice that can't be written changes nothing: the leave stands", async () => {
+test("actLeft outlives a failed send: a job written with the leave tells them later, once; the leave stands", async () => {
   const { a, b, act, e } = await pair();
-  await t.db.execute(`create or replace function test_no_left() returns trigger language plpgsql as $$ begin
-    if new.kind = 'actLeft' then raise exception 'no'; end if; return new; end $$;
-    create trigger test_no_left before insert on inbox_items for each row execute function test_no_left();`);
-  assert.equal((await leave(b, act, e.id)).status, 204);
-  await told(a, "actLeft", 1);
-  await t.db.execute("drop trigger test_no_left on inbox_items");
+  await t.db.execute(sql`create or replace function test_no_left() returns trigger language plpgsql as $$ begin
+    if new.kind = 'actLeft' then raise exception 'no'; end if; return new; end $$`);
+  await t.db.execute(sql`create trigger test_no_left before insert on inbox_items for each row execute function test_no_left()`);
+  const job = async () => (await t.db.select().from(noticeJobs).where(eq(noticeJobs.eventId, e.id)))[0]!;
+  try {
+    assert.equal((await leave(b, act, e.id)).status, 204);
+    await t.deliver();
+  } finally {
+    await t.db.execute(sql`drop trigger test_no_left on inbox_items`);
+  }
+  assert.deepEqual([(await job()).kind, (await job()).doneAt], ["actLeft", null]);
   assert.equal((await rows(a, "actLeft")).length, 0);
   assert.deepEqual(await actsNow(e.id), []);
+  t.tick(5 * 60_000); // the claim lapses, and the worker takes it
+  await t.deliver();
+  assert.notEqual((await job()).doneAt, null);
+  const [item, ...more] = await rows(a, "actLeft");
+  assert.deepEqual([item!.opens, more.length], [{ to: "event", host: (await t.db.select().from(events).where(eq(events.id, e.id)))[0]!.hostId, event: e.id }, 0]);
+  await t.db.update(noticeJobs).set({ doneAt: null, runAt: new Date(t.now()) }).where(eq(noticeJobs.eventId, e.id));
+  await runNoticeJobs({ db: t.db, notify: t.notify, now: t.now }); // run again: nothing more
+  assert.equal((await rows(a, "actLeft")).length, 1);
+});
+
+test("a leave waits on nobody's account: it answers while the event's Admin's row is held", async () => {
+  const { a, b, act, e } = await pair();
+  await t.db.transaction(async (tx) => {
+    await tx.execute(sql`select 1 from users where id = ${a.me.id} for update`);
+    const res = await Promise.race([leave(b, act, e.id), sleep(5000).then(() => "hung" as const)]);
+    assert.notEqual(res, "hung");
+    assert.equal((res as { status: number }).status, 204);
+  });
+  assert.equal((await told(a, "actLeft", 1)).length, 1);
+});
+
+test("who left isn't told so, though they're on the event's team; the rest of it is", async () => {
+  const { a, b, h, act, e } = await pair();
+  await seat(h.id, b, a, "admin");
+  assert.equal((await leave(b, act, e.id)).status, 204);
+  assert.equal((await told(a, "actLeft", 1)).length, 1);
+  assert.equal((await told(b, "actLeft", 0)).length, 0);
+  // As its lead, and with nobody else to tell: no job either.
+  const x = await pair();
+  await seat(x.h.id, x.b, x.a, "lead", { eventId: x.e.id });
+  await seat(x.act.id, x.a, x.b, "admin");
+  assert.equal((await leave(x.a, x.act, x.e.id)).status, 204); // its Admin leaves: the lead, on both too, hears
+  assert.equal((await told(x.b, "actLeft", 1)).length, 1);
+  assert.equal((await told(x.a, "actLeft", 0)).length, 0);
+});
+
+test("a leave that deadlocks once is tried again; twice, it's a 500 and nothing changed", async () => {
+  for (const [times, status] of [[1, 204], [2, 500]] as const) {
+    const { b, act, e } = await pair();
+    await t.db.execute(sql.raw(`create sequence if not exists test_dead; select setval('test_dead', 1, false);
+      create or replace function test_dead() returns trigger language plpgsql as $$ begin
+        if nextval('test_dead') <= ${times} then raise exception 'deadlock' using errcode = '40P01'; end if; return new; end $$;
+      drop trigger if exists test_dead on event_act_leaves;
+      create trigger test_dead before insert on event_act_leaves for each row execute function test_dead();`));
+    const r = await leave(b, act, e.id);
+    await t.db.execute(sql`drop trigger test_dead on event_act_leaves`);
+    assert.equal(r.status, status);
+    assert.deepEqual(await actsNow(e.id), status === 204 ? [] : [act.id]);
+    assert.equal((await t.db.select().from(noticeJobs).where(eq(noticeJobs.eventId, e.id))).length, status === 204 ? 1 : 0);
+  }
+});
+
+test("off and on again all day tells once each; the next day, again; a publish and a put on the same day are one", async () => {
+  noon();
+  const { a, b, act, e } = await pair(5 * DAY);
+  const flip = async () => {
+    t.tick(60_000);
+    assert.equal((await put(a, e.id, [])).status, 200);
+    t.tick(60_000);
+    assert.equal((await put(a, e.id, [act.id])).status, 200);
+  };
+  const heard = async (calls: number) => {
+    await told(b, "showUpdate", calls);
+    return (await rows(b, "showUpdate")).map((r) => (r.text.includes(" took ") ? "off" : "on")).sort();
+  };
+  for (let i = 0; i < 3; i++) await flip();
+  assert.deepEqual(await heard(7), ["off", "on"]);
+  assert.equal((await t.db.select().from(deliveries).where(and(eq(deliveries.userId, b.me.id), eq(deliveries.kind, "showUpdate"), eq(deliveries.channel, "push")))).length, 2);
+  t.tick(DAY);
+  await flip();
+  assert.deepEqual(await heard(9), ["off", "off", "on", "on"]);
+});
+
+test("a host puts at most 30 new acts an hour on published events, taken off again or not; a refusal costs nothing; drafts and HQ aren't counted", async () => {
+  assert.equal(ACTS_PER_HOUR, 30);
+  const { a, h, act, e } = await pair();
+  const acts: string[] = [act.id];
+  for (let i = 0; i < 3; i++) {
+    const u = await join();
+    for (let k = 0; k < 3; k++) acts.push((await start(u)).id);
+  }
+  const two = await draft(a, h.id, 3 * DAY, "Second Night");
+  await publish(a, two.id);
+  assert.equal((await put(a, e.id, [])).status, 200); // put on as a draft: not counted
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await put(a, e.id, acts)).status, 200);
+    assert.equal((await put(a, e.id, [])).status, 200);
+  }
+  assert.equal((await put(a, two.id, acts.slice(0, 8))).status, 200); // 28, over both events
+  assert.equal((await put(a, two.id, acts.slice(0, 8).reverse())).status, 200); // a new order adds none
+  const over = await put(a, e.id, acts.slice(0, 3));
+  assert.deepEqual([over.status, over.body.error, over.body.message], [429, "tooMany", "Too many acts added in the last hour. Try again later."]);
+  assert.deepEqual(await actsNow(e.id), []);
+  assert.equal((await put(a, e.id, acts.slice(0, 2), [ZERO])).body.error, "stale"); // refused for something else
+  assert.equal((await put(a, e.id, [h.id])).body.error, "ownAct");
+  assert.equal((await put(a, e.id, acts.slice(0, 2))).status, 200); // the 30th
+  assert.equal((await put(a, e.id, acts.slice(0, 3))).status, 429);
+  const d = await draft(a, h.id, 3 * DAY, "Third Night");
+  assert.equal((await put(a, d.id, acts)).status, 200);
+  assert.equal((await hqPut(await staff(), e.id, acts)).status, 200);
+  const other = await pair(); // another host has its own
+  assert.equal((await put(other.a, other.e.id, acts.slice(0, 5))).status, 200);
+  t.tick(HOUR);
+  assert.equal((await put(a, two.id, acts)).status, 200);
+});
+
+test("taken off while staff have it back in draft: told, without what the draft says now; one put on and off as a draft isn't", async () => {
+  noon();
+  const { a, b, act, e } = await pair(5 * DAY);
+  const st = await staff(), c = await join(), f = await join();
+  const late = await start(c), never = await start(f);
+  t.tick(1000);
+  assert.equal((await put(a, e.id, [act.id, late.id])).status, 200); // put on once it was out
+  await told(c, "showUpdate", 1);
+  assert.equal((await as(st)("POST", `/galaxy/events/${e.id}/unpublish`, { reason: "Checked with the host" })).status, 200);
+  assert.equal((await as(a)("PATCH", `/events/${e.id}`, { title: "Secret New Name", startsAt: iso(9 * DAY), endsAt: iso(9 * DAY + HOUR), place: { ...place, venue: "Hidden Hall" } })).status, 200);
+  t.tick(1000);
+  assert.equal((await put(a, e.id, [act.id, late.id, never.id])).status, 200);
+  assert.equal((await put(a, e.id, [])).status, 200);
+  for (const [u, h] of [[b, act], [c, late]] as const) {
+    const said = await told(u, "showUpdate", 2);
+    assert.deepEqual(said.map((x) => x.change), ["added", "removed"]);
+    const row = (await rows(u, "showUpdate")).find((r) => r.text.includes(" took "))!;
+    assert.ok(row.text.endsWith(` took ${h.name} off a show that isn’t published any more.`), row.text);
+    assert.deepEqual(row.opens, { to: "shows", host: h.id });
+    for (const x of ["Secret New Name", "Hidden Hall", "title", "start"]) assert.ok(!JSON.stringify(said[1]).includes(x), x);
+  }
+  assert.equal((await told(f, "showUpdate", 0)).length, 0);
+  // A first draft: never out, so nobody hears.
+  const g = await join(), x = await start(g);
+  const d = await draft(a, (await t.db.select().from(events).where(eq(events.id, e.id)))[0]!.hostId);
+  assert.equal((await put(a, d.id, [x.id])).status, 200);
+  assert.equal((await put(a, d.id, [])).status, 200);
+  assert.equal((await told(g, "showUpdate", 0)).length, 0);
+});
+
+test("Past: the last to end first, the newest 50", async () => {
+  const { a, b, h, act, e } = await pair();
+  const [src] = await t.db.select().from(events).where(eq(events.id, e.id));
+  const made = await t.db
+    .insert(events)
+    .values(Array.from({ length: 52 }, (_, i) => ({
+      hostId: h.id, title: `Past ${i}`, slug: `past-${act.id.slice(0, 8)}-${i}`, status: "published" as const, publishedAt: src!.publishedAt, category: "comedy", createdBy: a.me.id,
+      startsAt: new Date(t.now() - (i + 2) * HOUR), endsAt: new Date(t.now() - (i + 1) * HOUR), venue: "Hall", address: "Road 1", area: "Jubilee Hills", city: "Hyderabad",
+    })))
+    .returning({ id: events.id, title: events.title });
+  await t.db.insert(eventActs).values(made.map((m) => ({ eventId: m.id, hostId: act.id, position: 0 })));
+  const got = await shows(b, act);
+  assert.deepEqual(got.past.map((x) => x.title), Array.from({ length: 50 }, (_, i) => `Past ${i}`));
+  assert.ok(got.past.every((x) => !x.canLeave && x.later === 0));
+  assert.deepEqual(got.upcoming.map((x) => x.eventId), [e.id]);
+});
+
+test("a new place alone tells the acts, at the new place", async () => {
+  const { a, b, e } = await pair();
+  await told(b, "showUpdate", 1);
+  t.tick(1000);
+  assert.equal((await as(a)("PATCH", `/events/${e.id}`, { place: { ...place, venue: "The Courtyard", area: "Banjara Hills" } })).status, 200);
+  const [, moved] = await told(b, "showUpdate", 2);
+  const [row] = await t.db.select().from(events).where(eq(events.id, e.id));
+  assert.deepEqual([moved!.change, moved!.venue, moved!.start], ["moved", "The Courtyard", row!.startsAt!.toISOString()]);
+});
+
+test("race: leaving this and later against the host cancelling them: one is first, nothing half done, no deadlock", async () => {
+  for (let i = 0; i < 6; i++) {
+    const { a, b, act, d, dates } = await weekly(5);
+    const cancel = () => as(a)("POST", `/events/${d[1]!.id}/cancel-rest`, { reason: "Hall shut" });
+    const [l, k] = await Promise.all([sleep(i % 2 ? i * 4 : 0).then(() => leave(b, act, d[1]!.id, true)), sleep(i % 2 ? 0 : i * 4).then(cancel)]);
+    assert.equal(k!.status, 200, JSON.stringify(k!.body));
+    assert.ok(l!.status === 204 || l!.body.error === "cancelled", JSON.stringify(l!.body));
+    const all = await dates();
+    assert.deepEqual(all.map((e) => e.status), ["published", ...Array(4).fill("cancelled")]);
+    const on = (await t.db.select().from(eventActs).where(inArray(eventActs.eventId, all.map((e) => e.id)))).length;
+    assert.deepEqual([on, (await leaves(act.id)).length], l!.status === 204 ? [1, 4] : [5, 0]);
+    // Left first: nobody on it to hear of the cancel. Cancelled first: heard once.
+    assert.equal((await told(b, "showUpdate", 1 + (l!.status === 204 ? 0 : 1))).filter((x) => x.change === "cancelled").length, l!.status === 204 ? 0 : 1);
+  }
 });
 
 test("startedIn: once it has started and someone is in, its start can't move later, on its own or with the rest; with nobody in it can", async () => {

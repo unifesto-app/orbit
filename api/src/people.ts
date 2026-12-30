@@ -53,11 +53,11 @@ export const toTeamAct = (a: EventAct): TeamAct => (a.shown ? { hostId: a.hostId
 // new act that isn't on Orbit, isn't public and live, or left this event (EVENT25). `staff` is Orbit HQ's own refusal:
 // only HQ gives it, and only HQ puts an act that left back on, which clears its leave. An act already on that has since
 // gone hidden doesn't block reordering or removing others, as with fest items' acts. A kept act keeps who added it and
-// when. Answers the list before, and the acts put on and taken off, for tellActs.
+// when. Answers the list before, and the acts put on and taken off, for tellActs, and those whose leave was cleared.
 export async function setActs(
   tx: Tx, c: Context, e: { id: string; hostId: string }, b: { shown: string[]; hostIds: string[] }, by: string, at: Date,
   staff?: (had: string[]) => Promise<Response | null>,
-): Promise<Response | { from: string[]; added: OnAct[]; gone: OnAct[] }> {
+): Promise<Response | { from: string[]; added: OnAct[]; gone: OnAct[]; cleared: string[] }> {
   const had = await tx.select().from(eventActs).where(eq(eventActs.eventId, e.id)).orderBy(asc(eventActs.position));
   const ids = had.map((a) => a.hostId);
   if (JSON.stringify(ids) !== JSON.stringify(b.shown)) return fail(c, 409, "stale", "This changed since you opened it. Reload and try again.");
@@ -79,7 +79,7 @@ export async function setActs(
   for (const [position, hostId] of b.hostIds.entries())
     if (ids.includes(hostId)) await tx.update(eventActs).set({ position }).where(and(eq(eventActs.eventId, e.id), eq(eventActs.hostId, hostId)));
   if (added.length) await tx.insert(eventActs).values(added.map((hostId) => ({ eventId: e.id, hostId, position: b.hostIds.indexOf(hostId), addedBy: by, addedAt: at })));
-  return { from: ids, added: added.map((hostId) => ({ hostId, addedAt: at })), gone: had.filter((a) => gone.includes(a.hostId)) };
+  return { from: ids, added: added.map((hostId) => ({ hostId, addedAt: at })), gone: had.filter((a) => gone.includes(a.hostId)), cleared: left.map((l) => l.hostId) };
 }
 type OnAct = { hostId: string; addedAt: Date };
 
@@ -283,11 +283,11 @@ export function peopleRoutes({ db, notify, secret, now = Date.now }: Deps) {
         const [cur] = await tx.select().from(events).where(eq(events.id, e.id)).for("update");
         const set = await setActs(tx, c, e, b, c.var.user.id, at(), async (had) => ((await onAny(c, [...had, ...b.hostIds], tx)) ? ownHost(c) : null));
         if (set instanceof Response) return set;
-        await log(tx, c, "events.acts", e.hostId, { eventId: e.id, from: set.from, to: b.hostIds });
+        await log(tx, c, "events.acts", e.hostId, { eventId: e.id, from: set.from, to: b.hostIds, ...(set.cleared.length && { cleared: set.cleared }) });
         return { ...set, event: cur! };
       });
       if (done instanceof Response) return done;
-      tellActs(db, notify, done.event, done, { orbit: true });
+      tellActs(db, notify, done.event, done, at(), { orbit: true });
     } catch (err) {
       if (unlinked(err)) return fail(c, 400, "noHost", "One of those hosts isn't on Orbit.");
       throw err;

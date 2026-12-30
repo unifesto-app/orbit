@@ -2,9 +2,11 @@ import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lte, ne, sql } from
 import { Hono, type Context } from "hono";
 import type { HostShow, HostShows } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
-import { eventActLeaves, eventActs, events, hosts, teamRoles, users } from "./db/schema.ts";
-import { type Env, fail, isUuid, type Notify, pgCode, signedIn } from "./http.ts";
+import { deliveries, eventActLeaves, eventActs, events, hosts, noticeJobs, teamRoles, users } from "./db/schema.ts";
+import { type Env, fail, isUuid, type Notify, pgCode, signedIn, type Tx } from "./http.ts";
 import { openable } from "./events/public.ts";
+import { startNoticeJobs } from "./notifications.ts";
+import { indiaMidnight } from "./payments/galaxy.ts";
 import { holdDate, restOf } from "./events/series.ts";
 import { adminsOf, changeable, teamOf } from "./roles/access.ts";
 
@@ -75,7 +77,7 @@ export function showsRoutes({ db, notify, secret, now = Date.now }: Deps) {
       .leftJoin(eventActLeaves, and(eq(eventActLeaves.eventId, events.id), eq(eventActLeaves.hostId, hostId)))
       .where(eq(events.id, eventId));
     if (!was || was.status === "draft" || !(was.on || was.left)) return nothing(c);
-    const done = await db.transaction(async (tx) => {
+    const run = () => db.transaction(async (tx) => {
       await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for("key share"); // left_by takes it anyway: before the event, as `locked` (events/routes.ts)
       const cur = await holdDate(tx, was);
       const later = cur && rest ? (await restOf(tx, cur, now())).filter((d) => d.id !== cur.id) : [];
@@ -89,16 +91,19 @@ export function showsRoutes({ db, notify, secret, now = Date.now }: Deps) {
         if (cur.status === "cancelled") return fail(c, 409, "cancelled", "This event is cancelled, so there's nothing to leave.");
         if (cur.startsAt! <= at) return fail(c, 409, "started", "This event has started, so its acts are locked.");
       }
-      // A later date staff sent back to draft goes too, or it would come back with the act on it. The act can't see that one, so its Admins aren't told of it (tellLeft).
+      // A later date staff sent back to draft goes too, or it would come back with the act on it. The act can't see that one, so its Admins aren't told of it (tellOthers).
       const go = dates.filter((d) => on.has(d.id) && d.status !== "cancelled" && d.startsAt && d.startsAt > at);
       if (go.length) {
         await tx.delete(eventActs).where(and(eq(eventActs.hostId, hostId), inArray(eventActs.eventId, go.map((d) => d.id))));
         await tx.insert(eventActLeaves).values(go.map((d) => ({ eventId: d.id, hostId, leftBy: userId, leftAt: at }))).onConflictDoNothing();
       }
-      return { go, at };
+      return { go, at, jobs: await tellTeam(tx, { id: hostId, name: seat.host.name }, userId, go, at) };
     });
+    // A deadlock is tried again once, as cancel-rest: Postgres rolled it all back.
+    const done = await run().catch((e) => (pgCode(e) === "40P01" ? run() : Promise.reject(e)));
     if (done instanceof Response) return done;
-    tellLeft(db, notify, { id: hostId, name: t.host.name }, { id: userId, name: c.var.user.name }, done.go, done.at);
+    startNoticeJobs(db, notify, done.jobs, now);
+    tellOthers(db, notify, { id: hostId, name: t.host.name }, { id: userId, name: c.var.user.name }, done.go, done.at);
     return c.body(null, 204);
   });
 
@@ -106,30 +111,39 @@ export function showsRoutes({ db, notify, secret, now = Date.now }: Deps) {
 }
 
 // ---------- What each side hears ----------
-// Each after its change committed and off the response path, as tellChanged and tellFollowers: a notice that fails is
-// logged and the change stands. A series is one message, about its first date with a count of the rest. Every key has the
-// date and the act, and what makes the change its own, so each is told once.
-// ponytail: in memory, so a restart in the middle loses the rest; a notice job (notifications.ts) if that ever matters.
+// A series is one message, about its first date with a count of the rest. Every key has the date and the act, and what
+// makes the change its own, so each is told once; put on and taken off are once a day each, so a host that keeps doing
+// both can't fill another's inbox. The event's team hears of a leave by a notice job written with it (tellTeam). The act's
+// Admins hear after the commit, off the response path, as tellChanged and tellFollowers: a notice that fails is logged
+// and the change stands.
+// ponytail: those are in memory, so a restart in the middle loses the rest; jobs of their own if that ever matters.
 
 const after = (run: () => Promise<void>) => void run().catch((e) => console.error(`[shows] not told (${pgCode(e) ?? "error"})`));
 type Change = "added" | "removed" | "moved" | "cancelled" | "left";
 type From = { orbit?: boolean }; // Orbit's staff did it: it comes from Orbit
+type Act = { id: string; name: string };
+const nameOf = async (db: Db | Tx, hostId: string) => (await db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, hostId)))[0]?.name;
 
-// One change to the act's Admins, but for `not`.
-async function tellAct(db: Db, notify: Notify, change: Change, act: { id: string; name: string }, dates: Event[], key: string, o: { hostName?: string; name?: string | null; not?: string }) {
+// The India day an act was put on an event anyone could see: when it was put on, or the first publish if that came after.
+// Kept through a trip back to draft, so the same stint has the same key at every publish.
+const putOn = (e: Pick<Event, "publishedAt">, addedAt: Date) => String(indiaMidnight(Math.max(addedAt.getTime(), e.publishedAt?.getTime() ?? 0)));
+const keyOf = (change: Change, eventId: string, actId: string, key: string) => `${change}:${eventId}:${actId}:${key}`;
+
+// One change to the act's Admins, but for `not`. `bare`: without what the event is, which its host has back in draft.
+async function tellAct(db: Db, notify: Notify, change: Change, act: Act, dates: Event[], key: string, o: { hostName?: string; name?: string | null; not?: string; bare?: boolean }) {
   const first = dates[0]!;
   const { hostName, name } = o;
   const data = {
-    hostId: act.id, actName: act.name, change, eventId: first.id, title: first.title, start: first.startsAt?.toISOString() ?? null, venue: first.venue, later: dates.length - 1,
+    hostId: act.id, actName: act.name, change, eventId: first.id, later: dates.length - 1,
+    ...(!o.bare && { title: first.title, start: first.startsAt?.toISOString() ?? null, venue: first.venue }),
     ...(hostName && { hostName }), ...(name && { name }),
   };
-  for (const userId of await adminsOf(db, act.id)) if (userId !== o.not) await notify({ to: { userId }, kind: "showUpdate", data, key: `${change}:${first.id}:${act.id}:${key}` });
+  for (const userId of await adminsOf(db, act.id)) if (userId !== o.not) await notify({ to: { userId }, kind: "showUpdate", data, key: keyOf(change, first.id, act.id, key) });
 }
-const nameOf = async (db: Db, hostId: string) => (await db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, hostId)))[0]?.name;
 
 // Dates of one event or series that were published, moved or cancelled together, in order, to every act on them.
 // `since`: when the event was first published, on a publish. An act on it by then has been told, whatever staff did to the
-// event between; one put on after has its own time in the key, so it's told once too.
+// event between; one put on after is told once too (putOn).
 export function tellShows(db: Db, notify: Notify, change: "added" | "moved" | "cancelled", dates: Event[], { orbit, since = null }: From & { since?: Date | null } = {}) {
   if (!dates.length) return;
   after(async () => {
@@ -144,41 +158,61 @@ export function tellShows(db: Db, notify: Notify, change: "added" | "moved" | "c
       const on = new Map(rows.filter((r) => r.id === act.id).map((r) => [r.eventId, r]));
       const mine = dates.filter((d) => on.has(d.id));
       const first = mine[0]!;
-      const key = change === "added" ? on.get(first.id)!.addedAt.getTime() : change === "moved" ? first.updatedAt.getTime() : "";
-      await tellAct(db, notify, change, act, mine, String(key), { hostName });
+      const key = change === "added" ? putOn(first, on.get(first.id)!.addedAt) : change === "moved" ? String(first.updatedAt.getTime()) : "";
+      await tellAct(db, notify, change, act, mine, key, { hostName });
     }
   });
 }
 
-// The acts setActs put on or took off one event. A draft tells nobody, as its acts can't see it: publishing does. One put
-// on a cancelled event isn't told it's on.
-export function tellActs(db: Db, notify: Notify, e: Event, set: Record<"added" | "gone", { hostId: string; addedAt: Date }[]>, { orbit }: From = {}) {
-  const all = [...(e.status === "published" ? set.added.map((a) => ({ ...a, change: "added" as const })) : []), ...(e.status !== "draft" ? set.gone.map((a) => ({ ...a, change: "removed" as const })) : [])];
-  if (!all.length) return;
+// The acts setActs put on or took off one event. One put on a draft isn't told, as it can't see it: publishing does. Nor
+// is one put on a cancelled event. One taken off a draft is told only if it saw the event published before staff sent it
+// back, and then nothing of what the draft says now (`bare`).
+export function tellActs(db: Db, notify: Notify, e: Event, set: Record<"added" | "gone", { hostId: string; addedAt: Date }[]>, at: Date, { orbit }: From = {}) {
+  const added = e.status === "published" ? set.added : [];
+  const gone = e.status !== "draft" || e.publishedAt ? set.gone : [];
+  if (!added.length && !gone.length) return;
   after(async () => {
     const hostName = orbit ? undefined : await nameOf(db, e.hostId);
-    for (const a of all) await tellAct(db, notify, a.change, { id: a.hostId, name: (await nameOf(db, a.hostId)) ?? "" }, [e], String(a.addedAt.getTime()), { hostName });
-  });
-}
-
-// An act left these dates: its other Admins, then the event's Admins and each started Event lead, about the dates they lead.
-function tellLeft(db: Db, notify: Notify, act: { id: string; name: string }, by: { id: string; name: string | null }, dates: Event[], at: Date) {
-  if (!dates.length) return;
-  after(async () => {
-    const shown = dates.filter((d) => d.status === "published");
-    if (shown.length) await tellAct(db, notify, "left", act, shown, String(at.getTime()), { hostName: act.name, name: by.name, not: by.id });
-    const hostId = dates[0]!.hostId;
-    const hostName = await nameOf(db, hostId);
-    const leads = await db
-      .select({ userId: teamRoles.userId, eventId: teamRoles.eventId })
-      .from(teamRoles)
-      .where(and(inArray(teamRoles.eventId, dates.map((d) => d.id)), eq(teamRoles.role, "lead"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNotNull(teamRoles.userId)));
-    const to = new Map(leads.map((l) => [l.userId!, dates.filter((d) => leads.some((x) => x.userId === l.userId && x.eventId === d.id))]));
-    for (const id of await adminsOf(db, hostId)) to.set(id, dates);
-    for (const [userId, mine] of to) {
-      const first = mine[0]!;
-      const data = { hostId, hostName, actName: act.name, eventId: first.id, title: first.title, start: first.startsAt?.toISOString() ?? null, later: mine.length - 1 };
-      await notify({ to: { userId }, kind: "actLeft", data, key: `${first.id}:${act.id}:${at.getTime()}` });
+    const act = async (id: string) => ({ id, name: (await nameOf(db, id)) ?? "" });
+    for (const a of added) await tellAct(db, notify, "added", await act(a.hostId), [e], putOn(e, a.addedAt), { hostName });
+    for (const a of gone) {
+      const bare = e.status === "draft";
+      if (bare && !(await saw(db, e, a))) continue;
+      await tellAct(db, notify, "removed", await act(a.hostId), [e], String(indiaMidnight(at.getTime())), { hostName, bare });
     }
   });
+}
+// Whether an act now off a draft was on it while it was published: on it by the first publish, or told since that it was
+// put on, which only a published event does. (No one stores when staff sent it back.)
+async function saw(db: Db, e: Event, a: { hostId: string; addedAt: Date }) {
+  if (a.addedAt <= e.publishedAt!) return true;
+  const keys = (await adminsOf(db, a.hostId)).map((id) => `showUpdate:${id}:${keyOf("added", e.id, a.hostId, putOn(e, a.addedAt))}`);
+  return keys.length > 0 && (await db.select({ id: deliveries.id }).from(deliveries).where(inArray(deliveries.dedupeKey, keys)).limit(1)).length > 0;
+}
+
+// An act left these dates: its other Admins, about the ones they could see.
+function tellOthers(db: Db, notify: Notify, act: Act, by: { id: string; name: string | null }, dates: Event[], at: Date) {
+  const shown = dates.filter((d) => d.status === "published");
+  if (shown.length) after(() => tellAct(db, notify, "left", act, shown, String(at.getTime()), { hostName: act.name, name: by.name, not: by.id }));
+}
+// And the event's Admins, and each started Event lead about the dates they lead, but for whoever left: as notice jobs in
+// the leave's own transaction (tellHolders), which names nobody's row under the event's lock. The route starts them after
+// the commit. Answers their ids.
+async function tellTeam(tx: Tx, act: Act, by: string, dates: Event[], at: Date) {
+  if (!dates.length) return [];
+  const hostId = dates[0]!.hostId;
+  const hostName = await nameOf(tx, hostId);
+  const admins = await adminsOf(tx, hostId);
+  const leads = await tx
+    .select({ userId: teamRoles.userId, eventId: teamRoles.eventId })
+    .from(teamRoles)
+    .where(and(inArray(teamRoles.eventId, dates.map((d) => d.id)), eq(teamRoles.role, "lead"), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt), isNotNull(teamRoles.userId)));
+  const told = [{ holders: admins.filter((id) => id !== by), dates }];
+  for (const id of new Set(leads.map((l) => l.userId!)))
+    if (id !== by && !admins.includes(id)) told.push({ holders: [id], dates: dates.filter((d) => leads.some((l) => l.userId === id && l.eventId === d.id)) });
+  const jobs = told.filter((j) => j.holders.length).map(({ holders, dates: [first, ...rest] }) => ({
+    kind: "actLeft" as const, eventId: first!.id, runAt: at, createdAt: at,
+    data: { holders, back: [], key: `${first!.id}:${act.id}:${at.getTime()}`, title: first!.title, hostName, actName: act.name, start: first!.startsAt?.toISOString() ?? null, later: rest.length },
+  }));
+  return jobs.length ? (await tx.insert(noticeJobs).values(jobs).returning({ id: noticeJobs.id })).map((j) => j.id) : [];
 }

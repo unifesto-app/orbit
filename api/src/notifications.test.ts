@@ -469,12 +469,22 @@ test("wording: showUpdate says what happened to the show, from its host or Orbit
   assert.deepEqual(says({ change: "added", later: 11, venue: null })[1], "Jam Circle put Tara Menon on Open Mic Night, 5 Dec, 7:00 pm, and 11 later dates.");
   assert.deepEqual(says({ change: "added", hostName: undefined })[1], "Orbit put Tara Menon on Open Mic Night, 5 Dec, 7:00 pm at The Courtyard.");
   assert.deepEqual(says({ change: "removed" }), ["Tara Menon is off Open Mic Night", "Jam Circle took Tara Menon off Open Mic Night, 5 Dec."]);
+  assert.deepEqual(says({ change: "removed", title: undefined, start: undefined }), ["Tara Menon is off a show", "Jam Circle took Tara Menon off a show that isn’t published any more."]);
   assert.deepEqual(says({ change: "moved" }), ["Open Mic Night has changed", "Tara Menon’s show Open Mic Night is now 5 Dec, 7:00 pm at The Courtyard."]);
   assert.deepEqual(says({ change: "moved", later: 1 })[1], "Tara Menon’s show Open Mic Night is now 5 Dec, 7:00 pm at The Courtyard. 1 later date changed too.");
   assert.deepEqual(says({ change: "cancelled" }), ["Open Mic Night is cancelled", "Tara Menon’s show Open Mic Night is cancelled: 5 Dec."]);
   assert.deepEqual(says({ change: "cancelled", later: 3 })[1], "Tara Menon’s show Open Mic Night is cancelled: 5 Dec and 3 later dates.");
   assert.deepEqual(says({ change: "left", name: "Riya Kapoor", later: 2 }), ["Tara Menon left Open Mic Night", "Riya Kapoor took Tara Menon off Open Mic Night, 5 Dec and 2 later dates."]);
   assert.deepEqual(says({ change: "left" })[1], "An Admin took Tara Menon off Open Mic Night, 5 Dec.");
+  // The email: the same words, as text and as HTML, escaped.
+  for (const change of ["added", "removed", "moved", "cancelled", "left"]) {
+    const [subject, line] = says({ change, later: 1 });
+    const m = emailFor("showUpdate", { ...d, change, later: 1 });
+    assert.ok(m.text.startsWith(`${subject}\n\n${line}\n`), m.text);
+    assert.ok(m.html.includes(line!), change);
+  }
+  const typed = emailFor("showUpdate", { ...d, change: "added", title: "<b>Jam</b>" }).html;
+  assert.ok(!typed.includes("<b>Jam</b>") && typed.includes("&#60;b&#62;Jam"));
   assert.deepEqual([inboxFor("showUpdate", { ...d, change: "added" }).fromName, inboxFor("showUpdate", { ...d, hostName: undefined, change: "added" }).fromName], ["Jam Circle", "Orbit"]);
   assert.deepEqual(inboxFor("actLeft", d).text, "Tara Menon left Open Mic Night, 5 Dec.");
   assert.deepEqual(inboxFor("actLeft", { ...d, later: 1 }).text, "Tara Menon left Open Mic Night, 5 Dec and 1 later date.");

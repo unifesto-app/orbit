@@ -513,7 +513,7 @@ test("Admins and the event's lead only; the page says one works and nothing else
   assert.equal("coupons" in reads[1], false); // used up
 
   assert.equal((await as(e.host)("GET", `/events/${e.id}`)).body.coupons, true);
-  const off = eventsRoutes({ db: t.db, secret: t.secret, notify: t.notify, now: t.now });
+  const off = eventsRoutes({ db: t.db, store: t.store, secret: t.secret, notify: t.notify, now: t.now });
   const ask = async (m: string, path: string, body?: object) => (await off.request(path, { method: m, headers: { "content-type": "application/json", authorization: `Bearer ${e.host.access}` }, body: body && JSON.stringify(body) })).json() as Promise<Record<string, unknown>>;
   assert.equal("coupons" in (await ask("GET", `/events/${e.id}`)), false);
   for (const r of [await ask("GET", `/events/${e.id}/coupons`), await ask("POST", `/events/${e.id}/coupons`, { code: "OFFS", percent: 5 }), await ask("POST", `/events/${e.id}/coupons/${k.id}/stop`, {})]) assert.equal(r.error, "couponsOff");

@@ -21,6 +21,7 @@ import { OPEN_ASK } from "../payments/refund-requests.ts";
 import { LATE_FOR, refundPaid, sendRefund } from "../payments/routes.ts";
 import { dayOf } from "./stats.ts";
 import { actsOf, setActs, toTeamAct } from "../people.ts";
+import type { Store } from "../auth/store.ts";
 import { changeable, eventAs, teamOf } from "../roles/access.ts";
 import { ADMIN_ONLY, type EventRole, LEAD_TOO } from "../roles/rules.ts";
 import { savedCount } from "../saves.ts";
@@ -35,7 +36,7 @@ import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns
 // Events a host's team makes and edits: drafts, the host's list, and the team's read (Orbit flows: Hosts and Discover).
 // Publishing, cancelling (H5.3), ticket types (H5.4) and the poster come with Discover slice 1.
 
-type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; media?: Media; razorpay?: Razorpay; refundCutoff?: boolean; questions?: boolean; coupons?: boolean };
+type Deps = { db: Db; store: Store; notify: Notify; secret: string; now?: () => number; media?: Media; razorpay?: Razorpay; refundCutoff?: boolean; questions?: boolean; coupons?: boolean };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Event = typeof events.$inferSelect;
 type HostVisibility = typeof hosts.$inferSelect["visibility"];
@@ -45,6 +46,9 @@ const PAST_SHOWN = 50;
 const MAX_DRAFTS = 50; // drafts a host may hold at once
 const MAX_LINKS = 10; // links (slugs) an event may have had
 const MAX_TICKETS = 20; // ticket types an event may have
+// ponytail: a guess, as ASKS_PER_HOUR. New acts a host may put on its published events, whoever it takes off again: each
+// one messages another host's Admins. Acts put on a draft aren't counted, though publishing it tells them.
+export const ACTS_PER_HOUR = 30;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const closed = (c: Context) => fail(c, 409, "hostClosed", "This host can't change anything right now.");
 const venueClosed = (c: Context, name: string) => fail(c, 409, "venueClosed", `${name} isn't taking events right now.`);
@@ -305,7 +309,7 @@ export function tellChanged(db: Db, notify: Notify, e: Event, was: Date | null, 
   });
 }
 
-export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Date.now, refundCutoff, questions, coupons: couponsOn }: Deps) {
+export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, now = Date.now, refundCutoff, questions, coupons: couponsOn }: Deps) {
   const app = new Hono<Env>();
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
@@ -546,6 +550,8 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     if (role === "lead" && ask) return { error: "leadAsk", name: ask.name } as const;
     // EVENT25: once it has started and someone is in, a later start would open what the start locks: its acts, and so
     // whose Loved it this event counts towards. With nobody in, it can be put off as before.
+    // ponytail: "in" is who's in now, so undoing every check-in first gets past it, and a scan still in flight isn't seen
+    // (it locks its booking, not the event). A first-check-in time on the event, never cleared, would close both.
     if (cur.status === "published" && cur.startsAt && cur.startsAt.getTime() <= now() && b.startsAt && Date.parse(b.startsAt) > cur.startsAt.getTime()) {
       const [someone] = await tx.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.eventId, cur.id), eq(bookings.status, "confirmed"), gt(bookings.admitted, 0))).limit(1);
       if (someone) return { error: "startedIn" } as const;
@@ -1515,6 +1521,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
     const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
+    // Counted before the locks, so the store is never waited for under them, and given back when nothing was saved.
+    const fresh = got.event.status === "published" ? b.hostIds.filter((id) => !b.shown.includes(id)).length : 0;
+    const spend = (n: number) => store.incr(`acts:${got.host.id}`, HOUR, n);
+    let saved = false;
+    if (fresh && (await spend(fresh)) > ACTS_PER_HOUR) {
+      await spend(-fresh);
+      return fail(c, 429, "tooMany", "Too many acts added in the last hour. Try again later.");
+    }
     try {
       // ponytail: PUT /galaxy/hosts/:id/parent locks hosts for update in id order; one racing this can rarely deadlock
       // (Postgres aborts one with 40P01, a 500; saving again works). Add a retry if it's ever seen.
@@ -1525,11 +1539,14 @@ export function eventsRoutes({ db, notify, secret, media, razorpay: rz, now = Da
         return set instanceof Response ? set : { ...set, event: cur, acts: await actsOf(tx, cur.id) };
       });
       if (done instanceof Response) return done;
-      tellActs(db, notify, done.event, done);
+      saved = true;
+      tellActs(db, notify, done.event, done, at());
       return c.json(done.acts.map(toTeamAct));
     } catch (e) {
       if (unlinked(e)) return fail(c, 400, "noHost", "One of those hosts isn't on Orbit.");
       throw e;
+    } finally {
+      if (fresh && !saved) await spend(-fresh).catch(() => {}); // it runs out within the hour anyway
     }
   });
 

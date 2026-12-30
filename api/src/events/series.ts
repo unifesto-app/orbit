@@ -106,8 +106,8 @@ export const pictureColumns = (src: Event, p: Pics) => ({
 // The questions asked at booking (EVENT18) come too, with their ids, ticked for the copy's own tickets; ones the host
 // stopped asking stay behind. A series date takes the coupons (EVENT19) the same way, each with its own uses and its end
 // moved; a plain copy takes none, as their codes are out there. Acts only whose host is public and live, as setActs asks of a new one.
-// A series date takes who left src too (EVENT25), so the host can't put them on the new one; a plain copy is another
-// event. Answers the act hosts copied, and the questions.
+// A series date takes who left src too (EVENT25), so the host can't put them on the new one, but not whose account it
+// was (one deleted meanwhile would come back); a plain copy is another event. Answers the act hosts copied, and the questions.
 export async function copyInto(tx: Tx, src: Event, id: string, o: { shift: number | null; seats: boolean; userId: string; when: Date }) {
   const by = (d: Date | null) => (d && o.shift !== null ? new Date(d.getTime() + o.shift) : null);
   const tiers = await tx.select().from(ticketTypes).where(eq(ticketTypes.eventId, src.id)).orderBy(asc(ticketTypes.sortOrder), asc(ticketTypes.createdAt));
@@ -130,7 +130,7 @@ export async function copyInto(tx: Tx, src: Event, id: string, o: { shift: numbe
     .orderBy(asc(eventActs.position));
   if (acts.length) await tx.insert(eventActs).values(acts.map((a, position) => ({ eventId: id, hostId: a.hostId, position, addedBy: o.userId, addedAt: o.when })));
   const left = o.shift === null ? [] : await tx.select().from(eventActLeaves).where(eq(eventActLeaves.eventId, src.id));
-  if (left.length) await tx.insert(eventActLeaves).values(left.map((l) => ({ ...l, eventId: id })));
+  if (left.length) await tx.insert(eventActLeaves).values(left.map((l) => ({ ...l, eventId: id, leftBy: null })));
   if (o.seats) {
     const seats = await tx.select().from(teamRoles).where(and(eq(teamRoles.eventId, src.id), isNotNull(teamRoles.startedAt), isNull(teamRoles.endedAt)));
     if (seats.length) await tx.insert(teamRoles).values(seats.map((s) => ({

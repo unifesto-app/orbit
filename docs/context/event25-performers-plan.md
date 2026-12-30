@@ -29,7 +29,7 @@ Covers H4, H4.2 and H4.4. Status: this plan, Take 30 (Event Partner canvas) and 
 | The list in the Console | Events' tabs and table (`console/.../events/list.tsx`) |
 | "This date" or "this and later" | `restOf` (`api/src/events/series.ts`), which also takes the locks |
 | Who may | `teamOf`, role `admin` |
-| Telling people | `tellAdmins`, inside the transaction |
+| Telling people | The event's team: a notice job written with the leave (`tellHolders`). The act's Admins: after the commit, as `tellChanged` |
 | The host's list after someone leaves | The acts editors, unchanged; the 409 `stale` they already handle |
 
 ## Rules
@@ -75,6 +75,7 @@ open, and not at the end.
 - **Date moved after the start:** closes the gap above. Once a published event has started and anyone has been let in,
   its start can't be moved later (409 `startedIn`, "People are already in, so the start can't move."). With nobody in,
   it can be postponed as today, and the acts open again. The check goes in `editOne`, so "edit the rest" has it too.
+  Known limit: it looks at who is in now, so undoing every check-in first gets past it, and a scan in flight isn't seen.
 - **Series:** each date locks at its own start. Leaving "this and later" covers the dates that haven't started, aren't
   cancelled and still have the performer on them.
 - **Dates added later** copy the last date's acts, as now, and also its leave records. So someone who left the last
@@ -88,7 +89,7 @@ then the event or events. The Admin's seat and the clock are read after that.
 
 | At the same moment | Result |
 |---|---|
-| Performer leaves, host saves the acts | One waits. If the leave is first, the host gets `stale` and reloads. If the save is first and removed them, leaving answers 204, as they are already off |
+| Performer leaves, host saves the acts | One waits. If the leave is first, the host gets `stale` and reloads. If the save is first and removed them, leaving answers 204, as they are already off. If that save was done before the leave began, it's 404, as nothing says they were ever on; the apps treat it as already off |
 | Performer leaves, host cancels | If the cancel is first, 409 `cancelled` |
 | Performer leaves, the event starts | The clock is read under the lock, so whoever gets the lock after the start gets 409 `started` |
 | Performer leaves, host moves the date | One waits; the lock is judged on the date that's then stored |
@@ -102,6 +103,8 @@ then the event or events. The Admin's seat and the clock are read after that.
   city, online, host name and slug, status, `canLeave`, `later` (how many later dates they could also leave).
 - `DELETE /hosts/:id/shows/:eventId`, with `?rest=1` for this and later. 204.
 - `setActs` refuses a new act with a leave record unless HQ is asking.
+- `PUT /events/:id/acts` takes at most 30 new acts an hour from one host on published events, over all of them, taken off
+  again or not: 429 `tooMany`. HQ isn't counted, nor are acts put on a draft.
 
 **Messages**, replacing the three unused kinds:
 
@@ -109,13 +112,18 @@ then the event or events. The Admin's seat and the clock are read after that.
   another Admin. Put on: at publish, or when added to a published event. A series sends one message, not twelve.
 - `actLeft`, to the event's Admins and Event lead: "Tara Menon left Open Mic Night." It opens the event.
 
-Push, inbox and email, at the normal level, once per change.
+Push, inbox and email, at the normal level, once per change. Put on and taken off are each told at most once per event,
+act and India day. Whoever left isn't sent `actLeft`, even when they're on the event's team too. An act taken off while HQ has
+the event back in draft is told so, without its title or date.
+
+`actLeft` is written with the leave, so a restart doesn't lose it. `showUpdate` goes out after the change commits: a failed
+send never undoes the change, but a restart in the middle can lose some.
 
 ## HQ
 
 HQ keeps full control: add, remove and reorder acts before or after the start and on cancelled events, as today. Staff
-on either host are refused, as today. New: adding someone who left clears their leave record, and removing someone tells
-them. No HQ screen changes.
+on either host are refused, as today. New: adding someone who left clears their leave record (the audit row names them), and
+removing someone tells them. No HQ screen changes.
 
 ## Migration
 
@@ -137,7 +145,8 @@ If the owner picks "can be added again" in decision 4, there is no migration.
 Merge 1 first. One deploy then ships the API and the Console, then an Event Partner build. The Orbit app, web and HQ need
 nothing. Tests use `orbit_event25_test`.
 
-**Old Event Partner builds:** they show no list. `showUpdate` arrives as "Show update" and opens the Inbox. Adding someone who
+**Old Event Partner builds:** they show no list. A `showUpdate` push is titled with the sender's name (the event's host, or
+Orbit), its inbox row is labelled "Show update", and both open the Inbox. Adding someone who
 left, and moving a running event's start, both show the API's own words, which these builds already display.
 
 ## Not in this task
