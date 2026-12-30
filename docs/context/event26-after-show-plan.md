@@ -1,7 +1,7 @@
 # EVENT26: after the show, the host adds photos, a setlist or winners, and the next date
 
 Covers P15.5. Status: this plan and Take 32 (Event Partner canvas, https://claude.ai/artifact/2TvNLdikrfTNuGJ9Si8smR)
-were approved with every default, 30 Dec 2026 ("Approve all"). Build not started.
+were approved with every default, 30 Dec 2026 ("Approve all"). A1 is being built.
 
 ## Today
 
@@ -104,7 +104,8 @@ Until then a hackathon shows its prizes, as now, and no winners.
 5. Someone with no Orbit account writes to hello@heyorbit.in; the web's Report says so. Staff can remove any photo from the event's
    HQ page with no report.
 6. **A removed or hidden photo must really go.** Today Cloudflare keeps any image for a day. Photos get their own `photos/` path
-   with a one-hour cache, and that path answers 404 for one that's hidden or removed. So it's gone everywhere within an hour,
+   with a one-hour cache. Removing deletes the file. Hiding moves it to a new secret link, which only staff and the host's team
+   are given, so staff can still judge it while the public link stops working. Either way it's gone everywhere within an hour,
    apart from copies people saved.
 
 Limits stay at 10 reports a day a person. The terms already promise action within 24 hours and that whoever posted it can be
@@ -147,11 +148,12 @@ An older HQ app shows a photo report as a report on the event, without the new r
 
 **One migration**, additive; its number is taken at merge.
 
-- `event_photos`: id, event, link, shape, tone, added by, added at, hidden at, kept at. At most 12 an event, checked under the event's
-  lock.
+- `event_photos`: id, event, link, shape, tone, added by, added at, hidden at, kept at, removed at, removed by. At most 12 an event
+  that aren't removed, checked under the event's lock. Removing deletes the file and keeps the row: clearing a report's photo
+  could break the one-open-report rule, and the row records who ticked and when.
 - `events.after` (jsonb, default `{}`): `setlist`, `winners`. `events.next_event_id`: null, or an event on the same host; cleared if
   that event is deleted.
-- `reports.photo_id`: null, or the photo, cleared when it's removed. The one-open-report rule becomes one a person a photo.
+- `reports.photo_id`: null, or the photo. The one-open-report rule becomes one a person a photo.
 
 | Route | For |
 |---|---|
