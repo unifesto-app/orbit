@@ -1,9 +1,9 @@
 import type { StaffSupportThread } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { type ReactNode, Suspense } from "react";
+import { Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Container, PageHeader, Pairs, phone, ui } from "../../../ui";
+import { Container, Facts, PageHeader, phone, Refused, ui } from "../../../ui";
 import { time } from "../../requests/status";
 import { Reply, SetStatus } from "../forms";
 import { appLabel, SupportBadge, who } from "../status";
@@ -23,33 +23,46 @@ export default function ThreadPage({ params }: PageProps<"/support/[id]">) {
 async function Thread({ params }: Pick<PageProps<"/support/[id]">, "params">) {
   const { id } = await params;
   const [r, viewer] = await Promise.all([read<StaffSupportThread>(`/galaxy/support/${encodeURIComponent(id)}`), me()]);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="Support thread" back="/support">{r.error.message}</Refused>;
   const t = r.data;
   // A person's page is People's; holders of Queues alone see the name.
   const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
   const name = who(t.person);
 
-  const pairs: [string, ReactNode][] = [
-    ["Status", <SupportBadge key="s" status={t.status} />],
-    ["App", appLabel(t.app)],
-    ["From", people ? <Link href={`/users/${t.person.id}`} prefetch={false}>{name}</Link> : name],
-    ["Phone", t.person.phone && <span key="p" className="num">{phone(t.person.phone)}</span>],
-    ["Email", t.person.email],
-    ["Started", <span key="t" className="num">{time(t.createdAt)}</span>],
-  ];
-
   return (
     <div className={ui.page}>
-      <PageHeader title={name} description={`${appLabel(t.app)} · last message ${time(t.updatedAt)}`} />
+      <PageHeader
+        title={name}
+        back="/support"
+        description={
+          <>
+            {people && (
+              <>
+                <Link href={`/users/${t.person.id}`} prefetch={false}>
+                  {name}
+                </Link>{" "}
+                ·{" "}
+              </>
+            )}
+            {appLabel(t.app)} · last message {time(t.updatedAt)}
+          </>
+        }
+      />
 
-      <Container title="Thread">
-        <Pairs pairs={pairs} />
-      </Container>
+      <Facts
+        facts={[
+          ["Status", <SupportBadge key="s" status={t.status} />],
+          ["App", appLabel(t.app)],
+          ["Phone", t.person.phone && phone(t.person.phone)],
+          ["Email", t.person.email],
+          ["Started", time(t.createdAt)],
+        ]}
+      />
 
-      <Container title="Messages" count={t.messages.length}>
+      <Container side title="Messages" count={t.messages.length}>
         <ol className={styles.messages}>
           {t.messages.map((m) => (
-            <li key={m.id}>
+            <li key={m.id} className={m.from === "staff" ? styles.staff : undefined}>
               <p className={ui.secondary}>
                 {m.from === "person" ? name : `${m.name ?? "Orbit"}, staff`} · <span className="num">{time(m.at)}</span>
               </p>
@@ -59,13 +72,13 @@ async function Thread({ params }: Pick<PageProps<"/support/[id]">, "params">) {
         </ol>
       </Container>
 
-      <Container title="Actions">
-        <div className={ui.page}>
-          {t.status === "closed" && (
-            <p className={ui.secondary}>
-              Replying opens this thread again as answered. If they&apos;ve written since from {appLabel(t.app)}, that&apos;s a newer thread: answer them there.
-            </p>
-          )}
+      <Container side title="Reply">
+        {t.status === "closed" && (
+          <p className={ui.secondary}>
+            Replying opens this thread again as answered. If they&apos;ve written since from {appLabel(t.app)}, that&apos;s a newer thread: answer them there.
+          </p>
+        )}
+        <div className={styles.reply}>
           <Reply id={t.id} />
           <SetStatus id={t.id} closed={t.status === "closed"} />
         </div>

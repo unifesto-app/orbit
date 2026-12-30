@@ -1,7 +1,7 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { type ReactNode, useActionState, useEffect, useEffectEvent, useRef, useState } from "react";
+import { createContext, type ReactNode, useActionState, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import { dropKey, type Keyed, keyFor, keyTarget } from "../../key";
 import { REPEAT } from "@orbit/contract";
 import { Icon } from "../icons";
@@ -27,6 +27,17 @@ function useAct(action: (prev: Done, form: FormData) => Promise<Done>, onOk: () 
     if (state.ok && !state.repeat) ok();
   }, [state.ok, state.repeat]);
   return [state, submit, pending] as const;
+}
+
+// A detail page's actions, one row under its facts. An Act's form opens under the whole row, so no button moves, and
+// opening one closes the others (the browser's own, by the name they share).
+const Group = createContext<string | undefined>(undefined);
+export function Actions({ children }: { children: ReactNode }) {
+  return (
+    <Group value="actions">
+      <div className={styles.actions}>{children}</div>
+    </Group>
+  );
 }
 
 // One risky action: a button that opens its form, any fields of its own, the reason (which the other side sees) and
@@ -77,7 +88,7 @@ export function Act({
   };
 
   return (
-    <details ref={box} className={styles.act}>
+    <details ref={box} className={styles.act} name={useContext(Group)}>
       <summary className={ui.btn} aria-label={title}>{label}</summary>
       <form
         action={
@@ -242,4 +253,16 @@ export function Copy({ value }: { value: string }) {
       </span>
     </span>
   );
+}
+
+// A page opened at one of its rows (/rooms/[id]#memberId): the rows stream in after the browser and Next have looked for
+// it, so it's found again here, once for each address. Draws nothing.
+export function ToHash() {
+  const been = useRef("");
+  useEffect(() => {
+    if (been.current === location.hash) return;
+    been.current = location.hash;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: "center" });
+  }, []);
+  return null;
 }

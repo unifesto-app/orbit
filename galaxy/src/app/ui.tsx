@@ -44,8 +44,29 @@ export function PageHeader({
   );
 }
 
-// A section, open on the page. `side`: a detail page's, its title in a column on the left.
-export function Container({ title, count, side, children }: { title: string; count?: number; side?: boolean; children: ReactNode }) {
+// A page the API won't show (a 403, or it can't be reached): its message under the page's name, with Back. A 404 is Page not found (api.ts, read).
+export function Refused({ title, back, children }: { title: string; back: string; children: string }) {
+  return (
+    <div className={ui.page}>
+      <PageHeader title={title} back={back} />
+      <Alert>{children}</Alert>
+    </div>
+  );
+}
+
+// A host's or an event's page on heyorbit.in. A host's is at /h/, though staff write and paste it without (Hosts, Set parent).
+export function Address({ kind, slug }: { kind: "event" | "host"; slug: string }) {
+  return (
+    <a className={ui.secondary} href={`https://heyorbit.in/${kind === "host" ? "h" : "event"}/${slug}`} target="_blank" rel="noreferrer">
+      heyorbit.in/{kind === "event" && "event/"}
+      {slug}
+    </a>
+  );
+}
+
+// A section, open on the page. `side`: a detail page's, its title in a column on the left. `action`, with `side`: a
+// <details> whose button goes under the title and whose form opens under the content.
+export function Container({ title, count, side, action, children }: { title: string; count?: number; side?: boolean; action?: ReactNode; children: ReactNode }) {
   return (
     <section className={side ? `${ui.container} ${ui.side}` : ui.container}>
       <h2 className={ui.containerHeader}>
@@ -53,6 +74,7 @@ export function Container({ title, count, side, children }: { title: string; cou
         {count !== undefined && <span className={ui.counter}> {count}</span>}
       </h2>
       <div className={ui.containerBody}>{children}</div>
+      {action}
     </section>
   );
 }
@@ -132,6 +154,11 @@ export function Fact({ value, label }: { value: ReactNode; label: string }) {
       <span className={ui.factLabel}>{label}</span>
     </div>
   );
+}
+
+// The row of facts under a detail page's title; one with no value is left out.
+export function Facts({ facts }: { facts: [label: string, value: ReactNode][] }) {
+  return <div className={ui.facts}>{facts.map(([label, value]) => value != null && value !== "" && <Fact key={label} label={label} value={value} />)}</div>;
 }
 
 // A list's pages under its table; only the page number goes in the address. At either end that button shows, switched

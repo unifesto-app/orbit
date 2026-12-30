@@ -26,6 +26,80 @@ details > .form {
   border-top: var(--border-divider-section-width) solid var(--color-border-divider-secondary);
 }
 
+/* A detail page's row of actions (Actions), and a row's own in its lists (lineup.tsx). Neither an Act's <details> nor a one-button form draws a box of its own, so
+   the buttons are the row and what opens or is said goes under all of them. A browser without ::details-content opens
+   the form where its button is. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-s);
+}
+
+.actions:empty {
+  display: none;
+}
+
+.actions > p {
+  flex-basis: 100%;
+}
+
+.actions > form {
+  display: contents;
+}
+
+.actions > form > p {
+  order: 1;
+  flex-basis: 100%;
+}
+
+@supports selector(::details-content) {
+  .actions > details {
+    display: contents;
+  }
+
+  .actions > details::details-content {
+    order: 1;
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .actions > details:not([open])::details-content {
+    display: none;
+  }
+
+  .actions .form {
+    margin-top: var(--space-s); /* 24 under the row, with its gap */
+  }
+}
+
+/* A row's own, as the board's plain words: Up · Down · Remove. */
+.moves {
+  min-width: 210px; /* on one line: a phone scrolls the table instead */
+}
+
+.moves > form > button,
+.moves > details > summary {
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-body-secondary);
+  font: 400 15px/36px var(--font-family-base);
+  list-style: none;
+  cursor: pointer;
+}
+
+.moves > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.moves > form > button:hover,
+.moves > details[open] > summary,
+.moves > details > summary:hover {
+  color: var(--color-text-heading-default);
+}
+
 .title {
   font-family: var(--font-family-heading);
   font-weight: 700;

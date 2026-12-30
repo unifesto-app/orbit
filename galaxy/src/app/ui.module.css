@@ -159,9 +159,48 @@
   border-top: var(--border-divider-section-width) solid var(--color-border-divider-default);
 }
 
-.side + .side,
-.container + .side {
+.page > .side {
   margin-top: var(--space-m); /* 48 above */
+}
+
+/* Its button under the title, its form under the content: the <details> itself draws no box, so both sit in the grid.
+   A browser without ::details-content shows the button under the content. */
+.side > details {
+  grid-column: -2;
+}
+
+@supports selector(::details-content) {
+  .side:has(> details) {
+    grid-template-rows: auto 1fr;
+    row-gap: var(--space-m);
+  }
+
+  .side > details {
+    display: contents;
+  }
+
+  .side > details:not([open])::details-content {
+    display: none;
+  }
+
+  .side > details > summary {
+    place-self: start;
+  }
+
+  @media (min-width: 689px) {
+    .side:has(> details) > .containerBody {
+      grid-area: 1 / 2 / span 2;
+    }
+
+    .side > details > summary {
+      grid-area: 2 / 1;
+    }
+
+    .side > details::details-content {
+      grid-area: 3 / 2;
+      min-width: 0;
+    }
+  }
 }
 
 .side > .containerHeader {
@@ -436,6 +475,13 @@ select.input:disabled {
   min-width: 720px;
 }
 
+/* Beside its title a table takes the column it has, which is a little under 720 on a laptop. */
+@media (min-width: 689px) {
+  .side .containerBody .table {
+    min-width: 0;
+  }
+}
+
 /* Column lists, like the console home's "Recently visited" */
 .columns {
   display: grid;
@@ -515,6 +561,16 @@ select.input:disabled {
 
 .factValue {
   font-size: 20px;
+}
+
+.factValue > .status {
+  display: flex; /* on the same line as the facts beside it */
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-m) var(--space-xxxl);
 }
 
 /* Long text: the full width, to be read and not scanned. */

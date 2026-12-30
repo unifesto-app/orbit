@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Container, PageHeader, Pairs, phone, ui } from "../../../ui";
-import { Act } from "../../act";
+import { Address, Container, Facts, PageHeader, Pairs, phone, Refused, ui } from "../../../ui";
+import { Act, Actions, Copy } from "../../act";
 import { dismissReport, resolveReport } from "../../actions";
 import { time } from "../../requests/status";
 import { KINDS, ReportBadge } from "../status";
@@ -25,7 +25,7 @@ export default function ReportPage({ params }: PageProps<"/reports/[id]">) {
 async function Report({ params }: Pick<PageProps<"/reports/[id]">, "params">) {
   const { id } = await params;
   const [r, viewer] = await Promise.all([read<StaffReportDetail>(`/galaxy/reports/${encodeURIComponent(id)}`), me()]);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="Report" back="/reports">{r.error.message}</Refused>;
   const q = r.data;
   const staff = viewer.ok ? viewer.data.staff : null;
   // A person's page is Users'; holders of Reports alone see the name.
@@ -55,62 +55,58 @@ async function Report({ params }: Pick<PageProps<"/reports/[id]">, "params">) {
     ) : null;
   const personName = s.kind === "person" ? (s.person.name ?? "No name yet") : "";
 
-  const pairs: [string, ReactNode][] = [
-    ["Status", <ReportBadge key="s" status={q.status} />],
-    ...((s.kind === "person"
-      ? [
-          ["Person", people ? <Link href={`/users/${s.person.userId}`} prefetch={false}>{personName}</Link> : personName],
-          ["Their card", s.person.line ?? "Gone with their account"],
-          ["Room", room],
-          ["Event", subject],
-        ]
-      : [[kind, subject]]) as [string, ReactNode][]),
-    ["Link", `heyorbit.in/${s.kind === "host" ? "host" : "event"}/${q.subject.slug}`],
-    ["Reason", REPORT_REASON_LABELS[q.reason]],
-    ["Their note", q.note],
-    ["Open reports on it", <span key="o" className="num">{String(q.openOnSubject)}</span>],
-    ["Sent by", people ? <Link href={`/users/${q.reporter.id}`} prefetch={false}>{name}</Link> : name],
-    ["Phone", q.reporter.phone && <span key="p" className="num">{phone(q.reporter.phone)}</span>],
-    ["Email", q.reporter.email],
-    [
-      "Decided",
-      q.decidedAt && (
-        <>
-          <span className="num">{time(q.decidedAt)}</span>
-          {q.decidedBy ? ` by ${q.decidedBy.name ?? "staff"}` : ""}
-        </>
-      ),
-    ],
-    ["Staff note", q.staffNote],
-  ];
-
   return (
     <div className={ui.page}>
-      <PageHeader title={s.kind === "person" ? `${personName} in ${s.name}` : s.name} description={`${kind} reported ${time(q.createdAt)}`} />
+      <PageHeader title={s.kind === "person" ? `${personName} in ${s.name}` : s.name} back="/reports" description={`${kind} reported ${time(q.createdAt)}`} />
 
-      <Container title="Report">
-        <Pairs pairs={pairs} />
-      </Container>
+      <Facts
+        facts={[
+          ["Status", <ReportBadge key="s" status={q.status} />],
+          ["Reason", REPORT_REASON_LABELS[q.reason]],
+          ["Open reports on it", String(q.openOnSubject)],
+        ]}
+      />
 
       {q.status === "open" && (
-        <Container title="Actions">
-          <div className={ui.page}>
-            <p className={ui.secondary}>
-              {s.kind === "person" ? (
-                room ? <>To remove their card or bar them from rooms, open {room}.</> : "Ask someone with Rooms to remove their card or bar them."
-              ) : hostsToo ? (
-                <>
-                  To unpublish, cancel or suspend, open the {kind.toLowerCase()}&apos;s page: {subject}.
-                </>
-              ) : (
-                `Ask someone with ${s.kind === "host" ? "Hosts" : "Events"} to act on it.`
-              )}
-            </p>
-            <Act label="Resolve" action={resolveReport} hidden={{ id: q.id }} who="Staff see this; the reporter doesn't" optional />
-            <Act label="Dismiss" action={dismissReport} hidden={{ id: q.id }} who="Staff see this; the reporter doesn't" optional />
-          </div>
-        </Container>
+        <Actions>
+          <p className={ui.secondary}>
+            {s.kind === "person" ? (
+              room ? <>To remove their card or bar them from rooms, open {room}.</> : "Ask someone with Rooms to remove their card or bar them."
+            ) : hostsToo ? (
+              <>
+                To unpublish, cancel or suspend, open the {kind.toLowerCase()}&apos;s page: {subject}.
+              </>
+            ) : (
+              `Ask someone with ${s.kind === "host" ? "Hosts" : "Events"} to act on it.`
+            )}
+          </p>
+          <Act label="Resolve" action={resolveReport} hidden={{ id: q.id }} who="Staff see this; the reporter doesn't" optional />
+          <Act label="Dismiss" action={dismissReport} hidden={{ id: q.id }} who="Staff see this; the reporter doesn't" optional />
+        </Actions>
       )}
+
+      <Container side title="Report">
+        <Pairs
+          pairs={[
+            ...((s.kind === "person"
+              ? [
+                  ["Person", people ? <Link href={`/users/${s.person.userId}`} prefetch={false}>{personName}</Link> : personName],
+                  ["Their card", s.person.line ?? "Gone with their account"],
+                  ["Room", room],
+                  ["Event", subject],
+                ]
+              : [[kind, subject]]) as [string, ReactNode][]),
+            ["Link", <Address key="l" kind={s.kind === "host" ? "host" : "event"} slug={s.slug} />],
+            ["Their note", q.note, true],
+            ["Sent by", people ? <Link href={`/users/${q.reporter.id}`} prefetch={false}>{name}</Link> : name],
+            ["Phone", q.reporter.phone && phone(q.reporter.phone)],
+            ["Email", q.reporter.email],
+            ["Decided", q.decidedAt && `${time(q.decidedAt)}${q.decidedBy ? ` by ${q.decidedBy.name ?? "staff"}` : ""}`],
+            ["Staff note", q.staffNote, true],
+            ["Id", <Copy key="i" value={q.id} />, true],
+          ]}
+        />
+      </Container>
     </div>
   );
 }

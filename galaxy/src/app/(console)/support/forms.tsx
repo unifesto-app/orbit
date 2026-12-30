@@ -15,28 +15,26 @@ export function Reply({ id }: { id: string }) {
     if (state.ok) form.current?.reset();
   }, [state.ok]);
   return (
-    <form ref={form} action={submit} className={styles.form}>
+    <form ref={form} action={submit}>
       <input type="hidden" name="id" value={id} />
       <label className={styles.label}>
         Reply
         <textarea name="body" className={styles.reason} required maxLength={SUPPORT_BODY_MAX} placeholder="They see this in the app, and get a push and an email saying Orbit replied" />
       </label>
-      <p className={ui.secondary}>Logged. Marks the thread answered.</p>
+      <p className={`${ui.secondary} ${styles.note}`}>Logged. Marks the thread answered.</p>
       {state.error && (
         <p role="alert" className={styles.alert}>
           {state.error}
         </p>
       )}
-      <div>
-        <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
-          Send reply
-        </button>
-      </div>
+      <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
+        Send reply
+      </button>
     </form>
   );
 }
 
-// Close, or Reopen a closed thread.
+// Close, or Reopen a closed thread: beside Send reply (support.module.css), though a form of its own.
 export function SetStatus({ id, closed }: { id: string; closed: boolean }) {
   const [state, submit, pending] = useActionState(setSupportStatus, {} as Done);
   return (
