@@ -1072,7 +1072,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
 
   // ---------- Galaxy: People ----------
   const peopleOnly = requirePage(db, now, "users");
-  // Holders of Staff search too, to find who to give access to.
+  // Holders of Staff search too, for HQ app builds from before HQ50, which give access from Users.
   const peopleOrStaff = requirePage(db, now, "users", "staff");
   // GET /galaxy/people?q=: by exact phone or email, or by name; without q, every account, newest first (People only).
   // Contacts show in full to holders of Users, masked to holders of Staff alone. Every read is logged, by ids only.
@@ -1100,7 +1100,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     if (q.length < 3) return fail(c, 400, "invalid", "Type at least 3 characters.");
     const phone = readPhone(q);
     const exact = typeof phone === "string" && phone !== "abroad" ? eq(users.phone, phone) : q.includes("@") ? eq(users.email, q.toLowerCase()) : null;
-    // Holders of Staff alone find someone to give access to by their exact number or email; browsing by name is People's.
+    // Holders of Staff alone find someone by their exact number or email; browsing by name is Users'.
     if (!exact && !holds(c.var.actor, "users")) return fail(c, 400, "invalid", "Search by their exact phone number or email.");
     const where = exact ?? ilike(users.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`);
     const rows = await db.select().from(users).where(and(where, isNull(users.deletedAt))).limit(20);

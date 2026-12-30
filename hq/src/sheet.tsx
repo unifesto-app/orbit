@@ -65,6 +65,8 @@ export function SheetLine({ children }: { children: string }) {
  * ReasonSheet by its target (`key={person.id}`), so one person's reason never shows for the next. `other`: a second
  * act on the same reason, its dark button first (RoomCard3's Bar from rooms beside Remove card), with its own `ready` when its
  * fields differ (PayoutPaid3's Cancel payout needs no UTR). `shrink`: as Sheet's, with `children` a ScrollView.
+ * `under`: what the write will do, under the reason ('' for nothing yet). With it the reason and that line give way after
+ * `children` have, scrolling, so on a small phone or with large text the button stays in reach. `minHeight`: the reason's.
  */
 export function ReasonSheet({
   open,
@@ -80,6 +82,8 @@ export function ReasonSheet({
   onConfirm,
   other,
   shrink = false,
+  under,
+  minHeight = 104,
 }: {
   open: boolean;
   onClose: () => void;
@@ -94,6 +98,8 @@ export function ReasonSheet({
   onConfirm: (reason: string) => Promise<ApiError | null>;
   other?: { label: string; bad?: boolean; ready?: boolean; onConfirm: (reason: string) => Promise<ApiError | null> };
   shrink?: boolean;
+  under?: string;
+  minHeight?: number;
 }) {
   const [text, setText] = useState('');
   const [going, setGoing] = useState<'main' | 'other' | null>(null); // which act's write is on its way
@@ -117,22 +123,34 @@ export function ReasonSheet({
     setError(null);
     onClose();
   };
+  const why = (
+    <>
+      <View style={s.fields}>
+        <TextArea value={text} onChangeText={setText} placeholder={placeholder} maxLength={optional ? NOTE_MAX : REASON_MAX} editable={!busy} minHeight={minHeight} maxHeight={160} />
+      </View>
+      {!!under && <SheetLine>{under}</SheetLine>}
+      {error && (
+        <Text style={s.error} accessibilityRole="alert">
+          {error.message}
+        </Text>
+      )}
+    </>
+  );
   return (
     <Sheet open={open} onClose={close} title={title} locked={busy} shrink={shrink}>
       {!!line && <SheetLine>{line}</SheetLine>}
       {/* Locked with the reason while a write is on its way, so what's shown is what was sent. */}
       {children && (
-        <View style={[s.fields, shrink && s.shrink]} pointerEvents={busy ? 'none' : 'auto'}>
+        <View style={[s.fields, shrink && s.shrink, under !== undefined && s.first]} pointerEvents={busy ? 'none' : 'auto'}>
           {children}
         </View>
       )}
-      <View style={s.fields}>
-        <TextArea value={text} onChangeText={setText} placeholder={placeholder} maxLength={optional ? NOTE_MAX : REASON_MAX} editable={!busy} minHeight={104} maxHeight={160} />
-      </View>
-      {error && (
-        <Text style={s.error} accessibilityRole="alert">
-          {error.message}
-        </Text>
+      {under === undefined ? (
+        why
+      ) : (
+        <ScrollView style={s.why} keyboardShouldPersistTaps="handled">
+          {why}
+        </ScrollView>
       )}
       <View style={s.foot}>
         {other && <Button label={other.label} bad={other.bad} dark onPress={() => go('other')} disabled={!(other.ready ?? ready) || !reasonOk(text, optional) || going === 'main'} busy={going === 'other'} />}
@@ -273,6 +291,8 @@ const s = StyleSheet.create({
   line: { marginTop: 8, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   fields: { marginTop: 20, gap: 8 },
   shrink: { flexShrink: 1 },
+  first: { flexShrink: 1000, minHeight: 96 }, // gives way long before `why` does
+  why: { flexGrow: 0, flexShrink: 1 },
   error: { marginTop: 12, fontFamily: font.text, fontSize: 13, lineHeight: 18, color: functional.amber },
   foot: { marginTop: layout.block, flexDirection: 'row', gap: 8 },
   list: { marginTop: 16 },

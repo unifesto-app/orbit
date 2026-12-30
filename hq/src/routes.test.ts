@@ -76,13 +76,12 @@ test('who opens a page: the owner all, a holder its page and details, openedBy, 
   assert.ok(!allowed(staff(['hosts']), '/users/[id]'));
   assert.ok(allowed(staff(['payments']), '/money/payments/[id]'));
   assert.ok(!allowed(staff(['bookings']), '/money/payments/[id]')); // a detail page goes by its list
-  assert.ok(allowed(staff(['staff']), '/users')); // openedBy
+  assert.ok(!allowed(staff(['staff']), '/users')); // access is given on Staff
   assert.ok(allowed(staff(['users']), '/notifications/log'));
   assert.ok(allowed(staff(['users']), '/notifications')); // the kinds, read only (GET /galaxy/notifications/kinds takes users)
   assert.ok(!allowed(staff(['users']), '/notifications/wording'));
   assert.ok(!allowed(staff(['users']), '/notifications/broadcasts/new'));
   assert.ok(allowed(staff(['notifications']), '/notifications/wording/[kind]'));
-  assert.ok(!allowed(staff(['staff']), '/users/[id]')); // Staff alone searches, can't open a person
   assert.ok(!allowed(staff(['staff']), '/users/7'));
   assert.ok(allowed(staff(['users']), '/users/7'));
   assert.ok(allowed(staff(['hosts']), '/documents/[slug]'));

@@ -5,7 +5,8 @@ import { BookRequest, CODE_ALPHABET, CODE_LENGTH, type LinkedTicket, type MyTick
 import type { Store } from "./auth/store.ts";
 import { freeCoupon } from "./coupons.ts";
 import type { Db } from "./db/index.ts";
-import { announcements, bookings, events, hosts, payments, refundRequests, ticketTypes, users } from "./db/schema.ts";
+import { announcements, bookings, doorSales, events, hosts, payments, refundRequests, ticketTypes, users } from "./db/schema.ts";
+import { doorOn, takeDoor } from "./door.ts";
 import { cards, openable } from "./events/public.ts";
 import { fail, invalid, isUuid, parse, type Notify, signedIn, taken, type Env } from "./http.ts";
 import { mine } from "./saves.ts";
@@ -14,6 +15,7 @@ import { ANSWERS, answersFor } from "./questions.ts";
 import { backOf, ticketAsk } from "./payments/refund-requests.ts";
 import { refundsOf } from "./payments/galaxy.ts";
 import { CHANGE_REFUND_FOR } from "./events/rules.ts";
+import { doorClosed } from "./roles/rules.ts";
 import { isTeam, nameTaken, onTeam, runsIt, sizeOf, TAKEN, teamsOf } from "./teams.ts";
 import { claimable, endSeats, firstName, friendsIn, holdParent, namesFor, priceOf, seatBack } from "./seats.ts";
 
@@ -63,10 +65,11 @@ export async function seatsTaken(db: Db | Tx, tierIds: string[]): Promise<Map<st
 // the host first: safe only because both take the host shared; taking it any stronger on either side would deadlock.
 // `paid`: the tier must have a price: the caller is paying, or books it free with a coupon (book() is for free ones else). Settling a payment runs it
 // again, so a seat taken while someone paid is caught there.
+// `door` (EVENT15): on a QR made at the event's door, which goes on after online sales end, until check-in closes.
 export type Refusal = { error: string; status: 400 | 403 | 404 | 409; message: string; extra?: object };
 export async function seatCheck(
   tx: Tx,
-  i: { userId: string; eventId: string; ticketTypeId: string; quantity: number; paid: boolean },
+  i: { userId: string; eventId: string; ticketTypeId: string; quantity: number; paid: boolean; door?: boolean },
   now: number,
 ): Promise<Refusal | { e: { id: string; hostId: string; category: string | null; minAge: number | null; questions: Question[] }; tier: typeof ticketTypes.$inferSelect; team: boolean }> {
   const no = (status: Refusal["status"], error: string, message: string, extra?: object): Refusal => ({ status, error, message, extra });
@@ -78,13 +81,13 @@ export async function seatCheck(
     .for("share", { of: [events, hosts] });
   if (!e) return no(404, "notFound", "There's nothing here.");
   if (e.status === "cancelled") return no(409, "cancelled", "This event has been cancelled.");
-  if (!e.endsAt || e.endsAt.getTime() <= now) return no(409, "ended", "This event has ended.");
+  if (!e.endsAt || (i.door ? doorClosed(e, now) : e.endsAt.getTime() <= now)) return no(409, "ended", "This event has ended.");
   const [tier] = await tx.select().from(ticketTypes).where(and(eq(ticketTypes.id, i.ticketTypeId), eq(ticketTypes.eventId, e.id))).for("update");
   if (!tier) return no(404, "notFound", "There's nothing here.");
   if (!i.paid && tier.pricePaise > 0) return no(409, "paidLater", "Paying in the app is coming soon."); // the code builds before X3 read
   if (i.paid && tier.pricePaise === 0) return no(400, "free", "This ticket is free. Book it instead.");
   if (tier.salesStartAt && tier.salesStartAt.getTime() > now) return no(409, "notOpen", `Booking opens ${india(tier.salesStartAt)}`);
-  if (tier.salesEndAt && tier.salesEndAt.getTime() <= now) return no(409, "closed", "Booking has closed");
+  if (!i.door && tier.salesEndAt && tier.salesEndAt.getTime() <= now) return no(409, "closed", "Booking has closed");
   // 18+ and 21+ (Booking d14, APP17): old enough by the date of birth on the account, and one ticket each, so nobody comes
   // in on someone else's: one of each type is caught below. An event given an age while someone pays is caught here again, and the money goes back.
   // A hackathon's team ticket (APP23): one booking is one team of the event's size, and one team a person. At 18+ and 21+
@@ -200,6 +203,7 @@ export function bookingsRoutes({ db, store, notify, secret, now = Date.now, fest
   // With a `coupon` (EVENT19): a priced type the code makes free, after /pay said so, on the same checks; its locks go on
   // to the event's coupons (freeCoupon). An order of theirs still open for it is expired once that commits: money that
   // lands on it all the same goes back whole, as they're booked (settle).
+  // With a `door` (EVENT15): a free ticket on the Door's QR, which this takes and books in one go; the QR is the last lock.
   app.post("/events/:id/book", auth, async (c) => {
     const id = c.req.param("id");
     if (!isUuid(id)) return nothing(c);
@@ -210,20 +214,27 @@ export function bookingsRoutes({ db, store, notify, secret, now = Date.now, fest
     for (let tries = 0; ; tries++) {
       try {
         const done = await mine(db, c, userId, async (tx) => {
-          const ok = await seatCheck(tx, { userId, eventId: id, ticketTypeId: b.ticketTypeId, quantity: b.quantity, paid: !!b.coupon }, now());
+          const door = b.door ? await doorOn(tx, b.door, { eventId: id, userId, ...b }, now()) : undefined;
+          if (door === null) return nothing(c);
+          if (door && "error" in door) return fail(c, 409, door.error, door.message);
+          const ok = await seatCheck(tx, { userId, eventId: id, ticketTypeId: b.ticketTypeId, quantity: b.quantity, paid: !!b.coupon, door: !!door }, now());
           if ("error" in ok && ok.error === "free") return fail(c, 400, "free", "This ticket is free, so it takes no code. Book it without one.");
           if ("error" in ok) return fail(c, ok.status, ok.error, ok.message, ok.extra);
           const { e, tier } = ok;
           if (ok.team && !b.teamName) return fail(c, 409, "teamName", NAME_IT);
           if (ok.team && (await nameTaken(tx, e.id, b.teamName!))) return fail(c, 409, "teamTaken", TAKEN);
-          const answers = answersFor(e.questions, tier.id, b.answers);
+          const answers = answersFor(e.questions, tier.id, b.answers ?? (door && []));
           if (!answers) return fail(c, 409, "answers", ANSWERS);
           const coupon = b.coupon ? await freeCoupon(tx, store, e.id, b.coupon, { userId, tier, quantity: b.quantity }, now()) : null;
           if (coupon && "error" in coupon) return fail(c, coupon.status ?? 409, coupon.error, coupon.message, { left: coupon.left });
+          const names = await namesFor(tx, festNames, e, b.names);
+          const used = door && (await takeDoor(tx, door.id, userId, now()));
+          if (used) return fail(c, 409, used.error, used.message);
           const [row] = await tx
             .insert(bookings)
-            .values({ userId, eventId: e.id, ticketTypeId: tier.id, quantity: b.quantity, source: "orbit", ...tokens(), names: await namesFor(tx, festNames, e, b.names), teamName: ok.team ? b.teamName : null, answers, couponId: coupon?.id, createdAt: at() })
+            .values({ userId, eventId: e.id, ticketTypeId: tier.id, quantity: b.quantity, source: "orbit", ...tokens(), names, teamName: ok.team ? b.teamName : null, answers, couponId: coupon?.id, createdAt: at() })
             .returning();
+          if (door) await tx.update(doorSales).set({ bookingId: row!.id }).where(eq(doorSales.id, door.id));
           return row!;
         });
         if (done instanceof Response) return done;
