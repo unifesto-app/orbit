@@ -233,6 +233,11 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     }
   },
   actLeft: (d) => ({ subject: `${str(d.actName)} left ${str(d.title)}`, line: `${str(d.actName)} left ${str(d.title)}, ${day(d.start)}${andLater(d)}.` }),
+  // EVENT26: the inbox alone, so never sent as an email.
+  takenOff: (d) => {
+    const subject = `Orbit took ${d.what === "winners" ? "the winners" : "a photo"} off ${str(d.title)}`;
+    return { subject, line: `${subject}. ${because(d)}` };
+  },
   refundSent: (d) => ({
     subject: "Your refund is on its way",
     line: `${formatPrice(Number(d.amountPaise) || 0)} is on its way back to you. It takes 5 to 7 working days to reach your account.`,
@@ -326,13 +331,13 @@ const H: Record<string, Var> = { hostName: ["Open Mic Club"] };
 const R: Record<string, Var> = { reason: ["It broke the house rules"] };
 // Staff queue lines (WORDS, STAFF_INBOX): the inbox and push say these; the email adds where to act.
 const SUPPORT_APP: Record<string, string> = { orbit: "the Orbit app", launch: "Orbit Event Partner", station: "Orbit Play Partner" };
-const REASON: Record<string, string> = { misleading: "misleading", scam: "a scam", unsafe: "unsafe", offensive: "offensive", spam: "spam", other: "another reason" };
+const REASON: Record<string, string> = { misleading: "misleading", scam: "a scam", unsafe: "unsafe", offensive: "offensive", spam: "spam", other: "another reason", inPhoto: "the person who reported it is in it", under18: "someone in it is under 18" };
 const QUEUE = {
   staffNewRequest: (d: Data) => (d.again ? "An event request came back with the changes." : "A new event request is waiting."),
   staffVerifyAsked: () => "A host asked to be verified.",
   staffOwnerAsked: () => "An Admin asked to be their host’s owner.",
   staffNewSupport: (d: Data) => `A new message on Help from ${SUPPORT_APP[str(d.app)] ?? "the Orbit app"} is waiting.`,
-  staffNewReport: (d: Data) => `${d.about === "person" ? `Someone in the room for ${str(d.title)}` : str(d.title)} was reported: ${REASON[str(d.reason)] ?? "another reason"}.`,
+  staffNewReport: (d: Data) => `${d.about === "person" ? `Someone in the room for ${str(d.title)}` : `${d.about === "photo" ? "A photo on " : ""}${str(d.title)}`} was reported: ${REASON[str(d.reason)] ?? "another reason"}.`,
   staffPayoutAsked: (d: Data) => `${str(d.name)} asked for a payout of ${rupees(d.amountPaise)}${d.title ? ` for ${str(d.title)}` : ""}.`,
   // One a day per event (payments/routes.ts refundFailedNotice), so an event's refunds failing together tell staff once.
   staffRefundFailed: (d: Data) => (d.title ? `Refunds on ${str(d.title)} are failing.` : `A refund of ${rupees(d.amountPaise)} failed.`),
@@ -370,6 +375,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   seriesDatesAdded: { ...H, ...T },
   showUpdate: { ...H, ...T, actName: ["Tara Menon"], change: ["added"], name: ["Riya Kapoor"], start: [SOON, dayTime], venue: ["The Courtyard"], later: [0] },
   actLeft: { ...H, ...T, actName: ["Tara Menon"], start: [SOON, day], later: [0] },
+  takenOff: { ...T, what: ["photo"], ...R },
   refundSent: { amountPaise: [49900, rupees] },
   refundRequested: { ...T, amountPaise: [120000, rupees], until: [SOON, dayTime] },
   refundApproved: { ...T, amountPaise: [120000, rupees] },
@@ -444,12 +450,13 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   orbitNews: ALL, // a broadcast's words are its own title and text
   orbitNotice: ALL,
   staffNewRequest: ALL, // new, or sent again
-  staffNewReport: ALL, // a person, or an event or host
+  staffNewReport: ALL, // a person, a photo, or an event or host
   staffPayoutAsked: ALL, // for an event or not
   staffRefundFailed: ALL, // with a title or not
   eventCancelled: ALL, // money coming back or not
   eventChanged: ALL, // a place or none, a refund or none
   showUpdate: ALL, // put on, taken off, moved, cancelled or left
+  takenOff: ALL, // a photo, or the winners
   actLeft: ALL, // one date, or later ones too
   refundRequested: ALL, // the host's to answer, or Orbit's
 };
