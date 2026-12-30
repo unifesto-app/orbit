@@ -1,15 +1,13 @@
 import type { ActivityPage, ActivityView } from "@orbit/contract";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, ui } from "../../ui";
-import styles from "./activity.module.css";
+import { Alert, PageHeader, StatusTabs, ui } from "../../ui";
 import { Thread } from "./thread";
 
 // Activity (HQ46, pattern 52 "Activity on a thread"; API: GET /galaxy/activity): every staff action from the audit
-// log, newest first, one sentence each. The platform owner's alone. Changes by default; Reads on a pill.
+// log, newest first, one sentence each. The platform owner's alone. Changes by default; Reads on a tab.
 export const metadata: Metadata = { title: "Activity" };
 
 const VIEWS: [ActivityView, string][] = [
@@ -20,12 +18,7 @@ const VIEWS: [ActivityView, string][] = [
 export default function Activity({ searchParams }: PageProps<"/activity">) {
   return (
     <div className={ui.page}>
-      <header className={styles.head}>
-        <Link href="/" className={styles.back} prefetch={false}>
-          Back
-        </Link>
-        <h1 className={ui.h1}>Activity</h1>
-      </header>
+      <PageHeader title="Activity" back="/" />
       <Suspense fallback={<nav aria-label="Activity view" className={ui.tabs} />}>
         <Body searchParams={searchParams} />
       </Suspense>
@@ -39,13 +32,7 @@ async function Body({ searchParams }: Pick<PageProps<"/activity">, "searchParams
   const r = await read<ActivityPage>(`/galaxy/activity?view=${view}`);
   return (
     <>
-      <nav aria-label="Activity view" className={ui.tabs}>
-        {VIEWS.map(([v, label]) => (
-          <Link key={v} href={`/activity?view=${v}`} prefetch={false} className={ui.tab} aria-current={v === view ? "page" : undefined}>
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <StatusTabs label="Activity view" tabs={VIEWS.map(([v, label]) => ({ href: `/activity?view=${v}`, label, on: v === view }))} />
       {r.ok ? <Thread key={view} view={view} first={r.data} now={new Date().getTime()} /> : <Alert>{r.error.message}</Alert>}
     </>
   );

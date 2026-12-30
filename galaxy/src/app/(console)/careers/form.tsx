@@ -104,7 +104,7 @@ export function StatusPicker({ id, status }: { id: string; status: ApplicationSt
     <>
       <select
         aria-label="Status"
-        className={ui.input}
+        className={`${ui.input} ${styles.picker}`}
         value={value}
         disabled={pending}
         onChange={(e) => {
@@ -135,7 +135,7 @@ export function DeleteApplication({ id, name }: { id: string; name: string }) {
   const [error, setError] = useState<string>();
   return (
     <details className={act.act}>
-      <summary className={ui.btnLink}>Delete</summary>
+      <summary className={ui.btn}>Delete</summary>
       <div className={styles.confirm}>
         <p>Delete {name}’s application and résumé for good? Do this when they ask.</p>
         <button
@@ -157,7 +157,7 @@ export function DeleteOpening({ id }: { id: string }) {
   const [error, setError] = useState<string>();
   return (
     <details className={act.act}>
-      <summary className={ui.btnLink}>Delete opening</summary>
+      <summary className={ui.btn}>Delete opening</summary>
       <div className={styles.confirm}>
         <p>Delete this opening for good? Its link stops working.</p>
         <button

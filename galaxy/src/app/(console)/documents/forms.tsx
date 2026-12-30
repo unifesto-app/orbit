@@ -48,7 +48,7 @@ const AUDIENCE_NAMES: Record<DocAudience, string> = { staff: "Staff, to sign", h
 const Text = ({ title, body }: { title?: string; body?: string }) => (
   <>
     <Field label="Title">
-      <input name="title" className={`${ui.input} ${styles.field}`} required maxLength={DOC_TITLE_MAX} defaultValue={title} />
+      <input name="title" className={ui.input} required maxLength={DOC_TITLE_MAX} defaultValue={title} />
     </Field>
     <Field label="Text">
       <textarea name="body" className={`${ui.input} ${styles.text}`} required maxLength={DOC_BODY_MAX} defaultValue={body} />

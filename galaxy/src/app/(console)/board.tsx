@@ -40,7 +40,7 @@ function Delta({ now, before }: { now?: number; before?: number }) {
 }
 
 // Numbers open on the page, in no card: each value, its label, a line. In the page the label comes first, so a screen
-// reader hears what the number is. `week`: the smaller ones under hairlines. `size`: Analytics' and Website's, 56 for a
+// reader hears what the number is. `week`: the smaller ones under hairlines. `size`: Analytics', Website's and Careers', 56 for a
 // page's or a section's main numbers (three across, but four sit two by two), 24 for the lesser ones, four across. One
 // with an href opens its page from anywhere on it; no prefetch, as a card's link.
 export type Num = { value: string; label: string; line?: ReactNode; href?: string; now?: number; before?: number };
@@ -66,9 +66,6 @@ export const Numbers = ({ items, week, size }: { items: Num[]; week?: boolean; s
     ))}
   </dl>
 );
-
-// A number in a card, until its page's own slice opens it on the page (HQ33).
-export const Big = ({ value }: { value: string }) => <span className={d.big}>{value}</span>;
 
 // A share (0 to 100) as a ring of bars, the number in its middle; `children` go under it. The number and its label are
 // drawn in the ring's own SVG, so they shrink with it in a narrow card and never reach the bars: at 34 units, "100%"
