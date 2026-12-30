@@ -1,7 +1,8 @@
 import type { ExpoConfig } from 'expo/config';
-import { withDangerousMod } from 'expo/config-plugins';
+import { withDangerousMod, withXcodeProject } from 'expo/config-plugins';
 import fs from 'node:fs';
 import path from 'node:path';
+import withWidgetFonts from '../mobile/plugins/withWidgetFonts.js';
 import { variants } from './variants.ts';
 
 // Without APP_VARIANT (Xcode's fingerprint step, expo-doctor, a bare `expo config`), the variant ios/ was prebuilt for.
@@ -16,6 +17,23 @@ const v = variants[key as keyof typeof variants];
 // matched by package name. Prebuild fails when googleServicesFile names a missing file, so it's set only when the file
 // is there. Never committed (.gitignore).
 const firebase = process.env.GOOGLE_SERVICES_JSON ?? path.join(import.meta.dirname, 'google-services.json');
+
+const widgets: [string, object] = [
+  'expo-widgets',
+  {
+    groupIdentifier: `group.${v.id}`,
+    enableAndroid: true,
+    widgets: [
+      {
+        name: 'Door',
+        displayName: 'Door',
+        description: 'How many are in, and a tap to scan.',
+        ios: { supportedFamilies: ['systemSmall'] },
+        android: { minWidth: 110, minHeight: 110, targetCellWidth: 2, targetCellHeight: 2, resizeMode: 'none' },
+      },
+    ],
+  },
+];
 
 const config: ExpoConfig = {
   name: v.label, // the home-screen name; the stores' full name is set in App Store Connect and Play Console
@@ -58,6 +76,9 @@ const config: ExpoConfig = {
     // Event posters and 4:3s in Event Partner's editor (src/app/edit.tsx), a venue's logo in Play Partner (src/app/host.tsx):
     // the photo library only, no camera or microphone.
     ['expo-image-picker', { photosPermission: `${v.name} uses your photos for ${key === 'station' ? 'your venue’s logo' : 'event posters'}.`, microphonePermission: false }],
+    // Event Partner's Door widget and Live Activity (src/launch/widgets.ts); Play Partner has neither, and no App Group.
+    // The app's id and the extension's (`<id>.ExpoWidgetsTarget`) both need this App Group in Apple's portal.
+    ...(key === 'launch' ? [widgets] : []),
   ],
   owner: 'unifesto-app',
   // One EAS project for every variant; its remote build numbers are kept per bundle id (eas.json autoIncrement).
@@ -67,7 +88,7 @@ const config: ExpoConfig = {
 // Xcode's build phases re-read this config (expo-constants, the Release bundle) and source ios/.xcode.env first, so
 // the prebuilt variant goes there: a Run or Archive from Xcode then builds that app without APP_VARIANT in its env.
 // ponytail: iOS only; Gradle needs the same when Android builds start.
-export default withDangerousMod(config, [
+export default withDangerousMod(key === 'launch' ? withWidgetFonts(config, { withDangerousMod, withXcodeProject }) : config, [
   'ios',
   (cfg) => {
     const file = path.join(cfg.modRequest.platformProjectRoot, '.xcode.env');
