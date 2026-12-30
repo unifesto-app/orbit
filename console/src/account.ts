@@ -45,7 +45,7 @@ export type Deletion = { deleted: string[]; scrubbed: string[]; kept: string[]; 
 
 export function blockerOf(b: Blocker) {
   return b.kind === "ownsHost"
-    ? { text: `Archive ${b.name}, the host you started`, link: { href: `/${b.hostId}/page-settings`, text: "Needed before it can go · on its Host page, under Status" } }
+    ? { text: `Archive ${b.name}, or hand it to another Admin`, link: { href: `/${b.hostId}/page-settings`, text: "Needed before it can go · on its Host page, under Status" } }
     : { text: "Give Staff to someone else first", link: null };
 }
 // Confirm it's you is off while anything is in the way.

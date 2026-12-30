@@ -88,7 +88,7 @@ export type Deletion = { deleted: string[]; scrubbed: string[]; kept: string[]; 
 // The app's words for what stops it (app/src/app/account/delete.tsx).
 // The blockers list's id, so a switched-off Delete account says why (one per page).
 const BLOCKERS = "blockers";
-const say = (b: Blocker) => (b.kind === "ownsHost" ? `Archive ${b.name}, the host you started` : "Give Staff to someone else first");
+const say = (b: Blocker) => (b.kind === "ownsHost" ? `Archive ${b.name}, or hand it to another Admin` : "Give Staff to someone else first");
 
 type Stage = { at: "info" } | { at: "sure" } | { at: "fresh"; to: string; wait: number };
 type Props = { info: Deletion; on: string; phone: string | null; email: string | null };

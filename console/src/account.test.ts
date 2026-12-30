@@ -44,7 +44,7 @@ test("deletion: off while they own a live host; the blocker's words and link; th
   assert.equal(blocked({ blockers: [own] }), true);
   assert.equal(blocked({ blockers: [] }), false);
   assert.deepEqual(blockerOf(own), {
-    text: "Archive Punchline, the host you started",
+    text: "Archive Punchline, or hand it to another Admin",
     link: { href: "/h1/page-settings", text: "Needed before it can go · on its Host page, under Status" },
   });
   assert.deepEqual(blockerOf({ kind: "onlyStaffHolder" }), { text: "Give Staff to someone else first", link: null });

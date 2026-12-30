@@ -17,7 +17,7 @@ import { ensureFresh } from '../../ways';
 type Blocker = { kind: 'ownsHost'; hostId: string; name: string } | { kind: 'onlyStaffHolder' };
 type Deletion = { deleted: string[]; scrubbed: string[]; kept: string[]; blockers: Blocker[]; dueAt: string | null };
 
-const say = (b: Blocker) => (b.kind === 'ownsHost' ? `Archive ${b.name}, the host you started` : 'Give Staff to someone else first');
+const say = (b: Blocker) => (b.kind === 'ownsHost' ? `Archive ${b.name}, or hand it to another Admin` : 'Give Staff to someone else first');
 
 export default function DeleteAccount() {
   const me = useMe();
