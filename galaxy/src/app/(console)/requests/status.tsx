@@ -1,4 +1,4 @@
-import { REQUEST_STATUS_WORDS, type RequestStatus } from "@orbit/contract";
+import { REQUEST_STATUS_WORDS, type RequestStatus, VERIFY_STATUS_WORDS } from "@orbit/contract";
 import { Badge } from "../../ui";
 
 // An Event Request's status (Hosts flow, H1.5), as the tabs on the Requests page name them.
@@ -7,6 +7,11 @@ const tones = { open: "info", changes: "warning", approved: "success", declined:
 
 export function RequestBadge({ status }: { status: RequestStatus }) {
   return <Badge tone={tones[status]}>{REQUEST_STATUS_WORDS[status]}</Badge>;
+}
+
+// The same for a host's ask to be verified: approved reads Verified.
+export function VerifyBadge({ status }: { status: RequestStatus }) {
+  return <Badge tone={tones[status]}>{{ ...REQUEST_STATUS_WORDS, ...VERIFY_STATUS_WORDS }[status]}</Badge>;
 }
 
 // A moment as staff read it, in India's time.

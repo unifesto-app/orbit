@@ -70,6 +70,7 @@ test('the bar: Lift only for a staff suspension; Verify or Unverify', () => {
 test('writes as Galaxy sends them; Verify carries the name seen', () => {
   const h = host();
   assert.deepEqual(hostWrite(h, 'verify', 'Checked'), { method: 'POST', path: '/galaxy/hosts/h1/verify', body: { reason: 'Checked', name: 'The Daily Grind' } });
+  assert.deepEqual(hostWrite(h, 'verify', 'Checked', 'ask1').body, { reason: 'Checked', name: 'The Daily Grind', askId: 'ask1' });
   assert.deepEqual(hostWrite(h, 'unverify', 'Wrong'), { method: 'DELETE', path: '/galaxy/hosts/h1/verify', body: { reason: 'Wrong' } });
   assert.deepEqual(hostWrite(h, 'suspend', 'Fraud'), { method: 'POST', path: '/galaxy/hosts/h1/suspend', body: { reason: 'Fraud' } });
   assert.deepEqual(hostWrite(h, 'lift', 'Sorted'), { method: 'POST', path: '/galaxy/hosts/h1/lift', body: { reason: 'Sorted' } });

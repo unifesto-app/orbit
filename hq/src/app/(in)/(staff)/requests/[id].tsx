@@ -1,18 +1,21 @@
 // A request (Request3; Galaxy's /requests/[id]): who sent it, the host and its first event, and the answers in the bar,
 // each with a reason (POST /galaxy/event-requests/:id/approve, changes or decline). Read on opening and on a pull; an
-// answer shows the request the API sends back. No answers on your own request (requests.ts's `decisions`).
-import { hasPage, type StaffEventRequest } from '@orbit/contract';
+// answer shows the request the API sends back. No answers on your own request (requests.ts's `decisions`). A host's ask to
+// be verified (HQAppVerify, EVENT23) is the same page with its link and host: Verify is POST /galaxy/hosts/:id/verify,
+// which answers with the host, so the ask is read again.
+import { hasPage, type StaffEventRequest, type StaffRequest, type StaffVerifyRequest } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, styles as ui } from '@orbit/mobile/parts';
 import { color, space } from '@orbit/mobile/theme';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Linking, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { hostWrite } from '../../../../hosts';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../lines';
 import { openPage, Page } from '../../../../page';
-import { type Decision, DECISION, decisions, decisionWrite, isId, requestFile } from '../../../../requests';
+import { afterVerify, type Decision, DECISION, decisions, decisionWrite, isId, reasonHint, requestFile, verifyFile } from '../../../../requests';
 import { api, useSession } from '../../../../session';
 import { ReasonSheet } from '../../../../sheet';
 import { Empty, Failed, Loading } from '../../../../states';
@@ -33,11 +36,11 @@ function RequestPage() {
   const staff = me?.staff ?? null;
   const { id } = useLocalSearchParams<{ id: string }>();
   const ok = isId(id);
-  const [answered, setAnswered] = useState<StaffEventRequest | null>(null); // the API's answer to a decision
+  const [answered, setAnswered] = useState<StaffRequest | null>(null); // the API's answer to a decision
   const [pulled, setPulled] = useState(false);
   const [asking, setAsking] = useState<Decision | null>(null);
-  const load = useLoad<StaffEventRequest>(ok ? `request|${id}` : null, () =>
-    api.authed<StaffEventRequest>('GET', `/galaxy/event-requests/${id}`).then((r) => {
+  const load = useLoad<StaffRequest>(ok ? `request|${id}` : null, () =>
+    api.authed<StaffRequest>('GET', `/galaxy/event-requests/${id}`).then((r) => {
       setPulled(false);
       if (r.ok) setAnswered(null); // a fresh read outdates the answer
       return r;
@@ -59,7 +62,8 @@ function RequestPage() {
       </View>
     );
 
-  const f = requestFile(q, { people: hasPage(staff, 'users'), hosts: hasPage(staff, 'hosts') });
+  const can = { people: hasPage(staff, 'users'), hosts: hasPage(staff, 'hosts') };
+  const tags = q.kind === 'verify' ? verifyFile(q, can).tags : requestFile(q, can).tags;
   const acts = decisions(me, q);
   return (
     <View style={ui.page}>
@@ -69,31 +73,17 @@ function RequestPage() {
       >
         {head}
         <Tags>
-          {f.tags.map((t) => (
+          {tags.map((t) => (
             <Tag key={t.text} text={t.text} tone={t.tone} />
           ))}
         </Tags>
         {load.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
-        <Group title="Request">
-          {f.request.map((l) => (
-            <Line key={l.label} label={l.label} sub={l.sub} value={l.value} onPress={l.open ? () => openPage(l.open!) : undefined} />
-          ))}
-        </Group>
-        <Group title="Host">
-          {f.host.map((l) => (
-            <Line key={l.label} label={l.label} muted={l.muted} />
-          ))}
-        </Group>
-        <Group title="First event">
-          {f.event.map((l) => (
-            <Line key={l.label} label={l.label} value={l.value} muted={l.muted} />
-          ))}
-        </Group>
+        {q.kind === 'verify' ? <VerifyGroups q={q} can={can} /> : <HostGroups q={q} can={can} />}
       </ScrollView>
       {acts.length > 0 && (
         <ActionBar>
           {acts.map((d) => (
-            <Button key={d} label={DECISION[d].button} bad={DECISION[d].bad} dark={d !== 'approve'} onPress={() => setAsking(d)} />
+            <Button key={d} label={DECISION[d].button} bad={DECISION[d].bad} dark={d !== 'approve' && d !== 'verify'} onPress={() => setAsking(d)} />
           ))}
         </ActionBar>
       )}
@@ -103,12 +93,21 @@ function RequestPage() {
           open={asking === d}
           onClose={() => setAsking(null)}
           title={DECISION[d].title}
-          placeholder={DECISION[d].placeholder}
+          placeholder={reasonHint(q, d)}
           confirm={DECISION[d].button}
           bad={DECISION[d].bad}
           onConfirm={async (reason) => {
+            if (d === 'verify') {
+              if (q.kind !== 'verify') return null; // never: only its asks have the button
+              const w = hostWrite(q.host, 'verify', reason, q.id); // the name and the ask shown: a change to either since refuses it
+              const r = await api.authed(w.method, w.path, w.body);
+              if (!r.ok) return r.error;
+              setAnswered(afterVerify(q, new Date().toISOString()));
+              load.reload();
+              return null;
+            }
             const w = decisionWrite(q.id, d, reason);
-            const r = await api.authed<StaffEventRequest>(w.method, w.path, w.body);
+            const r = await api.authed<StaffRequest>(w.method, w.path, w.body);
             if (!r.ok) return r.error;
             setAnswered(r.data);
             return null;
@@ -116,5 +115,59 @@ function RequestPage() {
         />
       ))}
     </View>
+  );
+}
+
+type Can = { people: boolean; hosts: boolean };
+
+/** A person asking to host: who sent it, the host and its first event. */
+function HostGroups({ q, can }: { q: StaffEventRequest; can: Can }) {
+  const f = requestFile(q, can);
+  return (
+    <>
+      <Group title="Request">
+        {f.request.map((l) => (
+          <Line key={l.label} label={l.label} sub={l.sub} value={l.value} onPress={l.open ? () => openPage(l.open!) : undefined} />
+        ))}
+      </Group>
+      <Group title="Host">
+        {f.host.map((l) => (
+          <Line key={l.label} label={l.label} muted={l.muted} />
+        ))}
+      </Group>
+      <Group title="First event">
+        {f.event.map((l) => (
+          <Line key={l.label} label={l.label} value={l.value} muted={l.muted} />
+        ))}
+      </Group>
+    </>
+  );
+}
+
+/** A host asking to be verified: Orbit's answer, its link (the site in full, opened in the browser only when it's https)
+ * and the Orbit link that must be on that page, then the host as it is now. */
+function VerifyGroups({ q, can }: { q: StaffVerifyRequest; can: Can }) {
+  const f = verifyFile(q, can);
+  const { link } = f;
+  return (
+    <>
+      {f.answer.length > 0 && (
+        <Group title="Answer">
+          {f.answer.map((l) => (
+            <Line key={l.label} label={l.label} sub={l.sub} value={l.value} />
+          ))}
+        </Group>
+      )}
+      <Group title="Is it theirs?">
+        <Line label="Their link" sub={f.site.drawn} spoken={`Their link, ${f.site.spoken}`} link onPress={link ? () => void Linking.openURL(link.href).catch(() => {}) : undefined} />
+        <Line label="Must be on it" value={f.must} />
+      </Group>
+      {link && <Text style={ui.note}>Check the address bar once it opens.</Text>}
+      <Group title="Host">
+        {f.host.map((l) => (
+          <Line key={l.label} label={l.label} value={l.value} onPress={l.open ? () => openPage(l.open!) : undefined} />
+        ))}
+      </Group>
+    </>
   );
 }

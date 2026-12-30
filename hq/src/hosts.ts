@@ -70,10 +70,11 @@ export const HOST_ACT: Record<HostAct, { button: string; title: string; bad: boo
 /** Galaxy's `who` for every host action. */
 export const hostWho = (h: GalaxyHostFile) => `Reason · ${h.name}'s Admins see this`;
 
-/** The write for an act, its body as Galaxy sends it: Verify carries the name staff saw, so a rename since refuses it. */
-export function hostWrite(h: GalaxyHostFile, act: HostAct, reason: string) {
+/** The write for an act, its body as Galaxy sends it: Verify carries the name staff saw, so a rename since refuses it, and
+ * from a host's ask to be verified that ask's id, so one answered, withdrawn or sent again since does too. */
+export function hostWrite(h: Pick<GalaxyHostFile, 'id' | 'name'>, act: HostAct, reason: string, askId?: string) {
   const at = `/galaxy/hosts/${encodeURIComponent(h.id)}`;
-  if (act === 'verify') return { method: 'POST' as const, path: `${at}/verify`, body: { reason, name: h.name } };
+  if (act === 'verify') return { method: 'POST' as const, path: `${at}/verify`, body: { reason, name: h.name, ...(askId && { askId }) } };
   if (act === 'unverify') return { method: 'DELETE' as const, path: `${at}/verify`, body: { reason } };
   return { method: 'POST' as const, path: `${at}/${act}`, body: { reason } };
 }

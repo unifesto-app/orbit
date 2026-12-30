@@ -21,6 +21,13 @@ export const REQUEST_STATUS_WORDS: Record<RequestStatus, string> = {
   declined: "Declined",
   withdrawn: "Withdrawn",
 };
+// The same statuses on a host's ask to be verified (EVENT23), which is never sent back for changes.
+export const VERIFY_STATUS_WORDS: Record<Exclude<RequestStatus, "changes">, string> = {
+  open: "Open",
+  approved: "Verified",
+  declined: "Declined",
+  withdrawn: "Withdrawn",
+};
 export const SUPPORT_STATUS_WORDS: Record<SupportStatus, string> = { open: "Open", answered: "Answered", closed: "Closed" };
 export const PAYMENT_STATUS_WORDS: Record<PaymentStatus, string> = {
   created: "Not paid yet",

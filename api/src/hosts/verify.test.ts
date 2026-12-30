@@ -220,6 +220,46 @@ test("a rename keeps the ask open under both names, and takes the tick off", asy
   assert.equal((await ask(a, id)).status, 201);
 });
 
+test("a verify from an ask's page answers that ask only, while it's open", async () => {
+  const a = await join(), b = await join(), st = await staff();
+  const [id, other] = [await ready(a), await ready(b)];
+  const from = (askId: string, hostId = id) => as(st)("POST", `/galaxy/hosts/${hostId}/verify`, { ...R, name: "Punchline Collective", askId });
+  const refused = async (askId: string, why: string) => {
+    const no = await from(askId);
+    assert.deepEqual([no.status, no.body.error, (await hostRow(id)).verifiedAt], [409, "notOpen", null], why);
+  };
+  const last = async () => (await asksOf(id)).at(-1)!;
+  assert.equal((await from("not-an-id")).status, 400);
+
+  await ask(a, id);
+  const first = (await last()).id;
+  assert.equal((await as(st)("POST", `/galaxy/event-requests/${first}/decline`, R)).status, 200);
+  await refused(first, "declined");
+
+  t.tick(1000);
+  await ask(a, id);
+  const second = (await last()).id;
+  assert.equal((await as(a)("DELETE", `/hosts/${id}/verification`)).status, 200);
+  await refused(second, "withdrawn");
+
+  // Sent again with another link: the page still showing the old one can't verify the new.
+  t.tick(1000);
+  assert.equal((await ask(a, id, { link: "https://other.example.com" })).status, 201);
+  await refused(second, "sent again");
+  await ask(b, other);
+  await refused((await asksOf(other))[0]!.id, "another host's");
+  const third = await last();
+  assert.deepEqual([third.status, third.link], ["open", "https://other.example.com/"]);
+  assert.equal(told(a, "hostVerified").length, 0);
+
+  assert.equal((await from(third.id)).status, 200);
+  assert.deepEqual([(await last()).status, !!(await hostRow(id)).verifiedAt], ["approved", true]);
+  assert.equal((await from(third.id)).body.error, "notOpen"); // answered, by whoever
+  // The host's own page sends none, and answers whatever is open.
+  assert.equal((await verify(st, other)).status, 200);
+  assert.equal((await asksOf(other))[0]!.status, "approved");
+});
+
 test("decline tells every Admin why; never by staff on the host, or who asked, the platform owner aside", async () => {
   const a = await join(), b = await join(), st = await staff(), on = await staff(), self = await staff();
   const id = await ready(a, "Respawn Arena", "venue");

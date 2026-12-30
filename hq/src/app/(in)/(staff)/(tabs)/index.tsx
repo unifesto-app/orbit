@@ -21,6 +21,7 @@ import { api, refreshMe, useSession } from '../../../../session';
 // "Needs you": each count in `waiting` with its words and its Galaxy list (galaxy/src/app/(console)/).
 const WAITING: { key: keyof NonNullable<DashboardStats['waiting']>; one: string; many?: string; href: string }[] = [
   { key: 'requests', one: 'event request', href: '/requests' },
+  { key: 'verifyRequests', one: 'host to verify', many: 'hosts to verify', href: '/requests?kind=verify' },
   { key: 'support', one: 'support thread', href: '/support' },
   { key: 'reports', one: 'report', href: '/reports' },
   { key: 'refundAsks', one: 'refund ask to answer', many: 'refund asks to answer', href: '/money/refunds' },

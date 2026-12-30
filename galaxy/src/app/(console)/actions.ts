@@ -78,9 +78,10 @@ export async function setSupportStatus(_: Done, f: FormData) {
 }
 
 // ─── Hosts ───
-// Verify carries the name staff saw, so the badge can't land on a name nobody checked.
+// Verify carries the name staff saw, so the badge can't land on a name nobody checked; from a
+// host's ask to be verified, that ask's id too, so only the ask on screen is answered.
 export async function verifyHost(_: Done, f: FormData) {
-  return run("POST", `/galaxy/hosts/${path(f, "id")}/verify`, { reason: text(f, "reason"), name: String(f.get("name") ?? "") });
+  return run("POST", `/galaxy/hosts/${path(f, "id")}/verify`, { reason: text(f, "reason"), name: String(f.get("name") ?? ""), askId: text(f, "askId") || undefined });
 }
 export async function unverifyHost(_: Done, f: FormData) {
   return run("DELETE", `/galaxy/hosts/${path(f, "id")}/verify`, { reason: text(f, "reason") });
