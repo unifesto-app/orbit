@@ -47,6 +47,7 @@ export const role = {
   inkLine: alpha(palette.ink, 0.16), // hairlines on Pearl
   pearlLine: alpha(palette.pearl, 0.16), // hairlines on Ink
   veil: alpha(palette.charcoal, 0.3), // the flat veil between a photo and its words; never a gradient
+  paperLine: alpha(palette.charcoal, 0.22), // the Pearl ticket's dashed tear line
 } as const;
 
 // One corner (owner, 15 Nov 2026), and pills for every button, chip and search field: never squared buttons.
