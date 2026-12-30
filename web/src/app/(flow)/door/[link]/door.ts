@@ -134,16 +134,19 @@ export const EVERY = 8_000;
 export const GAP = 7_000;
 export const TIMES = 30; // 4 minutes of the page being looked at; after that they tap
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
-/** When this page may read an order's status. `turn` waits for the next read's time and takes it; `read` says one has just
+/** When this page may read an order's status. `turn` waits for the next read's time and takes it, calling `held` if it has to wait; `read` says one has just
  * been answered, as it can have run at any moment until then. `due`: whether the page checks by itself now, having done so
  * `times` times. */
 export function pacer(clock = () => performance.now(), wait = sleep) {
   let next = -Infinity;
   return {
-    async turn() {
+    async turn(held?: () => void) {
       const at = Math.max(clock(), next);
       next = at + GAP;
-      if (at > clock()) await wait(at - clock());
+      if (at > clock()) {
+        held?.();
+        await wait(at - clock());
+      }
     },
     read: () => void (next = Math.max(next, clock() + GAP)),
     due: (times: number, visible: boolean) => visible && times < TIMES && clock() - next >= EVERY - GAP,
@@ -171,6 +174,12 @@ export function keptOrder(me: string, link: string): On | null {
     return null;
   }
 }
+/** A wait as the page shows it, in the newest answer's words: a wait goes to check whole, so its last words come back too. */
+export const waitOf = <T extends { wait: Said }>({ wait: text, ...on }: T) => ({ ...on, text });
+/** What the page draws: a QR that's run out waits to know whether an order was kept here (`kept`, null until then), and
+ * follows it first. */
+export const shownOf = (screen: View["screen"], signedIn: boolean, kept: boolean | null) =>
+  screen !== "ended" || !signedIn ? screen : kept === null ? null : kept ? "open" : "ended";
 /** The order as checkout leaves it: open or closed, or said paid. */
 export const onOf = (o: PayOrder, paid: boolean): On => ({ orderId: o.orderId, amountPaise: o.amountPaise, paid });
 /** Opens checkout with its order kept first; forgotten if it doesn't open. */

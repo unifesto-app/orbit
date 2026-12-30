@@ -4,7 +4,7 @@ import * as nodeModule from "node:module";
 import { test } from "node:test";
 import type { DoorPage, Me, MyTickets, PayOrder, Verified } from "@orbit/contract";
 import { book, check, order, readDoor, type Want } from "./app/(flow)/door/[link]/ask.ts";
-import { type Did, DOWN, GAP, GONE, goSays, keepAfter, keepOrder, keptOrder, mayHaveRead, noRefund, type On, onOf, openKept, pacer, payNow, PRICE_CHANGED, refused, shutOf, standing, TIMES, type View, viewOf } from "./app/(flow)/door/[link]/door.ts";
+import { type Did, DOWN, GAP, GONE, goSays, keepAfter, keepOrder, keptOrder, mayHaveRead, noRefund, type On, onOf, openKept, pacer, payNow, PRICE_CHANGED, refused, shownOf, shutOf, standing, TIMES, type View, viewOf, waitOf } from "./app/(flow)/door/[link]/door.ts";
 import { ALREADY, CONFIRMING, FAILED_LATE, PAY_OPEN, refunded, UNREACHED } from "./app/(flow)/event/[slug]/book/next.ts";
 import { cameFrom } from "./app/site.ts";
 
@@ -193,7 +193,7 @@ test("an order whose money may still land is a wait, and only the person who pai
 });
 
 // The page's own calls, on a clock that waiting moves on: what's paced is every read, whichever tap or timer caused it.
-test("no mix of its own checks, Check again, closing checkout and Pay reads a status 10 times in a minute", async () => {
+test("reads that take turns, one answered before the next, never reach 10 in a minute; two at once wait in line", async () => {
   let now = 0;
   const pace = pacer(() => now, async (ms) => void (now += ms));
   const reads: number[] = [];
@@ -216,6 +216,28 @@ test("no mix of its own checks, Check again, closing checkout and Pay reads a st
   const two = pacer(() => now, async (ms) => void waits.push(ms));
   await Promise.all([two.turn(), two.turn(), two.turn()]);
   assert.deepEqual(waits, [GAP, 2 * GAP]);
+  // Whoever has to wait is told; whoever goes at once isn't
+  let held = 0;
+  const p = pacer(() => now, async () => {});
+  await p.turn(() => held++);
+  assert.equal(held, 0);
+  await p.turn(() => held++);
+  assert.equal(held, 1);
+});
+
+test("a wait says the newest answer's words, whatever it said before", async () => {
+  const on = { text: UNREACHED, orderId: "order_A", amountPaise: 62_790, paid: false };
+  const r = { wait: ALREADY, ...on }; // as check gives it back
+  assert.deepEqual(waitOf(r), { text: ALREADY, orderId: "order_A", amountPaise: 62_790, paid: false });
+});
+
+test("a QR that's run out follows an order kept here first, and only for someone signed in", () => {
+  assert.equal(shownOf("ended", true, null), null);
+  assert.equal(shownOf("ended", true, true), "open");
+  assert.equal(shownOf("ended", true, false), "ended");
+  assert.equal(shownOf("ended", false, null), "ended");
+  assert.equal(shownOf("used", true, true), "used");
+  assert.equal(shownOf("open", true, null), "open");
 });
 
 test("by itself it checks 8 seconds after the last answer, only while it's looked at, 30 times", () => {

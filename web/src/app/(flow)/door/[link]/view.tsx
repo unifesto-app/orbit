@@ -17,7 +17,7 @@ import { answersOf, namesOf, others, unanswered } from "../../event/[slug]/book/
 import { CONFIRMING, RELOAD, type Said, UNREACHED } from "../../event/[slug]/book/next";
 import { book, check, order, still } from "./actions";
 import d from "./door.module.css";
-import { CHECKING, type Did, goSays, keepAfter, keepOrder, keptOrder, mayHaveRead, noRefund, type On, onOf, openKept, pacer, payNow, shutOf, type View } from "./door.ts";
+import { CHECKING, type Did, goSays, keepAfter, keepOrder, keptOrder, mayHaveRead, noRefund, type On, onOf, openKept, pacer, payNow, shownOf, shutOf, type View, waitOf } from "./door.ts";
 
 // The Door's QR page as it's drawn (EVENT15, Take 28), in Book's Review layout and with its pieces: every state's words
 // are door.ts's. Pay makes the order on the tap, checks its amount is the total shown, and opens Razorpay's checkout on
@@ -43,7 +43,7 @@ export function Door({ link, v }: { link: string; v: View }) {
     const soon = setTimeout(() => setKept(keptOrder(me, link) !== null));
     return () => (clearTimeout(soon), setKept(null));
   }, [ended, me, link]);
-  const shown = !ended ? v.screen : kept === null ? null : kept ? "open" : "ended"; // that order is followed first
+  const shown = shownOf(v.screen, !!me, kept);
   // Straight on to a ticket paid for here: loaded whole, for its no-referrer header, and not a step to come back to.
   useEffect(() => {
     if (v.ticket) location.replace(new URL(`/t/${v.ticket}`, location.origin));
@@ -125,6 +125,7 @@ function Open({ link, v: { page: p, me, started }, onOver }: { link: string; v: 
   const times = useRef(0); // how many the page has made by itself
   const asking = useRef(false); // one at a time
   const paidOn = useRef<string>(undefined); // the order checkout said was paid
+  const up = useRef(false); // checkout is open
   const tapped = useRef(false);
 
   const take = (r: Did) => {
@@ -140,9 +141,8 @@ function Open({ link, v: { page: p, me, started }, onOver }: { link: string; v: 
     }
     if ("other" in r) return location.reload(); // drawn for the last person: afresh, for who's here now
     if ("wait" in r) {
-      const { wait: text, ...on } = r;
       setSay(null);
-      setWait({ text, ...on });
+      setWait(waitOf(r));
     } else if ("say" in r) {
       if (onOver && !r.off) return onOver(); // nothing was taken, and there's no more paying here
       setWait(null);
@@ -172,7 +172,8 @@ function Open({ link, v: { page: p, me, started }, onOver }: { link: string; v: 
     const r = await payNow({
       // It reads an order that's open already, so it waits its turn too.
       order: async () => {
-        await pace.turn();
+        await pace.turn(() => setSay(CHECKING)); // seconds, just after another read: said, as Pay is off
+        setSay(null);
         if (visit.current !== here) return { say: UNREACHED }; // left: none is made, and this isn't said
         const r = await order(me.id, want).catch((e): Did => ({ say: lost(e) }));
         if (mayHaveRead(r)) pace.read();
@@ -183,7 +184,9 @@ function Open({ link, v: { page: p, me, started }, onOver }: { link: string; v: 
       shown: sums.total,
       open: (o) => {
         paidOn.current = undefined; // a new try at the same order, whose closing counts again
-        return openKept(me.id, link, o, () => openCheckout(o, p.event.title, me, { paid: (x) => void finish(o, x), closed: () => paidOn.current !== o.orderId && void finish(o) }));
+        const not = openKept(me.id, link, o, () => openCheckout(o, p.event.title, me, { paid: (x) => void finish(o, x), closed: () => paidOn.current !== o.orderId && void finish(o) }));
+        up.current = !not;
+        return not;
       },
     });
     if (r === "left") return; // what shows it again starts it afresh
@@ -192,6 +195,7 @@ function Open({ link, v: { page: p, me, started }, onOver }: { link: string; v: 
   // Checkout is done: said paid, or closed. Kept before it's asked about, as the page can go at any moment. Said paid, it's
   // verified at once, which isn't a read of its status.
   const finish = async (o: PayOrder, paid?: Paid) => {
+    up.current = false;
     const on = onOf(o, !!paid);
     if (paid) paidOn.current = o.orderId;
     keepOrder(me!.id, link, on);
@@ -229,11 +233,12 @@ function Open({ link, v: { page: p, me, started }, onOver }: { link: string; v: 
   const onShow = useEffectEvent(() => {
     asking.current = false;
     setBusy(false);
-    const on = me && keptOrder(me.id, link);
+    const on = (me && keptOrder(me.id, link)) || wait; // where storage is blocked, the one still up
     setWait(on ? { text: on.paid ? CONFIRMING : CHECKING, ...on } : null);
     if (on) void follow(on, false);
   });
   const onKept = useEffectEvent(() => {
+    if (up.current) return; // checkout came back with the page, and says how it ended
     visit.current++;
     onShow();
     draw(() => router.refresh()); // as old as when they left it: paid since, it opens their ticket
