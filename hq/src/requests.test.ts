@@ -170,10 +170,10 @@ const evidence: OwnerEvidence = {
 };
 const change = (over: Partial<StaffOwnerRequest> = {}): StaffOwnerRequest => ({
   id: '3b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed', kind: 'owner', status: 'open', note: null, why: 'unreachable', askedName: 'Footlights', host: { ...ask().host, verified: true },
-  user: isha, to: isha, from: kabir, owner: { id: kabir.id, name: kabir.name }, decideFrom: '2027-01-06T10:50:00.000Z', canUndo: false, undoneAt: null,
+  user: isha, to: isha, from: kabir, owner: kabir, decideFrom: '2027-01-06T10:50:00.000Z', canUndo: false, undoesLater: false, undoneAt: null,
   createdAt: '2026-12-30T10:50:00.000Z', updatedAt: '2026-12-30T10:50:00.000Z', decidedAt: null, decidedBy: null, evidence, ...over,
 });
-const landed = (over: Partial<StaffOwnerRequest> = {}) => change({ status: 'approved', decidedAt: '2027-01-06T11:00:00.000Z', canUndo: true, owner: { id: isha.id, name: isha.name }, ...over });
+const landed = (over: Partial<StaffOwnerRequest> = {}) => change({ status: 'approved', decidedAt: '2027-01-06T11:00:00.000Z', canUndo: true, owner: isha, ...over });
 const both = { ...staff(), pages: ['requests' as const, 'hosts' as const] };
 const none = { people: false, hosts: false };
 
@@ -188,6 +188,7 @@ test('a change of owner: Approve and Undo need Hosts and never give the viewer t
   assert.deepEqual(decisions({ id: ME, staff: staff() }, landed()), []);
   assert.deepEqual(decisions({ id: kabir.id, staff: staff(true) }, landed()), []);
   assert.deepEqual(decisions(me, landed({ canUndo: false })), []);
+  assert.deepEqual(decisions(me, change({ host: { ...change().host, status: 'suspended' } })), ['decline']);
   for (const status of ['declined', 'withdrawn'] as const) assert.deepEqual(decisions(me, change({ status })), []);
   assert.equal(decisionWrite('abc', 'undo', 'Not theirs').path, '/galaxy/event-requests/abc/undo');
   assert.ok(outdated('ownerMoved'));
@@ -199,10 +200,11 @@ test('its bar: Approve says from when, and works once that has passed; Undo name
   assert.deepEqual(barButton(change(), 'decline', NOW), { label: 'Decline', off: false });
   assert.equal(opensFrom(change(), Date.parse('2027-01-05T19:00:00.000Z')), '16:20'); // the 6th in India
   assert.deepEqual(undoSheet(landed(), 'undo'), { confirm: 'Give it back to Kabir Nair', line: undefined });
-  assert.match(undoSheet(landed({ owner: { id: 'u-dev', name: 'Dev Rao' } }), 'undo')!.line!, /^Dev Rao has it now/);
+  assert.match(undoSheet(landed({ undoesLater: true, owner: { ...isha, id: 'u-dev', name: 'Dev Rao' } }), 'undo')!.line!, /^Dev Rao has it now/);
+  assert.equal(undoSheet(landed({ undoesLater: true }), 'undo')!.line, 'Every change of owner since this one is undone too.'); // it came back to them
   assert.equal(undoSheet(change(), 'owner'), null);
   assert.equal(reasonHint(change(), 'decline'), 'Reason · Isha Menon sees this');
-  assert.equal(reasonHint(change(), 'undo'), 'Reason · both of them read this');
+  assert.equal(reasonHint(landed(), 'undo'), 'Reason · Kabir Nair and Isha Menon read this');
 });
 
 test('its list: four chips, each row says who to whom and where it stands, none from an older API', () => {
@@ -237,7 +239,7 @@ test('an answered one: who had the host before, who stopped it, and one undone',
   const hand = ownerFile(landed({ why: null, decideFrom: null }), none, at);
   assert.deepEqual([hand.tags[1]!.text, hand.groups[0]!.lines[0]!.label, hand.groups[2]!.title], ['Handed over', 'Accepted', 'Offered to']);
   assert.ok(!hand.groups[1]!.lines.some((l) => /Told|message/.test(l.label)));
-  const undone = ownerFile(landed({ undoneAt: '2027-01-06T12:00:00.000Z', canUndo: false, owner: { id: kabir.id, name: kabir.name } }), none, at);
+  const undone = ownerFile(landed({ undoneAt: '2027-01-06T12:00:00.000Z', canUndo: false, owner: kabir }), none, at);
   assert.equal(undone.tags[0]!.text, 'Undone');
   assert.equal(undone.groups[1]!.title, 'Owner now');
   assert.ok(!undone.groups[0]!.lines.some((l) => /Bank/.test(l.label)));

@@ -331,7 +331,7 @@ test("ask Orbit: everyone hears, staff approve after 7 days; HQ reads what Orbit
   await t.db.update(deliveries).set({ status: "delivered" }).where(eq(deliveries.dedupeKey, `hostOwnerAsked:${a.me.id}:owner:${r.id}`));
   const page = (await as(st)("GET", `/galaxy/event-requests/${r.id}`)).body;
   const { evidence, ...row } = page;
-  assert.deepEqual([row.kind, row.status, row.why, row.askedName, row.host.id, row.host.verified, row.canUndo, row.decideFrom, row.owner], ["owner", "open", "unreachable", "Punchline Collective", id, false, false, from, { id: a.me.id, name: "Asha Owner" }]);
+  assert.deepEqual([row.kind, row.status, row.why, row.askedName, row.host.id, row.host.verified, row.canUndo, row.decideFrom, { id: row.owner.id, name: row.owner.name }], ["owner", "open", "unreachable", "Punchline Collective", id, false, false, from, { id: a.me.id, name: "Asha Owner" }]);
   assert.deepEqual([row.user.id, row.to.id, row.from.id], [b.me.id, b.me.id, a.me.id]);
   assert.ok([row.user, row.to, row.from].every((u) => u.phone.includes("••")));
   assert.deepEqual(evidence, {
@@ -991,6 +991,7 @@ test("undoing an earlier change undoes every one since, whoever is in between: s
     }
     const page = async (r: string) => (await as(st)("GET", `/galaxy/event-requests/${r}`)).body;
     assert.deepEqual([(await page(first)).canUndo, (await page(second)).canUndo], [true, false]);
+    assert.deepEqual([(await page(first)).undoesLater, (await page(second)).undoesLater], [true, false]);
     assert.deepEqual(code(await undo(st, second)), [409, "unavailable"]); // to them, no
     const [doc] = await t.db.insert(documents).values({ slug: "host-agreement", audience: "host", title: "Host agreement", body: "x", version: 9, publishedAt: ago(1), publishedBy: o.me.id, resign: true, createdBy: o.me.id, createdAt: ago(2) }).returning();
     const [paper] = await t.db.insert(signatures).values({ documentId: doc!.id, userId: friend.me.id, hostId: id, body: "x", bodySha256: "x", requestedBy: o.me.id, requestedAt: ago(1) }).returning();
@@ -1019,6 +1020,8 @@ test("undo: not by staff on a device of anyone in between; nor to who has the ho
   const third = await (async () => { await settle(id); t.tick(1000); const x = await join(); await seat(id, x); return handed(friend, id, x); })();
   for (const u of [friend, twin]) await t.db.update(sessions).set({ phoneHash: `phone-${friend.p}` }).where(eq(sessions.userId, u.me.id));
   assert.deepEqual(code(await undo(twin, first)), [403, "self"]); // friend is named by the 2nd and 3rd only
+  const reads = async (u: P) => !!(await as(u)("GET", `/galaxy/event-requests/${first}`)).body.evidence;
+  assert.deepEqual([await reads(twin), await reads(st)], [false, true]); // nor do they read what they can't answer
   assert.equal(await owner(id), (await last(id)).toUserId);
   assert.equal((await undo(st, second)).status, 200);
   assert.deepEqual([await owner(id), (await rowsOf(id)).filter((r) => r.undoneAt).map((r) => r.id)], [thief.me.id, [second, third]]);

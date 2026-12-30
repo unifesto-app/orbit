@@ -1,6 +1,6 @@
 import { HOST_STATUS_WORDS, type Me, type StaffOwnerRequest } from "@orbit/contract";
 import type { ReactNode } from "react";
-import { bankOpens, dayMonth, opensFrom, ownerActs, ownerWhy, toldOwner } from "../../../../requests";
+import { bankOpens, dayMonth, opensFrom, ownerActs, ownerWhy, toldOwner, undoWords } from "../../../../requests";
 import { Container, day, Facts, PageHeader, ui } from "../../../ui";
 import { Act, Actions } from "../../act";
 import { approveOwner, declineRequest, undoOwner } from "../../actions";
@@ -15,6 +15,7 @@ import { OwnerBadge, time } from "../status";
 export function OwnerAsk({ q, viewer }: { q: StaffOwnerRequest; viewer: Me | null }) {
   const { host: h, to, from, owner, evidence: e } = q;
   const acts = ownerActs(viewer, q);
+  const undo = undoWords(q, named);
   const opens = opensFrom(q);
   const bank = bankOpens(q);
   const open = q.status === "open";
@@ -38,7 +39,7 @@ export function OwnerAsk({ q, viewer }: { q: StaffOwnerRequest; viewer: Me | nul
           ...(q.status !== "approved"
             ? ([[open ? "New owner" : "Asked by", named(to)], ["Owner now", named(owner)]] as [string, ReactNode][])
             : ([
-                ...(owner.id === to.id && !q.undoneAt ? [] : [[q.undoneAt ? "Went to" : "New owner", named(to)]]),
+                ...(owner.id === to.id && !q.undoneAt ? [] : [["Went to", named(to)]]),
                 ["Owner now", named(owner)],
                 ...(owner.id === from.id ? [] : [["Owner before", named(from)]]),
               ] as [string, ReactNode][])),
@@ -58,9 +59,8 @@ export function OwnerAsk({ q, viewer }: { q: StaffOwnerRequest; viewer: Me | nul
             ))}
           {acts.includes("decline") && <Act label="Decline" action={declineRequest} hidden={{ id: q.id }} who={`${named(to)} sees this`} />}
           {acts.includes("undo") && (
-            <Act label="Undo" confirm={`Give it back to ${named(from)}`} action={undoOwner} hidden={{ id: q.id }} who="Both of them read this">
-              {/* It went on to someone else since, and every later change goes with this one. */}
-              {owner.id !== to.id && <p>{named(owner)} has it now. Every change of owner since this one is undone too.</p>}
+            <Act label="Undo" confirm={undo.confirm} action={undoOwner} hidden={{ id: q.id }} who={undo.who}>
+              {undo.line && <p>{undo.line}</p>}
             </Act>
           )}
         </Actions>
@@ -169,7 +169,7 @@ function told(q: StaffOwnerRequest, sends: NonNullable<StaffOwnerRequest["eviden
 
 // What became of it. Who stopped one is only an id: named when they're someone this page names already.
 function answer(q: StaffOwnerRequest): Item[] {
-  const by = q.status === "withdrawn" && q.decidedBy ? [q.from, q.owner, q.to, ...(q.evidence?.otherAdmins ?? [])].find((p) => p.id === q.decidedBy) : null;
+  const by = q.status === "withdrawn" && q.decidedBy ? [q.from, q.owner, q.to, ...(q.evidence?.otherAdmins ?? []), ...(q.evidence?.adminsGone ?? [])].find((p) => p.id === q.decidedBy) : null;
   const word = q.status === "declined" ? "Declined" : q.status === "withdrawn" ? "Stopped" : q.why ? "Approved" : "Accepted";
   return [
     [time(q.decidedAt ?? q.updatedAt), by ? `${word} by ${named(by)}` : word],
