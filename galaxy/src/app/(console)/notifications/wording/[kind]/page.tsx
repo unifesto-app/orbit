@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { me, read } from "../../../../../api";
-import { Container, PageHeader, Refused, ui } from "../../../../ui";
+import { Container, LoadingPage, PageHeader, Refused, ui } from "../../../../ui";
 import { CHANNEL_NAMES, kindName } from "../../tabs";
 import { CodeOnly, WordingEditor } from "../editor";
 
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Wording" };
 
 export default function KindWordingPage({ params }: PageProps<"/notifications/wording/[kind]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/notifications/wording" sections={["text"]} />}>
       <Body params={params} />
     </Suspense>
   );

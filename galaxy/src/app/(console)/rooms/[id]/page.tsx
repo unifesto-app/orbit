@@ -4,7 +4,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Address, Badge, Container, Facts, ListTable, PageHeader, Pairs, Refused, ui } from "../../../ui";
+import { Address, Badge, Container, Facts, ListTable, LoadingPage, PageHeader, Pairs, Refused, ui } from "../../../ui";
 import { Act, ToHash } from "../../act";
 import { PageLink } from "../../page-link";
 import { barFromRooms, removeRoomCard } from "../../actions";
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Room" };
 
 export default function RoomPage({ params }: PageProps<"/rooms/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/rooms" sub facts={4} sections={["pair", "table"]} />}>
       <Room params={params} />
     </Suspense>
   );

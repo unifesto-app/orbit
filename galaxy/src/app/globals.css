@@ -26,7 +26,7 @@
  *
  * Fonts are Orbit's (owner, 16 Dec 2026), not the console's: Inverter for
  * headings, titles, buttons and numbers, DM Sans for text and labels, loaded
- * in layout.tsx. Sizes stay on the console's scale.
+ * in fonts.ts. Sizes stay on the console's scale.
  */
 
 :root {

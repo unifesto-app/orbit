@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Alert, Container, Facts, ListTable, PageHeader, Pages, phone, Refused, ui } from "../../../ui";
+import { Alert, Container, Facts, ListTable, LoadingPage, PageHeader, Pages, phone, Refused, ui } from "../../../ui";
 import { time } from "../../requests/status";
 import styles from "../careers.module.css";
 import { DeleteApplication, DeleteOpening, OpeningForm, StatusPicker } from "../form";
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Opening" };
 
 export default function OpeningScreen({ params, searchParams }: PageProps<"/careers/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/careers" sub facts={4} sections={["list", "text"]} />}>
       <Body params={params} searchParams={searchParams} />
     </Suspense>
   );

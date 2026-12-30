@@ -2,7 +2,7 @@ import type { Paper } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Container, Facts, PageHeader, Refused, ui } from "../../../ui";
+import { Container, Facts, LoadingPage, PageHeader, Refused, ui } from "../../../ui";
 import styles from "../../documents/documents.module.css";
 import { time } from "../../requests/status";
 import { SignForm } from "../forms";
@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "Paper" };
 
 export default function PaperPage({ params }: PageProps<"/papers/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/papers" sections={["text"]} />}>
       <One params={params} />
     </Suspense>
   );
