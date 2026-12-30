@@ -1,6 +1,6 @@
 // A show the host is on, opened from Events (EVENT25; boards ShowsLeave, ShowsRepeat, ShowsStarted, ShowsCancelled). Leave
 // takes two taps, the first says what the show's host hears; DELETE /hosts/:id/shows/:eventId, with ?rest=1 for the later
-// dates too. 404 is off already (its host took it off): done, as a leave is.
+// dates too. The steps are shows.ts's.
 import type { HostShow } from '@orbit/contract';
 import { color, font } from '@orbit/mobile/theme';
 import { router } from 'expo-router';
@@ -8,47 +8,40 @@ import { useState } from 'react';
 import { AccessibilityInfo, Linking, StyleSheet, Text, View } from 'react-native';
 
 import { api } from '../session';
-import { ARM_WAIT } from './cancel';
 import { Chip, EditSheet, Group, OpenRow } from './editSheets';
-import { leavePath, showSheet, toldLine } from './shows';
+import { leaveAnswer, leavePath, type Leaving, pickDates, showSheet, tapLeave, toldLine } from './shows';
 
 /** `onChanged`: the list is out of date, read it again. */
 export function ShowSheet({ hostId, show, onClose, onChanged }: { hostId: string; show: HostShow; onClose: () => void; onChanged: () => void }) {
-  const [rest, setRest] = useState(false);
-  const [armedAt, setArmedAt] = useState<number | null>(null);
+  const [ask, setAsk] = useState<Leaving>(pickDates(false));
   const [leaving, setLeaving] = useState(false);
   const { rows, page, offer } = showSheet(show, Date.now());
-  const armed = offer === 'leave' && armedAt !== null;
-  const pick = (r: boolean) => {
-    setRest(r);
-    setArmedAt(null);
-  };
+  const armed = offer === 'leave' && ask.armedAt !== null;
   // '' keeps the sheet open (EditSheet).
   const leave = async () => {
-    if (armedAt === null) {
-      setArmedAt(Date.now());
-      AccessibilityInfo.announceForAccessibility(`${toldLine(show)} Tap again to leave`);
+    const { next, fire } = tapLeave(ask, Date.now());
+    if (!fire) {
+      setAsk(next);
+      if (!armed) AccessibilityInfo.announceForAccessibility(`${toldLine(show)} Tap again to leave`);
       return '';
     }
-    if (Date.now() - armedAt < ARM_WAIT) return ''; // the rest of a double tap
     setLeaving(true);
-    const r = await api.authed<null>('DELETE', leavePath(hostId, show, rest));
+    const { left, reread, say } = leaveAnswer(await api.authed<null>('DELETE', leavePath(hostId, show, ask.rest)));
     setLeaving(false);
-    if (r.ok || r.status === 404) {
-      onChanged();
-      return null;
-    }
-    setArmedAt(null);
-    if (r.status === 409) onChanged(); // it started or was cancelled since
-    return r.error.message;
+    if (reread) onChanged();
+    if (left) AccessibilityInfo.announceForAccessibility(`You left ${show.title}.`);
+    else setAsk(pickDates(ask.rest));
+    return say;
   };
-  const ask = () => {
+  // The sheet goes first: Help would open under it.
+  const help = () => {
+    onClose();
     router.push('/help');
-    return null;
+    return '';
   };
   const word = armed ? 'Tap again to leave' : 'Leave';
   return (
-    <EditSheet title={show.title} onClose={onClose} onDone={offer === 'started' ? ask : leave} done={offer === 'started' ? 'Ask Orbit' : offer && word} doing={leaving ? 'Leaving…' : word} busy={leaving}>
+    <EditSheet title={show.title} onClose={onClose} onDone={offer === 'started' ? help : leave} done={offer === 'started' ? 'Ask Orbit' : offer && word} doing={leaving ? 'Leaving…' : word} busy={leaving}>
       <Group>
         {rows.map((r) => (
           <OpenRow key={r.label} label={r.label} value={r.value} />
@@ -57,8 +50,8 @@ export function ShowSheet({ hostId, show, onClose, onChanged }: { hostId: string
       </Group>
       {offer === 'leave' && show.later > 0 && (
         <View style={s.dates} accessibilityRole="radiogroup" accessibilityLabel="Which dates">
-          <Chip label="This date" on={!rest} disabled={leaving} onPress={() => pick(false)} />
-          <Chip label={`This and ${show.later} later`} on={rest} disabled={leaving} onPress={() => pick(true)} />
+          <Chip label="This date" on={!ask.rest} disabled={leaving} onPress={() => setAsk(pickDates(false))} />
+          <Chip label={`This and ${show.later} later`} on={ask.rest} disabled={leaving} onPress={() => setAsk(pickDates(true))} />
         </View>
       )}
       {armed && <Text style={s.line}>{toldLine(show)}</Text>}

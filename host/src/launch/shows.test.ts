@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import type { HostShow } from '@orbit/contract';
 
 import { pastLine } from './day.ts';
-import { leavePath, noEvents, showLine, showSheet, toldLine } from './shows.ts';
+import { ARM_WAIT } from './cancel.ts';
+import { asRead, leaveAnswer, leavePath, noEvents, pickDates, showLine, showSheet, showsOn, tapLeave, toldLine } from './shows.ts';
 
 const now = Date.parse('2026-12-30T20:00:00+05:30');
 const show = (o: Partial<HostShow> = {}): HostShow => ({
@@ -61,4 +62,39 @@ test('a host with a draft alone has events of its own', () => {
   const none = { upcoming: [], drafts: [], past: [] };
   assert.equal(noEvents(none), true);
   assert.equal(noEvents({ ...none, drafts: [{} as never] }), false);
+});
+
+test('Events: shows come first with nothing of its own; 404 is no section, any other failure keeps the last read', () => {
+  const none = { upcoming: [], drafts: [], past: [] };
+  const data = { upcoming: [show()], past: [] };
+  assert.equal(showsOn({ status: 200, data }, none).first, true);
+  assert.equal(showsOn({ status: 200, data }, { ...none, past: [{} as never] }).first, false);
+  assert.equal(showsOn({ status: 200, data: { upcoming: [], past: [show()] } }, none).first, false); // past ones alone
+  assert.equal(showsOn({ status: 200, data }, null).first, false); // its own not read yet
+  assert.deepEqual(showsOn({ status: 404, data }, none), { missing: true, upcoming: [], past: [], first: false });
+  assert.deepEqual(showsOn({ status: 0, data }, none), { missing: false, ...data, first: true });
+  assert.deepEqual(showsOn({ status: 500, data: null }, none), { missing: false, upcoming: [], past: [], first: false });
+});
+
+test('Leave: the first tap arms, a double tap doesn’t leave, the second does; another pill starts again', () => {
+  const one = tapLeave(pickDates(true), now);
+  assert.deepEqual(one, { next: { rest: true, armedAt: now }, fire: false });
+  assert.deepEqual(tapLeave(one.next, now + ARM_WAIT - 1), { next: one.next, fire: false });
+  assert.equal(tapLeave(one.next, now + ARM_WAIT).fire, true);
+  assert.equal(tapLeave(one.next, now + 60_000).fire, true); // no time limit
+  assert.equal(tapLeave(pickDates(false), now + ARM_WAIT).fire, false);
+});
+
+test('Leave’s answer: 404 is left; 409 reads the list again and says why; the rest only say why', () => {
+  const no = (status: number, message: string) => leaveAnswer({ ok: false, status, error: { error: 'x', message } });
+  assert.deepEqual(leaveAnswer({ ok: true, data: null }), { left: true, reread: true, say: null });
+  assert.deepEqual(no(404, 'Nothing here.'), { left: true, reread: true, say: null });
+  assert.deepEqual(no(409, 'It has started.'), { left: false, reread: true, say: 'It has started.' });
+  assert.deepEqual(no(0, 'No signal.'), { left: false, reread: false, say: 'No signal.' });
+});
+
+test('the open sheet follows the list as read again, else keeps what it had', () => {
+  const was = show();
+  assert.equal(asRead([show({ eventId: 'e2' }), show({ canLeave: false })], was).canLeave, false);
+  assert.equal(asRead([], was), was);
 });

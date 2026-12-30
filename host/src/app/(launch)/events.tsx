@@ -25,14 +25,14 @@ import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
 import { Fragment, type ReactNode, useCallback, useRef, useState } from 'react';
-import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHostMoney } from '../../hostMoney';
 import { hostRefunds } from '../../launch/cancel';
 import { anySales, asks, doorLine, doorOf, draftLine, pastLine, sections, soldLine } from '../../launch/day';
-import { adminHosts, type Host, useHost } from '../../launch/host';
-import { noEvents, showLine } from '../../launch/shows';
+import { adminHosts, type Host, onPick, useHost } from '../../launch/host';
+import { asRead, noEvents, showLine, showsOn } from '../../launch/shows';
 import { ShowSheet } from '../../launch/showSheet';
 import { Glow, Verified } from '../../launch/ui';
 import { PushAsk } from '../../push';
@@ -88,11 +88,18 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
     reloadRefunds();
   }, [reloadPage, reloadEvents, reloadShows, reloadStats, reloadTeam, reloadRefunds]);
   const seen = useRef(false);
-  // Back from the editor or the door, its changes show; the first view is the load itself.
+  // Back from the editor or the door, its changes show; the first view is the load itself. While it's open, the app
+  // coming back to the front reads it again, and so does a push that opens it (onPick).
   useFocusEffect(
     useCallback(() => {
       if (seen.current) again();
       seen.current = true;
+      const front = AppState.addEventListener('change', (st) => st === 'active' && again());
+      const off = onPick(again);
+      return () => {
+        front.remove();
+        off();
+      };
     }, [again]),
   );
   const reloadAll = () => {
@@ -118,15 +125,10 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
           { id: 'earned', title: 'Earned', days: st.days.map((x) => ({ day: x.day, count: x.earningsPaise })), show: rupees },
         ]
       : [];
-  // 404: an API without shows yet, so no section.
-  const noShows = shows.status === 404;
-  const on = (!noShows && shows.data?.upcoming) || [];
-  const wasOn = (!noShows && shows.data?.past) || [];
-  const none = !!d && noEvents(d);
-  const showsFirst = none && on.length > 0;
+  const { missing, upcoming: on, past: wasOn, first: showsFirst } = showsOn(shows, d);
   // Any load that failed (Needs you would be quietly short without money or team): offline says so with the oldest
   // answer's time; any other error says it couldn't load.
-  const broken = [events, ...(noShows ? [] : [shows]), stats, money, team, refunds].filter((l) => l.error);
+  const broken = [events, ...(missing ? [] : [shows]), stats, money, team, refunds].filter((l) => l.error);
   const offline = broken.some((l) => l.status === 0);
   const oldest = broken.reduce<Date | null>((at, l) => (l.asOf && (!at || l.asOf < at) ? l.asOf : at), null);
 
@@ -188,7 +190,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
 
         {!d && events.error ? (
           <Failed title="Couldn’t load your events" onRetry={retry} />
-        ) : !d || retrying || (none && shows.loading && !shows.data) ? ( // no event of its own: whether shows come first isn't known yet
+        ) : !d || retrying || (noEvents(d) && shows.loading && !shows.data) ? ( // no event of its own: whether shows come first isn't known yet
           <Skeletons />
         ) : (
           <>
@@ -293,7 +295,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
           </>
         )}
       </ScrollView>
-      {show && <ShowSheet hostId={id} show={show} onClose={() => setShow(null)} onChanged={reloadShows} />}
+      {show && <ShowSheet hostId={id} show={asRead(on, show)} onClose={() => setShow(null)} onChanged={reloadShows} />}
     </View>
   );
 }

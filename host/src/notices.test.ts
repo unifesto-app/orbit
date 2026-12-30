@@ -83,7 +83,9 @@ test('showUpdate opens Events on the push’s host; actLeft the event for its le
   assert.deepEqual(tapTarget('launch', { to: 'shows', host: 'gone' }, mine), { href: '/inbox', host: null, dismiss: false });
   assert.deepEqual(tapTarget('station', { to: 'shows', host: 'h1' }, mine), { href: '/inbox', host: null, dismiss: false });
   const left = { to: 'event', host: 'h9', event: 'e1' };
-  assert.deepEqual(tapTarget('launch', left, mine, ['e1']), { href: '/event/e1', host: null, dismiss: true }); // the page a lead lands on
+  // Pushed, never in place of what's open: an Admin elsewhere keeps their tabs, a lead of two events the other one.
+  assert.deepEqual(tapTarget('launch', left, mine, ['e1']), { href: '/event/e1', host: null, dismiss: false });
+  assert.deepEqual(tapTarget('launch', left, [], ['e2', 'e1']), { href: '/event/e1', host: null, dismiss: false });
   assert.deepEqual(tapTarget('launch', left, mine, ['e2']), { href: '/inbox', host: null, dismiss: false });
   assert.deepEqual(tapTarget('launch', { ...left, host: 'h1' }, mine, ['e1']), { href: '/event/e1', host: 'h1', dismiss: false }); // its Admin, as before
   assert.equal(tapTarget('launch', { ...left, to: 'refund' }, mine, ['e1']).href, '/inbox'); // the host's, not a lead's
