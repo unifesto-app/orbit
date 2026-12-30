@@ -21,7 +21,7 @@
 /* The words on a photo read on any picture: the flat veil, and this shadow */
 .poster,
 .label {
-  text-shadow: 0 1px 18px color-mix(in srgb, var(--orbit-shadow) 45%, transparent);
+  text-shadow: 0 1px 18px var(--orbit-photo-shade);
 }
 
 /* A picture fills its box, with none of Art's own corner, shadow or edge light */
@@ -223,5 +223,10 @@
 
   .day {
     --size: 36px;
+  }
+
+  /* Phone cards are too narrow for Book beside the name: the card itself opens the event */
+  .book.book {
+    display: none;
   }
 }
