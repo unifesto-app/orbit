@@ -9,7 +9,8 @@ import { LiveSearch } from "../../../live-search";
 import { Alert, Badge, ListTable, Pages, StatusTabs, ui } from "../../../ui";
 import { first, inr, MoneyHeader, STATUS_TONES, when } from "../tabs";
 
-// Money › Payments (API: GET /galaxy/money/payments): every Razorpay order, newest first, by status.
+// Money › Payments (API: GET /galaxy/money/payments): every Razorpay order, newest first, by status, and found by
+// event, host or an id. Never by the buyer: what's typed is in the address.
 export const metadata: Metadata = { title: "Payments" };
 
 export default function Payments({ searchParams }: PageProps<"/money/payments">) {
@@ -45,7 +46,7 @@ async function Search(props: Props) {
     <Form action="/money/payments" replace scroll={false} role="search" className={ui.search}>
       {status && <input type="hidden" name="status" value={status} />}
       <Icon name="search" />
-      <LiveSearch className={ui.input} name="q" defaultValue={q} placeholder="Razorpay order or payment id" aria-label="Razorpay order or payment id" />
+      <LiveSearch className={ui.input} name="q" defaultValue={q} placeholder="Event, host or payment id" aria-label="Event, host or payment id" />
     </Form>
   );
 }
@@ -68,7 +69,7 @@ async function Body(props: Props) {
       ) : (
         <>
           {r.data.payments.length === 0 ? (
-            <p className={ui.secondary}>No payments here.</p>
+            <p className={ui.secondary}>{r.data.total === 0 ? "No payments here." : "Nothing on this page."}</p>
           ) : (
             <ListTable label="Payments">
               <thead>

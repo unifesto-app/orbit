@@ -211,8 +211,10 @@ export const HostClosing = z.object({
 });
 export type HostClosing = z.infer<typeof HostClosing>;
 
-// GET /galaxy/hosts?q=: by exact slug or by name; with no q, the newest 50.
+// GET /galaxy/hosts?q=&page=: by exact slug or by name; with no q, every host, newest first. With no page, the first of
+// them as GalaxyHostRow[]; with one, GalaxyHosts.
 export type GalaxyHostRow = { id: string; slug: string; name: string; city: string; status: HostStatus; verified: boolean };
+export type GalaxyHosts = { hosts: GalaxyHostRow[]; total: number; page: number; pageSize: number };
 type HostRef = { id: string; slug: string; name: string };
 // GET /galaxy/hosts/:id: the staff page. The owner's contacts stay masked. `kind` as stored (HOST_KINDS' keys).
 export type GalaxyHostFile = HostRef & {

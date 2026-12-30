@@ -24,6 +24,22 @@ const all = [home, ...sections.flatMap((s) => s.items), tokens, onboarding];
 /** The nav item a path belongs to, for the breadcrumb. */
 export const crumbFor = (path: string) => all.find((item) => isActive(item, path));
 
+// The sections the boards put before the page in the breadcrumb: "/ Money / Payments", but plain "/ Events", "/ Support".
+const CRUMBED = ["Insights", "Money", "Content", "Company"];
+
+/** The breadcrumb of a path, up to its nav item: the section's title where the boards draw one, the item, and whether the
+ * path is the item's own page or one under it. None on the Dashboard or outside the nav. */
+export const trailFor = (path: string) => {
+  const item = crumbFor(path);
+  if (!item || item === home) return null;
+  const section = sections.find((s) => CRUMBED.includes(s.title) && s.items.includes(item))?.title;
+  return { section, item, here: path === item.href };
+};
+
+/** Whether a path's page has Back in its title row, for the shell's placeholder: every page under a list but Tickets' and
+ * Notifications' own tabs, and Activity. */
+export const hasBack = (path: string) => path === "/activity" || (trailFor(path)?.here === false && !/^\/(tickets|notifications)\/[^/]+$/.test(path));
+
 /** Whether this person can open a path: one under an item that needs nothing, always; else none with no access (the
  * Dashboard opens to any staff member); a path in the nav as its item says; any other path, to show its own Page not
  * found. */

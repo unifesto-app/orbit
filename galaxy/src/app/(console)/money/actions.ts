@@ -2,7 +2,7 @@
 
 import { refresh } from "next/cache";
 import { galaxy } from "../../../api";
-import { isRepeat, type StaffBooking } from "@orbit/contract";
+import { isRepeat, type StaffBookings } from "@orbit/contract";
 import type { Done } from "../actions";
 
 // Money's risky actions (API: /galaxy/money/*). The API checks Money, the amounts and the reason, writes the audit row
@@ -57,11 +57,12 @@ export const cancelBooking = async (_: Done, f: FormData): Promise<Done> => {
 };
 
 // Bookings › search: a Server Action (a POST), as People's search, so a phone or email typed never sits in an address.
-export type FoundBookings = { person: string; event: string; bookings?: StaffBooking[]; error?: string };
+// `page`: 1 unless the form says, so a new search starts at its first.
+export type FoundBookings = { person: string; event: string; found?: StaffBookings; error?: string };
 export async function searchBookings(_: FoundBookings, f: FormData): Promise<FoundBookings> {
   const person = text(f, "person");
   const event = text(f, "event");
-  const qs = new URLSearchParams({ ...(person && { person }), ...(event && { event }) }).toString();
-  const r = await galaxy<StaffBooking[]>("GET", `/galaxy/bookings?${qs}`);
-  return r.ok ? { person, event, bookings: r.data } : { person, event, error: r.error.message };
+  const qs = new URLSearchParams({ ...(person && { person }), ...(event && { event }), page: text(f, "page") || "1" }).toString();
+  const r = await galaxy<StaffBookings>("GET", `/galaxy/bookings?${qs}`);
+  return r.ok ? { person, event, found: r.data } : { person, event, error: r.error.message };
 }

@@ -2,12 +2,12 @@ import { and, asc, count, countDistinct, desc, eq, gt, gte, ilike, inArray, isNo
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
-  type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxySeats, hasClip, type HostClosing, HostSlug, type HostPage, type HostVerification, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, type PublicHost, SetParent, type StaffPage, StaffReason,
+  type BannerSaved, EditHost, type GalaxyHostFile, type GalaxyHostRow, type GalaxyHosts, type GalaxySeats, hasClip, type HostClosing, HostSlug, type HostPage, type HostVerification, type LogoSaved, type NoticeKind, PHOTO_MAX_BYTES, type PublicHost, SetParent, type StaffPage, StaffReason,
   VerifyHost, type VerifyNeed,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, eventRequests, events, follows, hosts, hostSlugs, payments, payouts, refundRequests, refunds, stationClaims, stations, teamRoles, users, venueAsks, venues } from "../db/schema.ts";
-import { type Env, fail, invalid, isUuid, maybeSignedIn, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
+import { askedPage, type Env, fail, invalid, isUuid, maybeSignedIn, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { closeArchived, ownershipOf, tellClosed } from "./owner.ts";
@@ -433,18 +433,25 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
   const teamsOnly = requirePage(db, now, "teams");
   const hostById = async (id: string) => (isUuid(id) ? ((await db.select().from(hosts).where(eq(hosts.id, id)))[0] ?? null) : null);
 
-  // GET /galaxy/hosts?q=: by exact slug (any it has had) or by name; with no q, the newest 50.
+  // GET /galaxy/hosts?q=&page=: by exact slug (any it has had) or by name, A to Z; with no q, every host, newest first.
+  // 50 a page, with the total; with no page (the HQ app), the first 20 found or the newest 50, as an array.
   app.get("/galaxy/hosts", auth, hostsOnly, async (c) => {
     const q = (c.req.query("q") ?? "").trim();
     if (q.length === 1) return fail(c, 400, "invalid", "Type at least 2 characters.");
     const bySlug = inArray(hosts.id, db.select({ id: hostSlugs.hostId }).from(hostSlugs).where(eq(hostSlugs.slug, q.toLowerCase())));
+    const where = q ? or(bySlug, ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`)) : realHost(hosts.id);
+    const paged = askedPage(c);
     const rows = await db
       .select()
       .from(hosts)
-      .where(q ? or(bySlug, ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`)) : realHost(hosts.id))
-      .orderBy(q ? hosts.name : desc(hosts.createdAt))
-      .limit(q ? 20 : 50);
-    return c.json(rows.map((h) => ({ id: h.id, slug: h.slug, name: h.name, city: h.city, status: h.status, verified: !!h.verifiedAt })) satisfies GalaxyHostRow[]);
+      .where(where)
+      .orderBy(...(q ? [hosts.name, hosts.id] : [desc(hosts.createdAt), desc(hosts.id)]))
+      .limit(paged?.limit ?? (q ? 20 : 50))
+      .offset(paged?.offset ?? 0);
+    const out: GalaxyHostRow[] = rows.map((h) => ({ id: h.id, slug: h.slug, name: h.name, city: h.city, status: h.status, verified: !!h.verifiedAt }));
+    if (!paged) return c.json(out);
+    const [total] = await db.select({ n: count() }).from(hosts).where(where);
+    return c.json({ hosts: out, total: total!.n, page: paged.page, pageSize: paged.limit } satisfies GalaxyHosts);
   });
 
   // GET /galaxy/hosts/:id: the staff page. Opening it is logged; the owner's contacts stay masked.

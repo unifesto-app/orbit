@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
 import { galaxy, read } from "../../../../api";
 import { ticketsSold } from "../../../../sold";
-import { Address, Alert, Container, Facts, PageHeader, Pairs, Refused, ui } from "../../../ui";
+import { Address, Alert, Container, Facts, LoadingPage, PageHeader, Pairs, Refused, ui } from "../../../ui";
 import { Act, Actions, Copy } from "../../act";
 import { PageLink } from "../../page-link";
 import { cancelEvent, removeQuestion, unpublishEvent } from "../../actions";
@@ -27,7 +27,7 @@ const rupees = (paise: number) => (paise === 0 ? "Free" : `₹${(paise / 100).to
 
 export default function EventPage({ params, searchParams }: PageProps<"/events/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/events" sub facts={4} actions sections={["pairs", "pairs", "table", "table", "table"]} />}>
       <Event params={params} searchParams={searchParams} />
     </Suspense>
   );

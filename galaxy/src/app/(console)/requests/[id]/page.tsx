@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Container, Facts, PageHeader, Pairs, phone, Refused, ui } from "../../../ui";
+import { Container, Facts, LoadingPage, PageHeader, Pairs, phone, Refused, ui } from "../../../ui";
 import { Act, Actions, Copy } from "../../act";
 import { PageLink } from "../../page-link";
 import { approveRequest, askChanges, declineRequest } from "../../actions";
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Request" };
 
 export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/requests" sub facts={3} actions sections={["pairs", "pairs"]} />}>
       <Request params={params} />
     </Suspense>
   );

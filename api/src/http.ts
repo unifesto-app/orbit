@@ -36,6 +36,8 @@ export const pageOf = (raw = "") => {
   return { page, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE };
 };
 export const listPage = (c: Context) => pageOf(c.req.query("page"));
+// The same for lists HQ app builds read whole, with no `page`: null then, and the answer keeps its old shape and cap.
+export const askedPage = (c: Context) => (c.req.query("page") === undefined ? null : listPage(c));
 
 // One field takes a phone number or an email, as on the sign-in screen.
 export const contactOf = (c: Context, text: string): Contact | Response => {

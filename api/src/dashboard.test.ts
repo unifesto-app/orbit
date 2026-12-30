@@ -432,8 +432,8 @@ test("13 waiting counts equal their lists", async () => {
   assert.equal(b.requests, (await list(v, "/galaxy/event-requests")).total);
   assert.equal(b.verifyRequests, (await list(v, "/galaxy/event-requests?kind=verify")).total);
   assert.equal(b.ownerRequests, (await list(v, "/galaxy/event-requests?kind=owner")).total);
-  assert.equal(b.support, (await list(v, "/galaxy/support")).threads.length);
-  assert.equal(b.reports, (await list(v, "/galaxy/reports")).reports.length);
+  assert.equal(b.support, (await list(v, "/galaxy/support")).total);
+  assert.equal(b.reports, (await list(v, "/galaxy/reports")).total);
   assert.equal(b.refunds, (await list(v, "/galaxy/money/refunds")).failed.length);
   assert.equal(b.payouts, (await list(v, "/galaxy/money/payouts")).payouts.filter((x: any) => x.status === "requested").length);
   assert.equal(b.payoutAccounts, (await list(v, "/galaxy/money/payout-accounts")).filter((x: any) => x.state === "checking").length);

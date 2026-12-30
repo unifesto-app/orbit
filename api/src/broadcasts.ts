@@ -7,7 +7,7 @@ import { z } from "zod";
 import type { Deps } from "./auth/routes.ts";
 import type { Db } from "./db/index.ts";
 import { auditLog, bookings, broadcasts, deliveries, events, follows, hosts, users } from "./db/schema.ts";
-import { fail, invalid, isUuid, KEY_USED, keyed, type Notify, parse, signedIn } from "./http.ts";
+import { askedPage, fail, invalid, isUuid, KEY_USED, keyed, type Notify, parse, signedIn } from "./http.ts";
 import { holdersOf, requirePage, type StaffEnv, tell } from "./roles/access.ts";
 
 // Broadcasts (notifications build plan PR 9): Platform writes one to a segment, a second Platform holder confirms it,
@@ -96,12 +96,15 @@ export function broadcastsRoutes({ db, secret, notify, now = Date.now }: Deps) {
   const platform = requirePage(db, now, "notifications");
   const base = "/galaxy/notifications/broadcasts";
 
-  // GET …/broadcasts: the latest 100, newest first, with who wrote and who confirmed each.
+  // GET …/broadcasts?page=: newest first, 50 a page, with the total, and who wrote and who confirmed each. With no page
+  // (the HQ app), one page of the latest 100.
   app.get(base, auth, platform, async (c) => {
-    const rows = await withNames(db).orderBy(desc(broadcasts.createdAt)).limit(100);
+    const { page, limit, offset } = askedPage(c) ?? { page: 1, limit: 100, offset: 0 };
+    const rows = await withNames(db).orderBy(desc(broadcasts.createdAt), desc(broadcasts.id)).limit(limit).offset(offset);
+    const [total] = await db.select({ n: count() }).from(broadcasts);
     const viewer = c.var.actor.id;
     const alone = await aloneOf(db, viewer, now);
-    const body: Broadcasts = { items: rows.map((r) => view(r, viewer, alone)) };
+    const body: Broadcasts = { items: rows.map((r) => view(r, viewer, alone)), total: total!.n, page, pageSize: limit };
     return c.json(body);
   });
 

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Container, Facts, PageHeader, phone, Refused, ui } from "../../../ui";
+import { Container, Facts, LoadingPage, PageHeader, phone, Refused, ui } from "../../../ui";
 import { time } from "../../requests/status";
 import { Reply, SetStatus } from "../forms";
 import { appLabel, SupportBadge, who } from "../status";
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Support thread" };
 
 export default function ThreadPage({ params }: PageProps<"/support/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/support" sub facts={4} sections={["text", "text"]} />}>
       <Thread params={params} />
     </Suspense>
   );

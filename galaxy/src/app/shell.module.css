@@ -88,20 +88,36 @@
   font: 36px/1 var(--font-script), cursive;
 }
 
+/* The room between the logo and the account, never more: from a basis of 0 a long name can't push the account down. */
 .crumbs {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--color-text-body-secondary);
   font-size: 15px;
+  white-space: nowrap;
 }
 
 .crumbs ol {
   display: flex;
-  flex-wrap: wrap;
   gap: 10px;
   list-style: none;
 }
 
 .crumbs li {
   display: flex;
+  flex: none;
   gap: 10px;
+}
+
+/* A record's name is cut to fit; the section and the list never are. */
+.crumbs .name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .crumbs li::before {
@@ -110,7 +126,7 @@
 }
 
 .crumbs a {
-  color: var(--color-text-body-secondary);
+  color: inherit;
 }
 
 .crumbs [aria-current] {
