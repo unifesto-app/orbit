@@ -1,6 +1,6 @@
 "use client";
 
-import { BOOKING_STATUS_WORDS, type BookingStatus, PAYMENT_STATUS_WORDS } from "@orbit/contract";
+import { BOOKING_STATUS_WORDS, BOOKINGS_MAX, type BookingStatus, PAYMENT_STATUS_WORDS } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState } from "react";
 import { Icon } from "../../../icons";
@@ -24,7 +24,7 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
     f.set("event", found.event);
     startTransition(() => search(f));
   };
-  const list = found.bookings && capped(found.bookings.length, 100); // the API's cap, searched or not
+  const list = found.bookings && capped(found.bookings.length, BOOKINGS_MAX); // searched or not
   const title = found.person || found.event ? "Search results" : "Newest bookings";
   return (
     <>

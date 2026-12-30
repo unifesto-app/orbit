@@ -173,7 +173,7 @@ async function Body() {
                   <th className={ui.amount}>Sales</th>
                   <th className={ui.amount}>Commission</th>
                   <th className={ui.amount}>Refunded</th>
-                  {charged && <th className={ui.amount}>Cancel charge</th>}
+                  {charged && <th className={ui.amount}>Charge</th>}
                   <th className={ui.amount}>Earnings</th>
                   <th className={ui.amount}>Paid out</th>
                   <th className={ui.amount}>To pay</th>

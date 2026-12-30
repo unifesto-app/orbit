@@ -99,3 +99,9 @@ test("Orbit's fees after refunds: what they handed back is its own line", () => 
   // A second payment on the order going back isn't this sale's.
   assert.deepEqual(given(fees("5+0", false, [{ amountPaise: 67_032, razorpayPaymentId: "pay_2" }])), ["₹31.92", "₹3.60"]);
 });
+
+test("a slot's payment: one price for the whole booking, no seats", () => {
+  const { paid } = statement(detail({ ...feeTerms(1_60_000, 1, "3+2", false), kind: "slot" }));
+  assert.deepEqual(words(paid.rows), [["Slot", "", "₹1,600"], ["Buyer fee,", "3% of ₹1,600", "₹48"]]);
+  assert.ok(paid.adds);
+});

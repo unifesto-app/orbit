@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
-import { feeTerms, HOST_AGREEMENT, MySlot, type SlotTicket, PHONE_HEADER } from "@orbit/contract";
+import { type EventEarnings, feeTerms, HOST_AGREEMENT, MySlot, type SlotTicket, PHONE_HEADER } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { keyed } from "./http.ts";
 import { testApp } from "./testkit.ts";
@@ -2727,6 +2727,13 @@ test("B50: a host's cancel charges Orbit's 5% on both plans, fee on top or inclu
   assert.deepEqual([money.readyPaise, money.heldPaise, money.owesPaise], [0, 0, charged]);
   const galaxy = (await as(boss)("GET", "/galaxy/money/payouts")).body;
   assert.equal(galaxy.earnings.filter((e: { hostId: string; chargePaise: number }) => e.hostId === h && e.chargePaise > 0).length, 4);
+  // Every row Payouts draws adds up, the charge in it (HQ30).
+  for (const e of galaxy.earnings as EventEarnings[])
+    assert.deepEqual(
+      [e.salesPaise - e.commissionPaise - e.includedPaise - e.refundedPaise - (e.chargePaise ?? 0), e.earningsPaise - e.paidOutPaise - e.requestedPaise],
+      [e.earningsPaise, e.availablePaise],
+      e.eventTitle ?? "",
+    );
 });
 
 test("B50: Orbit's cancel charges the same and says so; an event cancelled before B50 stays at ₹0; a part refund before the cancel; two cancels at once charge once", async () => {

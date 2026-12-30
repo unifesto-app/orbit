@@ -1,4 +1,4 @@
-import { hasPage, type RefundAsk, type RefundQueue } from "@orbit/contract";
+import { hasPage, REFUNDS_MAX, type RefundAsk, type RefundQueue } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
@@ -34,8 +34,8 @@ async function Body() {
       </div>
     );
   const payments = who.ok && hasPage(who.data.staff, "payments");
-  const failed = capped(r.data.failed.length, 200); // each list's cap in the API
-  const open = capped(r.data.open.length, 200);
+  const failed = capped(r.data.failed.length, REFUNDS_MAX);
+  const open = capped(r.data.open.length, REFUNDS_MAX);
   return (
     <>
       <Container title="Asked for" count={asks.data.length}>

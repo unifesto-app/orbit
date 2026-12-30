@@ -1,4 +1,4 @@
-import type { StaffPayoutAccount } from "@orbit/contract";
+import { ACCOUNTS_MAX, type StaffPayoutAccount } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
@@ -27,7 +27,7 @@ export default function PayoutAccountsPage() {
 
 async function Body() {
   const r = await read<StaffPayoutAccount[]>("/galaxy/money/payout-accounts");
-  const list = r.ok ? capped(r.data.length, 500, ", those to check first") : null; // the API's cap
+  const list = r.ok ? capped(r.data.length, ACCOUNTS_MAX, ", those to check first") : null;
   return (
     <>
       <MoneyHeader current="accounts" count={list?.count} />

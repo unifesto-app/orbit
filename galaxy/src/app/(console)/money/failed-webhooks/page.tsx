@@ -1,4 +1,4 @@
-import type { FailedWebhook } from "@orbit/contract";
+import { type FailedWebhook, WEBHOOKS_MAX } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
@@ -21,7 +21,7 @@ export default function FailedWebhooks() {
 
 async function Body() {
   const r = await read<FailedWebhook[]>("/galaxy/money/failed-webhooks");
-  const list = r.ok ? capped(r.data.length, 200) : null; // the API's cap
+  const list = r.ok ? capped(r.data.length, WEBHOOKS_MAX) : null;
   return (
     <>
       <MoneyHeader current="failed" count={list?.count} />

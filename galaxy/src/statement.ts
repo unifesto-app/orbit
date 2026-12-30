@@ -19,7 +19,9 @@ export function statement(d: Pick<PaymentDetail, "payment" | "refunds">) {
   const times = (each: number) => `${p.quantity} × ${inr(each)}`;
   const share = (bps: number, of: number) => `${bps / 100}% of ${inr(of)}`;
   const rows: Line[] = [
-    { what: "Seats,", n: times(p.unitPricePaise + off), paise: price + off * p.quantity },
+    p.kind === "slot" // its price is the whole booking's, hours and courts in it
+      ? { what: "Slot", n: "", paise: price }
+      : { what: "Seats,", n: times(p.unitPricePaise + off), paise: price + off * p.quantity },
     ...(p.couponCode ? [{ what: `Coupon ${p.couponCode},`, n: times(off), paise: -off * p.quantity }] : []),
     ...(p.feeIncluded ? [] : [{ what: "Buyer fee,", n: share(p.buyerFeeBps, price), paise: p.buyerFeePaise, side: true as const }]),
   ];
