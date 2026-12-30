@@ -5,6 +5,7 @@ import { me, read } from "../../../../api";
 import { Alert, Container, ListTable, ui } from "../../../ui";
 import { Act } from "../../act";
 import { answerAsk } from "../actions";
+import styles from "../money.module.css";
 import { signed } from "../paid";
 import { capped, inr, MoneyHeader, RefundTable, when } from "../tabs";
 
@@ -38,7 +39,7 @@ async function Body() {
   return (
     <>
       <Container title="Asked for" count={asks.data.length}>
-        {asks.data.length === 0 ? <p className={ui.secondary}>No refund asks for Orbit to answer.</p> : <AskTable rows={asks.data} />}
+        {asks.data.length === 0 ? <p className={ui.secondary}>No refund asks for Orbit to answer.</p> : <div className={styles.wide}><AskTable rows={asks.data} /></div>}
       </Container>
       <Container title="Failed" count={failed.count}>
         {failed.line}

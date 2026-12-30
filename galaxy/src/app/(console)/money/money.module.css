@@ -52,9 +52,23 @@
   container-type: inline-size;
 }
 
-/* Payouts' tables have the most columns: wider before they scroll, so a row's words don't stack up on a phone. Twice, to beat .scroll > .table. */
+/* The tables with the most columns: wider before they scroll, so a row's words don't stack up on a phone. Twice, to beat
+   .scroll > .table. */
 .wide.wide table {
   min-width: 920px;
+}
+
+/* An open form goes under its row, back over the columns beside it: in its own narrow column it would run out of the
+   table's box, taking the amount it can go up to with it. The row's own words stay above it. */
+.wide tr:has(details[open]) > td {
+  vertical-align: top;
+}
+
+.wide td details[open] > form {
+  --form: min(520px, 100vw - 56px);
+  width: var(--form);
+  margin-top: 56px;
+  margin-left: calc(110px - var(--form));
 }
 
 .statement + p {
