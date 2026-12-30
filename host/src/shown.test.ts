@@ -9,6 +9,9 @@ const SHOWN: Record<string, RegExp[]> = {
   refund: [/<Amount big show/, /<Wide\s+show\s+label=\{busy \? 'Refunding/, /<Figures show>\{r\.note\}/, /<Figures show>\{r\.amount\}/],
   cancel: [/<Wide show label=\{busy \? 'Cancelling/, /<Figures show>\{r\.note\}/, />\{r\.amount\}<\/Text>/, />\{group\.total\.amount\}<\/Text>/],
   walkin: [/figs\(cash\(paise\), true\)/],
+  // A walk-in at the Door (EVENT15): the prices and the sum, the total under the QR, and what they paid on the In card.
+  '../doorWalkIn': [/figs\(typeLine\(x\), true\)/, /figs\(aside, true\)/, /figs\(amount, true\)/, /figs\(sum\.total, true\)/, /figs\(total, true\)/],
+  scan: [/figs\(line, s\.kind === 'in'\)/],
   feeplan: [/<Figures show>\{sum\}/, />\{value\}<\/Text>/],
 };
 
