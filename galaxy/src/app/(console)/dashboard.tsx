@@ -2,11 +2,11 @@
 
 import type { Tally } from "@orbit/contract";
 import { useId, useState } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import d from "./dashboard.module.css";
 
-// The board's client parts (board.tsx has the rest): the day-by-day area, columns for counts in a set order, and the
-// audience ring with its Age / Gender switch. Colours come from dashboard.module.css, from Orbit's tokens; nothing here names one.
+// The board's client parts (board.tsx has the rest): the day-by-day area, and the audience ring with its
+// Age / Gender switch. Colours come from dashboard.module.css, from Orbit's tokens; nothing here names one.
 
 // An id usable inside url(#…): React's ids carry characters that break it.
 const useSvgId = () => useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -16,7 +16,7 @@ const n = (v: number) => v.toLocaleString("en-IN");
 
 type Point = { day: string; count: number };
 
-// A count a day as a line over a Sage wash; hovering a day shows its count in a pill over a soft column.
+// A count a day as a line over a Lilac wash; hovering a day shows its count in a pill over a soft column.
 // `unit`: "inr" shows counts as rupees.
 export function DayArea({ days, series, unit }: { days: Point[]; series: string; unit?: "inr" }) {
   const id = useSvgId();
@@ -24,7 +24,7 @@ export function DayArea({ days, series, unit }: { days: Point[]; series: string;
   return (
     <figure className={d.area} aria-label={`${series} a day, last 30 days`}>
       <ResponsiveContainer>
-        <AreaChart data={data} margin={{ top: 40, right: 8, bottom: 0, left: -16 }} accessibilityLayer>
+        <AreaChart data={data} margin={{ top: 16, right: 8, bottom: 0, left: 0 }} accessibilityLayer>
           <defs>
             <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" className={d.washTop} />
@@ -32,31 +32,13 @@ export function DayArea({ days, series, unit }: { days: Point[]; series: string;
             </linearGradient>
           </defs>
           <CartesianGrid vertical={false} />
-          <XAxis dataKey="name" tickLine={false} axisLine={false} interval={1} fontSize={12} dy={8} />
-          <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} width={48} />
+          <XAxis dataKey="name" tickLine={false} axisLine={false} interval="equidistantPreserveStart" minTickGap={36} fontSize={12} dy={8} />
+          <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} width="auto" />
           <Tooltip content={<Pill series={series} unit={unit} />} cursor={{ strokeWidth: 28, strokeLinecap: "round" }} isAnimationActive={false} />
           <Area type="linear" dataKey="count" name={series} fill={`url(#${id})`} strokeWidth={2} strokeLinejoin="round" activeDot={{ r: 4 }} isAnimationActive={false} />
         </AreaChart>
       </ResponsiveContainer>
       <Values caption={`${series} a day, last 30 days`} rows={days.map((p) => [shortDay(p.day), p.count])} />
-    </figure>
-  );
-}
-
-// Counts in a set order as Sage columns: ages, hours of the day. `interval`: label every (n + 1)th column.
-export function Columns({ data, series, label, interval = 0 }: { data: Tally; series: string; label: string; interval?: number }) {
-  return (
-    <figure className={`${d.area} ${d.bars}`} aria-label={label}>
-      <ResponsiveContainer>
-        <BarChart data={data} margin={{ top: 40, right: 8, bottom: 0, left: -16 }} accessibilityLayer>
-          <CartesianGrid vertical={false} />
-          <XAxis dataKey="name" tickLine={false} axisLine={false} interval={interval} fontSize={12} dy={8} />
-          <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} width={48} />
-          <Tooltip content={<Pill series={series} />} isAnimationActive={false} />
-          <Bar dataKey="count" name={series} radius={6} maxBarSize={28} isAnimationActive={false} />
-        </BarChart>
-      </ResponsiveContainer>
-      <Values caption={label} rows={data.map((p) => [p.name, p.count])} />
     </figure>
   );
 }
@@ -80,15 +62,15 @@ function Values({ caption, rows }: { caption: string; rows: [string, number][] }
   );
 }
 
-// A day's (or a column's) count in a Stone pill.
-function Pill({ active, payload, series, unit }: { active?: boolean; payload?: { payload: { day?: string; name: string; count: number } }[]; series: string; unit?: "inr" }) {
+// A day's count in a Stone pill.
+function Pill({ active, payload, series, unit }: { active?: boolean; payload?: { payload: Point }[]; series: string; unit?: "inr" }) {
   const p = active ? payload?.[0]?.payload : undefined;
   if (!p) return null;
   return (
     <div className={d.pill}>
       <strong>{unit === "inr" ? `₹${n(p.count)}` : n(p.count)}</strong>
       <span>
-        {series}, <span className="num">{p.day ? shortDay(p.day) : p.name}</span>
+        {series}, <span className="num">{shortDay(p.day)}</span>
       </span>
     </div>
   );
@@ -99,6 +81,8 @@ function Pill({ active, payload, series, unit }: { active?: boolean; payload?: {
 export function Audience({ ages, genders, total }: { ages: Tally; genders: Tally; total: number }) {
   const [by, setBy] = useState<"age" | "gender">("age");
   const hatch = useSvgId();
+  // Ages run Lilac to Pearl through Iris and Indigo, neighbours close in tone; genders keep the split's order.
+  const seg = (i: number) => d[`seg${by === "age" ? [0, 3, 2, 1, 4][i % 5] : i % 5}`];
   const rows = (by === "age" ? ages : genders).filter((r) => r.count > 0);
   const sum = rows.reduce((s, r) => s + r.count, 0);
   const top = [...rows].filter((r) => r.name !== "Not given").sort((a, b) => b.count - a.count)[0];
@@ -125,24 +109,24 @@ export function Audience({ ages, genders, total }: { ages: Tally; genders: Tally
       </div>
       <div className={d.audience}>
         <div className={d.ring}>
-          <svg viewBox="0 0 120 120" aria-hidden="true">
+          <svg viewBox="0 0 180 180" aria-hidden="true">
             <defs>
-              <pattern id={hatch} width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                <rect width="4" height="4" className={d.hatchGround} />
-                <line x1="0" y1="0" x2="0" y2="4" className={d.hatchLine} />
+              <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                <rect width="6" height="6" className={d.hatchGround} />
+                <line x1="0" y1="0" x2="0" y2="6" className={d.hatchLine} />
               </pattern>
             </defs>
-            <circle cx="60" cy="60" r="46" pathLength={100} className={d.ringTrack} />
+            <circle cx="90" cy="90" r="70" pathLength={100} className={d.ringTrack} />
             {arcs.map((a) => (
               <circle
                 key={a.name}
-                cx="60"
-                cy="60"
-                r="46"
+                cx="90"
+                cy="90"
+                r="70"
                 pathLength={100}
                 strokeDasharray={`${a.len} ${100 - a.len}`}
                 strokeDashoffset={-a.start}
-                className={a.name === "Not given" ? undefined : d[`seg${a.i % 5}`]}
+                className={a.name === "Not given" ? undefined : seg(a.i)}
                 style={a.name === "Not given" ? { stroke: `url(#${hatch})` } : undefined}
               />
             ))}
@@ -155,9 +139,8 @@ export function Audience({ ages, genders, total }: { ages: Tally; genders: Tally
         <ul className={d.legend}>
           {arcs.map((a) => (
             <li key={a.name}>
-              <i className={a.name === "Not given" ? d.dotNone : d[`seg${a.i % 5}`]} aria-hidden="true" />
+              <i className={a.name === "Not given" ? d.dotNone : seg(a.i)} aria-hidden="true" />
               <span>{a.name}</span>
-              <span className={d.leader} aria-hidden="true" />
               <strong>{share(a.count)}%</strong>
             </li>
           ))}
@@ -166,7 +149,7 @@ export function Audience({ ages, genders, total }: { ages: Tally; genders: Tally
       </div>
       {top && (
         <p className={d.note}>
-          <strong>Largest group:</strong> {top.name}, {share(top.count)}% of accounts.
+          <strong>Largest group:</strong> {top.name}, <span className="num">{share(top.count)}%</span> of accounts.
         </p>
       )}
     </>

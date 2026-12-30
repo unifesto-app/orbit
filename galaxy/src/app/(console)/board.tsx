@@ -3,9 +3,9 @@ import type { ReactNode } from "react";
 import { Icon } from "../icons";
 import d from "./dashboard.module.css";
 
-// The board's cards, shared by the Dashboard and Analytics (owner, 3 Dec 2026: "apply the same thing with Analytics"):
-// a titled card with a round link, big and small numbers with a week-on-week pill, a ring of bars for a share, and a
-// ranked list as bars. Styles in dashboard.module.css.
+// The board's pieces, shared by the Dashboard, Analytics, Website and Careers: numbers open on the page with a
+// week-on-week pill, a titled card with a round link for a graph, a ring of bars for a share, and a ranked list as
+// bars. Styles in dashboard.module.css.
 
 const n = (v: number) => v.toLocaleString("en-IN");
 
@@ -27,8 +27,8 @@ export function Card({ title, href, className, children }: { title: string; href
   );
 }
 
-// This week against the one before, as a pill: Sage up, red down. Nothing when there was nothing the week before.
-export function Delta({ now, before }: { now?: number; before?: number }) {
+// This week against the one before, as a pill: Lilac up, red down. Nothing when there was nothing the week before.
+function Delta({ now, before }: { now?: number; before?: number }) {
   if (now === undefined || !before) return null;
   const p = Math.round(((now - before) / before) * 100);
   return (
@@ -39,23 +39,40 @@ export function Delta({ now, before }: { now?: number; before?: number }) {
   );
 }
 
-export const Big = ({ value, now, before }: { value: string; now?: number; before?: number }) => (
-  <div className={d.kpi}>
-    <span className={d.big}>{value}</span>
-    <Delta now={now} before={before} />
-  </div>
+// Numbers open on the page, in no card: each value, its label, a line. In the page the label comes first, so a screen
+// reader hears what the number is. `week`: the smaller ones under hairlines. One with an href opens its page from
+// anywhere on it; no prefetch, as a card's link.
+export type Num = { value: string; label: string; line: ReactNode; href?: string; now?: number; before?: number };
+export const Numbers = ({ items, week }: { items: Num[]; week?: boolean }) => (
+  <dl className={week ? `${d.numbers} ${d.week}` : d.numbers}>
+    {items.map((x) => (
+      <div key={x.label}>
+        <dt>
+          {x.href ? (
+            <Link href={x.href} prefetch={false}>
+              {x.label}
+            </Link>
+          ) : (
+            x.label
+          )}
+        </dt>
+        <dd className={d.kpi}>
+          <span className={d.number}>{x.value}</span>
+          <Delta now={x.now} before={x.before} />
+        </dd>
+        <dd className={d.sub}>{x.line}</dd>
+      </div>
+    ))}
+  </dl>
 );
 
-export const Small = ({ value, now, before }: { value: string; now?: number; before?: number }) => (
-  <div className={d.kpi}>
-    <span className={d.value}>{value}</span>
-    <Delta now={now} before={before} />
-  </div>
-);
+// A number in a card, until its page's own slice opens it on the page (HQ31, HQ33).
+export const Big = ({ value }: { value: string }) => <span className={d.big}>{value}</span>;
+export const Small = ({ value }: { value: string }) => <span className={d.value}>{value}</span>;
 
 // A share (0 to 100) as a ring of bars, the number in its middle; `children` go under it. The number and its label are
-// drawn in the ring's own SVG, so they shrink with it in a narrow card and never reach the bars: at 32 units, "100%"
-// is about 85 wide, inside the bars' inner ends (radius 70, less half a bar's 11) up to its top. The label sits under
+// drawn in the ring's own SVG, so they shrink with it in a narrow card and never reach the bars: at 34 units, "100%"
+// is about 90 wide, inside the bars' inner ends (radius 72, less half a bar's 11) up to its top. The label sits under
 // the flat bars.
 export function Gauge({ title, href, share, label, sub, children }: { title: string; href?: string; share: number | null; label: string; sub?: ReactNode; children?: ReactNode }) {
   const count = 19;
@@ -67,7 +84,7 @@ export function Gauge({ title, href, share, label, sub, children }: { title: str
         <svg viewBox="0 0 240 142" role="img" aria-label={`${value} ${label}`}>
           {Array.from({ length: count }, (_, i) => {
             const a = Math.PI - (i / (count - 1)) * Math.PI;
-            const [cx, cy, r1, r2] = [120, 120, 70, 112];
+            const [cx, cy, r1, r2] = [120, 124, 72, 100];
             return (
               <line
                 key={i}
@@ -79,10 +96,10 @@ export function Gauge({ title, href, share, label, sub, children }: { title: str
               />
             );
           })}
-          <text x="120" y="110" textAnchor="middle" className={d.gaugeValue}>
+          <text x="120" y="114" textAnchor="middle" className={d.gaugeValue}>
             {value}
           </text>
-          <text x="120" y="138" textAnchor="middle" className={d.gaugeLabel}>
+          <text x="120" y="139" textAnchor="middle" className={d.gaugeLabel}>
             {label}
           </text>
         </svg>
@@ -93,7 +110,7 @@ export function Gauge({ title, href, share, label, sub, children }: { title: str
   );
 }
 
-// A ranked list, in the order given: each row its name and value, a Sage bar under them sized against the largest.
+// A ranked list, in the order given: each row its name and value, a Lilac bar under them sized against the largest.
 // `of`: also show each row's share of it.
 export function Rows({ data, of }: { data: { name: string; count: number; value?: ReactNode }[]; of?: number }) {
   if (!data.length) return <p className={d.muted}>Nothing yet.</p>;

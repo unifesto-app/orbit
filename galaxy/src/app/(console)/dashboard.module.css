@@ -1,6 +1,7 @@
-/* The Dashboard's board (page.tsx, dashboard.tsx). Every colour is an Orbit token: cards on Charcoal set apart by the
-   border, the accent (Lilac) for the good, the app's red (love) for a fall, Indigo, Lilac and Pearl for the heat steps.
-   The one filled card is the Insight, Indigo to Ink. Corners nest: 6 inside, 6 + 20 padding = 26 for a card. */
+/* The Dashboard's pieces (page.tsx, board.tsx, dashboard.tsx), as HQ web's board G1 draws them, shared by Analytics,
+   Website and Careers. Numbers sit open on the page; cards go round graphs. Every colour is an Orbit token: the accent
+   (Lilac) for the good, the app's red (love) for a fall, Indigo, Lilac and Pearl for the heat steps. The one filled
+   card is the Insight, Indigo to Ink. */
 
 .wrap {
   container-type: inline-size;
@@ -10,7 +11,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-auto-flow: row dense;
-  gap: var(--space-l);
+  gap: var(--space-xl);
 }
 
 @container (min-width: 640px) {
@@ -21,119 +22,251 @@
   .wide {
     grid-column: span 2;
   }
-
-  .tall {
-    grid-row: span 2;
-  }
 }
 
-@container (min-width: 1040px) {
-  .board {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
+/* The Dashboard's parts, 64 apart and 80 after the cards; one a person has nothing for leaves no gap. */
+.dash {
+  display: flex;
+  flex-direction: column;
+  gap: 64px;
+  margin-top: var(--space-xs);
 }
 
-.more {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
-  gap: var(--space-l);
-}
-
-/* ── Card ─────────────────────────────────────────────── */
-
-.card {
+.part {
   display: flex;
   flex-direction: column;
   gap: var(--space-m);
-  min-width: 0;
-  padding: 20px;
-  border: 1px solid var(--orbit-border);
-  border-radius: calc(26px * var(--squircle));
-  background: var(--orbit-ground);
-  color: var(--orbit-text);
 }
 
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-s);
-  min-height: 36px;
+.board + .part {
+  margin-top: var(--space-m);
 }
 
-.title {
+/* A heading between the parts of a page. */
+.section {
+  margin: var(--space-xxl) 0 0;
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.part .section {
   margin: 0;
-  font-family: var(--font-family-heading);
-  font-size: 16px;
-  line-height: 22px;
-  font-weight: var(--font-weight-heading);
 }
 
-.go {
+/* Each a glass pill (ui.btn): the count, then its words in the text face. */
+.waiting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+  list-style: none;
+}
+
+.waiting a {
+  gap: var(--space-xs);
+  min-height: 48px;
+}
+
+.waiting span {
+  font: 500 15px/1.2 var(--font-family-base);
+}
+
+/* Every number: Inverter's one face, tabular. */
+.number,
+.big,
+.value,
+.up,
+.down,
+.area :global(.recharts-cartesian-axis-tick-value),
+.pill strong,
+.splitKey strong,
+.ringMiddle strong,
+.legend strong,
+.gaugeValue,
+.rows strong,
+.facts dd,
+.cohorts td {
+  font-family: var(--font-family-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sub,
+.note,
+.muted,
+.heatLegend,
+.heat th,
+.splitKey span,
+.switch button,
+.ringMiddle span,
+.rows small,
+.facts dt,
+.facts small,
+.cohorts th {
+  color: var(--orbit-text-2);
+}
+
+/* ── Numbers, open on the page ────────────────────────── */
+
+/* Two across; three where the page is wide, by the .wrap round it. */
+.numbers {
   display: grid;
-  place-items: center;
-  flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--orbit-radius-pill);
-  border: 1px solid var(--orbit-glass-border);
-  background: var(--orbit-glass-background);
-  box-shadow: var(--orbit-glass-highlight);
-  color: var(--orbit-text);
-  transition: background-color 120ms, border-color 120ms;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-xxxl) var(--space-xxl);
 }
 
-.go:hover {
-  border-color: rgb(var(--orbit-stone-rgb) / 0.4);
-  background-color: rgb(var(--orbit-stone-rgb) / 0.08);
+@container (min-width: 640px) {
+  .numbers {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
-.go:focus-visible {
-  outline: 2px solid var(--color-border-item-focused);
-  outline-offset: 2px;
+.numbers > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.numbers dt {
+  margin-top: var(--space-s);
+  font-size: 18px;
+}
+
+/* The value on top, though its label comes first in the page. */
+.numbers .kpi {
+  order: -1;
 }
 
 .kpi {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-s);
-  margin-top: auto;
+  gap: var(--space-xxs) var(--space-s);
+}
+
+.number {
+  font-size: 72px;
+  line-height: 1;
+}
+
+.week {
+  gap: var(--space-xxl);
+  margin-top: var(--space-xs);
+}
+
+.week > div {
+  padding-top: var(--space-l);
+  border-top: 1px solid var(--color-border-divider-default);
+}
+
+.week .number {
+  font-size: 36px;
+  line-height: 1.1;
+}
+
+.week dt,
+.week .sub {
+  margin-top: 6px;
+  font-size: 16px;
+}
+
+.week .sub {
+  font-size: 14px;
+}
+
+.numbers a {
+  text-decoration: none;
+}
+
+/* The label's link, over the whole number. */
+.numbers a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.numbers a:hover {
+  color: inherit;
+  text-decoration: underline;
+}
+
+/* ── Card ─────────────────────────────────────────────── */
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-m);
+  min-width: 0;
+  padding: var(--space-xl);
+  border: 1px solid var(--color-border-divider-default);
+  border-radius: calc(26px * var(--squircle));
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-m);
+  min-height: 40px;
+}
+
+.title {
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.go {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--orbit-glass-border);
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
+  color: var(--orbit-text);
+  transition: border-color var(--motion-duration-responsive);
+}
+
+.go:hover {
+  border-color: var(--color-border-button-normal-hover);
+  color: var(--orbit-text);
+}
+
+/* 40 to see, 44 to touch. */
+.go::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
 }
 
 .big,
 .value {
-  font-family: var(--font-family-num);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  margin-top: auto;
+  font-size: 52px;
   line-height: 1;
 }
 
-.big {
-  font-size: 52px;
-}
-
 .value {
-  font-size: 30px;
+  font-size: 40px;
 }
 
 .sub {
-  margin: 0;
-  color: var(--orbit-text-2);
-  font-size: 13px;
-  line-height: 18px;
+  font-size: 15px;
 }
 
 .up,
 .down {
-  padding: 3px 9px;
+  padding: 3px 10px;
   border-radius: var(--orbit-radius-pill);
+  corner-shape: round;
   color: var(--orbit-on-accent);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
-  font-family: var(--font-family-num);
-  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .up {
@@ -147,19 +280,13 @@
 /* The one-line reading at a card's foot: plain text, never a box in the card (owner, 4 Dec 2026: "never use card
    inside card/container"). */
 .note {
-  margin: auto 0 0;
-  color: var(--orbit-text-2);
-  font-size: 13px;
-  line-height: 19px;
+  margin-top: auto;
+  font-size: 15px;
 }
 
 .note strong {
   color: var(--orbit-text);
   font-weight: 600;
-}
-
-.muted {
-  color: var(--orbit-text-2);
 }
 
 .srOnly {
@@ -220,12 +347,9 @@
 .heatLegend {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 14px;
-  margin: 0;
-  padding: 0;
+  gap: 6px var(--space-m);
   list-style: none;
-  color: var(--orbit-text-2);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .heatLegend li {
@@ -251,7 +375,6 @@
 
 .heat th,
 .heat thead td {
-  color: var(--orbit-text-2);
   font-weight: 400;
   white-space: nowrap;
 }
@@ -266,10 +389,6 @@
   width: 56px;
   padding-right: 4px;
   text-align: right;
-}
-
-.heat td {
-  padding: 0;
 }
 
 .heat td > span {
@@ -293,27 +412,21 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-s);
-  margin: 0;
-  padding: 0;
   list-style: none;
 }
 
 .splitKey li {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .splitKey strong {
-  font-family: var(--font-family-num);
   font-size: 20px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
 
 .splitKey span {
-  color: var(--orbit-text-2);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 /* ── Area ─────────────────────────────────────────────── */
@@ -321,7 +434,6 @@
 .area {
   position: relative;
   height: 300px;
-  margin: 0;
   min-width: 0;
 }
 
@@ -345,9 +457,7 @@
 
 .area :global(.recharts-cartesian-axis-tick-value) {
   fill: var(--orbit-text-2);
-  font-family: var(--font-family-num);
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
 }
 
 .area :global(.recharts-tooltip-cursor) {
@@ -370,21 +480,6 @@
   border-radius: calc(4px * var(--squircle));
 }
 
-/* Columns (dashboard.tsx Columns) share the area's grid, axis and focus; the columns are the accent, a soft column behind the
-   hovered one. */
-.bars {
-  height: 240px;
-}
-
-.bars :global(.recharts-rectangle) {
-  fill: var(--orbit-accent);
-}
-
-.bars :global(.recharts-rectangle.recharts-tooltip-cursor) {
-  fill: rgb(var(--orbit-stone-rgb) / 0.06);
-  stroke: none;
-}
-
 .pill {
   display: flex;
   flex-direction: column;
@@ -398,10 +493,7 @@
 }
 
 .pill strong {
-  font-family: var(--font-family-num);
   font-size: 16px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .pill span {
@@ -419,13 +511,18 @@
 .cols {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-m);
+  gap: var(--space-xl);
+  margin-top: auto;
+}
+
+.cols + .note {
+  margin-top: 0;
 }
 
 .col {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .stack {
@@ -437,7 +534,8 @@
 
 .stack i {
   height: 9px;
-  border-radius: calc(3px * var(--squircle));
+  border-radius: var(--orbit-radius-pill);
+  corner-shape: round;
   background: rgb(var(--orbit-stone-rgb) / 0.06);
 }
 
@@ -458,56 +556,34 @@
 .insight {
   display: flex;
   flex-direction: column;
-  gap: var(--space-l);
+  gap: var(--space-xl);
   min-width: 0;
-  min-height: 280px;
-  padding: 20px;
+  padding: 28px;
   border-radius: calc(26px * var(--squircle));
   /* No outline: on the dark Ink foot it showed as a pale line. Only a glass highlight along the top edge. */
   box-shadow: inset 0 1px 0 rgb(var(--orbit-stone-rgb) / 0.16);
-  color: var(--orbit-stone);
   background:
-    radial-gradient(circle at calc(100% - 92px) 22px, rgb(var(--orbit-stone-rgb) / 0.55) 0 1px, transparent 1.5px),
-    radial-gradient(circle at calc(100% - 64px) 44px, rgb(var(--orbit-stone-rgb) / 0.9) 0 1.5px, transparent 2px),
-    radial-gradient(circle at calc(100% - 44px) 18px, rgb(var(--orbit-stone-rgb) / 0.7) 0 1px, transparent 1.5px),
-    radial-gradient(circle at calc(100% - 28px) 38px, rgb(var(--orbit-stone-rgb) / 0.95) 0 2.5px, transparent 3px),
-    radial-gradient(circle at calc(100% - 118px) 40px, rgb(var(--orbit-stone-rgb) / 0.45) 0 1px, transparent 1.5px),
-    radial-gradient(120% 90% at 100% 0%, rgb(var(--orbit-accent-rgb) / 0.45), transparent 60%),
-    linear-gradient(155deg, var(--orbit-indigo), var(--orbit-ink) 75%);
-}
-
-.tag {
-  align-self: flex-start;
-  padding: 4px 12px;
-  border: 1px solid rgb(var(--orbit-stone-rgb) / 0.2);
-  border-radius: var(--orbit-radius-pill);
-  background: rgb(var(--orbit-stone-rgb) / 0.1);
-  font-size: 13px;
-  line-height: 18px;
+    radial-gradient(circle at 92% 8%, rgb(var(--orbit-accent-rgb) / 0.42), rgb(var(--orbit-accent-rgb) / 0) 42%),
+    linear-gradient(155deg, var(--orbit-indigo), var(--orbit-ink));
 }
 
 .insightLine {
-  flex: 1;
-  margin: 0;
-  font-family: var(--font-family-heading);
-  font-size: 24px;
-  line-height: 1.35;
-  font-weight: var(--font-weight-heading);
-  letter-spacing: -0.01em;
+  font: 700 26px/1.35 var(--font-family-heading);
 }
 
 .insightLine mark {
   padding: 0 10px;
   border-radius: var(--orbit-radius-pill);
+  corner-shape: round;
   background: var(--orbit-stone);
   color: var(--orbit-ink);
-  font-weight: 600;
 }
 
 .meter {
   display: grid;
   grid-template-columns: repeat(10, 1fr);
   gap: 6px;
+  margin-top: auto;
 }
 
 .meter i {
@@ -524,52 +600,43 @@
 
 /* ── Audience ─────────────────────────────────────────── */
 
+/* On the title's line, at the card's right: it is part of the ring's own component, under the title in the page. */
 .switch {
-  display: inline-flex;
-  align-self: flex-start;
-  padding: 3px;
-  border: 1px solid var(--orbit-border);
-  border-radius: var(--orbit-radius-pill);
+  position: absolute;
+  top: 26px;
+  right: var(--space-xl);
+  display: flex;
+  gap: var(--space-xxs);
 }
 
 .switch button {
-  padding: 4px 14px;
-  border: 0;
+  min-height: 36px;
+  padding: 0 var(--space-m);
+  border: 1px solid transparent;
   border-radius: var(--orbit-radius-pill);
+  corner-shape: round;
   background: none;
-  color: var(--orbit-text-2);
-  font: inherit;
-  font-size: 13px;
+  font: 600 14px var(--font-family-base);
   cursor: pointer;
 }
 
 .switch button[aria-pressed="true"] {
-  background: rgb(var(--orbit-stone-rgb) / 0.12);
+  border-color: var(--orbit-glass-border);
+  background: var(--orbit-glass-background);
+  box-shadow: var(--orbit-glass-highlight);
   color: var(--orbit-text);
 }
 
-.switch button:focus-visible {
-  outline: 2px solid var(--color-border-item-focused);
-  outline-offset: 1px;
-}
-
 .audience {
-  display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-xl);
-}
-
-@container (max-width: 520px) {
-  .audience {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-  }
+  gap: var(--space-xl) var(--space-xxxl);
 }
 
 .ring {
   position: relative;
-  width: 200px;
+  width: 180px;
   aspect-ratio: 1;
 }
 
@@ -608,74 +675,59 @@
 }
 
 .ringMiddle strong {
-  font-family: var(--font-family-num);
-  font-size: 32px;
+  font-size: 30px;
   line-height: 1.1;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
 
 .ringMiddle span {
-  color: var(--orbit-text-2);
   font-size: 13px;
 }
 
 .legend {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  width: 100%;
-  margin: 0;
-  padding: 0;
+  flex: 1 1 220px;
   list-style: none;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .legend li {
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: var(--space-xs) 0;
+}
+
+.legend li:not(:only-child) {
+  border-bottom: 1px solid var(--color-border-divider-secondary);
 }
 
 .legend i {
   flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: calc(4px * var(--squircle));
 }
 
 .legend .dotNone {
   background: rgb(var(--orbit-stone-rgb) / 0.3);
 }
 
-.legend span:not(.leader) {
-  color: var(--orbit-text-2);
-}
-
-.leader {
-  flex: 1;
-  border-bottom: 1px dashed rgb(var(--orbit-stone-rgb) / 0.16);
-}
-
 .legend strong {
-  font-weight: 500;
-  font-family: var(--font-family-num);
-  font-variant-numeric: tabular-nums;
+  margin-left: auto;
 }
 
 /* ── Gauge ────────────────────────────────────────────── */
-
-.gauge {
-  margin: auto 0 0;
-}
 
 /* Capped, so a wide card doesn't make the ring (and its row) tall. */
 .gauge svg {
   display: block;
   width: 100%;
-  max-width: 220px;
+  max-width: 240px;
   height: auto;
   margin: 0 auto;
+}
+
+.gauge + .sub {
+  margin-top: auto;
 }
 
 .gauge line {
@@ -694,10 +746,7 @@
 /* Sizes in the ring's own units (viewBox 240 wide): they scale with it. */
 .gaugeValue {
   fill: var(--orbit-text);
-  font-family: var(--font-family-num);
-  font-size: 32px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+  font-size: 34px;
 }
 
 .gaugeLabel {
@@ -712,10 +761,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  margin: 0;
-  padding: 0;
   list-style: none;
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .rows li {
@@ -726,37 +773,28 @@
 
 .rows span {
   overflow: hidden;
-  color: var(--orbit-text-2);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.rows strong {
-  font-weight: 500;
-  font-family: var(--font-family-num);
-  font-variant-numeric: tabular-nums;
 }
 
 /* Words inside a row's value ("1,204 views"): the numbers stay Inverter, the words go back to the text face. Only the
    face: undo what `.rows span` sets for the row's name. */
 .rows strong .words {
   overflow: visible;
-  color: inherit;
   font-family: var(--font-family-base);
+  font-weight: 500;
   white-space: inherit;
 }
 
 .rows small {
   margin-left: 6px;
-  color: var(--orbit-text-2);
-  font-size: 12px;
-  font-weight: 400;
+  font-size: 14px;
 }
 
 .rows i {
   grid-column: 1 / -1;
   display: flex;
-  height: 6px;
+  height: 8px;
   border-radius: var(--orbit-radius-pill);
   background: rgb(var(--orbit-stone-rgb) / 0.06);
 }
@@ -772,26 +810,20 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-m);
-  margin: 0;
 }
 
 .facts dt {
-  color: var(--orbit-text-2);
   font-size: 13px;
   line-height: 18px;
 }
 
 .facts dd {
   margin: 4px 0 0;
-  font-family: var(--font-family-num);
   font-size: 22px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
 
 .facts small {
   display: block;
-  color: var(--orbit-text-2);
   font-family: var(--font-family-base);
   font-size: 13px;
   line-height: 18px;
@@ -810,7 +842,6 @@
 }
 
 .cohorts th {
-  color: var(--orbit-text-2);
   font-weight: 400;
   text-align: left;
   white-space: nowrap;
@@ -818,12 +849,6 @@
 
 .cohorts thead th {
   padding-bottom: 4px;
-}
-
-.cohorts td {
-  padding: 0;
-  font-family: var(--font-family-num);
-  font-variant-numeric: tabular-nums;
 }
 
 .cohorts td > span {
@@ -843,10 +868,68 @@
   font-weight: 600;
 }
 
-/* A board's heading between boards on a page. */
-.section {
-  margin: var(--space-m) 0 0;
-  font-family: var(--font-family-heading);
-  font-size: 18px;
-  font-weight: var(--font-weight-heading);
+/* As in ui.module.css: a phone's sizes. */
+@media (max-width: 688px) {
+  .board {
+    gap: var(--space-m);
+  }
+
+  .dash {
+    gap: 56px;
+    margin-top: 0;
+  }
+
+  .board + .part {
+    margin-top: var(--space-xs);
+  }
+
+  .section {
+    font-size: 24px;
+  }
+
+  .waiting a {
+    min-height: 44px;
+  }
+
+  .numbers {
+    row-gap: var(--space-xxl);
+  }
+
+  .number {
+    font-size: 48px;
+  }
+
+  .numbers:not(.week) dt {
+    font-size: 16px;
+  }
+
+  .week {
+    margin-top: 0;
+  }
+
+  .week .number {
+    font-size: 28px;
+  }
+
+  .card {
+    padding: var(--space-l);
+    border-radius: calc(22px * var(--squircle));
+  }
+
+  .insightLine {
+    font-size: 22px;
+  }
+
+  .area {
+    height: 200px;
+  }
+
+  .switch {
+    top: 18px;
+    right: var(--space-l);
+  }
+
+  .switch button {
+    min-height: 44px;
+  }
 }
