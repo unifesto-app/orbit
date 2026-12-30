@@ -11,7 +11,7 @@ import type { DueNow } from './widgetPlan';
 export const dueLayout: LiveActivityComponent<DueNow> = (due, env) => {
   'widget';
   if (!due.title) return { banner: null };
-  const stale = !!env.isStale; // iPhone drew it again by itself: the start, the end or a count's 15 minutes went by
+  const stale = !!env.isStale; // iPhone drew it again by itself: the start or the end went by, or what it says got 15 minutes old
   const past = due.past || stale;
   const small = stale ? due.laterSmall : due.small;
   const foot = due.foot && !stale ? due.foot : due.aged ? `${due.aged} ${due.old}` : '';
@@ -103,7 +103,7 @@ export const dueLayout: LiveActivityComponent<DueNow> = (due, env) => {
     expandedBottom: (
       <HStack alignment="center" spacing={12}>
         <VStack alignment="leading" spacing={2}>
-          {big(stale && !small ? due.laterTitle : due.head, 17, '$light')}
+          {big(stale && due.past ? due.laterTitle : due.head, 17, '$light')}
           {words(foot || due.line, 13, '$soft')}
         </VStack>
         <Spacer minLength={0} />

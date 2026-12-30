@@ -183,8 +183,10 @@ test('the activity: from check-in opening to the end, by the counter’s own rul
   assert.deepEqual([soon.now.start, soon.now.end, soon.now.opens, soon.now.hours, soon.now.head], [ist('19:00'), ist('20:00'), ist('18:45'), '7 to 8 PM', '7 to 8 PM']);
   assert.deepEqual(face(dueOn(one, '19:14')), ['5-a-side, 7 PM', '1 pitch, till 8 PM', 'timer', 'late', 'Not in as of 7:14 PM']);
   const late = dueOn(one, '19:15')!;
-  assert.deepEqual(face(late), ['Nobody’s here yet', '5-a-side, 7 to 8 PM', 'timer', 'late', 'As of 7:15 PM']);
-  assert.deepEqual([late.stale, late.now.laterTitle, late.now.laterSmall], [ist('20:00'), 'Ended 8 PM', '']);
+  assert.deepEqual(face(late), ['Nobody’s here yet', '5-a-side, 7 to 8 PM', 'timer', 'late', 'Not in as of 7:15 PM']);
+  assert.deepEqual([late.stale, late.now.laterTitle, late.now.laterSmall], [ist('19:30'), '5-a-side, 7 PM', 'since start']); // 15 minutes old: late no more, nor nobody here
+  const last = dueOn(one, '19:50')!;
+  assert.deepEqual([last.stale, last.now.laterTitle, last.now.laterSmall], [ist('20:00'), 'Ended 8 PM', '']);
   assert.equal(dueOn(one, '20:00'), null);
   assert.equal(dueOn([claim('five', '11:00', '13:00')], '10:50')!.now.hours, '11 AM to 1 PM');
 });

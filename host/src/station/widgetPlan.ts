@@ -264,10 +264,13 @@ export function dueNow(d: VenueNow['day'], at: number, was?: number): { start: n
   const title = several ? `${group.length} due at ${from}` : `${type.name}, ${from}`;
   const kinds = [...new Set(group.map((x) => typeOf(x)!.name))].join(', ');
   const face = { title, line: several ? kinds : `${units(type as StationType, c.count)}, till ${till}`, ...(several && { name: `${group.length} due`, head: kinds }) };
-  // Another phone may let them in with this app closed: past the start it's always said when nobody was in.
-  if (at < start) return is(start, { ...face, small: 'to start', foot: 'Check-in open', aged: 'Not in as of', laterTitle: title, laterSmall: 'since start' });
-  if (!several && door(c, at) === 'noShow') return is(end, { title: 'Nobody’s here yet', line: `${type.name}, ${hours}`, head: 'Nobody’s here yet', small: 'late', aged: 'As of', ...ended });
-  return is(end, { ...face, small: 'late', aged: 'Not in as of', ...ended });
+  // Another phone may let them in with this app closed, so past the start it always says when they weren't in, and once
+  // that's 15 minutes old it no longer calls them late.
+  const since = { aged: 'Not in as of', laterTitle: title, laterSmall: 'since start' };
+  if (at < start) return is(start, { ...face, small: 'to start', foot: 'Check-in open', ...since });
+  const late = { ...face, small: 'late', ...since, ...(at + STALE >= end && ended) };
+  const nobody = !several && door(c, at) === 'noShow' && { title: 'Nobody’s here yet', line: `${type.name}, ${hours}`, head: 'Nobody’s here yet' };
+  return is(Math.min(at + STALE, end), { ...late, ...nobody });
 }
 
 /** Its tap, and the key of the booking it's for: today's day at that venue. It never checks in or releases. */
