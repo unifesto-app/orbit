@@ -1,9 +1,10 @@
-import type { StaffSlotAlert, StaffSlotHolds } from "@orbit/contract";
+import { SLOT_HOLDS_MAX, type StaffSlotAlert, type StaffSlotHolds } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../api";
 import { Alert, Badge, Container, ListTable, PageHeader, ui } from "../../ui";
 import { Act } from "../act";
+import { capped } from "../money/tabs";
 import { time } from "../requests/status";
 import { releaseHold } from "./actions";
 
@@ -36,9 +37,16 @@ async function Body() {
         <Alert>{r.error.message}</Alert>
       </div>
     );
+  const full = r.data.holds.length === SLOT_HOLDS_MAX;
+  const alerts = capped(r.data.alerts.length, SLOT_HOLDS_MAX);
   return (
     <>
-      <Container title="Holds in progress" count={r.data.holds.length}>
+      <Container title="Holds in progress" count={full ? undefined : r.data.holds.length}>
+        {full && (
+          <p className={ui.secondary}>
+            The <span className="num">{SLOT_HOLDS_MAX}</span> ending soonest. Later ones aren’t here.
+          </p>
+        )}
         {r.data.holds.length === 0 ? (
           <p className={ui.secondary}>No holds running.</p>
         ) : (
@@ -74,7 +82,8 @@ async function Body() {
           </ListTable>
         )}
       </Container>
-      <Container title="Freed-slot alerts" count={r.data.alerts.length}>
+      <Container title="Freed-slot alerts" count={alerts.count}>
+        {alerts.line}
         {r.data.alerts.length === 0 ? (
           <p className={ui.secondary}>No alerts in the last 7 days.</p>
         ) : (

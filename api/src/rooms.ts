@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono, type Context } from "hono";
 import {
@@ -13,15 +13,16 @@ import {
   type RoomView,
   type StaffRoom,
   type StaffRoomRow,
+  type StaffRooms,
 } from "@orbit/contract";
 import type { Deps } from "./auth/routes.ts";
 import type { User } from "./auth/sessions.ts";
 import { auditLog, bookings, events, hosts, roomAsks, roomMembers, userBlocks, users } from "./db/schema.ts";
 import type { Db } from "./db/index.ts";
-import { fail, invalid, isUuid, parse, signedIn, type Tx } from "./http.ts";
+import { askedPage, fail, invalid, isUuid, parse, signedIn, type Tx } from "./http.ts";
 import { realHost } from "./auth/review.ts";
 import { BLOCKED_NOTE, fileReport } from "./reports.ts";
-import { holdersOf, onHost, ownHost, requirePage, type StaffEnv } from "./roles/access.ts";
+import { holdersOf, hostsOn, onHost, ownHost, requirePage, type StaffEnv } from "./roles/access.ts";
 import { notAllowed, objectionable } from "./words.ts";
 
 // inRoom (mock-leftovers plan, Feature 3; contract/src/rooms.ts). A room is a published meetup with inRoom on, on a live
@@ -357,12 +358,14 @@ export function roomsRoutes({ db, store, secret, notify, media, now = Date.now }
   const meetup = and(eq(events.category, "meetups"), eq(events.inRoom, true));
   const staffRoom = async (id: string) => (isUuid(id) ? (await staffRows().where(and(eq(events.id, id), meetup)))[0] : undefined);
 
-  // GET /galaxy/rooms: newest first, 200 at most, leaving out hosts the viewer is on.
+  // GET /galaxy/rooms?page=: newest first, 50 a page, with the total, leaving out hosts the viewer is on. With no page
+  // (the HQ app), one page of the newest 200.
   app.get("/galaxy/rooms", auth, queues, async (c) => {
-    const rows = await staffRows().where(and(meetup, ne(events.status, "draft"), realHost(events.hostId))).orderBy(desc(events.startsAt), desc(events.id)).limit(LIST_MAX);
-    const mine = new Map<string, boolean>();
-    for (const h of new Set(rows.map((r) => r.hostId))) mine.set(h, await onHost(db, h, c.var.user, now()));
-    return c.json({ rooms: rows.filter((r) => !mine.get(r.hostId)).map(toRow) });
+    const { page, limit, offset } = askedPage(c) ?? { page: 1, limit: LIST_MAX, offset: 0 };
+    const where = and(meetup, ne(events.status, "draft"), realHost(events.hostId), notInArray(events.hostId, [...(await hostsOn(db, c.var.user, now()))]));
+    const rows = await staffRows().where(where).orderBy(desc(events.startsAt), desc(events.id)).limit(limit).offset(offset);
+    const [total] = await db.select({ n: count() }).from(events).where(where);
+    return c.json({ rooms: rows.map(toRow), total: total!.n, page, pageSize: limit } satisfies StaffRooms);
   });
 
   // GET /galaxy/rooms/:eventId: every card ever put up, with the account behind it. Logged.

@@ -121,6 +121,11 @@ test("the samples filter as the real routes do", () => {
   assert.deepEqual(paymentsSample(at, { q: "pay_Demo0000000003" }).payments.map((p) => p.status), ["refunded"]);
   assert.deepEqual(paymentsSample(at, { q: "order_Demo0000000005" }).payments.map((p) => p.userName), ["Dev Saffron"]);
   assert.deepEqual(paymentsSample(at, { q: "pay_Nope" }), { payments: [], total: 0, page: 1, pageSize: 50 });
+  const [one] = paymentsSample(at, { q: "pay_Demo0000000003" }).payments;
+  for (const q of [one!.id, one!.bookingId!]) assert.deepEqual(paymentsSample(at, { q }).payments.map((p) => p.id), [one!.id]);
+  assert.deepEqual(bookingsSample(at, { event: one!.bookingId! }).map((b) => b.id), [one!.bookingId]);
+  assert.equal(paymentsSample(at, { q: "open mic" }).total, paymentsSample(at).payments.filter((p) => p.eventTitle === "Marigold Open Mic").length);
+  assert.equal(paymentsSample(at, { q: "meera" }).total, 0); // never by the buyer
   assert.equal(paymentsSample(at).total, 10);
   // Every row points at the others.
   const ps = paymentsSample(at).payments;
@@ -198,8 +203,8 @@ test("events and support samples answer the reviewer for what was typed", async 
   assert.deepEqual(who(supportSample(at, { q: "meera" })), ["Meera Lantern"]);
   assert.deepEqual(who(supportSample(at, { q: "+91 00000 00104" })), ["Rohan Kite"]);
   assert.deepEqual(who(supportSample(at, { q: "MEERA.lantern@example.com" })), ["Meera Lantern"]);
-  assert.deepEqual(supportSample(at, { q: "me" }), { threads: [] });
-  assert.deepEqual(supportSample(at, { q: "tara", status: "open" }), { threads: [] });
+  assert.deepEqual(supportSample(at, { q: "me" }), { threads: [], total: 0, page: 1, pageSize: 20 });
+  assert.deepEqual(supportSample(at, { q: "tara", status: "open" }), { threads: [], total: 0, page: 1, pageSize: 20 });
   assert.deepEqual(who(supportSample(at, { q: "tara", status: "closed" })), ["Tara Pebble"]);
   // No q: open ones only.
   const open = (supportSample(at) as { threads: { status: string }[] }).threads;

@@ -1,32 +1,34 @@
-import { hasPage, REFUNDS_MAX, type RefundAsk, type RefundQueue } from "@orbit/contract";
+import { hasPage, REFUNDS_MAX, type RefundAsk, type RefundAsks, type RefundQueue } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Container, ListTable, ui } from "../../../ui";
+import { Alert, Container, ListTable, Pages, ui } from "../../../ui";
 import { Act } from "../../act";
 import { answerAsk } from "../actions";
 import styles from "../money.module.css";
 import { signed } from "../paid";
-import { capped, inr, MoneyHeader, RefundTable, when } from "../tabs";
+import { capped, first, inr, MoneyHeader, RefundTable, when } from "../tabs";
 
 // Money › Refunds (API: GET /galaxy/money/refunds and /galaxy/money/refund-requests): buyers' refund asks that are
-// Orbit's to answer (the host's Admins didn't within 3 days, or the event's refund cut-off has passed), then refunds on
-// their way, and those Razorpay refused, which the poller retries hourly for a day and staff can send again.
+// Orbit's to answer (the host's Admins didn't within 3 days, or the event's refund cut-off has passed), a page at a
+// time, then refunds on their way, and those Razorpay refused, which the poller retries hourly for a day and staff can
+// send again.
 export const metadata: Metadata = { title: "Refunds" };
 
-export default function Refunds() {
+export default function Refunds({ searchParams }: PageProps<"/money/refunds">) {
   return (
     <div className={ui.page}>
       <MoneyHeader current="refunds" />
       <Suspense fallback={null}>
-        <Body />
+        <Body searchParams={searchParams} />
       </Suspense>
     </div>
   );
 }
 
-async function Body() {
-  const [r, asks, who] = await Promise.all([read<RefundQueue>("/galaxy/money/refunds"), read<RefundAsk[]>("/galaxy/money/refund-requests"), me()]);
+async function Body({ searchParams }: Pick<PageProps<"/money/refunds">, "searchParams">) {
+  const page = first((await searchParams).page) ?? "1"; // the API answers page 1 for anything it can't read
+  const [r, asks, who] = await Promise.all([read<RefundQueue>("/galaxy/money/refunds"), read<RefundAsks>(`/galaxy/money/refund-requests?page=${encodeURIComponent(page)}`), me()]);
   if (!r.ok || !asks.ok)
     return (
       <div className={ui.listing}>
@@ -38,8 +40,15 @@ async function Body() {
   const open = capped(r.data.open.length, REFUNDS_MAX);
   return (
     <>
-      <Container title="Asked for" count={asks.data.length}>
-        {asks.data.length === 0 ? <p className={ui.secondary}>No refund asks for Orbit to answer.</p> : <div className={styles.wide}><AskTable rows={asks.data} /></div>}
+      <Container title="Asked for" count={asks.data.total}>
+        {asks.data.asks.length === 0 ? (
+          <p className={ui.secondary}>{asks.data.total === 0 ? "No refund asks for Orbit to answer." : "Nothing on this page."}</p>
+        ) : (
+          <div className={styles.wide}>
+            <AskTable rows={asks.data.asks} />
+          </div>
+        )}
+        <Pages path="/money/refunds" {...asks.data} />
       </Container>
       <Container title="Failed" count={failed.count}>
         {failed.line}

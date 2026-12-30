@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, ListTable, PageHeader, phone, StatusTabs, ui } from "../../ui";
+import { Alert, ListTable, PageHeader, Pages, phone, StatusTabs, ui } from "../../ui";
 import { time } from "../requests/status";
 import { KINDS, STATUS_LABELS } from "./status";
 
@@ -25,23 +25,25 @@ export default function Reports({ searchParams }: PageProps<"/reports">) {
 }
 
 async function Body({ searchParams }: Pick<PageProps<"/reports">, "searchParams">) {
-  const raw = first((await searchParams).status);
+  const sp = await searchParams;
+  const raw = first(sp.status);
   const status: ReportStatus = REPORT_STATUSES.includes(raw as ReportStatus) ? (raw as ReportStatus) : "open";
-  const r = await read<StaffReportList>(`/galaxy/reports?status=${status}`);
+  const page = first(sp.page) ?? "1"; // the API answers page 1 for anything it can't read
+  const r = await read<StaffReportList>(`/galaxy/reports?status=${status}&page=${encodeURIComponent(page)}`);
 
   return (
     <div className={ui.listing}>
       <StatusTabs
         label="Report status"
         tabs={REPORT_STATUSES.map((s) => ({ href: `/reports?status=${s}`, label: STATUS_LABELS[s], on: s === status }))}
-        count={r.ok ? r.data.reports.length : undefined}
+        count={r.ok ? r.data.total : undefined}
       />
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (
         <>
           {r.data.reports.length === 0 ? (
-            <p className={ui.secondary}>No reports here.</p>
+            <p className={ui.secondary}>{r.data.total === 0 ? "No reports here." : "Nothing on this page."}</p>
           ) : (
             <ListTable label="Reports">
               <thead>
@@ -72,6 +74,7 @@ async function Body({ searchParams }: Pick<PageProps<"/reports">, "searchParams"
               </tbody>
             </ListTable>
           )}
+          <Pages path={`/reports?status=${status}`} {...r.data} />
         </>
       )}
     </div>

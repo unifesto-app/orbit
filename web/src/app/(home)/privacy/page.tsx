@@ -252,9 +252,9 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          If you run a host, we keep your requests to host, your host’s details and events, your team and the phone number
-          or email each invite went to (the host’s Admins see invites that are waiting), announcements with your name on
-          them, and your payout account, as above.
+          If you run a host, we keep your requests to host or to be verified, and the link you send with one, your host’s
+          details and events, your team and the phone number or email each invite went to (the host’s Admins see invites
+          that are waiting), announcements with your name on them, and your payout account, as above.
         </p>
       </>
     ),
@@ -302,7 +302,7 @@ const SECTIONS = [
         </p>
         <p>
           When it’s deleted, these go: your sign-in methods and passkeys, devices, roles on hosts and staff access, the hosts
-          you follow, your photo, requests to host that weren’t approved, your messages to Orbit support and our replies,
+          you follow, your photo, requests to host, or to be verified, that weren’t approved, your messages to Orbit support and our replies,
           your room cards, connections and blocks, and papers you were asked to sign and didn’t. Your name, phone, email,
           date of birth, gender and city are wiped from what stays. We keep bookings, payments, refunds and payouts, with your details wiped, for 8 years as our books
           of account; reports you sent, without your notes; and papers you signed, as you signed them, since they’re a legal

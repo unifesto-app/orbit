@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import type { StaffBooking } from "@orbit/contract";
+import type { StaffBookings } from "@orbit/contract";
 import { me, read } from "../../../../api";
 import { ui } from "../../../ui";
 import { MoneyHeader } from "../tabs";
@@ -27,7 +27,7 @@ async function Body() {
   const r = await me();
   const pages = r.ok ? (r.data.staff?.pages ?? []) : [];
   if (!pages.includes("bookings")) notFound();
-  const b = await read<StaffBooking[]>("/galaxy/bookings");
-  const first = b.ok ? { person: "", event: "", bookings: b.data } : { person: "", event: "", error: b.error.message };
+  const b = await read<StaffBookings>("/galaxy/bookings?page=1");
+  const first = b.ok ? { person: "", event: "", found: b.data } : { person: "", event: "", error: b.error.message };
   return <BookingSearch people={pages.includes("users")} payments={pages.includes("payments")} first={first} />;
 }

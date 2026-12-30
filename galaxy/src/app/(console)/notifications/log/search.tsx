@@ -5,9 +5,10 @@ import { type ReactNode, useActionState } from "react";
 import { Icon } from "../../../icons";
 import { LiveSearch, sendKeeping } from "../../../live-search";
 import { Alert, Badge, Container, ListTable, PageHeader, ui } from "../../../ui";
+import { capped } from "../../money/tabs";
 import { time } from "../../requests/status";
 import { type Looked, searchDeliveries } from "../actions";
-import { kindName } from "@orbit/contract";
+import { DELIVERY_LOG_MAX, kindName } from "@orbit/contract";
 
 // Why a send didn't go, in plain words (api/src/notifications.ts writes these reasons).
 const REASONS: Record<string, string> = {
@@ -41,7 +42,7 @@ const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 // `people`: holders of People also get a link to the person's page, which is theirs alone. `first`: the last sends to
 // anyone, read with the page; an empty search brings them back. `children`: the tabs, under the title row that holds the
-// search. No count: 100 at most come back, which would read as the total.
+// search. No count: only the newest DELIVERY_LOG_MAX come back, and at that many a line says so.
 export function LogSearch({ people, first, children }: { people: boolean; first: Looked; children: ReactNode }) {
   const [found, search] = useActionState(searchDeliveries, first);
   const log = found.log;
@@ -68,6 +69,7 @@ export function LogSearch({ people, first, children }: { people: boolean; first:
               </Link>
             </p>
           )}
+          {capped(log.deliveries.length, DELIVERY_LOG_MAX).line}
           {log.deliveries.length === 0 ? (
             <p className={ui.secondary}>{found.q ? "Nothing sent to them in the last 180 days." : "Nothing sent in the last 180 days."}</p>
           ) : (
