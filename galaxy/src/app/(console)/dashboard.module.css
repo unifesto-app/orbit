@@ -930,7 +930,15 @@
   min-width: 0;
 }
 
-/* A page's address wraps anywhere. */
+.wrap.insights thead th:nth-child(n + 2):not(.cohorts th) {
+  width: 18%;
+}
+
+/* A page's address wraps anywhere; its time, "1 min 12 s", never. */
+.path ~ td {
+  white-space: nowrap;
+}
+
 .path {
   font-weight: 400;
   overflow-wrap: anywhere;
