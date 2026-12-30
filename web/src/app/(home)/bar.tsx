@@ -48,7 +48,9 @@ export function Bar({ className, children }: { className: string; children: Reac
 
 function OnPage({ check }: { check: RefObject<(() => void) | undefined> }) {
   const path = usePathname();
-  useEffect(() => check.current?.(), [path, check]);
+  useEffect(() => {
+    check.current?.();
+  }, [path, check]);
   return null;
 }
 
