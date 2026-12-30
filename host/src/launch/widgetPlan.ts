@@ -122,9 +122,10 @@ function dayOf(start: number, t: number, android: boolean) {
   const days = istDay(start) - istDay(t);
   return android || days > 1 || days < 0 ? dayLabel(start) : dayWord(new Date(start).toISOString(), t);
 }
+/** "Tonight 8 PM", "Fri 15 Jan"; on Android "Sat 9 Jan, 8 PM". */
 const whenOf = (start: number, t: number, android: boolean) => {
   const day = dayOf(start, t, android);
-  return `${day}${android ? ',' : ''} ${hm(start)}`;
+  return android ? `${day}, ${hm(start)}` : /\d/.test(day) ? day : `${day} ${hm(start)}`;
 };
 /** A show that's over: "Tonight", "Last night" or "Yesterday". */
 function overOf(start: number, t: number, android: boolean) {
