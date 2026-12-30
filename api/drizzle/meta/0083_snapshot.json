@@ -1,5 +1,5 @@
 {
-  "id": "84dfc7af-14bd-404d-b1a7-1401f4cf9a64",
+  "id": "06401ceb-78c4-4e9e-add0-6737a588cb8d",
   "prevId": "308920c3-94f6-4cc3-8a04-77af21a2f168",
   "version": "7",
   "dialect": "postgresql",
@@ -2829,6 +2829,165 @@
       },
       "isRLSEnabled": false
     },
+    "public.event_photos": {
+      "name": "event_photos",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "link": {
+          "name": "link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ratio": {
+          "name": "ratio",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tone": {
+          "name": "tone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_by": {
+          "name": "added_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "added_at": {
+          "name": "added_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "hidden_at": {
+          "name": "hidden_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_at": {
+          "name": "removed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "removed_by": {
+          "name": "removed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "move_to": {
+          "name": "move_to",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trash": {
+          "name": "trash",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        }
+      },
+      "indexes": {
+        "event_photos_event_id_index": {
+          "name": "event_photos_event_id_index",
+          "columns": [
+            {
+              "expression": "event_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "event_photos_untidy": {
+          "name": "event_photos_untidy",
+          "columns": [
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"event_photos\".\"move_to\" is not null or \"event_photos\".\"trash\" <> '{}'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_photos_event_id_events_id_fk": {
+          "name": "event_photos_event_id_events_id_fk",
+          "tableFrom": "event_photos",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_photos_added_by_users_id_fk": {
+          "name": "event_photos_added_by_users_id_fk",
+          "tableFrom": "event_photos",
+          "tableTo": "users",
+          "columnsFrom": [
+            "added_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "event_photos_removed_by_users_id_fk": {
+          "name": "event_photos_removed_by_users_id_fk",
+          "tableFrom": "event_photos",
+          "tableTo": "users",
+          "columnsFrom": [
+            "removed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.event_requests": {
       "name": "event_requests",
       "schema": "",
@@ -3730,6 +3889,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "after": {
+          "name": "after",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "next_event_id": {
+          "name": "next_event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3874,6 +4046,19 @@
             "id"
           ],
           "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "events_next_event_id_events_id_fk": {
+          "name": "events_next_event_id_events_id_fk",
+          "tableFrom": "events",
+          "tableTo": "events",
+          "columnsFrom": [
+            "next_event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -5179,151 +5364,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.live_activity_tokens": {
-      "name": "live_activity_tokens",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "session_id": {
-          "name": "session_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "app": {
-          "name": "app",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "env": {
-          "name": "env",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "on_id": {
-          "name": "on_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "token": {
-          "name": "token",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "starts_at": {
-          "name": "starts_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent": {
-          "name": "sent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sent_at": {
-          "name": "sent_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "seen_at": {
-          "name": "seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "live_activity_tokens_session_id_index": {
-          "name": "live_activity_tokens_session_id_index",
-          "columns": [
-            {
-              "expression": "session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "live_activity_tokens_started_once": {
-          "name": "live_activity_tokens_started_once",
-          "columns": [
-            {
-              "expression": "session_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "on_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"live_activity_tokens\".\"kind\" = 'started'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "live_activity_tokens_session_id_sessions_id_fk": {
-          "name": "live_activity_tokens_session_id_sessions_id_fk",
-          "tableFrom": "live_activity_tokens",
-          "tableTo": "sessions",
-          "columnsFrom": [
-            "session_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "live_activity_tokens_token_unique": {
-          "name": "live_activity_tokens_token_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "token"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "live_activity_tokens_whole": {
-          "name": "live_activity_tokens_whole",
-          "value": "(\"live_activity_tokens\".\"kind\" = 'started') = (\"live_activity_tokens\".\"token\" is null) and (\"live_activity_tokens\".\"kind\" = 'start') = (\"live_activity_tokens\".\"on_id\" is null)"
-        }
-      },
       "isRLSEnabled": false
     },
     "public.not_for_me": {
@@ -8109,6 +8149,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "photo_id": {
+          "name": "photo_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reason": {
           "name": "reason",
           "type": "text",
@@ -8193,7 +8239,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"reports\".\"status\" = 'open' and \"reports\".\"event_id\" is not null and \"reports\".\"subject_user_id\" is null",
+          "where": "\"reports\".\"status\" = 'open' and \"reports\".\"event_id\" is not null and \"reports\".\"subject_user_id\" is null and \"reports\".\"photo_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8248,6 +8294,28 @@
           "method": "btree",
           "with": {}
         },
+        "reports_one_open_photo": {
+          "name": "reports_one_open_photo",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "photo_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"reports\".\"status\" = 'open' and \"reports\".\"photo_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "reports_event_id_index": {
           "name": "reports_event_id_index",
           "columns": [
@@ -8283,6 +8351,21 @@
           "columns": [
             {
               "expression": "subject_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "reports_photo_id_index": {
+          "name": "reports_photo_id_index",
+          "columns": [
+            {
+              "expression": "photo_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8347,6 +8430,19 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
+        "reports_photo_id_event_photos_id_fk": {
+          "name": "reports_photo_id_event_photos_id_fk",
+          "tableFrom": "reports",
+          "tableTo": "event_photos",
+          "columnsFrom": [
+            "photo_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "reports_decided_by_users_id_fk": {
           "name": "reports_decided_by_users_id_fk",
           "tableFrom": "reports",
@@ -8376,6 +8472,10 @@
         "reports_person_in_event": {
           "name": "reports_person_in_event",
           "value": "\"reports\".\"subject_user_id\" is null or \"reports\".\"event_id\" is not null"
+        },
+        "reports_photo_in_event": {
+          "name": "reports_photo_in_event",
+          "value": "\"reports\".\"photo_id\" is null or (\"reports\".\"event_id\" is not null and \"reports\".\"subject_user_id\" is null)"
         }
       },
       "isRLSEnabled": false

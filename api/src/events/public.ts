@@ -8,6 +8,7 @@ import { seatsTaken } from "../bookings.ts";
 import { couponWorks } from "../coupons.ts";
 import { demoHost, seesDemo } from "../auth/review.ts";
 import { type Env, fail, invalid, maybeSignedIn, type Tx } from "../http.ts";
+import { isOver, publicAfter } from "./after.ts";
 import { effectiveVisibility, salesNow } from "./rules.ts";
 import { lineupOf } from "../people.ts";
 import { askNames } from "../seats.ts";
@@ -17,7 +18,7 @@ import { isTeam, sizeOf } from "../teams.ts";
 // No sign-in, and nothing said to whoever sends one but Orbit's App Review account, whose lists are the demo hosts'
 // (auth/review.ts seesDemo). Nothing here selects onlineLink, placeId, the team or who created or cancelled: those are never public.
 
-type Deps = { db: Db; secret: string; now?: () => number; festNames?: boolean };
+type Deps = { db: Db; secret: string; now?: () => number; festNames?: boolean; photos?: boolean };
 export type Point = { lat: number; lng: number } | null;
 
 const NEAR_KM = 25; // Discover D6
@@ -189,7 +190,7 @@ function listedIn(when: (typeof WHEN)[number]["id"], now: number, whose = visibl
   return and(listed(new Date(now), { from, to }, whose), lt(events.startsAt, to), gt(events.endsAt, from));
 }
 
-export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: Deps) {
+export function publicEventsRoutes({ db, secret, now = Date.now, festNames, photos }: Deps) {
   const app = new Hono<Env>();
   const maybe = maybeSignedIn(db, secret, now);
   // Whose events and hosts this caller's lists have. The demo ones are never cached anywhere.
@@ -208,7 +209,9 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
   app.get("/public/events/:slug", async (c) => {
     if (!EventSlug.safeParse(c.req.param("slug")).success) return nothing(c);
     const [found] = await db
-      .select({ id: eventSlugs.eventId, feePlan: hosts.feePlan, feeIncluded: hosts.feeIncluded, questions: events.questions })
+      .select({ id: eventSlugs.eventId, feePlan: hosts.feePlan, feeIncluded: hosts.feeIncluded, questions: events.questions, hostVisibility: hosts.visibility,
+        over: { id: events.id, hostId: events.hostId, status: events.status, visibility: events.visibility, category: events.category, endsAt: events.endsAt, seriesId: events.seriesId, after: events.after, nextEventId: events.nextEventId },
+      })
       .from(eventSlugs)
       .innerJoin(events, eq(events.id, eventSlugs.eventId))
       .innerJoin(hosts, eq(hosts.id, events.hostId))
@@ -228,7 +231,8 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
     const [teams] = event!.category === "hackathons" ? await db.select({ n: count() }).from(bookings).where(and(eq(bookings.eventId, found.id), eq(bookings.status, "confirmed"), isNull(bookings.parentId), teamed ? isNotNull(bookings.teamName) : undefined)) : [];
     const fees: EventFees = { feePlan: found.feePlan, feeIncluded: found.feeIncluded };
     const coupons = event!.status === "published" && Date.parse(event!.endsAt) > now() && (await couponWorks(db, found.id, event!.tiers, now()));
-    return c.json({ ...event, ...(coupons && { coupons }), interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
+    const after = isOver(found.over, now()) ? await publicAfter(db, found.over, found.hostVisibility, now(), photos) : {}; // EVENT26
+    return c.json({ ...event, ...after, ...(coupons && { coupons }), interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
   });
 
   // GET /public/events/:slug/calendar.ics: Add to calendar in the app. Published events whose page opens only; any slug

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgendaItem, Answer, AutoMessages, BroadcastChannel, BroadcastSegment, DisputeFee, EventDetails, EventLanguage, FaqItem, LoveTag, PersonLink, Question, RefundCutoff, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
+import type { AgendaItem, Answer, AutoMessages, BroadcastChannel, BroadcastSegment, DisputeFee, EventDetails, EventLanguage, EventWinner, FaqItem, LoveTag, PersonLink, Question, RefundCutoff, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
 
 // The User flow's tables (Orbit flows: User). Migrated people keep their Unifesto ids, so `id` takes any UUID.
 // Phone and email are the ways in by code; Google and Apple live in `identities`, passkeys in `passkeys`.
@@ -369,6 +369,9 @@ export const events = pgTable(
     // EVENT16: the series the event is a date of, and which date (0 is the draft it came from). Null on a lone event.
     seriesId: uuid("series_id").references((): AnyPgColumn => eventSeries.id),
     seriesIndex: integer("series_index"),
+    // EVENT26: what the host adds once it has ended (events/after.ts), and the event its page sends people to next.
+    after: jsonb("after").$type<{ setlist?: string[]; winners?: EventWinner[] }>().notNull().default({}),
+    nextEventId: uuid("next_event_id").references((): AnyPgColumn => events.id, { onDelete: "set null" }),
     createdAt: at("created_at").notNull().defaultNow(),
     updatedAt: at("updated_at").notNull().defaultNow(),
   },
@@ -1769,6 +1772,30 @@ export const askLog = pgTable(
   (t) => [index().on(t.at), index().on(t.userId, t.at)],
 );
 
+// A photo on an ended event's page (EVENT26, events/after.ts). Who added it and when is the record of the tick that the
+// people in it agreed, so a removed one keeps its row; its file goes. Hidden: a report took it off the page until staff
+// remove it or keep it, its file under a new link only staff and the host are given. `moveTo` is that new link until the
+// file is there; `trash` the links whose files must still be deleted, never used again. Both are written with the change that
+// needs them, done right after it, and tried again by the sweep until they are.
+export const eventPhotos = pgTable(
+  "event_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    link: text("link").notNull(),
+    ratio: text("ratio", { enum: ["4:3", "3:4"] }).notNull(),
+    tone: text("tone").notNull(),
+    addedBy: uuid("added_by").notNull().references(() => users.id),
+    addedAt: at("added_at").notNull(),
+    hiddenAt: at("hidden_at"),
+    removedAt: at("removed_at"),
+    removedBy: uuid("removed_by").references(() => users.id),
+    moveTo: text("move_to"),
+    trash: text("trash").array().notNull().default([]),
+  },
+  (t) => [index().on(t.eventId), index("event_photos_untidy").on(t.id).where(sql`${t.moveTo} is not null or ${t.trash} <> '{}'`)],
+);
+
 // A person's report of an event or a host (X15, reports.ts): exactly one of the two. Staff with Queues resolve or
 // dismiss it in Galaxy. Reports stay with their event or host, so neither can be deleted while one points at it.
 export const reports = pgTable(
@@ -1780,7 +1807,9 @@ export const reports = pgTable(
     hostId: uuid("host_id").references(() => hosts.id),
     // A person reported from that event's room (inRoom R2): always with the event, which says where they were seen.
     subjectUserId: uuid("subject_user_id").references(() => users.id),
-    reason: text("reason", { enum: ["misleading", "scam", "unsafe", "offensive", "spam", "other"] }).notNull(),
+    // A photo on that event's page (EVENT26): always with the event, never with a person.
+    photoId: uuid("photo_id").references(() => eventPhotos.id),
+    reason: text("reason", { enum: ["inPhoto", "under18", "misleading", "scam", "unsafe", "offensive", "spam", "other"] }).notNull(),
     note: text("note"),
     status: text("status", { enum: ["open", "resolved", "dismissed"] }).notNull().default("open"),
     staffNote: text("staff_note"),
@@ -1792,15 +1821,18 @@ export const reports = pgTable(
     check("reports_one_subject", sql`(${t.eventId} is null) <> (${t.hostId} is null)`),
     check("reports_status", sql`${t.status} in ('open', 'resolved', 'dismissed')`),
     check("reports_person_in_event", sql`${t.subjectUserId} is null or ${t.eventId} is not null`),
+    check("reports_photo_in_event", sql`${t.photoId} is null or (${t.eventId} is not null and ${t.subjectUserId} is null)`),
     index().on(t.status, t.createdAt),
     // One open report per person per subject: a second is answered with the first. A person is a subject per room
-    // they were reported from; their room's event stays a subject of its own.
-    uniqueIndex("reports_one_open_event").on(t.userId, t.eventId).where(sql`${t.status} = 'open' and ${t.eventId} is not null and ${t.subjectUserId} is null`),
+    // they were reported from; their room's event stays a subject of its own, as a photo's does.
+    uniqueIndex("reports_one_open_event").on(t.userId, t.eventId).where(sql`${t.status} = 'open' and ${t.eventId} is not null and ${t.subjectUserId} is null and ${t.photoId} is null`),
     uniqueIndex("reports_one_open_host").on(t.userId, t.hostId).where(sql`${t.status} = 'open' and ${t.hostId} is not null`),
     uniqueIndex("reports_one_open_user").on(t.userId, t.eventId, t.subjectUserId).where(sql`${t.status} = 'open' and ${t.subjectUserId} is not null`),
+    uniqueIndex("reports_one_open_photo").on(t.userId, t.photoId).where(sql`${t.status} = 'open' and ${t.photoId} is not null`),
     index().on(t.eventId),
     index().on(t.hostId),
     index().on(t.subjectUserId),
+    index().on(t.photoId),
   ],
 );
 

@@ -705,7 +705,7 @@ test("inbox rows open the app's screen with the id from the data, or nothing wit
 const EP: Record<string, string> = {
   refundRequested: "refund",
   eventSummary: "event", eventTakenDown: "event", seriesDateKept: "event", seriesDatesAdded: "event", loveSummary: "event", loveRemoved: "event",
-  venueAccepted: "event", venueDeclined: "event", actLeft: "event", showUpdate: "shows",
+  venueAccepted: "event", venueDeclined: "event", actLeft: "event", takenOff: "event", showUpdate: "shows",
   payoutPaid: "money", payoutCancelled: "money", bankChecked: "money", bankChanged: "money", disputeHold: "money", feeChange: "money",
   teamAccepted: "host", teamRoleStarted: "host", teamLeft: "host", hostStatus: "host", hostVerified: "host", hostUnverified: "host", hostVerifyDeclined: "host",
   hostSuspended: "host", hostLifted: "host", hostParentSet: "host", ownerChange: "host", hostOwnerOffered: "host", hostOwnerAsked: "host", hostOwnerClosed: "host",

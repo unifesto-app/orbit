@@ -6,6 +6,7 @@ import { auditLog, bookings, events, hosts, payments, ticketTypes } from "../db/
 import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, pgCode, signedIn } from "../http.ts";
 import { realHost } from "../auth/review.ts";
+import type { Media } from "../media.ts";
 import { onHost, ownBooking, ownBy, ownHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
 import { dropQuestion } from "../questions.ts";
@@ -13,6 +14,7 @@ import type { Razorpay } from "../payments/razorpay.ts";
 import { startNoticeJobs } from "../notifications.ts";
 import { tellShows } from "../shows.ts";
 import { latestAsk } from "../slots/asks.ts";
+import { photosOf, removePhoto, tellTakenOff, tidyPhoto, toStaffPhoto } from "./after.ts";
 import { cancelling, cancelRefused, sawOther, sendBack, tellHolders, toTeamEvent, toTicket } from "./routes.ts";
 import { kindColumns, UNPUBLISHED } from "./rules.ts";
 import { seriesOne } from "./series.ts";
@@ -23,13 +25,13 @@ import { seriesOne } from "./series.ts";
 // Each move is logged and told to the host's Admins and every holder of Events, as the host tools do (`sayStaff`). Staff never act on
 // a host they're on (Roles flow).
 
-type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; razorpay?: Razorpay };
+type Deps = { db: Db; notify: Notify; secret: string; now?: () => number; razorpay?: Razorpay; media?: Media };
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type Event = typeof events.$inferSelect;
 
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 
-export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Date.now }: Deps) {
+export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, media, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
   const auth = signedIn(db, secret, now);
   const eventsOnly = requirePage(db, now, "events");
@@ -85,6 +87,8 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
       tickets: tiers.map((t) => ({ ...toTicket(t), sold: sold.get(t.id) ?? 0 })),
       bookings: booked!.n,
       questions: e.questions,
+      photos: (await photosOf(db, e.id)).map(toStaffPhoto),
+      winners: e.after.winners ?? [], // as stored, whatever the page shows
     };
     return c.json(out);
   });
@@ -176,6 +180,49 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, now = Dat
     const done = await run().catch((e) => (pgCode(e) === "40P01" ? run() : Promise.reject(e))); // a deadlock (dropQuestion): Postgres rolled it all back
     return done ? c.json({ questions: done.questions }) : nothing(c);
   });
+
+  // EVENT26: a photo or the winners off an event's page, with a reason and no report. Logged, and told to the host's Admins in
+  // their inbox alone. `step` answers what the event has left, null when there's nothing to remove, and whether this did it.
+  // `photoId`: its files go before anyone is told.
+  const takeOff = async <T extends object>(c: Context<StaffEnv>, what: "photo" | "winners", step: (tx: Tx, id: string) => Promise<{ left: T; fresh: boolean; data?: object } | null>, photoId?: string) => {
+    const b = await parse(c, StaffReason);
+    if (!b) return invalid(c);
+    const id = c.req.param("id") ?? "";
+    const [found] = isUuid(id) ? await db.select({ hostId: events.hostId, title: events.title }).from(events).where(eq(events.id, id)) : [];
+    if (!found) return nothing(c);
+    if (await onHost(db, found.hostId, c.var.user, now())) return ownHost(c);
+    const done = await db.transaction(async (tx) => {
+      const r = await step(tx, id);
+      if (r?.fresh) await tx.insert(auditLog).values({ actorId: c.var.actor.id, action: what === "photo" ? "events.photo" : "events.winners", targetHost: found.hostId, reason: b.reason, data: { eventId: id, ...r.data }, at: at() });
+      return r;
+    });
+    if (!done) return nothing(c);
+    if (photoId) await tidyPhoto(db, media, photoId);
+    if (done.fresh) await tellTakenOff(db, notify, found.hostId, { eventId: id, title: found.title, what, reason: b.reason });
+    return c.json(done.left);
+  };
+
+  // POST /galaxy/events/:id/photos/:photoId/remove {reason}: answers the event's photos. Its open reports stay open, for
+  // holders of Queues to close.
+  app.post("/galaxy/events/:id/photos/:photoId/remove", auth, eventsOnly, async (c) => {
+    const pid = c.req.param("photoId");
+    if (!isUuid(pid)) return nothing(c);
+    return takeOff(c, "photo", async (tx, id) => {
+      const r = await removePhoto(tx, id, pid, c.var.actor.id, at());
+      return r && { left: { photos: (await photosOf(tx, id)).map(toStaffPhoto) }, fresh: r.fresh, data: { photoId: pid } };
+    }, pid);
+  });
+
+  // POST /galaxy/events/:id/winners/remove {reason}: the audit row keeps who they were.
+  app.post("/galaxy/events/:id/winners/remove", auth, eventsOnly, (c) =>
+    takeOff(c, "winners", async (tx, id) => {
+      const [cur] = await tx.select({ after: events.after }).from(events).where(eq(events.id, id)).for("update");
+      const { winners, ...after } = cur!.after;
+      if (!winners?.length) return null;
+      await tx.update(events).set({ after, updatedAt: at() }).where(eq(events.id, id));
+      return { left: { winners: [] }, fresh: true, data: { winners } };
+    }),
+  );
 
   // PATCH /galaxy/events/:id/details: what the category's page shows, the meetup's inRoom switch (start lock or not:
   // staff fix what hosts can't) the age and the languages, merged as the host's PATCH does (kindColumns). Page content, so no reason and nobody told; the audit row keeps what
