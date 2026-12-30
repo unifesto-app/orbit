@@ -21,6 +21,7 @@ import { adminHosts, pickHost } from './launch/host';
 import { chosen, ledEvents } from './launch/hosts';
 import { tapTarget } from './notices';
 import { api, kept, PICKED_HOST, PUSH_ASKED, signedInAs, useSession } from './session';
+import { heldSeat, seats as seatsOf } from './station/seats';
 import { isStation, thisApp } from './variant';
 
 type Notifications = typeof import('expo-notifications');
@@ -123,7 +124,8 @@ function openPush(n: import('expo-notifications').Notification) {
   // can be saved to this one, as a widget's tap does (linkHost.tsx). Play Partner's venue rides in Today's link.
   const at = signedInAs();
   const host = to.host ?? /^\/today\?host=([^&]+)/.exec(to.href)?.[1];
-  const now = isStation ? kept.get(PICKED_HOST) : at && chosen(adminHosts(at), kept.get(PICKED_HOST))?.id;
+  const picked = kept.get(PICKED_HOST);
+  const now = at && (isStation ? heldSeat(seatsOf(at), picked) : chosen(adminHosts(at), picked)?.id);
   if (host && host !== now && router.canDismiss()) router.dismissAll();
   if (to.host) pickHost(to.host);
   if (to.dismiss) router.dismissTo(to.href as Href);
