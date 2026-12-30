@@ -54,8 +54,8 @@ import { seenRecently, timeLabel } from '../station/day';
 import { figs, Pill } from '../station/ui';
 
 const UNDO_S = 5;
-type Counts = Pick<DoorGuests, 'booked' | 'in' | 'minAge'>;
-const countsOf = ({ booked, in: inside, minAge }: DoorGuests): Counts => ({ booked, in: inside, minAge });
+type Counts = Pick<DoorGuests, 'booked' | 'in' | 'minAge'> & { at?: number }; // `at`: when the API gave them; none once moved here
+const countsOf = ({ booked, in: inside, minAge }: DoorGuests): Counts => ({ booked, in: inside, minAge, at: Date.now() });
 const at = (iso: string) => timeLabel(Date.parse(iso));
 
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -95,17 +95,18 @@ function Scanner() {
   useEffect(() => {
     if (load.data) setCounts(countsOf(load.data));
   }, [load.data]);
-  const moved = (from: number, to: number) => setCounts((c) => c && bump(c, from, to));
+  const moved = (from: number, to: number) => setCounts((c) => c && { ...bump(c, from, to), at: undefined });
   // The same count on the Door widget and Live Activity (launch/widgets.ts).
   const title = p.title || load.data?.title;
   const inside = counts?.in;
   const booked = counts?.booked;
+  const countedAt = counts?.at;
   useEffect(() => {
     if (!title || inside === undefined || booked === undefined) return;
-    void showDoor({ hostId: p.hostId, eventId: p.eventId, title }, { in: inside, booked }, () =>
+    void showDoor({ hostId: p.hostId, eventId: p.eventId, title }, { in: inside, booked, at: countedAt }, () =>
       api.authed<TeamEvent>('GET', `/events/${p.eventId}`),
     );
-  }, [p.hostId, p.eventId, title, inside, booked]);
+  }, [p.hostId, p.eventId, title, inside, booked, countedAt]);
 
   useEffect(() => {
     if (undo === null) return;
@@ -193,7 +194,7 @@ function Scanner() {
     onHeard: heard,
     onOver: async (s: Over) => {
       if (s.state === 'refunded') return present(wentBack(s.reason));
-      setCounts((c) => c && sold(c, s.guest));
+      setCounts((c) => c && { ...sold(c, s.guest), at: undefined });
       if (left(s.guest) > 0) return admit(s.guest, left(s.guest), paidSays(s));
       load.reload();
       present(fresh(s.guest)); // in already, at another door

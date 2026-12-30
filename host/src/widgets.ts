@@ -107,7 +107,7 @@ export function widgetsFor(me: Me | null, picked: string | null) {
   who = { me, picked };
   seen((k) => {
     const left = isStation ? station.prune(k as station.Kept, who!) : launch.prune(k as launch.Kept, who!);
-    if (about(k) && !about(left)) activity.end(); // the seat it was for ended
+    if (about(k) && !about(left)) activity.end(true); // the seat it was for ended
     return left;
   });
   // What's still up from before the app was closed: followed again if it's the one we know of, else ended.
@@ -115,7 +115,7 @@ export function widgetsFor(me: Me | null, picked: string | null) {
 }
 /** What the Live Activity is for: a door, or the next booking due. */
 const about = (k: Kept) => ('door' in k ? k.door : 'due' in k ? k.due : undefined);
-const activity = isStation ? dueActivity : doorActivity;
+export const activity = isStation ? dueActivity : doorActivity;
 /** The host or venue the app is on. */
 const on = isStation ? station.on : launch.on;
 

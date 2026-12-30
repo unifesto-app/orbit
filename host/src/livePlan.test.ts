@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { font } from '@orbit/mobile/theme';
 import { alpha, palette } from '@orbit/tokens';
 
-import { type LiveKept, liveNext, movesOff } from './livePlan.ts';
+import { type LiveKept, liveNext, movesOff, newEnough } from './livePlan.ts';
 
 const NOW = Date.parse('2027-01-09T18:48:00+05:30');
 const DAY = 86_400_000;
@@ -33,6 +33,16 @@ test('swiped away: not back for that booking, after a relaunch too, for a day; t
   assert.deepEqual(liveNext(again, [], null, NOW + DAY).keep, { gone: {} });
   assert.deepEqual(liveNext({ up, gone: {} }, [], null, NOW).keep.gone, { 'v|7': NOW }); // seen while nothing's due
   assert.equal(liveNext({ up, gone: {} }, [], seven, NOW + 8 * 3_600_000).start, true); // iOS ended it, not a swipe: an all-day door's comes back
+});
+
+test('gone once what it was for is over: the API ended it, so that isn’t a swipe', () => {
+  assert.deepEqual(liveNext({ up, gone: {} }, [], null, NOW, true).keep, { gone: {} });
+});
+
+test('an answer is drawn over what’s up only when no push is likely to be newer', () => {
+  assert.equal(newEnough(NOW, NOW - 30_000, NOW + 1000), true);
+  assert.equal(newEnough(NOW, NOW - 30_000, NOW + 20_000), false); // read, then the app slept or the event was slow to come
+  assert.equal(newEnough(NOW - 1000, NOW, NOW), false);
 });
 
 test('a pick ends it only when it takes the app to another host or venue than the one it’s about', () => {

@@ -8,7 +8,7 @@ import { seen, widgetEra } from '../widgets';
 import { warn } from '../widgetWarn';
 import { CHECK_IN_CLOSES_AFTER } from './day';
 import { doorActivity } from './doorActivity';
-import { doorIs, doorNow, doorScan, eventSeen, hostSeen, isAnswer, type Kept } from './widgetPlan';
+import { doorAt, doorIs, doorNow, eventSeen, hostSeen, isAnswer, type Kept } from './widgetPlan';
 
 export const sawHost = (hostId: string, d: HostEvents, at: Date, o: { asks?: readonly RefundAsk[] | null; payout: boolean; money?: HostMoney | null }) =>
   seen((k: Kept) => ({ ...k, hosts: { ...k.hosts, [hostId]: hostSeen(d, { payout: o.payout, asks: o.asks ?? [], money: o.money }, at.getTime(), k.hosts[hostId]) } }));
@@ -28,9 +28,10 @@ let closing: ReturnType<typeof setTimeout> | undefined;
 
 /**
  * This phone's count at a door, on the widgets and the Live Activity. `read` gets the event, for when check-in closes.
- * Crew can't read it: the activity then ends on the scanner's "Check-in closed".
+ * Crew can't read it: the activity then ends on the scanner's "Check-in closed". `count.at`: when the API gave that count;
+ * none once this phone moved it itself, which the activity leaves for the read that follows, as other doors count too.
  */
-export async function showDoor(at: At, count: { in: number; booked: number }, read: () => Promise<Result<TeamEvent>>) {
+export async function showDoor(at: At, count: { in: number; booked: number; at?: number }, read: () => Promise<Result<TeamEvent>>) {
   if (era !== widgetEra()) {
     era = widgetEra();
     about = null;
@@ -57,8 +58,7 @@ export async function showDoor(at: At, count: { in: number; booked: number }, re
     clearTimeout(closing);
     if (closes && closes - t < 2 ** 31) closing = setTimeout(clearDoor, closes - t); // longer overflows
     seen((k: Kept) => ({ ...k, door: { host: at.hostId, event: at.eventId, title: at.title, in: count.in, of: count.booked, at: t, closes } }));
-    const link = doorScan(at.hostId, at.eventId);
-    doorActivity.follow({ link, key: '', ends: closes }, doorNow(at.title, count, t), t + STALE);
+    if (count.at !== undefined) doorActivity.follow(doorAt(at.hostId, at.eventId, closes), doorNow(at.title, count, count.at), count.at + STALE, count.at);
   } catch (e) {
     warn('door not shown', e);
   }
@@ -71,5 +71,5 @@ export function clearDoor() {
   shown = null;
   clearTimeout(closing);
   seen(({ hosts }: Kept) => ({ hosts }));
-  doorActivity.end();
+  doorActivity.end(true);
 }

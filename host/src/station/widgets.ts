@@ -23,8 +23,8 @@ export const sawVenue = (hostId: string, d: Parameters<typeof venueSeen>[0], at:
       if (same && JSON.stringify(k.due) === JSON.stringify(to)) return k;
       return { hosts: same ? k.hosts : { ...k.hosts, [hostId]: now }, ...(to && { due: to }) };
     });
-    if (next) dueActivity.follow(dueAt(due!), next.now, next.stale);
-    else if (!o.offline && on !== null) dueActivity.end();
+    if (next) dueActivity.follow(dueAt(due!), next.now, next.stale, at.getTime());
+    else if (!o.offline) dueActivity.end(true);
   });
 /** The venue chosen, kept so the app starts on it next time, and the widget and menu follow. */
 export const pickVenue = (hostId: string) => {

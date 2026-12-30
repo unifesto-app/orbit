@@ -15,7 +15,7 @@ test('the activity’s counts, title and age, and its tap opens the scanner on t
   assert.deepEqual(doorNow('The Late Show', { in: 31, booked: 186 }, now), { title: 'The Late Show', in: 31, of: 186, old: '6:48 PM' });
   assert.equal(doorScan('h1', 'e1'), `${variants.launch.scheme}://go?to=scan&host=h1&event=e1`);
   const k: Kept = { hosts: {}, door: { host: 'h1', event: 'e1', title: 'The Late Show', in: 31, of: 186, at: now, closes: now + MIN } };
-  assert.deepEqual(doorUp(k, now), { link: doorScan('h1', 'e1'), key: '', ends: now + MIN });
+  assert.deepEqual(doorUp(k, now), { link: doorScan('h1', 'e1'), key: '', ends: now + MIN, as: { on: 'door', id: 'e1' } });
   assert.equal(doorUp(k, now + 2 * MIN), null); // closed while the app was: what's still up is ended
   assert.equal(doorUp({ hosts: {} }, now), null);
 });

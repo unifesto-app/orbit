@@ -21,8 +21,10 @@ export type DoorNow = { title: string; in: number; of: number; old: string };
 export const doorNow = (title: string, door: Pick<DoorGuests, 'in' | 'booked'>, now: number): DoorNow => ({ title, in: door.in, of: door.booked, old: timeLabel(now) });
 /** Its tap: the scanner on this event. */
 export const doorScan = (host: string, event: string) => linkTo('launch', { to: 'scan', host, event });
+/** What the activity on this door is for, till check-in `closes`. */
+export const doorAt = (host: string, event: string, closes: number | null) => ({ link: doorScan(host, event), key: '', ends: closes, as: { on: 'door' as const, id: event } });
 /** The door the activity still up at a launch is for, while that's open. */
-export const doorUp = ({ door: d }: Kept, t: number) => (doorOpen(d, t) ? { link: doorScan(d.host, d.event), key: '', ends: d.closes } : null);
+export const doorUp = ({ door: d }: Kept, t: number) => (doorOpen(d, t) ? doorAt(d.host, d.event, d.closes) : null);
 
 /** Whether an event's door is open; an event this account can't read (Crew's), or with no times, counts as open. */
 export function doorIs(e: Pick<TeamEvent, 'startsAt' | 'endsAt'> | null, now: number): 'early' | 'open' | 'closed' {

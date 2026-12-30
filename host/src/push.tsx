@@ -20,10 +20,12 @@ import { refreshInbox, markRead, useInbox } from './launch/inboxStore';
 import { adminHosts, pickHost } from './launch/host';
 import { chosen, ledEvents } from './launch/hosts';
 import { tapHref } from './links';
+import { liveTeller } from './liveTell';
 import { tapTarget } from './notices';
-import { api, kept, PICKED_HOST, PUSH_ASKED, signedInAs, useSession } from './session';
+import { api, kept, PICKED_HOST, PUSH_ASKED, signedInAs, signedInId, useSession } from './session';
 import { toTab } from './toTab';
 import { thisApp } from './variant';
+import { activity } from './widgets';
 
 type Notifications = typeof import('expo-notifications');
 let N: Notifications | null = null;
@@ -56,6 +58,9 @@ let token: string | null = null; // this install's APNs or FCM token
 let sent: { me: string; token: string } | null = null; // as the API last took it
 // ponytail: __DEV__ picks the APNs environment, as the people app does; a dev-client build is on sandbox.
 const ENV = __DEV__ ? 'sandbox' : 'production';
+// Which Live Activity this phone runs, for the API to move and end while the app is closed. Quiet, whatever comes back.
+const live = liveTeller(signedInId, (running) => api.authed('PUT', '/me/live-activities', { app, env: ENV, running }));
+activity.watch((running) => (signedInId() ? live.tell(running) : live.signedOut()));
 function sendToken() {
   if (!me || !token || (sent?.me === me && sent.token === token) || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return;
   const mine = { me, token };
@@ -153,7 +158,11 @@ export function PushHost() {
     }
     sendToken();
     void refreshInbox(id);
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshInbox(id));
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      void refreshInbox(id);
+      live.again();
+    });
     return () => sub.remove();
   }, [id]);
   useEffect(() => {

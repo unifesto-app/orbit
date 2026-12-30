@@ -275,6 +275,6 @@ export function dueNow(d: VenueNow['day'], at: number, was?: number): { start: n
 }
 
 /** Its tap, and the key of the booking it's for: today's day at that venue. It never checks in or releases. */
-export const dueAt = ({ host, start, end }: DueSeen) => ({ link: linkTo('station', { to: 'today', host }), key: String(start), ends: end });
+export const dueAt = ({ host, start, end }: DueSeen) => ({ link: linkTo('station', { to: 'today', host }), key: String(start), ends: end, as: { on: 'due' as const, id: host, at: new Date(start).toISOString() } });
 /** The booking the activity still up at a launch is for, till it ends. */
 export const dueUp = ({ due }: Kept, t: number) => (due && due.end > t ? dueAt(due) : null);
