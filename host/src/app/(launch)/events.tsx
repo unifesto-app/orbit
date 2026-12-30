@@ -7,11 +7,14 @@
 // - Needs you: refund requests that are the host's to answer (the sheet, src/app/refund.tsx), a payout ready, accepted
 //   invites waiting for this Admin to confirm;
 // - Coming up and Drafts as open rows (an event opens its page, a draft the editor), and Past folded into one row that opens in place.
+// - Shows you’re on (EVENT25, launch/shows.ts), after Coming up: other hosts' events with this host on them, each opening
+//   its sheet (launch/showSheet.tsx); the past ones fold into a row in Past. With no event of the host's own, they come
+//   first, without This week and the empty Coming up.
 // A new host gets "Nothing coming up yet" and no charts; while loading, a skeleton; offline, "No signal · As of" over the
 // page as last loaded; nothing loaded, "Couldn’t load your events" with Try again.
-// From GET /hosts/:id/events, /stats, /money (readyPaise), /team (invites), /refund-requests and /hosts/:id (verified),
+// From GET /hosts/:id/events, /shows, /stats, /money (readyPaise), /team (invites), /refund-requests and /hosts/:id (verified),
 // each per host.
-import type { HostEvents, HostPage, HostStats, RefundAsk } from '@orbit/contract';
+import type { HostEvents, HostPage, HostShow, HostShows, HostStats, RefundAsk } from '@orbit/contract';
 import { Charts, type Series, Sparkline } from '@orbit/mobile/charts';
 import { clock, plural, rupees, short } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
@@ -22,13 +25,15 @@ import { useTabBarScroll } from '@orbit/mobile/tabBar';
 import { color, font, space } from '@orbit/mobile/theme';
 import { router, useFocusEffect } from 'expo-router';
 import { Fragment, type ReactNode, useCallback, useRef, useState } from 'react';
-import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { AppState, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useHostMoney } from '../../hostMoney';
 import { hostRefunds } from '../../launch/cancel';
 import { anySales, asks, doorLine, doorOf, draftLine, pastLine, sections, soldLine } from '../../launch/day';
-import { adminHosts, type Host, useHost } from '../../launch/host';
+import { adminHosts, type Host, onPick, useHost } from '../../launch/host';
+import { asRead, noEvents, showLine, showsOn } from '../../launch/shows';
+import { ShowSheet } from '../../launch/showSheet';
 import { Glow, Verified } from '../../launch/ui';
 import { PushAsk } from '../../push';
 import { api, refreshMe, useSession } from '../../session';
@@ -58,31 +63,43 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
   const [pulled, setPulled] = useState(false); // a pull, until the events answer
   const [retrying, setRetrying] = useState(false); // Try again, until the events answer: the skeleton shows
   const [pastOpen, setPastOpen] = useState(false);
+  const [showsOpen, setShowsOpen] = useState(false); // Past shows
+  const [show, setShow] = useState<HostShow | null>(null); // the one whose sheet is open
   const id = host.id;
   const page = useLoad<HostPage>(`host|${id}`, () => api.authed<HostPage>('GET', `/hosts/${id}`));
   const events = useLoad<HostEvents>(`events|${id}`, () => api.authed<HostEvents>('GET', `/hosts/${id}/events`).then((r) => (setPulled(false), setRetrying(false), r)));
+  const shows = useLoad<HostShows>(`shows|${id}`, () => api.authed<HostShows>('GET', `/hosts/${id}/shows`));
   const stats = useLoad<HostStats>(`stats|${id}`, () => api.authed<HostStats>('GET', `/hosts/${id}/stats`));
   const team = useLoad<TeamList>(`team|${id}`, () => api.authed<TeamList>('GET', `/hosts/${id}/team`));
   const refunds = useLoad<RefundAsk[]>(`asks|${id}|`, () => api.authed<RefundAsk[]>('GET', `/hosts/${id}/refund-requests`));
   const money = useHostMoney(id); // read again on focus by itself
   const { reload: reloadPage } = page; // the tick beside the name
   const { reload: reloadEvents } = events;
+  const { reload: reloadShows } = shows;
   const { reload: reloadStats } = stats;
   const { reload: reloadTeam } = team;
   const { reload: reloadRefunds } = refunds;
   const again = useCallback(() => {
     reloadPage();
     reloadEvents();
+    reloadShows();
     reloadStats();
     reloadTeam();
     reloadRefunds();
-  }, [reloadPage, reloadEvents, reloadStats, reloadTeam, reloadRefunds]);
+  }, [reloadPage, reloadEvents, reloadShows, reloadStats, reloadTeam, reloadRefunds]);
   const seen = useRef(false);
-  // Back from the editor or the door, its changes show; the first view is the load itself.
+  // Back from the editor or the door, its changes show; the first view is the load itself. While it's open, the app
+  // coming back to the front reads it again, and so does a push that opens it (onPick).
   useFocusEffect(
     useCallback(() => {
       if (seen.current) again();
       seen.current = true;
+      const front = AppState.addEventListener('change', (st) => st === 'active' && again());
+      const off = onPick(again);
+      return () => {
+        front.remove();
+        off();
+      };
     }, [again]),
   );
   const reloadAll = () => {
@@ -108,11 +125,25 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
           { id: 'earned', title: 'Earned', days: st.days.map((x) => ({ day: x.day, count: x.earningsPaise })), show: rupees },
         ]
       : [];
+  const { missing, upcoming: on, past: wasOn, first: showsFirst } = showsOn(shows, d);
   // Any load that failed (Needs you would be quietly short without money or team): offline says so with the oldest
   // answer's time; any other error says it couldn't load.
-  const broken = [events, stats, money, team, refunds].filter((l) => l.error);
+  const broken = [events, ...(missing ? [] : [shows]), stats, money, team, refunds].filter((l) => l.error);
   const offline = broken.some((l) => l.status === 0);
   const oldest = broken.reduce<Date | null>((at, l) => (l.asOf && (!at || l.asOf < at) ? l.asOf : at), null);
+
+  const showRows = on.length > 0 && (
+    <>
+      <Heading title="Shows you’re on" first={showsFirst} />
+      <View style={s.rows}>
+        {on.map((x) => (
+          <Line key={x.eventId} title={x.title} sub={showLine(x, now)} onPress={() => setShow(x)}>
+            <Chevron down={false} />
+          </Line>
+        ))}
+      </View>
+    </>
+  );
 
   return (
     <View style={ui.page}>
@@ -159,7 +190,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
 
         {!d && events.error ? (
           <Failed title="Couldn’t load your events" onRetry={retry} />
-        ) : !d || retrying ? (
+        ) : !d || retrying || (noEvents(d) && shows.loading && !shows.data) ? ( // no event of its own: whether shows come first isn't known yet
           <Skeletons />
         ) : (
           <>
@@ -177,7 +208,9 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
               </Fragment>
             ))}
 
-            {st && (
+            {showsFirst && showRows}
+
+            {st && !showsFirst && (
               <>
                 <Heading title="This week" first={!sec.tonight.length} />
                 <View style={s.grid}>
@@ -210,15 +243,20 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
               </>
             )}
 
-            <Heading title="Coming up" />
-            {sec.coming.length === 0 && <Text style={s.empty}>Nothing coming up yet</Text>}
-            <View style={s.rows}>
-              {sec.coming.map((e) => (
-                <Line key={e.id} title={e.title} sub={soldLine(e)} onPress={e.status === 'cancelled' ? undefined : () => open(e.id)}>
-                  {(e.soldDays ?? []).length > 0 && <Sparkline days={(e.soldDays ?? []).map((count, i) => ({ day: String(i), count }))} />}
-                </Line>
-              ))}
-            </View>
+            {!showsFirst && (
+              <>
+                <Heading title="Coming up" />
+                {sec.coming.length === 0 && <Text style={s.empty}>Nothing coming up yet</Text>}
+                <View style={s.rows}>
+                  {sec.coming.map((e) => (
+                    <Line key={e.id} title={e.title} sub={soldLine(e)} onPress={e.status === 'cancelled' ? undefined : () => open(e.id)}>
+                      {(e.soldDays ?? []).length > 0 && <Sparkline days={(e.soldDays ?? []).map((count, i) => ({ day: String(i), count }))} />}
+                    </Line>
+                  ))}
+                </View>
+                {showRows}
+              </>
+            )}
 
             {d.drafts.length > 0 && (
               <>
@@ -235,20 +273,29 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
               </>
             )}
 
-            {sec.past.length > 0 && (
+            {(sec.past.length > 0 || wasOn.length > 0) && (
               <>
                 <Heading title="Past" />
                 <View style={s.rows}>
-                  <Line title="Past events" sub={pastLine(sec.past)} onPress={() => setPastOpen((o) => !o)} open={pastOpen}>
-                    <Chevron down={pastOpen} />
-                  </Line>
+                  {sec.past.length > 0 && (
+                    <Line title="Past events" sub={pastLine(sec.past)} onPress={() => setPastOpen((o) => !o)} open={pastOpen}>
+                      <Chevron down={pastOpen} />
+                    </Line>
+                  )}
                   {pastOpen && sec.past.map((e) => <Line key={e.id} title={e.title} sub={soldLine(e)} />)}
+                  {wasOn.length > 0 && (
+                    <Line title="Past shows" sub={pastLine(wasOn, 'show')} onPress={() => setShowsOpen((o) => !o)} open={showsOpen}>
+                      <Chevron down={showsOpen} />
+                    </Line>
+                  )}
+                  {showsOpen && wasOn.map((x) => <Line key={x.eventId} title={x.title} sub={showLine(x, now)} />)}
                 </View>
               </>
             )}
           </>
         )}
       </ScrollView>
+      {show && <ShowSheet hostId={id} show={asRead(on, show)} onClose={() => setShow(null)} onChanged={reloadShows} />}
     </View>
   );
 }

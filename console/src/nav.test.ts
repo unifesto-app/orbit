@@ -96,6 +96,8 @@ test("initials: first and last words", () => {
 test("navFor: a venue's Admin gets Venue after Today; Desk stays Today and Inbox", () => {
   assert.deepEqual(nav(team({ kind: "venue", owner: true })), ["Today /h1", "Venue /h1/venue", "Team /h1/team", "Host page /h1/page-settings", "Inbox /inbox"]);
   assert.deepEqual(nav(desk), ["Today /v1", "Inbox /inbox"]);
+  assert.deepEqual(navFor(venue, {}, ["v1"]).map((i) => i.label), ["Today", "Venue", "Events", "Team", "Host page", "Inbox"]); // on someone's event
+  assert.deepEqual(navFor(desk, {}, ["v1"]).map((i) => i.label), ["Today", "Inbox"]);
   const [today, venuePage] = navFor(venue);
   assert.equal(isActive(today, "/v1/venue"), false);
   assert.equal(isActive(venuePage, "/v1/venue"), true);

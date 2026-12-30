@@ -29,8 +29,8 @@ export const runsEvents = (teams: readonly Team[]) => teams.some((t) => t.owner 
 export const appOf = (raw: unknown, apps: readonly HostApp[]) => (apps.includes(raw as HostApp) ? (raw as HostApp) : apps[0]);
 
 // ---------- Rows ----------
-// "teamInvite" → "Team invite": the catalog's kind as the row's grey word; the board's two words for a venue's slots, and a declined verify ask's.
-const KIND_WORDS: Partial<Record<string, string>> = { slotBooked: "New booking", slotCancelled: "Booking cancelled", hostVerifyDeclined: "Not verified" };
+// "teamInvite" → "Team invite": the catalog's kind as the row's grey word; the boards' words for a venue's slots, a declined verify ask and the shows a host is on.
+const KIND_WORDS: Partial<Record<string, string>> = { slotBooked: "New booking", slotCancelled: "Booking cancelled", hostVerifyDeclined: "Not verified", showUpdate: "Show", actLeft: "Left" };
 export const kindLabel = (k: string) => {
   if (KIND_WORDS[k]) return KIND_WORDS[k];
   const words = k.replace(/([A-Z])/g, " $1").toLowerCase();

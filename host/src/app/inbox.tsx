@@ -19,6 +19,7 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { adminHosts, pickHost } from '../launch/host';
+import { ledEvents } from '../launch/hosts';
 import { type Look, type Message, inboxDays, rowLook, settingsPill, timeLabel } from '../launch/inbox';
 import { markRead, refreshInbox, useInbox } from '../launch/inboxStore';
 import { Monogram } from '../launch/ui';
@@ -96,7 +97,7 @@ function MessageRow({ m }: { m: Message }) {
     <Pressable
       onPress={() => {
         markRead([m.id]);
-        const to = tapTarget(thisApp.word, m.opens, me ? adminHosts(me).map((h) => h.id) : []);
+        const to = tapTarget(thisApp.word, m.opens, me ? adminHosts(me).map((h) => h.id) : [], me ? ledEvents(me) : []);
         if (to.href === '/inbox') return;
         if (to.host) pickHost(to.host); // the message's host, not the one last picked
         if (to.dismiss) router.dismissTo(to.href as Href);
