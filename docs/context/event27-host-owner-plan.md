@@ -94,8 +94,8 @@ stopped or declined the same person can't ask again for 30 days.
   suspended or gone. An open request on the host closes, with no 30-day wait for its sender. The same people answer, with the same refusals, for everyone the undone changes name.
 - The previous owner is told how in the message about the change: "Not you? Tell Orbit." opens support.
 - After an undo, the seat protection is off: whoever wrongly became owner can be removed at once. The bank stays locked for 7
-  days from the undo for every Admin but the owner, who may need to put their own account back. An account saved since the
-  change that's undone has to be checked by staff again before Orbit pays to it.
+  days from the undo for every Admin but the owner, who may need to put their own account back. An account saved or
+  verified since the change that's undone has to be checked by staff again before Orbit pays to it.
 - For the first 7 days the bank account can't have changed and the previous owner can't have been removed, so nothing is lost
   if they speak up in that time. After that, Undo still works but money already paid out doesn't come back.
 
