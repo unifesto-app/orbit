@@ -1,7 +1,7 @@
 # EVENT23: a host asks Orbit to verify it
 
-Covers H2.6 and T4.1's verify half. Status: plan and Take 29 (Event Partner canvas) wait for the owner, 30 Dec 2026.
-No feature code is written.
+Covers H2.6 and T4.1's verify half. Status: approved 30 Dec 2026, with every default below and
+Take 29 (Event Partner canvas).
 
 ## Today
 
@@ -98,7 +98,7 @@ Yes, one; its number is taken at merge.
 
 The table is small and old rows take the default, so nothing is rewritten by hand.
 
-## Build, after approval
+## Build
 
 1. **API and contract:** the migration, `POST` and `DELETE /hosts/:id/verification`, the Admins' `verification` on
    `GET /hosts/:id`, `?kind=verify` on the HQ list, decline, verify closing the ask, both messages, the filters and tests.
@@ -118,7 +118,7 @@ Older builds:
 HQ30 (Money) and HQ31 (Analytics, Website) don't touch Requests or Hosts. The Dashboard's waiting count is the one place
 to check again before slice 2.
 
-## Owner decisions
+## Owner decisions (all approved at their defaults)
 
 1. **What the tick means.** Default: Orbit checked that this host is who its name says. It doesn't rate the host's events.
 2. **What the host sends.** Default: one link, with the host's Orbit link on that page. No ID or documents. Alternatives:
