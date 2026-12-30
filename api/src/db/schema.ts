@@ -529,6 +529,19 @@ export const eventActs = pgTable(
   (t) => [primaryKey({ columns: [t.eventId, t.hostId] }), index().on(t.hostId)],
 );
 
+// An act that took itself off an event (EVENT25): the event's host can't put it back, staff can, which deletes the row.
+// Apart from event_acts, so nothing that reads who's on an event has to leave these out.
+export const eventActLeaves = pgTable(
+  "event_act_leaves",
+  {
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    hostId: uuid("host_id").notNull().references(() => hosts.id, { onDelete: "cascade" }),
+    leftBy: uuid("left_by").references(() => users.id, { onDelete: "set null" }), // the act's Admin; cleared with their account (auth/deletion.ts)
+    leftAt: at("left_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.hostId] }), index().on(t.hostId)],
+);
+
 // One thing inside a fest: a competition, a performance, a workshop or the food. It comes with the fest's booking.
 export const festItems = pgTable(
   "fest_items",

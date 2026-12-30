@@ -38,6 +38,9 @@ const dayOf = (v: unknown) => {
   const d = new Date(str(v));
   return isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 };
+// "3 later dates", and " and 3 later dates" or nothing (a series' `later`).
+const laterDates = (d: Data) => `${Number(d.later)} later ${Number(d.later) === 1 ? "date" : "dates"}`;
+const andLater = (d: Data) => (Number(d.later) ? ` and ${laterDates(d)}` : "");
 const METHOD: Record<string, string> = { email: "email", phone: "phone number", passkey: "passkey", google: "Google", apple: "Apple" };
 const THE_METHOD: Record<string, string> = { email: "your email", phone: "your phone number", passkey: "a passkey", google: "Google", apple: "Apple" };
 const AUDIT = "See the audit log in Orbit HQ.";
@@ -165,6 +168,25 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   }),
   // EVENT16 (events/routes.ts POST /series/:id/more): to the Admins of each act host on the new dates.
   seriesDatesAdded: (d) => ({ subject: `${str(d.hostName)} added dates to ${str(d.title)}`, line: "You’re on the new dates too." }),
+  // EVENT25 (shows.ts): to an act's Admins, one for a series whatever its dates; `later` counts the ones after `start`. hostName
+  // is the event's host, left out when Orbit did it; on `left` it's the act's own, as the message is its team's.
+  showUpdate: (d) => {
+    const act = str(d.actName), title = str(d.title), by = str(d.hostName) || "Orbit";
+    const when = `${dayTime(d.start)}${d.venue ? ` at ${str(d.venue)}` : ""}`;
+    switch (d.change) {
+      case "removed":
+        return { subject: `${act} is off ${title}`, line: `${by} took ${act} off ${title}, ${day(d.start)}.` };
+      case "moved":
+        return { subject: `${title} has changed`, line: `${act}’s show ${title} is now ${when}.${Number(d.later) ? ` ${laterDates(d)} changed too.` : ""}` };
+      case "cancelled":
+        return { subject: `${title} is cancelled`, line: `${act}’s show ${title} is cancelled: ${day(d.start)}${andLater(d)}.` };
+      case "left":
+        return { subject: `${act} left ${title}`, line: `${str(d.name) || "An Admin"} took ${act} off ${title}, ${day(d.start)}${andLater(d)}.` };
+      default:
+        return { subject: `${act} is on ${title}`, line: `${by} put ${act} on ${title}, ${when}${Number(d.later) ? `, and ${laterDates(d)}` : ""}.` };
+    }
+  },
+  actLeft: (d) => ({ subject: `${str(d.actName)} left ${str(d.title)}`, line: `${str(d.actName)} left ${str(d.title)}, ${day(d.start)}${andLater(d)}.` }),
   refundSent: (d) => ({
     subject: "Your refund is on its way",
     line: `${formatPrice(Number(d.amountPaise) || 0)} is on its way back to you. It takes 5 to 7 working days to reach your account.`,
@@ -294,6 +316,8 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   eventCancelled: { ...T, ...R, refundPaise: [49900, rupees] },
   eventChanged: { ...T, ...H, startsAt: [SOON, dayTime], was: ["2026-12-04T13:30:00.000Z", dayTime], venue: ["The Courtyard"], refundUntil: [SOON, day] },
   seriesDatesAdded: { ...H, ...T },
+  showUpdate: { ...H, ...T, actName: ["Tara Menon"], change: ["added"], name: ["Riya Kapoor"], start: [SOON, dayTime], venue: ["The Courtyard"], later: [0] },
+  actLeft: { ...H, ...T, actName: ["Tara Menon"], start: [SOON, day], later: [0] },
   refundSent: { amountPaise: [49900, rupees] },
   refundRequested: { ...T, amountPaise: [120000, rupees], until: [SOON, dayTime] },
   refundApproved: { ...T, amountPaise: [120000, rupees] },
@@ -371,6 +395,8 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   staffRefundFailed: ALL, // with a title or not
   eventCancelled: ALL, // money coming back or not
   eventChanged: ALL, // a place or none, a refund or none
+  showUpdate: ALL, // put on, taken off, moved, cancelled or left
+  actLeft: ALL, // one date, or later ones too
   refundRequested: ALL, // the host's to answer, or Orbit's
 };
 export const branches = (kind: string, channel: Channel) => BRANCHES[kind as NoticeKind]?.includes(channel) ?? false;
@@ -494,6 +520,8 @@ const KIND_BANNER: Partial<Record<NoticeKind, Banner | null>> = {
   eventTakenDown: null,
   loveRemoved: null,
   venueDeclined: null,
+  showUpdate: null, // taken off or cancelled as often as put on
+  actLeft: null,
 };
 export const bannerFor = (kind: string): Banner | null => {
   const k = kind as NoticeKind;
@@ -556,7 +584,8 @@ export function opensFor(kind: NoticeKind, data: Data = {}) {
       const host = id("hostId"); // for the row's picture (picturesOf)
       return slot && host ? { to, slot, host } : null;
     }
-    case "host": {
+    case "host":
+    case "shows": {
       const host = id("hostId");
       return host ? { to, host } : null;
     }
