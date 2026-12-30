@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, type InputHTMLAttributes, startTransition, useEffect, useRef } from "react";
+import { type FormEvent, type InputHTMLAttributes, startTransition, useEffect, useEffectEvent, useRef } from "react";
 
 // A search box that searches as you type (owner, 3 Dec 2026: "replace all search buttons with live search"): its form
 // is sent a moment after the last key, once what's typed is valid (minLength), so no Search button. The form decides
@@ -38,3 +38,17 @@ export const sendKeeping = (send: (f: FormData) => void) => (e: FormEvent<HTMLFo
   const f = new FormData(e.currentTarget);
   startTransition(() => send(f));
 };
+
+// The other half of sendKeeping: a ref for the form, emptied once for each answer that `clears` it (the change was made),
+// and not again when Next shows a kept page, which runs effects anew and would drop what was typed since.
+export function useCleared<S>(state: S, clears: (s: S) => unknown) {
+  const form = useRef<HTMLFormElement>(null);
+  const told = useRef(state);
+  const clear = useEffectEvent(() => clears(state) && form.current?.reset());
+  useEffect(() => {
+    if (told.current === state) return;
+    told.current = state;
+    clear();
+  }, [state]);
+  return form;
+}

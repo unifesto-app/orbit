@@ -5,17 +5,21 @@ import { createContext, type ReactNode, useActionState, useContext, useEffect, u
 import { dropKey, type Keyed, keyFor, keyTarget } from "../../key";
 import { REPEAT } from "@orbit/contract";
 import { Icon } from "../icons";
-import { sendKeeping } from "../live-search";
+import { sendKeeping, useCleared } from "../live-search";
 import { ui } from "../ui";
 import type { Done } from "./actions";
 import styles from "./act.module.css";
+
+// The press is over and its key with it: done now or earlier (a repeat), or refused as keyUsed, one sent already with
+// other details.
+const spent = (d: Done) => Boolean(d.ok) || d.code === "keyUsed";
 
 // A risky action on its way, and its answer. `onOk` runs once the API has made the change, never on a repeat.
 function useAct(action: (prev: Done, form: FormData) => Promise<Done>, onOk: () => void, keyed?: Keyed) {
   const [state, submit, pending] = useActionState(async (prev: Done, f: FormData): Promise<Done> => {
     try {
       const d = await action(prev, f);
-      if (keyed && (d.ok || d.code === "keyUsed")) dropKey(keyTarget(keyed, f)); // spent: the next press is a new one
+      if (keyed && spent(d)) dropKey(keyTarget(keyed, f)); // spent: the next press is a new one
       return d;
     } catch (e) {
       unstable_rethrow(e); // Next's redirect (signed out) and navigation errors pass through
@@ -48,6 +52,9 @@ export function Actions({ children }: { children: ReactNode }) {
 // details), so a press after a lost answer, even after leaving the page and coming back, gets the first one back
 // instead of doing it twice. A thrown action (the network dropped, a deploy) is an error like the API's: the key stays.
 // A repeat (done earlier, API33) stays open saying so (REPEAT): nothing new was made.
+// A refusal keeps what was typed. What spends the key empties the form, and so does a keyed one's `left` changing (the
+// page read again): the next press would be a new refund or payout, so its amount is typed anew. Autofill is off for
+// the same reason: a browser may put a lost press's amount back on a reload, beside a new key.
 export function Act({
   label,
   action,
@@ -88,6 +95,13 @@ export function Act({
     told.current = state;
     if (box.current && (state.error || state.repeat)) box.current.open = true;
   }, [state]);
+  const form = useCleared(state, spent);
+  const send = keyed
+    ? (f: FormData) => {
+        f.set("key", keyFor(keyTarget(keyed, f)));
+        submit(f);
+      }
+    : submit;
   // Off while the action is on its way: it can't be called back. Closed from inside, so focus goes back to the button that opened it rather than being lost with the form.
   const notNow = () => {
     if (!box.current) return;
@@ -98,17 +112,7 @@ export function Act({
   return (
     <details ref={box} className={styles.act} name={useContext(Group)}>
       <summary className={ui.btn} aria-label={title}>{label}</summary>
-      <form
-        action={
-          keyed
-            ? (f) => {
-                f.set("key", keyFor(keyTarget(keyed, f)));
-                submit(f);
-              }
-            : submit
-        }
-        className={styles.form}
-      >
+      <form key={keyed && hidden.left} autoComplete={keyed && "off"} ref={form} action={send} onSubmit={sendKeeping(send)} className={styles.form}>
         {title && <p className={styles.title}>{title}</p>}
         {Object.entries(hidden).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
