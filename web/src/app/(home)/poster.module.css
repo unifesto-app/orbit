@@ -40,9 +40,20 @@
   display: none;
 }
 
-/* Poster: 4:3, the photo under the veil */
+/* Poster: 4:3, the photo and veil under the words. The words sit in the card's flow (not in a positioned box), so the
+   title's stretched link covers the whole card; the photo and veil go under them in the card's own stacking context. */
 .poster {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
   aspect-ratio: 4 / 3;
+  padding: 0 calc(var(--pad) - 4px) calc(var(--pad) - 2px) var(--pad);
+  isolation: isolate;
+}
+
+.poster > .pic,
+.veil {
+  z-index: -1;
 }
 
 .booked {
@@ -72,10 +83,6 @@
 }
 
 .foot {
-  position: absolute;
-  left: var(--pad);
-  right: calc(var(--pad) - 4px);
-  bottom: calc(var(--pad) - 2px);
   display: flex;
   align-items: flex-end;
   gap: 12px;
@@ -95,6 +102,11 @@
 }
 
 .title {
+  display: -webkit-box;
+  overflow: hidden; /* two lines at most, so a long name never reaches the time; the stretched link isn't clipped */
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   font: var(--orbit-weight-inverter) var(--title) / 1.15 var(--display);
   overflow-wrap: anywhere;
 }
