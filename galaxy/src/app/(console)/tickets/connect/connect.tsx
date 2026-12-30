@@ -2,7 +2,7 @@
 
 import type { PmToken } from "@orbit/contract";
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Alert, Badge, Container, day, ui } from "../../../ui";
+import { Alert, Badge, Container, day, ListTable, ui } from "../../../ui";
 import { createToken, revokeToken } from "../actions";
 import styles from "../pm.module.css";
 
@@ -94,11 +94,12 @@ export function Connect({ url, tokens }: { url: string; tokens: PmToken[] }) {
         <Alert>{error}</Alert>
       </Container>
 
-      <Container title="Tokens" count={tokens.length}>
+      {/* No count at 100, the most the API sends. */}
+      <Container title="Tokens" count={tokens.length < 100 ? tokens.length : undefined}>
         {tokens.length === 0 ? (
           <p className={ui.secondary}>None yet.</p>
         ) : (
-          <table className={ui.table}>
+          <ListTable label="Tokens">
             <thead>
               <tr>
                 <th>Name</th>
@@ -134,7 +135,7 @@ export function Connect({ url, tokens }: { url: string; tokens: PmToken[] }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         )}
       </Container>
     </>

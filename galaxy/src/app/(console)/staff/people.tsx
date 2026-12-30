@@ -2,7 +2,7 @@
 
 import { chooseRole, roleChangeLine, roleChanges, rolePages, type StaffGrant, type StaffMember, staffPeople, type StaffRole, tickedRoles } from "@orbit/contract";
 import { useState } from "react";
-import { Badge, day, ui } from "../../ui";
+import { Badge, day, ListTable, ui } from "../../ui";
 import { Panel } from "../act";
 import { changeRoles } from "../actions";
 import { TickRow, TickRows } from "./tick-row";
@@ -21,7 +21,7 @@ export function People({ grants, roles, self, owner }: { grants: StaffGrant[]; r
       {people.length === 0 ? (
         <p className={ui.secondary}>Nobody on staff yet.</p>
       ) : (
-        <table className={ui.table}>
+        <ListTable label="People">
           <thead>
             <tr>
               <th>Name</th>
@@ -49,7 +49,7 @@ export function People({ grants, roles, self, owner }: { grants: StaffGrant[]; r
               </tr>
             ))}
           </tbody>
-        </table>
+        </ListTable>
       )}
       {who && <ChangeRoles key={who.userId} who={who} grants={grants} roles={roles} owner={owner} onClose={() => setWho(null)} />}
     </>

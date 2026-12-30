@@ -108,6 +108,11 @@
   margin-top: var(--space-xxl);
 }
 
+/* The same after what isn't a section: a page's open numbers, or its list. */
+.before {
+  margin-bottom: var(--space-xxl);
+}
+
 .containerHeader {
   display: flex;
   align-items: center;
@@ -148,6 +153,48 @@
   margin: -4px;
   padding: 4px;
   overflow-x: auto;
+}
+
+/* An open section's button (Staff's New role): at the right of the title, its form under them, over the content. A browser
+   without ::details-content shows the button under the content. */
+@supports selector(::details-content) {
+  .container:not(.side):has(> details) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .container:not(.side) > details {
+    display: contents;
+  }
+
+  .container:not(.side) > details > summary {
+    grid-area: 1 / 2;
+  }
+
+  .container:not(.side) > details::details-content {
+    grid-area: 2 / 1 / auto / span 2;
+    min-width: 0;
+    padding-bottom: var(--space-xl);
+  }
+
+  /* Right under the title: no line over it. */
+  .container:not(.side) > details > form:first-of-type {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .container:not(.side) > details:not([open])::details-content {
+    display: none;
+  }
+
+  .container:not(.side):has(> details) > .containerBody {
+    grid-area: 3 / 1 / auto / span 2;
+  }
+
+  .container:not(.side):has(> details:not([open])) > .containerBody {
+    grid-row: 2;
+  }
 }
 
 /* A detail page's section: its title on the left, its content beside it, a line above. */

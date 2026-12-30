@@ -180,7 +180,7 @@ export function TaskDialog({
           </label>
           <div className={ui.row}>
             <button className={`${ui.btn} ${ui.primary}`}>{task ? "Save" : "Create task"}</button>
-            <button type="button" className={ui.btn} onClick={close}>
+            <button type="button" className={ui.btnLink} onClick={close}>
               Cancel
             </button>
           </div>
@@ -197,10 +197,10 @@ export function TaskDialog({
           <ul className={styles.log}>
             {task.activity.map((a) => (
               <li key={a.id}>
-                <span className={ui.secondary}>
+                <span className={styles.message}>{a.message}</span>
+                <span className={styles.by}>
                   <span className="num">{when(a.at)}</span> · {a.actor}
                 </span>
-                <span className={styles.message}>{a.message}</span>
               </li>
             ))}
           </ul>

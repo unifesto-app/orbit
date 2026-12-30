@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { me } from "../../../api";
+import { TabStrip } from "../../tab-strip";
 import { PageHeader, ui } from "../../ui";
 
 // Tickets' three pages (owner, 17 Nov 2026), each its own address so leaving Connect Claude unmounts it and
@@ -16,10 +17,17 @@ export function PmHeader({ current }: { current: PmTab }) {
   return (
     <>
       <PageHeader title="Tickets" />
-      <Suspense fallback={<nav aria-label="Tickets" className={ui.tabs} />}>
-        <Tabs current={current} />
-      </Suspense>
+      <PmTabs current={current} />
     </>
+  );
+}
+
+// On their own for the board, which draws its title row itself (its buttons use the board's state).
+export function PmTabs({ current }: { current: PmTab }) {
+  return (
+    <Suspense fallback={<nav aria-label="Tickets" className={ui.tabs} />}>
+      <Tabs current={current} />
+    </Suspense>
   );
 }
 
@@ -27,12 +35,12 @@ async function Tabs({ current }: { current: PmTab }) {
   const r = await me();
   const owner = r.ok && !!r.data.staff?.owner;
   return (
-    <nav aria-label="Tickets" className={ui.tabs}>
+    <TabStrip label="Tickets" on={current}>
       {TABS.filter((t) => !("owner" in t) || owner).map((t) => (
         <Link key={t.key} href={t.href} className={ui.tab} aria-current={t.key === current ? "page" : undefined}>
           {t.label}
         </Link>
       ))}
-    </nav>
+    </TabStrip>
   );
 }
