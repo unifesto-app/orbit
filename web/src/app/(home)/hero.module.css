@@ -977,7 +977,7 @@
     /* the ticket's words lead the section, over the Duo */
     .beside {
       position: absolute;
-      inset: 40px 20px auto;
+      inset: 40px var(--page-side) auto;
       display: block;
       text-align: center;
       opacity: 0;
