@@ -410,7 +410,7 @@ export function Hold({ host, where, me, station, drawn }: Props) {
     };
   }, []);
 
-  // The corner's X lets the slot go too, only while that's safe.
+  // The flow bar's Close lets the slot go too, only while that's safe.
   const loose = !unsure && canLetGo(slot, money);
   const onX = useEffectEvent(() => void drop());
   useEffect(() => (loose ? onLeave(() => onX()) : undefined), [loose]);

@@ -106,8 +106,8 @@ test("Home sets only words in Resolution; its numbers and prices are .num", () =
     }
   }
   // A CSS rule may set Resolution only on a res class, or on these words: a venue's named tile, the kinds line's and the
-  // hero pictures' ⏸ ▶, and the monogram's initials.
-  const WORDS = new Set([".res", ".named > span", ".pause.pause", ".show .pause", ".mono > span"]);
+  // hero pictures' ⏸ ▶, the monogram's initials, and the bar's logo word (WEB61).
+  const WORDS = new Set([".res", ".named > span", ".pause.pause", ".show .pause", ".mono > span", ".mark"]);
   for (const file of files.filter((f) => f.endsWith(".css"))) {
     for (const [, selector] of readFileSync(file, "utf8").matchAll(/([^{};/]+)\{[^}]*--font-res/g)) {
       assert.ok(WORDS.has(selector.replace(/\/\*[\s\S]*?\*\//g, "").trim()), `${file}: "${selector.trim()}" is in Resolution`);

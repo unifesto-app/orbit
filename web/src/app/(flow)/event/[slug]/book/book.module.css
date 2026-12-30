@@ -333,7 +333,7 @@ button.step:disabled {
   display: flex;
   flex-direction: column;
   position: sticky;
-  top: 24px;
+  top: var(--home-head); /* under the fixed bar */
   padding-top: 28px;
   border-top: 1px solid var(--orbit-border);
 }

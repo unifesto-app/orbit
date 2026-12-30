@@ -23,7 +23,7 @@
   padding: clamp(16px, 8.1cqw - 32px, 56px) clamp(20px, 4.4cqw, 48px) 0;
 }
 
-/* one line, however long the city: its name is cut, not the kinds line under the cards pushed off the screen */
+/* one line, so the kinds line under the cards isn't pushed off the screen */
 .duo .top {
   flex-wrap: nowrap;
 }
@@ -31,17 +31,6 @@
 .duo .top h2,
 .duo .all {
   flex: none;
-}
-
-.duo .links,
-.duo .city {
-  min-width: 0;
-}
-
-.duo .cityName {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .duo .top h2 {
@@ -133,12 +122,6 @@
   display: flex;
   align-items: center;
   gap: 24px;
-}
-
-.city.city {
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 24px;
 }
 
 .all {
@@ -374,7 +357,7 @@
     animation-play-state: paused;
   }
 
-  /* The glass ⏸ / ▶ circle (the menu's size) under the line's right end, on the 1152 column, drawn in Resolution */
+  /* The glass ⏸ / ▶ circle (44px) under the line's right end, on the 1152 column, drawn in Resolution */
   .pause.pause {
     display: flex;
     flex: none;
@@ -445,11 +428,6 @@
   .links {
     justify-content: space-between;
     margin-top: 16px;
-  }
-
-  .city.city {
-    min-height: 44px;
-    padding: 0 20px;
   }
 
   .days,

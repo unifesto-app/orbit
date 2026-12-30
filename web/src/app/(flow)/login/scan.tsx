@@ -81,7 +81,7 @@ function Panel({ next, paused, onOutcome }: Props) {
   const over = at.state === "no" || at.state === "stopped";
   return (
     <section aria-label="Sign in with your phone" className={styles.scan}>
-      <div className={styles.code} data-dim={at.state === "waiting" ? undefined : ""}>
+      <div className={styles.code} data-tone="light" data-dim={at.state === "waiting" ? undefined : ""}>
         <svg role="img" aria-label="Code to scan with the Orbit app" viewBox={`-4 -4 ${m.length + 8} ${m.length + 8}`} shapeRendering="crispEdges">
           <path d={qrPath(m)} />
         </svg>

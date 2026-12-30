@@ -352,7 +352,7 @@
 @media (width >= 960px) and (height >= 1100px) {
   .apply {
     position: sticky;
-    top: 32px;
+    top: var(--home-head); /* under the fixed bar */
   }
 }
 

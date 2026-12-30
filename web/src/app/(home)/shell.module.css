@@ -1,10 +1,9 @@
-/* The new Home's shell (plan F48 W2, boards Take 3, Mobile and Menu T1, 10 Dec 2026): header, phone menu, footer.
-   Tokens only. One breakpoint, 768px. */
+/* The shell (plan F48 W2; Take 3 navbar, WEB61): the navbar and the footer. Tokens only. One breakpoint, 768px. */
 
-/* The layout's wrapper. --home-head is the header's height, which the hero (W3) sits under: 18 + 48 (Get the app) + 18;
-   on a phone 14 + 44 (the menu circle) + 14. */
+/* The layout's wrapper. --home-head is the header slot's height, which pages reach up behind: 20 + 56 (the bar) + 20; on
+   a phone 16 + 48 + 16. */
 .shell {
-  --home-head: 84px;
+  --home-head: 96px;
 }
 
 .shell a {
@@ -17,62 +16,135 @@
   text-decoration-thickness: 1px;
 }
 
-/* Header: in the flow, no fill, above the hero's glass. The logo's halo spills past it, so nothing here clips. */
-
+/* The header: an empty slot in the flow that takes no clicks; the bar in it is fixed, over everything on the page
+   (Explore's top is z-index 1, Home's Duo 1, the phone's bottom bar 5). */
 .header {
-  position: relative;
-  z-index: 2; /* above Explore's top band (z-index 1), whose glass reaches up behind it */
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 32px;
-  width: 100%;
   height: var(--home-head);
-  max-width: 1280px;
+  pointer-events: none;
+}
+
+/* The bar: a squircle of glass (.lq.sq), centred. Doubled to outrank .lq's own position and display. */
+.bar.bar {
+  position: fixed;
+  inset: 20px 0 auto;
+  z-index: 10;
+  justify-content: space-between;
+  gap: 16px;
+  width: 520px;
+  height: 56px;
   margin: 0 auto;
-  padding: 18px clamp(20px, 5vw, 64px);
+  padding: 0 22px;
+  pointer-events: auto;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-inverter);
+  font-size: 15px;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+/* Book, the ticket, sign-in and the door: the logo and one control */
+.bar.slim {
+  width: 360px;
+}
+
+/* On both tones: the label's own colour, Stone or Ink (not the city sheet's, which is the page's) */
+:is(.mark, .city, .nav a, .strong):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* The logo word, the hairline and the city; the city's name gives way first, cut with an ellipsis */
+.left {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
 }
 
 .mark {
-  display: block;
-  line-height: 0;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--font-res);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1;
 }
 
-/* The letters: the boards' 48px padded file, less its 300 units a side (48 × 725.4 / 1325.4) */
-.logo {
-  display: block;
-  width: auto;
-  height: 26.3px;
+/* no underline under the logo (classes counted to outrank the shell's link hover) */
+.bar .mark.mark:hover {
+  text-decoration: none;
+}
+
+.line {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  background: currentColor;
+  opacity: 0.32;
+}
+
+.city {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.city > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.city svg {
+  flex: none;
 }
 
 .nav {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 32px;
-  font-family: var(--text);
-  font-weight: var(--orbit-weight-label);
-  font-size: 15px;
-  white-space: nowrap;
+  gap: 28px;
 }
 
-.nav a:not(:global(.button)) {
+.nav a,
+.strong {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 44px;
   min-height: 44px;
 }
 
-/* The page it's on (nav-link.tsx; plan F48 W15): a Lilac underline, kept on hover (classes counted to outrank it) */
-.header .nav a[aria-current="page"]:not(.me a),
-.menu .links a[aria-current="page"] {
+/* Sign in, Account and the flow bar's control: Pearl on dark (on light the glass's Ink) */
+.bar[data-tint="dark"] .strong {
+  color: var(--orbit-pearl);
+}
+
+/* The page it's on (nav-link.tsx; plan F48 W15): Lilac on dark, the label's colour on light; kept on hover (classes
+   counted to outrank it) */
+.bar .nav a[aria-current="page"]:not(.me a) {
   text-decoration: underline;
   text-decoration-color: var(--orbit-lilac);
   text-decoration-thickness: 2px;
   text-underline-offset: 8px;
 }
 
-/* On /account (its NoSignIn flag on <html>) Sign in steps aside, here and in the phone menu, and the page's monogram
-   fills #me. The slot shows only with the flag, so a page Next keeps hidden after they leave (React's Activity) can't
-   leave its monogram behind. */
+.bar[data-tint="light"] .nav a[aria-current="page"]:not(.me a) {
+  text-decoration-color: currentColor;
+}
+
+/* On /account (its NoSignIn flag on <html>) Sign in steps aside and the page's monogram fills #me. The slot shows only
+   with the flag, so a page Next keeps hidden after they leave (React's Activity) can't leave its monogram behind. */
 :global(html[data-account]) .signIn,
 .me {
   display: none;
@@ -82,98 +154,12 @@
   display: contents;
 }
 
-.get {
-  min-height: 48px;
-  padding: 0 24px;
-}
-
-/* The menu's glass circle, and its ✕ (classes doubled to outrank .button; Home's hero places its own) */
-.header .circle {
-  display: none;
-}
-
-.circle.circle {
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: 50%;
-}
-
-/* The phone menu: frosted Charcoal over the whole page */
-
-.menu {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: rgb(var(--orbit-charcoal-rgb) / 0.6);
-  -webkit-backdrop-filter: blur(48px) saturate(180%);
-  backdrop-filter: blur(48px) saturate(180%);
-  color: var(--orbit-text);
-  opacity: 0;
-  transition: opacity 0.2s ease, overlay 0.2s allow-discrete, display 0.2s allow-discrete;
-}
-
-.menu[open] {
-  display: flex;
-  flex-direction: column;
-  opacity: 1;
-}
-
-@starting-style {
-  .menu[open] {
-    opacity: 0;
-  }
-}
-
-.menu::backdrop {
-  background: none;
-}
-
-/* The page under it stays still */
-:global(html):has(.menu[open]) {
-  overflow: hidden;
-}
-
-/* Explore's cap lines up with the hero's h1; E and F sit on the logo's left edge */
-.links {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  margin-left: -3px;
-  padding: 21px 20px 0;
-}
-
-.links a {
-  display: block;
-  padding: 4px 0;
-  font-family: var(--display);
-  font-weight: var(--orbit-weight-inverter);
-  font-size: 40px;
-  line-height: 48px;
-}
-
-.end {
-  margin-top: auto;
-  padding: 0 20px calc(20px + env(safe-area-inset-bottom));
-}
-
-.wide {
-  width: 100%;
-  min-height: 52px;
-}
-
-/* Footer: one centred stack */
+/* Footer: one centred stack (round2.py live_footer(), web_take3.py foot()) */
 
 .footer {
   max-width: 1280px;
   margin: 0 auto;
-  padding: clamp(96px, 10vw, 128px) clamp(20px, 5vw, 64px) 40px;
+  padding: clamp(96px, 11vw, 140px) clamp(20px, 5vw, 64px) 56px;
 }
 
 .footer nav {
@@ -247,28 +233,31 @@
 
 @media (width < 768px) {
   .shell {
-    --home-head: 72px;
+    --home-head: 80px;
   }
 
-  .header {
-    padding: 14px 20px;
+  .bar.bar {
+    top: 16px;
+    width: calc(100% - 48px);
+    height: 48px;
+    border-radius: 20px;
   }
 
-  /* 40 × 725.4 / 1325.4 */
-  .logo {
-    height: 21.9px;
+  .left {
+    gap: 14px;
   }
 
-  .nav {
+  .mark {
+    font-size: 26px;
+  }
+
+  /* Explore and For hosts are in the footer (owner, 30 Dec 2026: the phone bar as drawn, no menu) */
+  .nav .page {
     display: none;
   }
 
-  .header .circle {
-    display: inline-flex;
-  }
-
   .footer {
-    padding: 80px 20px 32px;
+    padding: 96px 20px 40px;
   }
 
   .pages {
@@ -284,5 +273,10 @@
 
   .social {
     margin-top: 48px;
+  }
+
+  .copyright {
+    margin-top: 20px;
+    font-size: 13px;
   }
 }

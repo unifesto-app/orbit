@@ -1,14 +1,14 @@
 "use client";
 
-import { allCities, categories } from "@orbit/contract";
+import { categories } from "@orbit/contract";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CityPicker, useAskCity, useKeptCity } from "../city";
+import { useAskCity } from "../city";
 import { light, pictures } from "./_hero/pictures";
 import s from "./hero.module.css";
 import { settleTo } from "./stops";
 import w from "./week.module.css";
 
-// The live hero's moving parts (hero.tsx): the city button in its header, and the Duo's screen.
+// The live hero's moving parts (hero.tsx): the one location ask, and the Duo's screen.
 
 /** When the scroll scene runs, as hero.module.css and week.module.css have it (with animation-timeline: scroll()). */
 const SCENE = "(width >= 768px) and (height >= 560px) and (orientation: landscape) and (prefers-reduced-motion: no-preference)";
@@ -108,22 +108,10 @@ export function Stage({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The kept city and its state; picking one only keeps it. With none, Home asks once where you are. */
-export function City() {
+/** Home's one ask where you are, with no kept city and no earlier answer (the city itself is in the navbar). */
+export function AskCity() {
   useAskCity();
-  const city = useKeptCity() ?? undefined;
-  const state = city && allCities.find((c) => c.name === city)?.state;
-  return (
-    <CityPicker city={city} onPick={() => {}} className={s.city}>
-      <span>
-        <span>{city ?? "Any city"}</span>
-        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="m3 4.5 3 3 3-3" />
-        </svg>
-      </span>
-      {state && <span>{state}</span>}
-    </CityPicker>
-  );
+  return null;
 }
 
 const N = categories.length;

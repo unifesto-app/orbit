@@ -31,15 +31,15 @@
 /* The contents column */
 .side {
   position: sticky;
-  top: 24px;
+  top: var(--home-head); /* under the fixed bar */
 }
 
 /* Scrolls on its own. The links reach (44px - 1lh) / 2 past their rows, which a scroll box can't show above its top, so
    the column pads by that much and takes it back from its margin, top and height: the rows don't move. The type is set
    here too, so 1lh is a row's. */
 .side.dense {
-  top: calc(24px - (44px - 1lh) / 2);
-  max-height: calc(100vh - 48px + (44px - 1lh));
+  top: calc(var(--home-head) - (44px - 1lh) / 2);
+  max-height: calc(100vh - var(--home-head) - 24px + (44px - 1lh));
   margin-top: calc((1lh - 44px) / 2);
   padding-block: calc((44px - 1lh) / 2);
   overflow-y: auto;

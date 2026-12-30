@@ -19,7 +19,7 @@ export const Fact = ({ value, label, big }: { value: React.ReactNode; label?: Re
   </div>
 );
 
-/** A section: its name in a 320 column, the content beside it; stacked on a phone. */
+/** A section: its name in a 400 column, the content beside it; stacked on a phone. */
 export const Part = ({ title, children, ...rest }: { title: string; children: React.ReactNode; "data-21"?: "" }) => (
   <section className={d.part} {...rest}>
     <h2>{title}</h2>
@@ -34,7 +34,7 @@ export const Disc = ({ name, size, className }: { name: string; size?: number; c
   </span>
 );
 
-/** The phone's bar: a glass pill along the bottom with the price over when (or `what`, any words: Follow's count), and
+/** The phone's bar: a squircle of dark glass along the bottom with the price over when (or `what`, any words: Follow's count), and
  * the button (a link to `href`, or the page's own button as `act`, styled by `barGo`). Hidden from 768. */
 export const BuyBar = ({
   price,
@@ -46,7 +46,7 @@ export const BuyBar = ({
   region = "Book",
 }: { region?: string } & ({ price: React.ReactNode; when: React.ReactNode; what?: never } | { what: React.ReactNode; price?: never; when?: never }) &
   ({ label: string; href: string; act?: never } | { act: React.ReactNode; label?: never; href?: never })) => (
-  <div className={d.bar} role="region" aria-label={region}>
+  <div className={`lq sq ${d.bar}`} data-tint="dark" role="region" aria-label={region}>
     <span className={d.what}>
       {what ?? (
         <>

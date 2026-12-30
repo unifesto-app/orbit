@@ -40,7 +40,7 @@ export function SignOut() {
   );
 }
 
-// The header's Sign in, and the phone menu's, step aside while this page is on screen, and the header's #me slot shows the
+// The navbar's Sign in steps aside while this page is on screen, and the navbar's #me slot shows the
 // page's monogram (Me), by a flag on <html> (shell.module.css). A flag, not CSS on the page's own markup: Next keeps a
 // page it leaves mounted and hidden (React's Activity), and hiding runs this cleanup, so Sign in comes back on the next
 // page and the slot hides with whatever is left in it.

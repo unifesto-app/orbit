@@ -10,7 +10,11 @@
   box-shadow: var(--orbit-glass-highlight);
   -webkit-backdrop-filter: blur(20px) saturate(140%);
   backdrop-filter: blur(20px) saturate(140%);
+  /* It sits in the navbar's DOM (top layer on screen), so it resets what it would take from the bar */
   color: var(--orbit-text);
+  font: 400 16px / 1.5 var(--text);
+  white-space: normal;
+  text-align: left;
 }
 
 .dialog::backdrop {

@@ -63,7 +63,7 @@ export function Art() {
         <ellipse cx="272" cy="350" rx="210" ry="64" transform="rotate(30 272 350)" />
         <use href={`#${lit.pearl}`} x="12" y="382" width="60" height="66" />
       </svg>
-      <div role="img" aria-label="A ticket in the Orbit app: Late Laughs open mic, Saturday, 8 PM, admit 1" className={s.ticket}>
+      <div role="img" aria-label="A ticket in the Orbit app: Late Laughs open mic, Saturday, 8 PM, admit 1" className={s.ticket} data-tone="light">
         <div aria-hidden="true">
           <div className={s.poster}>
             <svg viewBox="0 0 100 110" className={s.posterHeart}>
