@@ -26,11 +26,11 @@ const PLACES_CAP = 100;
 const PAST_SHOWN = 12;
 const DAY = 86_400_000;
 const BIG_FLOOR = 50; // seats taken to be a big one
-const BIG_SHOWN = 3;
+const BIG_SHOWN = 4;
 const BIG_FROM = 7, BIG_TO = 90; // days after today's India midnight: starts on days 8 to 90 (today is day 1)
 const LOVED_DAYS = 30; // rolling, not calendar months
 export const LOVED_FLOOR = 10; // counted loves to show
-const LOVED_SHOWN = 5;
+const LOVED_SHOWN = 9;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 // Postgres refuses a NUL in text, so one in a query is a refusal, never a 500.
 const noNul = (s: string) => !s.includes("\u0000");
@@ -308,6 +308,8 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
       inCity,
     );
     const found = await cards(db, { where, order: [asc(events.startsAt), asc(events.id)], limit: SEARCH_EVENTS, at: whose === demoHost ? null : pointOf(r.data), now: now() });
+    // How many match, past the cap; counted only at the cap.
+    const total = found.length < SEARCH_EVENTS ? found.length : (await db.select({ n: count() }).from(events).innerJoin(hosts, eq(hosts.id, events.hostId)).where(where))[0]!.n;
     const foundHosts = words.length
       ? await db
           .select({ id: hosts.id, slug: hosts.slug, name: hosts.name, kind: hosts.kind, city: hosts.city, verifiedAt: hosts.verifiedAt, logo: hosts.logo })
@@ -330,7 +332,7 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
           .orderBy(asc(persons.name), asc(persons.id))
           .limit(SEARCH_PEOPLE)
       : [];
-    return c.json({ events: found, hosts: foundHosts.map((h): HostCard => ({ id: h.id, slug: h.slug, name: h.name, kind: h.kind, city: h.city, verified: !!h.verifiedAt, logo: h.logo })), people });
+    return c.json({ events: found, total, hosts: foundHosts.map((h): HostCard => ({ id: h.id, slug: h.slug, name: h.name, kind: h.kind, city: h.city, verified: !!h.verifiedAt, logo: h.logo })), people });
   });
 
   // GET /public/places?lat&lng&in: places to play (Play). A public, live Venue host (as /public/venues/:hostId/slots reads it)
@@ -361,7 +363,7 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
   });
 
   // GET /public/big: the web Home's Big ones coming up. Listed events starting on India days 8 to 90 (today is day 1, so
-  // nothing What's on shows) with 50+ confirmed seats across every tier; most taken first, then soonest, top 3.
+  // nothing What's on shows) with 50+ confirmed seats across every tier; most taken first, then soonest, top 4.
   // Capacity never ranks. The seats bar (only when every tier is capped and 25%+ taken) is the web's, from `tiers` and `taken`.
   // A minute old at most.
   // ponytail: sums every confirmed booking in the window per call; memo it or keep a counter if it shows in slow logs.
@@ -388,7 +390,9 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
   // GET /public/loved: the web Home's Most loved this month. A counted love (countedLoves) on an event that ended in the
   // last 30 days, made in those 30 days (the end keeps a re-love from holding an old event up).
   // A host gets those on its own events and the ones it's an act on (each event once); a person those on events they're on.
-  // 10 or more, hosts and people together, most first, then name, top 5. A minute old at most.
+  // 10 or more, hosts and people together, most first, then name, top 9. A minute old at most.
+  // `next`: each one's soonest event on or coming up (a host's own or one it's an act on; a person's one they're on), else
+  // null. Published, public, on a visible host, not ended; a series' dates each count, as line-ups are per date.
   // ponytail: counts every love in the window per call; memo it or keep a counter if it shows in slow logs.
   app.get("/public/loved", async (c) => {
     const stamp = at().toISOString();
@@ -405,11 +409,21 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames }: De
         from ${eventPeople} join counted on counted.event_id = ${eventPeople.eventId} join ${persons} on ${persons.id} = ${eventPeople.personId}
         group by ${persons.id} having count(*) >= ${LOVED_FLOOR}
       ) ranked order by loves desc, name asc, id asc limit ${LOVED_SHOWN}`)) as unknown as { kind: "host" | "person"; id: string; slug: string; name: string; line: string; logo: string | null; loves: number }[];
+    const onNow = and(eq(events.status, "published"), eq(events.visibility, "public"), visible, gt(events.endsAt, at()));
+    const soonest = rows.length
+      ? ((await db.execute(sql`select distinct on (o.owner) o.owner, ${events.id} as id from ${events} join ${hosts} on ${hosts.id} = ${events.hostId}
+          cross join lateral (select ${events.hostId} as owner union select ${eventActs.hostId} from ${eventActs} where ${eventActs.eventId} = ${events.id}
+            union select ${eventPeople.personId} from ${eventPeople} where ${eventPeople.eventId} = ${events.id}) o
+          where ${onNow} and o.owner in (${sql.join(rows.map((r) => sql`${r.id}::uuid`), sql`, `)})
+          order by o.owner, ${events.startsAt}, ${events.id}`)) as unknown as { owner: string; id: string }[])
+      : [];
+    const nexts = soonest.length ? await cards(db, { where: and(onNow, inArray(events.id, soonest.map((r) => r.id))), order: [], now: now() }) : [];
+    const next = (id: string) => nexts.find((e) => e.id === soonest.find((s) => s.owner === id)?.id) ?? null;
     const kinds: Record<string, string> = HOST_KINDS;
     const items = rows.map((r): LovedItem =>
       r.kind === "host"
-        ? { kind: "host", id: r.id, slug: r.slug, name: r.name, line: kinds[r.line] ?? r.line, logo: r.logo, loves: r.loves }
-        : { kind: "person", id: r.id, name: r.name, line: r.line, loves: r.loves });
+        ? { kind: "host", id: r.id, slug: r.slug, name: r.name, line: kinds[r.line] ?? r.line, logo: r.logo, loves: r.loves, next: next(r.id) }
+        : { kind: "person", id: r.id, name: r.name, line: r.line, loves: r.loves, next: next(r.id) });
     c.header("cache-control", "public, max-age=60");
     return c.json({ items } satisfies Loved);
   });
