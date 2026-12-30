@@ -17,11 +17,18 @@
   color: var(--color-text-button-primary-default);
 }
 
-/* A host's link is never cut short: its end says whose site it is. */
+/* A host's link is never cut short: its end says whose site it is. Too long for its line, it breaks where the line is full,
+   not early after a hyphen, which would leave "instagram.com-" on a line of its own. */
+.site,
+.host,
+.address {
+  word-break: break-all;
+}
+
+/* In the list's column. */
 .site {
   display: block;
   max-width: 36ch;
-  overflow-wrap: anywhere;
 }
 
 /* The whole address under its site, in the text face. */

@@ -99,7 +99,7 @@ function RequestPage() {
           onConfirm={async (reason) => {
             if (d === 'verify') {
               if (q.kind !== 'verify') return null; // never: only its asks have the button
-              const w = hostWrite(q.host, 'verify', reason); // the name shown goes with it: a rename since refuses it
+              const w = hostWrite(q.host, 'verify', reason, q.id); // the name and the ask shown: a change to either since refuses it
               const r = await api.authed(w.method, w.path, w.body);
               if (!r.ok) return r.error;
               setAnswered(afterVerify(q, new Date().toISOString()));
@@ -159,7 +159,7 @@ function VerifyGroups({ q, can }: { q: StaffVerifyRequest; can: Can }) {
         </Group>
       )}
       <Group title="Is it theirs?">
-        <Line label="Their link" sub={link?.more ?? undefined} value={f.site} onPress={link ? () => void Linking.openURL(link.href).catch(() => {}) : undefined} />
+        <Line label="Their link" sub={f.site.drawn} spoken={`Their link, ${f.site.spoken}`} link onPress={link ? () => void Linking.openURL(link.href).catch(() => {}) : undefined} />
         <Line label="Must be on it" value={f.must} />
       </Group>
       {link && <Text style={ui.note}>Check the address bar once it opens.</Text>}

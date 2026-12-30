@@ -524,6 +524,8 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
         .from(eventRequests)
         .where(and(eq(eventRequests.hostId, h.id), eq(eventRequests.kind, "verify"), eq(eventRequests.status, "open")));
       if (ask?.userId === c.var.actor.id && !c.var.actor.owner) return "self" as const;
+      // From an ask's page: only while that ask is this host's open one. Before the name and the tick, as it says more.
+      if (b.askId && ask?.id !== b.askId) return "notOpen" as const;
       if (cur!.name !== b.name) return "changed" as const;
       if (cur!.verifiedAt) return "already" as const;
       await tx.update(hosts).set({ verifiedAt: at(), verifiedBy: c.var.actor.id, updatedAt: at() }).where(eq(hosts.id, h.id));
@@ -532,6 +534,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
       return "done" as const;
     });
     if (done === "self") return fail(c, 403, "self", "Staff never answer their own request. Ask another staff member with this access.");
+    if (done === "notOpen") return fail(c, 409, "notOpen", "That request isn't waiting for this answer any more.");
     if (done === "changed") return fail(c, 409, "changed", "The host changed its name since you opened it. Open it again and check.");
     if (done === "already") return fail(c, 409, "already", "That host is already verified.");
     await staffSays(h, "hostVerified", {}, "hosts.verify", b.reason, c.var.actor.id);

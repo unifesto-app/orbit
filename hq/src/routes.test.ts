@@ -50,6 +50,7 @@ test('a page opens here with its params and query; another host, an unknown path
   assert.deepEqual(target('/careers/new'), { native: { pathname: '/careers/new', params: {} } }); // not /careers/[id]
   assert.deepEqual(target('/notifications/log?to=x'), { native: { pathname: '/notify/log', params: { to: 'x' } } });
   assert.deepEqual(target('/hosts/9?tab=team'), { native: { pathname: '/hosts/[id]', params: { id: '9', tab: 'team' } } });
+  assert.deepEqual(target('/requests?kind=verify'), { native: { pathname: '/requests', params: { kind: 'verify' } } });
   for (const href of ['/', ...LEFT_OUT.filter((p) => p.startsWith('/') && !p.includes('[')), '/activity?x=1', '/nowhere/at/all', '/users/%E0%A4'])
     assert.equal(target(href), null, href);
   for (const href of ['@evil.example/x', 'https://evil.example/x', '.evil.example/x', ''])

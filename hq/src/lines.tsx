@@ -150,7 +150,8 @@ export function Group({ title, style, children }: { title?: string; style?: View
 
 /** One line in a Group: its label (and a smaller line under it), and its value on the right. `figure`: the value is a
  * number or money, in Inverter and full white. `total`: the sum a statement adds up to. `lead`: a tick before the label;
- * `right`: a switch in place of the value. `onPress` adds the ›. `checked`: a tick line, read as a checkbox. */
+ * `right`: a switch in place of the value. `onPress` adds the ›. `checked`: a tick line, read as a checkbox. `link`: its press
+ * leaves the app, so it's read as a link. */
 export function Line({
   label,
   sub,
@@ -163,6 +164,7 @@ export function Line({
   onPress,
   chevron = !!onPress,
   checked,
+  link = false,
   spoken,
 }: {
   label: string;
@@ -176,6 +178,7 @@ export function Line({
   onPress?: () => void;
   chevron?: boolean;
   checked?: boolean;
+  link?: boolean;
   spoken?: string;
 }) {
   const inner = (
@@ -214,7 +217,7 @@ export function Line({
   return (
     <Pressable
       onPress={onPress}
-      accessibilityRole={checked !== undefined ? 'checkbox' : 'button'}
+      accessibilityRole={checked !== undefined ? 'checkbox' : link ? 'link' : 'button'}
       accessibilityState={checked !== undefined ? { checked } : undefined}
       accessibilityLabel={spoken}
       style={({ pressed }) => [s.ln, pressed && s.pressed]}

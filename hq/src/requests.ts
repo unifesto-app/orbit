@@ -17,7 +17,8 @@ import { REQUEST_TONES, type Tone } from './status.ts';
 export const isId = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
 // Requests3 draws four chips; Withdrawn, Galaxy's fifth tab, isn't on the board. A verify ask is never sent back, so it has
-// three. A chip's key names its kind too, so changing kinds reads the other list, from Open.
+// three. A chip's key names its kind too, so changing kinds reads the other list: from Open the
+// first time, then from the chip picked last, if it was that kind's (PagedList keeps the pick).
 export const REQUEST_CHIPS: Record<RequestKind, { key: string; label: string }[]> = {
   host: (['open', 'changes', 'approved', 'declined'] as const).map((s) => ({ key: `host:${s}`, label: REQUEST_STATUS_WORDS[s] })),
   verify: (['open', 'approved', 'declined'] as const).map((s) => ({ key: `verify:${s}`, label: VERIFY_STATUS_WORDS[s] })),
@@ -54,7 +55,7 @@ export const sentLabel = (at: string, now: number) => {
 export const requestRow = (q: StaffRequest, now = Date.now()) => ({
   face: initials(q.host.name),
   title: q.host.name,
-  sub: [kindWord(q.host.kind), q.host.city, q.kind === 'verify' ? (linkOf(q.link)?.site ?? q.link) : (q.event?.title ?? 'Host only')].filter(Boolean).join(' · '),
+  sub: [kindWord(q.host.kind), q.host.city, q.kind === 'verify' ? unbroken(linkOf(q.link)?.site ?? q.link ?? '') : (q.event?.title ?? 'Host only')].filter(Boolean).join(' · '),
   side: sentLabel(q.createdAt, now),
 });
 
@@ -134,6 +135,10 @@ export function linkOf(link: string | null): { href: string; site: string; more:
   return m && { href: m[0], site: m[1]!, more: m[2] ? m[0] : null };
 }
 
+/** A site or address as it's drawn, never sent or opened: a word joiner after each hyphen, so a long one wraps where the line
+ * is full, not early with "instagram.com-" on a line of its own. */
+export const unbroken = (s: string) => s.replaceAll('-', '-\u2060');
+
 /** HQAppVerify's page: the tags under the title, Orbit's answer once there is one, the link with what must be on its page,
  * and the host. `people`: the viewer holds Users, so the sender opens; `hosts`: they hold Hosts, so the host opens. */
 export function verifyFile(q: StaffVerifyRequest, can: { people: boolean; hosts: boolean }, now = Date.now()) {
@@ -155,7 +160,8 @@ export function verifyFile(q: StaffVerifyRequest, can: { people: boolean; hosts:
     { label: 'Sent', value: time(q.createdAt) },
     ...(can.hosts ? [{ label: 'Open the host', open: `/hosts/${h.id}` }] : []),
   ];
-  return { tags, answer, link, site: link?.site ?? q.link ?? 'None', must: `heyorbit.in/h/${h.slug}`, host };
+  const lines = [link?.site ?? q.link ?? 'None', ...(link?.more ? [link.more] : [])]; // the site on a line of its own, then the whole address
+  return { tags, answer, link, site: { drawn: lines.map(unbroken).join('\n'), spoken: lines.join(', ') }, must: `heyorbit.in/h/${h.slug}`, host };
 }
 
 /** The ask after Verify, whose answer is the host's: shown until the ask is read again. */
