@@ -7,9 +7,10 @@ CREATE TABLE "event_photos" (
 	"added_by" uuid NOT NULL,
 	"added_at" timestamp with time zone NOT NULL,
 	"hidden_at" timestamp with time zone,
-	"kept_at" timestamp with time zone,
 	"removed_at" timestamp with time zone,
-	"removed_by" uuid
+	"removed_by" uuid,
+	"move_to" text,
+	"trash" text[] DEFAULT '{}' NOT NULL
 );
 --> statement-breakpoint
 DROP INDEX "reports_one_open_event";--> statement-breakpoint
@@ -20,6 +21,7 @@ ALTER TABLE "event_photos" ADD CONSTRAINT "event_photos_event_id_events_id_fk" F
 ALTER TABLE "event_photos" ADD CONSTRAINT "event_photos_added_by_users_id_fk" FOREIGN KEY ("added_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "event_photos" ADD CONSTRAINT "event_photos_removed_by_users_id_fk" FOREIGN KEY ("removed_by") REFERENCES "public"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "event_photos_event_id_index" ON "event_photos" USING btree ("event_id");--> statement-breakpoint
+CREATE INDEX "event_photos_untidy" ON "event_photos" USING btree ("id") WHERE "event_photos"."move_to" is not null or "event_photos"."trash" <> '{}';--> statement-breakpoint
 ALTER TABLE "events" ADD CONSTRAINT "events_next_event_id_events_id_fk" FOREIGN KEY ("next_event_id") REFERENCES "public"."events"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "reports" ADD CONSTRAINT "reports_photo_id_event_photos_id_fk" FOREIGN KEY ("photo_id") REFERENCES "public"."event_photos"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "reports_one_open_photo" ON "reports" USING btree ("user_id","photo_id") WHERE "reports"."status" = 'open' and "reports"."photo_id" is not null;--> statement-breakpoint

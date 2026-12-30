@@ -22,7 +22,8 @@ import { cancelBack, cancelCut, cancelOf, confirmHold, lockHold, noShow } from "
 import { holdOut, stationRow, tellCancelled, tellTeam } from "../slots/routes.ts";
 import { indiaMidnight, timeLabel } from "../slots/rules.ts";
 import { tellQueue } from "../roles/access.ts";
-import { type Razorpay, type RzPayment, type RzRefund, stillOpen } from "./razorpay.ts";
+import { noteDispute, pollDisputes } from "./disputes.ts";
+import { type Razorpay, type RzDispute, type RzPayment, type RzRefund, stillOpen } from "./razorpay.ts";
 
 // Paying for a ticket (Money flow; Booking flow, "Paying"; X2). The app asks for an order (/pay), Razorpay's checkout
 // takes the money, and whichever comes first of the app's /verify, Razorpay's webhook or the 15-minute poller settles
@@ -283,7 +284,7 @@ export const settleAndSend = async (db: Db, rz: Razorpay, notify: Notify, orderI
 // Every 15 minutes (server.ts): orders over 5 minutes old are asked about and settled if Razorpay captured money on
 // them, and expired at 30 minutes; failed and expired ones under a day old are asked too, so late money settles (a seat,
 // or the money back); refunds due a try are sent again; sent ones an hour old are asked about, in case a webhook was
-// lost; refused webhooks over 30 days old go.
+// lost; disputes are read again (pollDisputes); refused webhooks over 30 days old go.
 // ponytail: one Razorpay call per open order and per open refund each pass; batch by time range (GET /payments?from=)
 // if there are ever hundreds open at once.
 export async function pollPayments({ db, rz, notify, now }: { db: Db; rz: Razorpay; notify: Notify; now: number }) {
@@ -316,6 +317,7 @@ export async function pollPayments({ db, rz, notify, now }: { db: Db; rz: Razorp
       ),
     );
   for (const r of due) await sendRefund(db, rz, notify, r.id, now);
+  await pollDisputes({ db, rz, notify, now });
   await db.delete(failedWebhooks).where(lt(failedWebhooks.receivedAt, new Date(now - 30 * 24 * HOUR)));
 }
 
@@ -331,7 +333,7 @@ const excerptOf = (body: string) => {
 
 type Hook = {
   event: string;
-  payload?: { payment?: { entity: RzPayment }; refund?: { entity: RzRefund } };
+  payload?: { payment?: { entity: RzPayment }; refund?: { entity: RzRefund }; dispute?: { entity: RzDispute } };
 };
 
 export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = Date.now, festNames }: Deps) {
@@ -786,6 +788,9 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
         .where(ours ? or(eq(refunds.razorpayRefundId, ref.id), eq(refunds.id, ours)) : eq(refunds.razorpayRefundId, ref.id));
       if (r) await markRefund(db, notify, r.id, { id: ref.id, status: hook.event === "refund.processed" ? "processed" : "failed" }, now());
       handled = !!r;
+    } else if (hook.event.startsWith("payment.dispute.")) {
+      // Only that it's there: how it stands is read from Razorpay by the poller (disputes.ts).
+      handled = await noteDispute(db, hook.payload?.dispute?.entity, now());
     }
     if (handled) await db.update(razorpayEvents).set({ handledAt: at }).where(eq(razorpayEvents.id, eventId));
     return c.json({ ok: true });

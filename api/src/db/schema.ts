@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgendaItem, Answer, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, EventLanguage, EventWinner, FaqItem, LoveTag, PersonLink, Question, RefundCutoff, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
+import type { AgendaItem, Answer, AutoMessages, BroadcastChannel, BroadcastSegment, DisputeFee, EventDetails, EventLanguage, EventWinner, FaqItem, LoveTag, PersonLink, Question, RefundCutoff, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
 
 // The User flow's tables (Orbit flows: User). Migrated people keep their Unifesto ids, so `id` takes any UUID.
 // Phone and email are the ways in by code; Google and Apple live in `identities`, passkeys in `passkeys`.
@@ -850,7 +850,7 @@ export const slotAlerts = pgTable(
 // again; it is retired only once nobody holds it, and its row stays for the grants that named it. `createdBy` null:
 // one of the six the migration from features to roles made.
 const PERMISSIONS = [
-  "analytics", "website", "users", "support", "reports", "rooms", "requests", "hosts", "teams", "events", "check-in", "venues", "slot-holds", "payments", "bookings", "refunds", "payouts", "payout-accounts", "fees", "failed-webhooks", "app-content", "notifications", "staff", "careers",
+  "analytics", "website", "users", "support", "reports", "rooms", "requests", "hosts", "teams", "events", "check-in", "venues", "slot-holds", "payments", "bookings", "refunds", "disputes", "payouts", "payout-accounts", "fees", "failed-webhooks", "app-content", "notifications", "staff", "careers",
 ] as const satisfies readonly RolePage[]; // never an owner page (OWNER_PAGES): no role holds one
 export const staffRoles = pgTable(
   "staff_roles",
@@ -865,7 +865,7 @@ export const staffRoles = pgTable(
   },
   (t) => [
     uniqueIndex("staff_roles_one_name").on(sql`lower(${t.name})`).where(sql`${t.endedAt} is null`),
-    check("staff_roles_permissions", sql`cardinality(${t.permissions}) > 0 and ${t.permissions} <@ array['analytics', 'website', 'users', 'support', 'reports', 'rooms', 'requests', 'hosts', 'teams', 'events', 'check-in', 'venues', 'slot-holds', 'payments', 'bookings', 'refunds', 'payouts', 'payout-accounts', 'fees', 'failed-webhooks', 'app-content', 'notifications', 'staff', 'careers']::text[]`),
+    check("staff_roles_permissions", sql`cardinality(${t.permissions}) > 0 and ${t.permissions} <@ array['analytics', 'website', 'users', 'support', 'reports', 'rooms', 'requests', 'hosts', 'teams', 'events', 'check-in', 'venues', 'slot-holds', 'payments', 'bookings', 'refunds', 'disputes', 'payouts', 'payout-accounts', 'fees', 'failed-webhooks', 'app-content', 'notifications', 'staff', 'careers']::text[]`),
   ],
 );
 
@@ -1540,6 +1540,38 @@ export const refunds = pgTable(
   ],
 );
 
+// Payments a buyer's bank is questioning (HQ23, payments/disputes.ts), by Razorpay's dispute id; a later round is a dispute of
+// its own. `paymentId` null: not a sale of ours, or not settled yet. `phase` and `status` are Razorpay's words with no check,
+// so a new one is kept; any status but won, lost and closed is open. `submittedAt`: when evidence last
+// went, kept if the bank then wants more. `submittedBy`, `acceptedBy`: staff. `orbitBears`: Orbit takes the loss, not the host. `syncedAt`: when
+// Razorpay was last read for it, null until the first time. `notedAt`: when we first heard of it; `createdAt` is Razorpay's.
+export const disputes = pgTable(
+  "disputes",
+  {
+    id: text("id").primaryKey(),
+    razorpayPaymentId: text("razorpay_payment_id").notNull(),
+    paymentId: uuid("payment_id").references(() => payments.id),
+    parentId: text("parent_id"),
+    phase: text("phase"),
+    status: text("status").notNull().default("open"),
+    reasonCode: text("reason_code"),
+    reasonText: text("reason_text"),
+    amountPaise: integer("amount_paise").notNull(),
+    deductedPaise: integer("deducted_paise").notNull().default(0),
+    fee: jsonb("fee").$type<DisputeFee>(),
+    respondBy: at("respond_by"),
+    submittedAt: at("submitted_at"),
+    submittedBy: uuid("submitted_by").references(() => users.id),
+    acceptedBy: uuid("accepted_by").references(() => users.id),
+    orbitBears: boolean("orbit_bears").notNull().default(false),
+    closedAt: at("closed_at"),
+    syncedAt: at("synced_at"),
+    notedAt: at("noted_at").notNull(),
+    createdAt: at("created_at").notNull(),
+  },
+  (t) => [index().on(t.paymentId)],
+);
+
 // A buyer's ask for a paid ticket's price back (B9, payments/refund-requests.ts), one per ticket, with their reason.
 // The host's Admins answer it, then Orbit (who decides is worked out when it's read, never stored). Approved: the
 // booking is cancelled and `refundId` sends the price, less anything already refunded (`amountPaise`, set again then);
@@ -1715,8 +1747,10 @@ export const askLog = pgTable(
 );
 
 // A photo on an ended event's page (EVENT26, events/after.ts). Who added it and when is the record of the tick that the
-// people in it agreed, so a removed one keeps its row; its file goes. Hidden: a report took it off the page, its file under
-// a new link only staff and the host are given, until staff remove it or keep it. Kept: a report can't hide it again.
+// people in it agreed, so a removed one keeps its row; its file goes. Hidden: a report took it off the page until staff
+// remove it or keep it, its file under a new link only staff and the host are given. `moveTo` is that new link until the
+// file is there; `trash` the links whose files must still be deleted, never used again. Both are written with the change that
+// needs them, done right after it, and tried again by the sweep until they are.
 export const eventPhotos = pgTable(
   "event_photos",
   {
@@ -1728,11 +1762,12 @@ export const eventPhotos = pgTable(
     addedBy: uuid("added_by").notNull().references(() => users.id),
     addedAt: at("added_at").notNull(),
     hiddenAt: at("hidden_at"),
-    keptAt: at("kept_at"),
     removedAt: at("removed_at"),
     removedBy: uuid("removed_by").references(() => users.id),
+    moveTo: text("move_to"),
+    trash: text("trash").array().notNull().default([]),
   },
-  (t) => [index().on(t.eventId)],
+  (t) => [index().on(t.eventId), index("event_photos_untidy").on(t.id).where(sql`${t.moveTo} is not null or ${t.trash} <> '{}'`)],
 );
 
 // A person's report of an event or a host (X15, reports.ts): exactly one of the two. Staff with Queues resolve or

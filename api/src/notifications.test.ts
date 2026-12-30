@@ -623,6 +623,11 @@ test("staff queue kinds' lines: every branch, plain, no ids", () => {
     ["staffPayoutAsked", { name: "Corner Courts", title: null, amountPaise: 1_250_000 }, "Corner Courts asked for a payout of ₹12,500."],
     ["staffRefundFailed", { title: "Open Mic Night", amountPaise: 120_000 }, "Refunds on Open Mic Night are failing."],
     ["staffRefundFailed", { title: null, amountPaise: 120_000 }, "A refund of ₹1,200 failed."],
+    ["staffDispute", { step: "opened", title: "Open Mic Night", amountPaise: 61_594, respondBy: SOON }, "A buyer’s bank is questioning a payment of ₹615.94 for Open Mic Night. Reply by 13 Dec, 7:00 pm."],
+    ["staffDispute", { step: "opened", title: null, amountPaise: 61_594, respondBy: null }, "A buyer’s bank is questioning a payment of ₹615.94."],
+    ["staffDispute", { step: "dueSoon", title: "Open Mic Night", amountPaise: 61_594, respondBy: SOON }, "A buyer’s bank is questioning a payment of ₹615.94 for Open Mic Night. Reply by 13 Dec, 7:00 pm, or it’s lost."],
+    ["staffDispute", { step: "won", title: "Open Mic Night", amountPaise: 61_594, respondBy: SOON }, "The dispute on a payment of ₹615.94 for Open Mic Night was won."],
+    ["staffDispute", { step: "lost", title: null, amountPaise: 61_594, respondBy: SOON }, "The dispute on a payment of ₹615.94 was lost."],
   ];
   for (const [kind, data, text] of lines) {
     assert.deepEqual(inboxFor(kind, data), { text, fromName: "Orbit", opens: null }, text);

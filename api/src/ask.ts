@@ -88,6 +88,7 @@ const WAITING = {
   reports: "reports open (Community › Reports)",
   refunds: "refunds that failed (Money › Refunds)",
   refundAsks: "buyers' refund asks for Orbit to answer (Money › Refunds)",
+  disputes: "disputed payments waiting for Orbit's evidence (answered in Razorpay's dashboard)",
   payouts: "payouts asked for (Money › Payouts)",
   payoutAccounts: "payout accounts to check (Money › Payout accounts)",
   tickets: "tickets assigned to them (Company › Tickets)",

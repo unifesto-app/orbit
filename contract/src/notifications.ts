@@ -249,6 +249,7 @@ export const KINDS = {
   staffNewReport: staff(["about", "title", "reason"]), // queues
   staffPayoutAsked: staff(["name", "title", "amountPaise"]), // money
   staffRefundFailed: staff(["title", "amountPaise"]), // money
+  staffDispute: staff(["step", "title", "amountPaise", "respondBy"]), // disputes; step: opened, dueSoon, won or lost
 } as const satisfies Record<string, KindDef>;
 
 export type NoticeKind = keyof typeof KINDS;

@@ -37,6 +37,10 @@ test("the platform owner sees every page", () => {
   const owner = hrefs(as([], true));
   assert.equal(owner.length, 29);
   assert.ok(owner.includes("/activity"));
+  // Coming soon: Staff can tick Disputes, but no nav shows it and nobody opens it till its page is built.
+  assert.ok(!owner.includes("/money/disputes"));
+  assert.equal(canOpen(as([], true), "/money/disputes"), false);
+  assert.ok(pageGroups.some((g) => g.pages.some((p) => p.page === "disputes")));
   assert.deepEqual(hrefs(as([...STAFF_PAGES])), owner);
 });
 

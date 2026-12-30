@@ -1,5 +1,5 @@
 {
-  "id": "648f42f3-107f-4705-8675-58867e90ecc8",
+  "id": "308920c3-94f6-4cc3-8a04-77af21a2f168",
   "prevId": "75139dbc-7a7a-4033-b93f-a50d4c5e3163",
   "version": "7",
   "dialect": "postgresql",
@@ -1812,6 +1812,198 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.disputes": {
+      "name": "disputes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "razorpay_payment_id": {
+          "name": "razorpay_payment_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payment_id": {
+          "name": "payment_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "phase": {
+          "name": "phase",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'open'"
+        },
+        "reason_code": {
+          "name": "reason_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reason_text": {
+          "name": "reason_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_paise": {
+          "name": "amount_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "deducted_paise": {
+          "name": "deducted_paise",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "fee": {
+          "name": "fee",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "respond_by": {
+          "name": "respond_by",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "submitted_at": {
+          "name": "submitted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "submitted_by": {
+          "name": "submitted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "accepted_by": {
+          "name": "accepted_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "orbit_bears": {
+          "name": "orbit_bears",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "synced_at": {
+          "name": "synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "noted_at": {
+          "name": "noted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "disputes_payment_id_index": {
+          "name": "disputes_payment_id_index",
+          "columns": [
+            {
+              "expression": "payment_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "disputes_payment_id_payments_id_fk": {
+          "name": "disputes_payment_id_payments_id_fk",
+          "tableFrom": "disputes",
+          "tableTo": "payments",
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "disputes_submitted_by_users_id_fk": {
+          "name": "disputes_submitted_by_users_id_fk",
+          "tableFrom": "disputes",
+          "tableTo": "users",
+          "columnsFrom": [
+            "submitted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "disputes_accepted_by_users_id_fk": {
+          "name": "disputes_accepted_by_users_id_fk",
+          "tableFrom": "disputes",
+          "tableTo": "users",
+          "columnsFrom": [
+            "accepted_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.documents": {
       "name": "documents",
       "schema": "",
@@ -2635,142 +2827,6 @@
           "value": "char_length(\"event_people\".\"role\") between 1 and 30"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.event_photos": {
-      "name": "event_photos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "link": {
-          "name": "link",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ratio": {
-          "name": "ratio",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tone": {
-          "name": "tone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_by": {
-          "name": "added_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "added_at": {
-          "name": "added_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "hidden_at": {
-          "name": "hidden_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "kept_at": {
-          "name": "kept_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "removed_by": {
-          "name": "removed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "event_photos_event_id_index": {
-          "name": "event_photos_event_id_index",
-          "columns": [
-            {
-              "expression": "event_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "event_photos_event_id_events_id_fk": {
-          "name": "event_photos_event_id_events_id_fk",
-          "tableFrom": "event_photos",
-          "tableTo": "events",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "event_photos_added_by_users_id_fk": {
-          "name": "event_photos_added_by_users_id_fk",
-          "tableFrom": "event_photos",
-          "tableTo": "users",
-          "columnsFrom": [
-            "added_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "event_photos_removed_by_users_id_fk": {
-          "name": "event_photos_removed_by_users_id_fk",
-          "tableFrom": "event_photos",
-          "tableTo": "users",
-          "columnsFrom": [
-            "removed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.event_requests": {
@@ -3674,19 +3730,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "after": {
-          "name": "after",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "next_event_id": {
-          "name": "next_event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3831,19 +3874,6 @@
             "id"
           ],
           "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "events_next_event_id_events_id_fk": {
-          "name": "events_next_event_id_events_id_fk",
-          "tableFrom": "events",
-          "tableTo": "events",
-          "columnsFrom": [
-            "next_event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },
@@ -7934,12 +7964,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "photo_id": {
-          "name": "photo_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "reason": {
           "name": "reason",
           "type": "text",
@@ -8024,7 +8048,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"reports\".\"status\" = 'open' and \"reports\".\"event_id\" is not null and \"reports\".\"subject_user_id\" is null and \"reports\".\"photo_id\" is null",
+          "where": "\"reports\".\"status\" = 'open' and \"reports\".\"event_id\" is not null and \"reports\".\"subject_user_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8079,28 +8103,6 @@
           "method": "btree",
           "with": {}
         },
-        "reports_one_open_photo": {
-          "name": "reports_one_open_photo",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "photo_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"reports\".\"status\" = 'open' and \"reports\".\"photo_id\" is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "reports_event_id_index": {
           "name": "reports_event_id_index",
           "columns": [
@@ -8136,21 +8138,6 @@
           "columns": [
             {
               "expression": "subject_user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "reports_photo_id_index": {
-          "name": "reports_photo_id_index",
-          "columns": [
-            {
-              "expression": "photo_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8215,19 +8202,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "reports_photo_id_event_photos_id_fk": {
-          "name": "reports_photo_id_event_photos_id_fk",
-          "tableFrom": "reports",
-          "tableTo": "event_photos",
-          "columnsFrom": [
-            "photo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "reports_decided_by_users_id_fk": {
           "name": "reports_decided_by_users_id_fk",
           "tableFrom": "reports",
@@ -8257,10 +8231,6 @@
         "reports_person_in_event": {
           "name": "reports_person_in_event",
           "value": "\"reports\".\"subject_user_id\" is null or \"reports\".\"event_id\" is not null"
-        },
-        "reports_photo_in_event": {
-          "name": "reports_photo_in_event",
-          "value": "\"reports\".\"photo_id\" is null or (\"reports\".\"event_id\" is not null and \"reports\".\"subject_user_id\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -9740,7 +9710,7 @@
       "checkConstraints": {
         "staff_roles_permissions": {
           "name": "staff_roles_permissions",
-          "value": "cardinality(\"staff_roles\".\"permissions\") > 0 and \"staff_roles\".\"permissions\" <@ array['analytics', 'website', 'users', 'support', 'reports', 'rooms', 'requests', 'hosts', 'teams', 'events', 'check-in', 'venues', 'slot-holds', 'payments', 'bookings', 'refunds', 'payouts', 'payout-accounts', 'fees', 'failed-webhooks', 'app-content', 'notifications', 'staff', 'careers']::text[]"
+          "value": "cardinality(\"staff_roles\".\"permissions\") > 0 and \"staff_roles\".\"permissions\" <@ array['analytics', 'website', 'users', 'support', 'reports', 'rooms', 'requests', 'hosts', 'teams', 'events', 'check-in', 'venues', 'slot-holds', 'payments', 'bookings', 'refunds', 'disputes', 'payouts', 'payout-accounts', 'fees', 'failed-webhooks', 'app-content', 'notifications', 'staff', 'careers']::text[]"
         }
       },
       "isRLSEnabled": false
