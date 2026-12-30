@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Badge, ListTable, Pages, ui } from "../../../ui";
+import { Alert, Badge, ListTable, LoadingList, Pages, ui } from "../../../ui";
 import { time } from "../../requests/status";
 import { NotificationsHeader } from "../tabs";
 import { segmentName, STATUS_TONES } from "./shared";
@@ -23,7 +23,7 @@ export default function BroadcastsPage({ searchParams }: PageProps<"/notificatio
           </Suspense>
         }
       />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingList cols={8} />}>
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

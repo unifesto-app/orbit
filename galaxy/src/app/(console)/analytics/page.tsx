@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Facts, PageHeader, ui } from "../../ui";
-import { Card, Gauge, Note, Numbers, Rows } from "../board";
+import { Alert, Facts, Loading, PageHeader, ui } from "../../ui";
+import { Card, Gauge, LoadingNumbers, Note, Numbers, Rows } from "../board";
 import { Audience, DayArea } from "../dashboard";
 import d from "../dashboard.module.css";
 import { inr } from "../money/tabs";
@@ -20,7 +20,14 @@ export default function Analytics() {
   return (
     <div className={ui.page}>
       <PageHeader title="Analytics" />
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <div className={`${d.wrap} ${d.insights}`}>
+            <Loading />
+            <LoadingNumbers size={56} />
+          </div>
+        }
+      >
         <Body />
       </Suspense>
     </div>

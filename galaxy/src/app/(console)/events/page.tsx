@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { read } from "../../../api";
 import { Icon } from "../../icons";
 import { LiveSearch } from "../../live-search";
-import { Alert, ListTable, PageHeader, Pages, StatusTabs, ui } from "../../ui";
+import { Alert, ListTable, LoadingList, PageHeader, Pages, StatusTabs, ui } from "../../ui";
 import { time } from "../requests/status";
 import { EventBadge, STATUS_LABELS } from "./status";
 
@@ -27,7 +27,7 @@ export default function Events({ searchParams }: PageProps<"/events">) {
           </Suspense>
         }
       />
-      <Suspense fallback={<nav aria-label="Event status" className={ui.tabs} />}>
+      <Suspense fallback={<LoadingList tabs cols={7} />}>
         <Body searchParams={searchParams} />
       </Suspense>
     </div>
