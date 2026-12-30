@@ -222,17 +222,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     if (codeSaid) whyCode.current?.scrollIntoView({ block: "nearest" });
   }, [codeSaid]);
   // Who's booking: on Review, or under the tickets on one page.
-  const who = (
-    <li className={s.fact}>
-      <span className={s.name}>{p.me.name ?? "You"}</span>
-      <span className={s.line}>
-        Booking as you{p.me.email || p.me.phone ? ` · ${p.me.email ?? p.me.phone}` : ""} ·{" "}
-        <Link href="/account" prefetch={false} className={s.u}>
-          Not you?
-        </Link>
-      </span>
-    </li>
-  );
+  const who = <Who me={p.me} as="Booking" />;
   // What the last try came to: above the steps on a phone (`top`), in the column from 768 up; CSS shows one of the two.
   // The column's is its first child whatever the step, so it stays the same live region (CSS draws it under Review's
   // statement, above Pay).
@@ -337,39 +327,8 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
                   </label>
                 </div>
               )}
-              {asks > 0 && (
-                <div role="group" aria-label="Who’s coming with you" aria-describedby="names-note" className={s.names}>
-                  {Array.from({ length: asks }, (_, i) => (
-                    <label key={i} className={f.label}>
-                      <span>
-                        Person <span className="num">{i + 2}</span>
-                      </span>
-                      <input
-                        className={f.input}
-                        value={typed[i] ?? ""}
-                        onChange={(e) => setTyped(Array.from({ length: Math.max(typed.length, i + 1) }, (_, k) => (k === i ? e.target.value : (typed[k] ?? ""))))}
-                        maxLength={MAX_NAME}
-                        autoComplete="off"
-                        required
-                        readOnly={busy || !!wait}
-                      />
-                    </label>
-                  ))}
-                  <p id="names-note" className={s.line}>
-                    <Figures text="The host sees these names. They’re deleted 30 days after the event." />
-                  </p>
-                </div>
-              )}
-              {asked.length > 0 && (
-                <div role="group" aria-label={`${p.host}’s questions`} aria-describedby="asks-note" className={s.names}>
-                  {asked.map((q) => (
-                    <Ask key={q.id} q={q} answer={answerTo(q, told)} onChange={(to) => setTold((all) => withAnswer(all, q, to))} off={busy || !!wait} />
-                  ))}
-                  <p id="asks-note" className={s.line}>
-                    <Figures text={`Only ${p.host}’s team sees this. Deleted 30 days after the event.`} />
-                  </p>
-                </div>
-              )}
+              <People count={asks} typed={typed} onType={setTyped} off={busy || !!wait} />
+              <Asks host={p.host} asked={asked} told={told} onTell={setTold} off={busy || !!wait} />
               {one && <ul className={`${s.list} ${s.who}`}>{who}</ul>}
             </section>
           ) : (
@@ -379,7 +338,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
                   <span className={s.name}>
                     {n} {tier?.name} {n === 1 ? "ticket" : "tickets"}
                   </span>
-                  <span className={s.line}>{tier?.team ? "Your QR gets you in. Each teammate claims their own ticket." : n === 1 ? "One QR gets you in" : n === 2 ? "One QR lets both of you in" : `One QR lets all ${n} of you in`}</span>
+                  <span className={s.line}>{tier?.team ? "Your QR gets you in. Each teammate claims their own ticket." : letsIn(n)}</span>
                   {asks > 0 && names && <span className={`${s.line} ${s.with}`}>With {names.join(", ")}</span>}
                   {teamName && <span className={`${s.line} ${s.with}`}>Your team: {teamName}</span>}
                 </li>
@@ -418,20 +377,7 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
             </>
           ) : (
             <>
-              <div className={s.statement}>
-                <Line label="Tickets" math={free ? undefined : `${n} × ${formatPrice(unit)}`} amount={formatPrice(full)} />
-                {coupon && <Line label={coupon.code} note={coupon.math && <Figures text={coupon.math} />} amount={`− ${formatPrice(coupon.offPaise)}`} />}
-                {paying &&
-                  (paying.breakdown.feeIncluded ? (
-                    <Line label="Booking fee" note="Nothing on top" amount="Included" mute />
-                  ) : (
-                    fee !== null && <Line label="Booking fee" math={pct !== null ? `${pct}% of ${formatPrice(price)}` : undefined} amount={formatPrice(fee)} mute />
-                  ))}
-                <div className={s.total} aria-live="polite">
-                  <span>Total</span>
-                  <span className="num">{formatPrice(total)}</span>
-                </div>
-              </div>
+              <Statement n={n} sums={{ price, full, coupon, fee, total, unit, pct }} included={paying ? paying.breakdown.feeIncluded : null} free={free} />
               {!free && !wait && (on || takes) && (
                 <div ref={box} className={s.code}>
                   {on ? (
@@ -533,7 +479,7 @@ const Step = ({ n, name }: { n: number; name: string }) => (
   </>
 );
 
-// (Line and Status are the slot's hold page's too, h/[slug]/book.)
+// (Line and Status are the slot's hold page's too, h/[slug]/book; Status and the five after it the door's page's, door/[link].)
 // A statement line: what, its maths (amounts, so .num) or a note under it, and the amount.
 export function Line({ label, math, note, amount, mute }: { label: string; math?: string; note?: React.ReactNode; amount: string; mute?: boolean }) {
   return (
@@ -573,3 +519,77 @@ export function Status({ className, text, link }: { className: string; text?: Sa
     </div>
   );
 }
+
+/** What a ticket for `n` does at the door. */
+export const letsIn = (n: number) => (n === 1 ? "One QR gets you in" : n === 2 ? "One QR lets both of you in" : `One QR lets all ${n} of you in`);
+
+/** Who's booking, or paying (`as`), and the way out when it isn't them. */
+export const Who = ({ me, as }: { me: Pick<Me, "name" | "email" | "phone">; as: "Booking" | "Paying" }) => (
+  <li className={s.fact}>
+    <span className={s.name}>{me.name ?? "You"}</span>
+    <span className={s.line}>
+      {as} as you{me.email || me.phone ? ` · ${me.email ?? me.phone}` : ""} ·{" "}
+      <Link href="/account" prefetch={false} className={s.u}>
+        Not you?
+      </Link>
+    </span>
+  </li>
+);
+
+/** A field for each of the `count` others in a fest's group (APP18); nothing when none are asked for. */
+export const People = ({ count, typed, onType, off }: { count: number; typed: string[]; onType: (to: string[]) => void; off: boolean }) =>
+  count > 0 && (
+    <div role="group" aria-label="Who’s coming with you" aria-describedby="names-note" className={s.names}>
+      {Array.from({ length: count }, (_, i) => (
+        <label key={i} className={f.label}>
+          <span>
+            Person <span className="num">{i + 2}</span>
+          </span>
+          <input
+            className={f.input}
+            value={typed[i] ?? ""}
+            onChange={(e) => onType(Array.from({ length: Math.max(typed.length, i + 1) }, (_, k) => (k === i ? e.target.value : (typed[k] ?? ""))))}
+            maxLength={MAX_NAME}
+            autoComplete="off"
+            required
+            readOnly={off}
+          />
+        </label>
+      ))}
+      <p id="names-note" className={s.line}>
+        <Figures text="The host sees these names. They’re deleted 30 days after the event." />
+      </p>
+    </div>
+  );
+
+/** The host's questions (EVENT18); nothing when there are none. */
+export const Asks = ({ host, asked, told, onTell, off }: { host: string; asked: Asked[]; told: Answer[]; onTell: (to: (all: Answer[]) => Answer[]) => void; off: boolean }) =>
+  asked.length > 0 && (
+    <div role="group" aria-label={`${host}’s questions`} aria-describedby="asks-note" className={s.names}>
+      {asked.map((q) => (
+        <Ask key={q.id} q={q} answer={answerTo(q, told)} onChange={(to) => onTell((all) => withAnswer(all, q, to))} off={off} />
+      ))}
+      <p id="asks-note" className={s.line}>
+        <Figures text={`Only ${host}’s team sees this. Deleted 30 days after the event.`} />
+      </p>
+    </div>
+  );
+
+/** The sums that add up (fee.ts review): the tickets, a coupon, the fee, the total. `included`: whether the fee is in the
+ * price; null leaves its line out, as nothing's being paid. */
+export const Statement = ({ n, sums, included, free = false }: { n: number; sums: ReturnType<typeof review>; included: boolean | null; free?: boolean }) => (
+  <div className={s.statement}>
+    <Line label="Tickets" math={free ? undefined : `${n} × ${formatPrice(sums.unit)}`} amount={formatPrice(sums.full)} />
+    {sums.coupon && <Line label={sums.coupon.code} note={sums.coupon.math && <Figures text={sums.coupon.math} />} amount={`− ${formatPrice(sums.coupon.offPaise)}`} />}
+    {included !== null &&
+      (included ? (
+        <Line label="Booking fee" note="Nothing on top" amount="Included" mute />
+      ) : (
+        sums.fee !== null && <Line label="Booking fee" math={sums.pct !== null ? `${sums.pct}% of ${formatPrice(sums.price)}` : undefined} amount={formatPrice(sums.fee)} mute />
+      ))}
+    <div className={s.total} aria-live="polite">
+      <span>Total</span>
+      <span className="num">{formatPrice(sums.total)}</span>
+    </div>
+  </div>
+);

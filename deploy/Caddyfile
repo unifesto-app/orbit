@@ -32,8 +32,8 @@
 	}
 	# Access logs: the CERT-In request record (every request, unsampled), kept 180 days, under /data (the
 	# caddy_data volume) so redeploys keep them. roll_keep is raised so age, not file count, is the limit.
-	# A ticket's link (heyorbit.in/t/<link>) is the ticket, and a claim link (/claim/<link>) gives one,
-	# so the record keeps the request but never the link: masked in the path (and all of /login's query, whose ?next= may
+	# A ticket's link (heyorbit.in/t/<link>) is the ticket, a claim link (/claim/<link>) gives one, and the Door's QR
+	# (/door/<link>, EVENT15) takes one person's order, so the record keeps the request but never the link: masked in the path (and all of /login's query, whose ?next= may
 	# hold one) and in the headers that repeat it (Referer, Next-Url, a redirect's Location), and Next's router tree,
 	# which holds it as a route segment, dropped. A /galaxy/ query string and the door's guest search are masked too:
 	# staff type whole phones and emails into them (HQ app, Event Partner). One regexp does both, as a second
@@ -47,13 +47,13 @@
 		}
 		format filter {
 			wrap json
-			request>uri regexp ^(?:(/t/|/claim/)[^/?#]+|(/login\?|/galaxy/[^?]*\?|/hosts/[^/?]+/events/[^/?]+/guests\?).*) ${1}${2}[masked]
-			request>headers>Referer regexp (/t/|/claim/|%2F(?:t|claim)%2F)[^/?#&]+ ${1}[masked]
-			request>headers>Next-Url regexp (/t/|/claim/|%2F(?:t|claim)%2F)[^/?#&]+ ${1}[masked]
+			request>uri regexp ^(?:(/t/|/claim/|/door/)[^/?#]+|(/login\?|/galaxy/[^?]*\?|/hosts/[^/?]+/events/[^/?]+/guests\?).*) ${1}${2}[masked]
+			request>headers>Referer regexp (/t/|/claim/|/door/|%2F(?:t|claim|door)%2F)[^/?#&]+ ${1}[masked]
+			request>headers>Next-Url regexp (/t/|/claim/|/door/|%2F(?:t|claim|door)%2F)[^/?#&]+ ${1}[masked]
 			request>headers>Next-Router-State-Tree delete
 			request>headers>X-Orbit-Phone delete
-			resp_headers>Location regexp (/t/|/claim/|%2F(?:t|claim)%2F)[^/?#&]+ ${1}[masked]
-			resp_headers>X-Action-Redirect regexp (/t/|/claim/|%2F(?:t|claim)%2F)[^/?#&;]+ ${1}[masked]
+			resp_headers>Location regexp (/t/|/claim/|/door/|%2F(?:t|claim|door)%2F)[^/?#&]+ ${1}[masked]
+			resp_headers>X-Action-Redirect regexp (/t/|/claim/|/door/|%2F(?:t|claim|door)%2F)[^/?#&;]+ ${1}[masked]
 		}
 	}
 }

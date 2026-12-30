@@ -30,9 +30,10 @@ Partner canvas (https://claude.ai/artifact/2TvNLdikrfTNuGJ9Si8smR).
    only has to be paid. *Alternative:* one printed QR for the whole door. Simpler, but the Door can't tell who has paid.
 2. **It can be opened for 10 minutes, by one payer.** The first person to tap Pay has it; anyone else reads "This QR has been
    used. Ask at the door for a new one." Whoever took it can start a payment, or try again, until 20 minutes after it was made.
-3. **They sign in, as for any ticket**: a code by email, Google, Apple or a passkey. New to Orbit, they add a name and date of
-   birth. What it is and what it costs show before signing in. *Alternative:* pay as a guest. Quicker at a queue, but tickets,
-   refunds and age checks all hang on an account, so it's a much larger build.
+3. **They sign in, as for any ticket**: a code on WhatsApp or by email, the site's only ways (Google, Apple and passkeys are in
+   the app). New to Orbit, they need a WhatsApp number, a name and a date of birth: one code if they start with
+   the number. What it is and what it costs show before signing in. *Alternative:* pay as a guest. Quicker at a queue, but
+   tickets, refunds and age checks all hang on an account, so it's a much larger build.
 4. **No seat is held while they pay** (settled). To make a refund at the door rare, the sheet shows how many are left, and a
    new QR counts the others still waiting: "The last one is being paid for." Online buyers can still get there first.
    *Alternative:* hold it for 10 minutes. Then every walk-in who gives up also blocks an online buyer.
@@ -56,7 +57,7 @@ Partner canvas (https://claude.ai/artifact/2TvNLdikrfTNuGJ9Si8smR).
     free event. The flow doc's free walk-in with only a name and a contact becomes a guest, EVENT22.
 14. **Cash stays off Orbit.** The Door doesn't record it: no ticket, no count, no fee. Play Partner's cash walk-in stays as it
     is. A Pay now QR for venues would be its own Play task, on the same page.
-15. **Phones only at first**: Event Partner and Orbit Crew. The Console's Door can follow.
+15. **Phones only at first**: Event Partner, which Crew use too since EVENT37. The Console's Door can follow.
 
 ## What the Door shows
 
@@ -110,12 +111,12 @@ order is used again and tied to this QR.
 | --- | --- | --- |
 | D1 | API: table, routes, `seatCheck`, `settle`, tests | Fable |
 | D2 | The pay page on heyorbit.in, its sign-in and log masking | Fable (payments) |
-| D3 | Event Partner and Orbit Crew: the sheet, the QR, its states | Sonnet |
+| D3 | Event Partner, Crew's Door in it: the sheet, the QR, its states | Sonnet |
 | D4 | HQ: "At the door, by Meera Iyer" on a payment | Sonnet |
 
 Tests that must be there: two people on one QR; the last seat bought online while they pay; sales closed and event ended; money
 landing at 29 and 31 minutes; a webhook that never comes; Undo after paying; Crew of another event.
 
 **Order out:** API39 first, then D1 to D4 merge. Deploy API, web and HQ together. Make one real payment on an iPhone and one on
-an Android phone, through a UPI app and back. Then build Event Partner and Orbit Crew. No switch is needed, as nothing shows
+an Android phone, through a UPI app and back. Then build Event Partner. No switch is needed, as nothing shows
 until those builds are out. The Orbit app needs no update.

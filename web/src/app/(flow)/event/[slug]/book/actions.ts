@@ -5,16 +5,16 @@ import { ask, isOut } from "../../../../../account";
 import { API_URL } from "../../../../api";
 import { now } from "../../../../(home)/event/[slug]/event";
 import { type Result } from "../../../../../session";
-import { statusOf, verifyPaid } from "../../../pay";
+import { statusOf, ticketOf, verifyPaid } from "../../../pay";
 import type { Tier } from "./book";
 import { type Asked, seatsOf } from "./names";
-import { afterClosed, afterPaid, because, checkAfter, checkFirst, codeAfterBook, CONFIRMING, dropsCode, firstNext, have, type Next, type Opened, paise, pickOf, refusal, reopen, replacing, SIGNED_OUT, type Step, UNREACHED, waitingOn } from "./next";
+import { afterClosed, afterPaid, because, checkAfter, checkFirst, codeAfterBook, dropsCode, firstNext, have, type Next, type Opened, paise, pickOf, refusal, reopen, replacing, type Step, UNREACHED, waitingOn } from "./next";
 import { bookOf, heldOf } from "./tiers";
 
 // Booking an event on the web (heyorbit.in redesign, 7 Dec 2026: the Book artboard; P10.7): the app's booking API, as
 // whoever is signed in. proxy.ts renews the session for this page's posts. What a browser sends is anyone's to make up,
 // so every id is checked before it goes into a path, and the API checks the rest (seats, prices, who owns the order).
-// The two payment checks are a venue slot's too ((flow)/pay.ts); what each answer means is next.ts.
+// The two payment checks are a venue slot's and the door's too ((flow)/pay.ts); what each answer means is next.ts.
 
 const BAD: Next = { say: "Something went wrong. Reload the page and try again." };
 // Signed out, or a session the API no longer takes: null.
@@ -116,12 +116,7 @@ export async function fresh(slug: string): Promise<{ tiers: Tier[]; questions: A
 }
 
 // A paid booking: its link, from the payer's own tickets.
-async function ticket(s: Step): Promise<Next> {
-  if (!("ticket" in s)) return s;
-  const t = await asked<Ticket>("GET", `/me/tickets/${s.ticket}`);
-  if (!t?.ok) return { wait: t ? CONFIRMING : SIGNED_OUT };
-  return t.data.link ? { link: t.data.link } : { say: "That ticket has been cancelled.", restart: true, done: true };
-}
+const ticket = (s: Step): Promise<Next> => ticketOf(asked, s);
 
 // Not booked: signed out, or the API's own line. Already holding this ticket type (W31, BookHave): which, and its link
 // too, so they can open it; that order is done, so Book reads the types again and marks it. Every other line is next.ts's.

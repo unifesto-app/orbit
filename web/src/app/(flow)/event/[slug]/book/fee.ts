@@ -25,7 +25,7 @@ export function feePercent(unitPaise: number, quantity: number, feePaise: number
  * included) with its % when exact, and the total, which is the order's amount, the number Razorpay's checkout charges.
  * With a coupon on (EVENT19) the tickets are `full`, `coupon` is what comes off them, and `price`, which the fee is on, is
  * what's left. Free by coupon: no fee line, and 0. `plan`: the host's, from the event, when the API sent it. */
-export function review(o: PayOrder | FreeByCoupon, n: number, plan?: FeePlan) {
+export function review(o: PayOrder | FreeByCoupon | Pick<PayOrder, "amountPaise" | "breakdown">, n: number, plan?: FeePlan) {
   const price = o.breakdown.pricePaise;
   const fee = o.breakdown.feePaise > 0 ? o.breakdown.feePaise : null;
   const full = o.breakdown.fullPaise ?? price;
