@@ -15,8 +15,7 @@ export const metadata: Metadata = { title: "Bookings and tickets" };
 export default function Bookings() {
   return (
     <div className={ui.page}>
-      <MoneyHeader current="bookings" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<MoneyHeader current="bookings" />}>
         <Body />
       </Suspense>
     </div>

@@ -1,11 +1,11 @@
-import type { StaffPayoutAccount } from "@orbit/contract";
+import { ACCOUNTS_MAX, type StaffPayoutAccount } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Alert, Badge, Container, ui } from "../../../ui";
+import { Alert, Badge, ListTable, ui } from "../../../ui";
 import { Act } from "../../act";
 import { checkAccount } from "../actions";
-import { MoneyHeader, when } from "../tabs";
+import { capped, MoneyHeader, when } from "../tabs";
 
 // Money › Payout accounts (API: GET /galaxy/money/payout-accounts): where each host is paid, in full, for holders of
 // Money only. A new or replaced account waits here, checked first, until it's verified (Orbit pays to it) or rejected
@@ -18,10 +18,7 @@ const NAMES = { checking: "To check", verified: "Verified", rejected: "Rejected"
 export default function PayoutAccountsPage() {
   return (
     <div className={ui.page}>
-      <MoneyHeader
-        current="accounts"
-      />
-      <Suspense fallback={null}>
+      <Suspense fallback={<MoneyHeader current="accounts" />}>
         <Body />
       </Suspense>
     </div>
@@ -30,59 +27,65 @@ export default function PayoutAccountsPage() {
 
 async function Body() {
   const r = await read<StaffPayoutAccount[]>("/galaxy/money/payout-accounts");
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  const list = r.ok ? capped(r.data.length, ACCOUNTS_MAX, ", those to check first") : null;
   return (
-    <Container title="Payout accounts" count={r.data.length}>
-      {r.data.length === 0 ? (
-        <p className={ui.secondary}>No host has added one yet.</p>
-      ) : (
-        <table className={ui.table}>
-          <thead>
-            <tr>
-              <th>Host</th>
-              <th>Holder</th>
-              <th>Account</th>
-              <th>Status</th>
-              <th>Checked</th>
-              <th>Changed</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {r.data.map((a) => (
-              <tr key={a.hostId}>
-                <td>{a.hostName}</td>
-                <td>{a.holder}</td>
-                <td>{a.kind === "upi" ? a.upi : `${a.accountNumber} · ${a.ifsc} · ${a.bankName}`}</td>
-                <td>
-                  <Badge tone={TONES[a.state]}>{NAMES[a.state]}</Badge>
-                  {a.reason ? ` ${a.reason}` : ""}
-                </td>
-                <td>
-                  {a.checkedAt ? (
-                    <>
-                      {a.checkedByName ?? "–"}, <span className="num">{when(a.checkedAt)}</span>
-                    </>
-                  ) : (
-                    "–"
-                  )}
-                </td>
-                <td className="num">{when(a.updatedAt)}</td>
-                <td>
-                  <div className={ui.row}>
-                    {a.state !== "verified" && (
-                      <Act label="Verify" action={checkAccount} hidden={{ id: a.hostId, seen: a.updatedAt, verdict: "verify" }} who="Everyone with Payout accounts sees this; the host's Admins are told it's verified" />
-                    )}
-                    {a.state !== "rejected" && (
-                      <Act label="Reject" action={checkAccount} hidden={{ id: a.hostId, seen: a.updatedAt, verdict: "reject" }} who="The host's Admins see this" />
-                    )}
-                  </div>
-                </td>
+    <>
+      <MoneyHeader current="accounts" count={list?.count} />
+      <div className={ui.listing}>
+        {list?.line}
+        {!r.ok ? (
+          <Alert>{r.error.message}</Alert>
+        ) : r.data.length === 0 ? (
+          <p className={ui.secondary}>No host has added one yet.</p>
+        ) : (
+          <ListTable label="Payout accounts">
+            <thead>
+              <tr>
+                <th>Host</th>
+                <th>Holder</th>
+                <th>Account</th>
+                <th>Status</th>
+                <th>Checked</th>
+                <th>Changed</th>
+                <th />
               </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </Container>
+            </thead>
+            <tbody>
+              {r.data.map((a) => (
+                <tr key={a.hostId}>
+                  <td>{a.hostName}</td>
+                  <td>{a.holder}</td>
+                  <td>{a.kind === "upi" ? a.upi : <><span className="num">{a.accountNumber}</span> · <span className="num">{a.ifsc}</span> · {a.bankName}</>}</td>
+                  <td>
+                    <Badge tone={TONES[a.state]}>{NAMES[a.state]}</Badge>
+                    {a.reason && <div className={ui.secondary}>{a.reason}</div>}
+                  </td>
+                  <td>
+                    {a.checkedAt ? (
+                      <>
+                        {a.checkedByName ?? "–"}, <span className="num">{when(a.checkedAt)}</span>
+                      </>
+                    ) : (
+                      "–"
+                    )}
+                  </td>
+                  <td className="num">{when(a.updatedAt)}</td>
+                  <td>
+                    <div className={ui.row}>
+                      {a.state !== "verified" && (
+                        <Act label="Verify" title={`Verify ${a.hostName}’s account`} action={checkAccount} hidden={{ id: a.hostId, seen: a.updatedAt, verdict: "verify" }} who="Everyone with Payout accounts sees this; the host's Admins are told it's verified" />
+                      )}
+                      {a.state !== "rejected" && (
+                        <Act label="Reject" title={`Reject ${a.hostName}’s account`} action={checkAccount} hidden={{ id: a.hostId, seen: a.updatedAt, verdict: "reject" }} who="The host's Admins see this" />
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </ListTable>
+        )}
+      </div>
+    </>
   );
 }
