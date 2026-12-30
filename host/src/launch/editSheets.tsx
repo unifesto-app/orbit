@@ -58,9 +58,10 @@ export function Group({ children, style }: { children: ReactNode; style?: object
 
 /** A row that opens something: its label, its value at the right (grey; "Add" in full colour when `add`), and a >. Only
  * the editor's, so a price in it is one being set: Hide amounts leaves it. `long`: the label is a question, which wraps.
- * `code`: it's a coupon's, one word never broken: a value with no room beside it goes under, and a code too wide shrinks. */
-export function OpenRow({ label, value, add = false, long = false, code = false, onPress, expanded }: { label: string; value: string; add?: boolean; long?: boolean; code?: boolean; onPress?: () => void; expanded?: boolean }) {
-  const shown = add && !value ? 'Add' : value;
+ * `code`: it's a coupon's, one word never broken: a value with no room beside it goes under, and a code too wide shrinks. No `value`:
+ * the row only opens something. */
+export function OpenRow({ label, value, add = false, long = false, code = false, onPress, expanded }: { label: string; value?: string; add?: boolean; long?: boolean; code?: boolean; onPress?: () => void; expanded?: boolean }) {
+  const shown = add && !value ? 'Add' : (value ?? '');
   const words = (
     <>
       <Text style={[s.label, long && s.long, code && s.codeName]} {...(code && { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 })}>
@@ -72,7 +73,7 @@ export function OpenRow({ label, value, add = false, long = false, code = false,
     </>
   );
   return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={`${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, (long || code) && s.longRow, pressed && s.pressed]}>
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : 'text'} accessibilityLabel={value === undefined ? label : `${label}, ${shown || 'none'}`} accessibilityState={expanded === undefined ? undefined : { expanded }} style={({ pressed }) => [s.row, (long || code) && s.longRow, pressed && s.pressed]}>
       {code ? <View style={s.codeWords}>{words}</View> : words}
       {onPress && <Image source={CHEVRON} style={s.chevron} />}
     </Pressable>

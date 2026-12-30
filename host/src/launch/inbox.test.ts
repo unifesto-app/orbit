@@ -145,6 +145,8 @@ test('each app draws a row its own way: Event Partner per its Inbox board, Play 
   assert.equal(words('eventSummary', 'launch'), 'After the event');
   assert.equal(words('bankChecked', 'launch'), 'Bank account');
   assert.equal(words('bankChanged', 'launch'), 'Bank account');
+  assert.equal(words('showUpdate', 'launch'), 'Show');
+  assert.equal(words('actLeft', 'launch'), 'Left');
   assert.equal(words('bankChecked', 'station'), 'Bank checked');
   assert.equal(words('bankChanged', 'station'), 'Bank changed');
   assert.equal(words('refundRequested', 'station'), 'Refund requested');
