@@ -2,9 +2,10 @@
 // each with a reason (POST /galaxy/event-requests/:id/approve, changes or decline). Read on opening and on a pull; an
 // answer shows the request the API sends back. No answers on your own request (requests.ts's `decisions`). A host's ask to
 // be verified (HQAppVerify, EVENT23) is the same page with its link and host: Verify is POST /galaxy/hosts/:id/verify,
-// which answers with the host, so the ask is read again. An answer refused because the request moved on (`outdated`)
+// which answers with the host, so the ask is read again. A change of its
+// owner (HQAppOwner, EVENT27) is the page too, its groups from ownerFile. An answer refused because the request moved on (`outdated`)
 // takes what was shown off the page until it's read again, and says why.
-import { type ApiError, hasPage, type StaffEventRequest, type StaffRequest, type StaffVerifyRequest } from '@orbit/contract';
+import { type ApiError, hasPage, type StaffEventRequest, type StaffOwnerRequest, type StaffRequest, type StaffVerifyRequest } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Header, styles as ui } from '@orbit/mobile/parts';
 import { color, space } from '@orbit/mobile/theme';
@@ -16,7 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hostWrite } from '../../../../hosts';
 import { ActionBar, BAR_SPACE, Button, Group, Line, Tag, Tags } from '../../../../lines';
 import { openPage, Page } from '../../../../page';
-import { afterVerify, type Decision, DECISION, decisions, decisionWrite, isId, outdated, reasonHint, requestFile, verifyFile } from '../../../../requests';
+import { afterVerify, barButton, type Decision, DECISION, decisions, decisionWrite, isId, outdated, ownerFile, reasonHint, requestFile, undoSheet, verifyFile } from '../../../../requests';
 import { api, useSession } from '../../../../session';
 import { ReasonSheet } from '../../../../sheet';
 import { Empty, Failed, Loading } from '../../../../states';
@@ -76,18 +77,17 @@ function RequestPage() {
       {refused}
     </Text>
   );
-  const unshown = q?.kind === 'owner'; // EVENT27: no screen for one yet
-  if (!ok || !q || q.kind === 'owner')
+  if (!ok || !q)
     return (
       <View style={[ui.page, { paddingTop: insets.top + space.big }]}>
         {head}
         {said}
-        {!ok || unshown ? <Empty text="That request isn’t here." /> : load.error ? <Failed text="Couldn’t load the request." error={load.error} onRetry={load.reload} /> : <Loading />}
+        {!ok ? <Empty text="That request isn’t here." /> : load.error ? <Failed text="Couldn’t load the request." error={load.error} onRetry={load.reload} /> : <Loading />}
       </View>
     );
 
   const can = { people: hasPage(staff, 'users'), hosts: hasPage(staff, 'hosts') };
-  const tags = q.kind === 'verify' ? verifyFile(q, can).tags : requestFile(q, can).tags;
+  const tags = q.kind === 'verify' ? verifyFile(q, can).tags : q.kind === 'owner' ? ownerFile(q, can).tags : requestFile(q, can).tags;
   const acts = decisions(me, q);
   return (
     <View style={ui.page}>
@@ -103,13 +103,14 @@ function RequestPage() {
         </Tags>
         {said}
         {load.error && !pulled && <Text style={ui.note}>Couldn’t refresh. Pull down to try again.</Text>}
-        {q.kind === 'verify' ? <VerifyGroups q={q} can={can} /> : <HostGroups q={q} can={can} />}
+        {q.kind === 'verify' ? <VerifyGroups q={q} can={can} /> : q.kind === 'owner' ? <OwnerGroups q={q} can={can} /> : <HostGroups q={q} can={can} />}
       </ScrollView>
       {acts.length > 0 && (
         <ActionBar>
-          {acts.map((d) => (
-            <Button key={d} label={DECISION[d].button} bad={DECISION[d].bad} dark={d !== 'approve' && d !== 'verify'} onPress={() => (setRefused(null), setAsking(d))} />
-          ))}
+          {acts.map((d) => {
+            const b = barButton(q, d);
+            return <Button key={d} label={b.label} disabled={b.off} bad={DECISION[d].bad} dark={d !== 'approve' && d !== 'verify' && d !== 'owner'} onPress={() => (setRefused(null), setAsking(d))} />;
+          })}
         </ActionBar>
       )}
       {acts.map((d) => (
@@ -119,7 +120,8 @@ function RequestPage() {
           onClose={() => setAsking(null)}
           title={DECISION[d].title}
           placeholder={reasonHint(q, d)}
-          confirm={DECISION[d].button}
+          confirm={undoSheet(q, d)?.confirm ?? DECISION[d].button}
+          line={undoSheet(q, d)?.line}
           bad={DECISION[d].bad}
           onConfirm={async (reason) => {
             if (d === 'verify') {
@@ -195,4 +197,15 @@ function VerifyGroups({ q, can }: { q: StaffVerifyRequest; can: Can }) {
       </Group>
     </>
   );
+}
+
+/** A change of a host's owner: what became of it, whose it is, who it's for and the host. */
+function OwnerGroups({ q, can }: { q: StaffOwnerRequest; can: Can }) {
+  return ownerFile(q, can).groups.map((g) => (
+    <Group key={g.title} title={g.title}>
+      {g.lines.map((l, i) => (
+        <Line key={i} label={l.label} sub={l.sub} value={l.value} onPress={l.open ? () => openPage(l.open!) : undefined} />
+      ))}
+    </Group>
+  ));
 }

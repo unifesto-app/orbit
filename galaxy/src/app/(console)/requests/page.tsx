@@ -4,30 +4,34 @@ import Link from "next/link";
 import { cache, Suspense } from "react";
 import { read } from "../../../api";
 import { linkOf } from "../../../link";
-import { requestsIn, type RequestsPage } from "../../../requests";
+import { OWNER_STATUS_WORDS, requestsIn, type RequestsPage } from "../../../requests";
 import { Alert, ListTable, PageHeader, Pages, phone, StatusTabs, ui } from "../../ui";
+import { OwnerTable } from "./owners";
 import styles from "./requests.module.css";
 import { STATUS_LABELS, time } from "./status";
 
 // Event Requests (Hosts flow, H1.5; API: GET /galaxy/event-requests), for holders of Hosts: people asking to
 // host, oldest first so the longest waiting is answered first. Contacts come masked. ?kind=verify (EVENT23): hosts asking
-// to be verified, the queue's second kind.
+// to be verified, the queue's second kind; ?kind=owner (EVENT27): changes of a host's owner, the third.
 export const metadata: Metadata = { title: "Requests" };
 
 type Props = Pick<PageProps<"/requests">, "searchParams">;
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-const kindOf = (v: string | string[] | undefined): RequestKind => (first(v) === "verify" ? "verify" : "host");
+const kindOf = (v: string | string[] | undefined): RequestKind => KINDS.find((k) => k.kind === first(v))?.kind ?? "host";
 const KINDS: { kind: RequestKind; label: string; href: string }[] = [
   { kind: "host", label: "New hosts", href: "/requests" },
   { kind: "verify", label: "Verify", href: "/requests?kind=verify" },
+  { kind: "owner", label: "Owner", href: "/requests?kind=owner" },
 ];
-const VERIFY_STATUSES = Object.keys(VERIFY_STATUS_WORDS) as (keyof typeof VERIFY_STATUS_WORDS)[];
+const WORDS: Record<RequestKind, Partial<Record<RequestStatus, string>>> = { host: STATUS_LABELS, verify: VERIFY_STATUS_WORDS, owner: OWNER_STATUS_WORDS };
 
 // One read of each list per request: the switch counts the open ones, and the page shows one of them. Cheaper than the
 // Dashboard's counts, which read every block and write to the audit log.
 const list = cache(async (kind: RequestKind, status: RequestStatus, page: string) => {
   const r = await read<RequestsPage>(`/galaxy/event-requests?kind=${kind}&status=${status}&page=${encodeURIComponent(page)}`);
+  // An API from before EVENT27 refuses the kind itself: it has none of them.
+  if (!r.ok && r.status === 400 && kind === "owner") return { ok: true as const, data: { requests: [], total: 0, page: 1, pageSize: 50 } };
   return r.ok ? { ...r, data: requestsIn(kind, r.data) } : r;
 });
 
@@ -63,18 +67,18 @@ function Switch({ on, open }: { on?: RequestKind; open?: Partial<Record<RequestK
 
 async function Counted({ searchParams }: Props) {
   const on = kindOf((await searchParams).kind);
-  const [host, verify] = await Promise.all([list("host", "open", "1"), list("verify", "open", "1")]);
-  return <Switch on={on} open={{ host: host.ok ? host.data.total : undefined, verify: verify.ok ? verify.data.total : undefined }} />;
+  const counts = await Promise.all(KINDS.map(async ({ kind }) => [kind, await list(kind, "open", "1")] as const));
+  return <Switch on={on} open={Object.fromEntries(counts.map(([kind, r]) => [kind, r.ok ? r.data.total : undefined]))} />;
 }
 
 async function Body({ searchParams }: Props) {
   const sp = await searchParams;
   const kind = kindOf(sp.kind);
   const verify = kind === "verify";
-  const statuses: readonly RequestStatus[] = verify ? VERIFY_STATUSES : REQUEST_STATUSES;
-  const words: Partial<Record<RequestStatus, string>> = verify ? VERIFY_STATUS_WORDS : STATUS_LABELS;
+  const words = WORDS[kind];
+  const statuses = REQUEST_STATUSES.filter((s) => words[s]);
   const status = statuses.find((s) => s === first(sp.status)) ?? "open";
-  const at = (s: RequestStatus) => `/requests?${verify ? "kind=verify&" : ""}status=${s}`;
+  const at = (s: RequestStatus) => `/requests?${kind === "host" ? "" : `kind=${kind}&`}status=${s}`;
   const r = await list(kind, status, first(sp.page) ?? "1"); // the API answers page 1 for anything it can't read
 
   return (
@@ -86,6 +90,8 @@ async function Body({ searchParams }: Props) {
         <>
           {r.data.requests.length === 0 ? (
             <p className={ui.secondary}>No requests here.</p>
+          ) : kind === "owner" ? (
+            <OwnerTable status={status} requests={r.data.requests.filter((q) => q.kind === "owner")} />
           ) : (
             <ListTable label={verify ? "Hosts asking to be verified" : "Requests"}>
               <thead>

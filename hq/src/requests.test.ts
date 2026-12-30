@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type StaffEventRequest, type StaffVerifyRequest, VerifyLink } from '@orbit/contract';
+import { type OwnerEvidence, type StaffEventRequest, type StaffOwnerRequest, type StaffVerifyRequest, VerifyLink } from '@orbit/contract';
 
-import { afterVerify, decisions, decisionWrite, isId, linkOf, outdated, own, reasonHint, REQUEST_CHIPS, requestFile, requestRow, requestsIn, requestsPath, sentLabel, unbroken, verifyFile } from './requests.ts';
+import { afterVerify, barButton, decisions, decisionWrite, isId, kindUnknown, linkOf, opensFrom, outdated, own, ownerFile, reasonHint, REQUEST_CHIPS, requestFile, requestRow, requestsIn, requestsPath, sentLabel, toldOwner, unbroken, undoSheet, verifyFile } from './requests.ts';
 
 const ME = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const req = (over: Partial<StaffEventRequest> = {}): StaffEventRequest => ({
@@ -159,4 +159,93 @@ test('the ask’s page: Asked as only after a rename, what’s missing, and Orbi
   const yes = verifyFile(afterVerify(ask(), '2026-12-30T11:00:00.000Z'), { people: false, hosts: false }, NOW);
   assert.equal(yes.tags[0]!.text, 'Verified');
   assert.equal(verifyFile(ask({ link: null }), { people: false, hosts: false }, NOW).site.drawn, 'None');
+});
+
+// ---------- A change of a host's owner ----------
+const person = (id: string, name: string | null) => ({ id, name, phone: '+91•••••7781', email: null });
+const [isha, kabir] = [person('u-isha', 'Isha Menon'), person('u-kabir', 'Kabir Nair')];
+const evidence: OwnerEvidence = {
+  ownerLastActiveAt: '2026-10-12T05:00:00.000Z', ownerSuspended: false, ownerTold: [{ channel: 'email', status: 'delivered' }], adminSince: '2026-08-09T05:00:00.000Z', addedBy: { id: kabir.id, name: kabir.name },
+  bankChangedAt: '2026-08-09T05:00:00.000Z', payouts: { count: 1, amountPaise: 840_000 }, otherAdmins: [{ id: 'u-dev', name: 'Dev Rao' }], adminsGone: [], earlierAsks: 0,
+};
+const change = (over: Partial<StaffOwnerRequest> = {}): StaffOwnerRequest => ({
+  id: '3b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed', kind: 'owner', status: 'open', note: null, why: 'unreachable', askedName: 'Footlights', host: { ...ask().host, verified: true },
+  user: isha, to: isha, from: kabir, owner: { id: kabir.id, name: kabir.name }, decideFrom: '2027-01-06T10:50:00.000Z', canUndo: false, undoneAt: null,
+  createdAt: '2026-12-30T10:50:00.000Z', updatedAt: '2026-12-30T10:50:00.000Z', decidedAt: null, decidedBy: null, evidence, ...over,
+});
+const landed = (over: Partial<StaffOwnerRequest> = {}) => change({ status: 'approved', decidedAt: '2027-01-06T11:00:00.000Z', canUndo: true, owner: { id: isha.id, name: isha.name }, ...over });
+const both = { ...staff(), pages: ['requests' as const, 'hosts' as const] };
+const none = { people: false, hosts: false };
+
+test('a change of owner: Approve and Undo need Hosts and never give the viewer the host; nothing without the evidence', () => {
+  const me = { id: ME, staff: both };
+  assert.deepEqual(decisions(me, change()), ['decline', 'owner']);
+  assert.deepEqual(decisions({ id: ME, staff: staff() }, change()), ['decline']);
+  assert.deepEqual(decisions({ id: isha.id, staff: staff(true) }, change()), ['decline']);
+  assert.deepEqual(decisions(me, change({ evidence: undefined })), []);
+  assert.deepEqual(decisions(null, change()), []);
+  assert.deepEqual(decisions(me, landed()), ['undo']);
+  assert.deepEqual(decisions({ id: ME, staff: staff() }, landed()), []);
+  assert.deepEqual(decisions({ id: kabir.id, staff: staff(true) }, landed()), []);
+  assert.deepEqual(decisions(me, landed({ canUndo: false })), []);
+  for (const status of ['declined', 'withdrawn'] as const) assert.deepEqual(decisions(me, change({ status })), []);
+  assert.equal(decisionWrite('abc', 'undo', 'Not theirs').path, '/galaxy/event-requests/abc/undo');
+  assert.ok(outdated('ownerMoved'));
+});
+
+test('its bar: Approve says from when, and works once that has passed; Undo names who gets the host back', () => {
+  assert.deepEqual(barButton(change(), 'owner', NOW), { label: 'Approve from 6 Jan', off: true });
+  assert.deepEqual(barButton(change(), 'owner', Date.parse('2027-01-06T10:50:00.000Z')), { label: 'Approve', off: false });
+  assert.deepEqual(barButton(change(), 'decline', NOW), { label: 'Decline', off: false });
+  assert.equal(opensFrom(change(), Date.parse('2027-01-05T19:00:00.000Z')), '16:20'); // the 6th in India
+  assert.deepEqual(undoSheet(landed(), 'undo'), { confirm: 'Give it back to Kabir Nair', line: undefined });
+  assert.match(undoSheet(landed({ owner: { id: 'u-dev', name: 'Dev Rao' } }), 'undo')!.line!, /^Dev Rao has it now/);
+  assert.equal(undoSheet(change(), 'owner'), null);
+  assert.equal(reasonHint(change(), 'decline'), 'Reason · Isha Menon sees this');
+});
+
+test('its list: four chips, each row says who to whom and where it stands, none from an older API', () => {
+  assert.deepEqual(REQUEST_CHIPS.owner.map((c) => c.label), ['Open', 'Approved', 'Declined', 'Stopped']);
+  assert.equal(requestsPath(REQUEST_CHIPS.owner[3]!.key, 1), '/galaxy/event-requests?kind=owner&status=withdrawn&page=1');
+  assert.equal(requestRow(change(), NOW).sub, 'Kabir Nair to Isha Menon · Can’t reach them · Decide from 6 Jan');
+  assert.equal(requestRow(change(), Date.parse('2027-01-07T00:00:00.000Z')).sub, 'Kabir Nair to Isha Menon · Can’t reach them · Decide now');
+  assert.equal(requestRow(landed({ why: null, undoneAt: '2027-01-08T00:00:00.000Z' }), NOW).sub, 'Kabir Nair to Isha Menon · Handed over · Undone');
+  assert.deepEqual(requestsIn('owner', { requests: [req()], total: 1, page: 1, pageSize: 50 }), { items: [], total: 0 });
+  assert.deepEqual([kindUnknown('owner', 400), kindUnknown('owner', 500), kindUnknown('host', 400)], [true, false, false]);
+});
+
+test('an open ask’s page, and the same without the evidence', () => {
+  const f = ownerFile(change({ evidence: { ...evidence, ownerSuspended: true, adminsGone: [{ id: 'g', name: 'Ravi Teja', at: '2026-12-29T05:00:00.000Z', by: { id: isha.id, name: isha.name } }, { id: 'h', name: null, at: '2026-12-10T05:00:00.000Z', by: null }] } }), { people: true, hosts: true }, NOW);
+  assert.deepEqual(f.tags.map((t) => t.text), ['Open', 'New owner']);
+  assert.deepEqual(f.groups.map((g) => g.title), ['Owner now', 'Asking', 'Host']);
+  assert.deepEqual(f.groups[0]!.lines, [{ label: 'Kabir Nair', value: 'Suspended', open: '/users/u-kabir' }, { label: 'Last used Orbit', value: 'Mon 12 Oct' }, { label: 'Told today', value: 'Email delivered' }]);
+  assert.deepEqual(f.groups[1]!.lines[1], { label: 'Why', value: 'Can’t reach them' });
+  const host = f.groups[2]!.lines;
+  assert.ok(host.some((l) => l.label === 'Ravi Teja' && l.sub === 'Admin until yesterday, removed by Isha Menon'));
+  assert.ok(host.some((l) => l.label === 'No name yet' && l.sub === 'Admin until Thu 10 Dec, left'));
+  assert.ok(host.some((l) => l.label === 'Payout on hold' && l.value === '₹8,400'));
+  const g = ownerFile(change({ evidence: undefined }), none, NOW);
+  assert.deepEqual(g.groups.map((x) => x.lines.map((l) => l.label)), [['Kabir Nair'], ['Isha Menon', 'Why', 'Asked'], ['Status']]);
+});
+
+test('an answered one: who had the host before, who stopped it, and one undone', () => {
+  const at = Date.parse('2027-01-07T00:00:00.000Z');
+  const f = ownerFile(landed(), none, at);
+  assert.deepEqual(f.groups.map((g) => g.title), ['Answer', 'Owner before', 'Asked', 'Host']);
+  assert.deepEqual(f.groups[0]!.lines, [{ label: 'Approved', value: 'Yesterday 16:30' }, { label: 'Owner now', value: 'Isha Menon' }, { label: 'Bank account can change', value: 'Wed 13 Jan' }]);
+  const hand = ownerFile(landed({ why: null, decideFrom: null }), none, at);
+  assert.deepEqual([hand.tags[1]!.text, hand.groups[0]!.lines[0]!.label, hand.groups[2]!.title], ['Handed over', 'Accepted', 'Offered to']);
+  assert.ok(!hand.groups[1]!.lines.some((l) => /Told|message/.test(l.label)));
+  const undone = ownerFile(landed({ undoneAt: '2027-01-06T12:00:00.000Z', canUndo: false, owner: { id: kabir.id, name: kabir.name } }), none, at);
+  assert.equal(undone.tags[0]!.text, 'Undone');
+  assert.equal(undone.groups[1]!.title, 'Owner now');
+  assert.ok(!undone.groups[0]!.lines.some((l) => /Bank/.test(l.label)));
+  const stopped = ownerFile(change({ status: 'withdrawn', decidedBy: 'u-dev', decidedAt: '2026-12-30T11:00:00.000Z' }), none, NOW);
+  assert.deepEqual(stopped.groups[0]!.lines, [{ label: 'Stopped by Dev Rao', value: 'Today 16:30' }]);
+});
+
+test('how our message to the owner went', () => {
+  assert.deepEqual(toldOwner([{ channel: 'push', status: 'skipped' }, { channel: 'email', status: 'delivered' }]), { words: 'Email delivered, push not sent', went: true });
+  assert.deepEqual(toldOwner([{ channel: 'email', status: 'dropped' }]), { words: 'Email failed', went: false });
+  assert.deepEqual(toldOwner([]), { words: 'No record', went: false });
 });
