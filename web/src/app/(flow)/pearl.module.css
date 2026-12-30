@@ -1,0 +1,97 @@
+/* The Pearl ticket (pearl.tsx; web_take3.py pearl_ticket). Tokens only; the same on a phone. Amounts are .num, never
+   Resolution. */
+
+.pearl {
+  background: var(--orbit-pearl);
+  color: var(--orbit-charcoal);
+}
+
+/* The QR first, what the gate needs; then the line, the code and the hint, centred under it */
+.top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 24px 24px;
+  text-align: center;
+}
+
+.box {
+  width: 100%;
+}
+
+.qr {
+  display: block;
+  width: 100%;
+  height: auto;
+  fill: var(--orbit-charcoal);
+}
+
+.used {
+  opacity: 0.16;
+}
+
+.main {
+  margin-top: 18px;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.code {
+  margin-top: 4px;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  color: var(--orbit-paper-2);
+}
+
+.hint {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--orbit-paper-2);
+}
+
+/* The tear: a dashed line, notched at both ends in the page's own Charcoal */
+.tear {
+  position: relative;
+  margin: 0 18px;
+  border-top: 1.5px dashed var(--orbit-paper-line);
+}
+
+.tear::before,
+.tear::after {
+  content: "";
+  position: absolute;
+  top: -11px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--orbit-charcoal);
+}
+
+.tear::before {
+  left: -29px;
+}
+
+.tear::after {
+  right: -29px;
+}
+
+.foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px 22px;
+  font-size: 15px;
+}
+
+.what {
+  min-width: 0; /* a long type name wraps inside the ticket */
+  overflow-wrap: anywhere;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-inverter);
+}
+
+.paid {
+  flex: none;
+  white-space: nowrap;
+}
