@@ -82,10 +82,11 @@ export const draftLine = (startsAt: string | null) => (startsAt ? `${date(starts
 // GET /hosts/:id/events sends at most this many past events (PAST_SHOWN in api/src/events/routes.ts).
 export const PAST_SHOWN = 50;
 
-/** Past folded into one row: "6 events · last on Fri 4 Dec" (newest first in); "50+ events" when the API cut it. */
-export const pastLine = (past: readonly { startsAt: string }[]) =>
+/** Past folded into one row: "6 events · last on Fri 4 Dec" (newest first in); "50+ events" when the API cut it. `what`:
+ * "show" for the shows it was on (shows.ts), which the API cuts at the same number. */
+export const pastLine = (past: readonly { startsAt: string }[], what = 'event') =>
   past.length
-    ? `${past.length >= PAST_SHOWN ? `${PAST_SHOWN}+` : past.length} ${plural(past.length, 'event')} · last on ${date(past[0]!.startsAt)}`
+    ? `${past.length >= PAST_SHOWN ? `${PAST_SHOWN}+` : past.length} ${plural(past.length, what)} · last on ${date(past[0]!.startsAt)}`
     : '';
 
 export type Ask = { key: 'payout' | 'invites'; n: number; what: string };

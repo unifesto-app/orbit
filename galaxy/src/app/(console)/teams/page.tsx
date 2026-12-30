@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { me, read } from "../../../api";
 import { HostStatus } from "../hosts/status";
 import { PageLink } from "../page-link";
-import { Alert, day, ListTable, PageHeader, Pages, ui } from "../../ui";
+import { Alert, day, ListTable, LoadingList, PageHeader, Pages, ui } from "../../ui";
 
 // Team members (Galaxy flow, Hosts; API: GET /galaxy/teams), for holders of Hosts and events: everyone on a host's
 // team, newest first: its Admins and Desk, and each event's lead and Crew until that event's check-in closes.
@@ -20,7 +20,14 @@ type Seats = GalaxySeats;
 export default function Teams({ searchParams }: PageProps<"/teams">) {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<PageHeader title="Team members" />}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Team members" />
+            <LoadingList cols={6} />
+          </>
+        }
+      >
         <List searchParams={searchParams} />
       </Suspense>
     </div>

@@ -210,18 +210,17 @@ export function Pages({ path, onPage, total, page, pageSize }: Turn & { total: n
 // While a page is read: quiet bars inside the same elements and classes as the real thing, so nothing moves when it
 // lands. "Loading" is there for screen readers; the drawing is hidden from them, and inert so its table's scroll box can't
 // take the focus.
-const drawing = { "aria-hidden": true, inert: true } as const;
-const Bar = ({ width }: { width: string }) => <span className={ui.bar} style={{ width }} />;
-const Loading = () => (
+export const drawing = { "aria-hidden": true, inert: true } as const;
+export const Bar = ({ width }: { width: string }) => <span className={ui.bar} style={{ width }} />;
+export const Loading = () => (
   <p role="status" className={ui.srOnly}>
     Loading
   </p>
 );
-const times = (n: number, draw: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => draw(i));
+export const times = (n: number, draw: (i: number) => ReactNode) => Array.from({ length: n }, (_, i) => draw(i));
 
 // A detail page. `back`: its list, so Back works at once; true draws only its shape, where the list isn't known (Shell).
-// `sub`: a line under the title. `facts`: how many. `actions`: a row of buttons under them. `sections`: what each holds; "pair" is one row
-// of facts; "list" is a table under its title, the rest have theirs beside them (Container's `side`).
+// `sub`: a line under the title. `facts`: how many. `actions`: a row of buttons under them. `sections`: what each holds.
 export function LoadingPage({
   back,
   sub,
@@ -233,7 +232,7 @@ export function LoadingPage({
   sub?: boolean;
   facts?: number;
   actions?: boolean;
-  sections?: ("pair" | "pairs" | "table" | "text" | "list")[];
+  sections?: Holds[];
 }) {
   return (
     <div className={ui.page}>
@@ -268,32 +267,47 @@ export function LoadingPage({
           <Bar width="6em" />
         </div>
       )}
-      {sections.map((holds, i) => (
-        <section key={i} className={holds === "list" ? ui.container : `${ui.container} ${ui.side}`} {...drawing}>
-          <h2 className={ui.containerHeader}>
-            {/* The title is a flex row: the bar needs a line of its own in it to keep the line's height. */}
-            <span>
-              <Bar width="5em" />
-            </span>
-          </h2>
-          <div className={ui.containerBody}>
-            {holds === "pairs" || holds === "pair" ? (
-              <LoadingFacts className={ui.pairs} n={holds === "pair" ? 2 : 6} />
-            ) : holds === "text" ? (
-              <p>
-                <Bar width="100%" />
-                <Bar width="100%" />
-                <Bar width="60%" />
-              </p>
-            ) : (
-              <LoadingTable />
-            )}
-          </div>
-        </section>
-      ))}
+      <Sections sections={sections} />
     </div>
   );
 }
+
+// What a section holds. "pair" is one row of facts; "list" is a table under its title, and a number is a list of that many
+// columns; the rest have their title beside them (Container's `side`), or over them too with `open`.
+type Holds = "pair" | "pairs" | "table" | "text" | "list" | number;
+type SectionsProps = { sections: Holds[]; open?: boolean; rows?: number };
+const Sections = ({ sections, open, rows }: SectionsProps) =>
+  sections.map((holds, i) => (
+    <section key={i} className={open || holds === "list" || typeof holds === "number" ? ui.container : `${ui.container} ${ui.side}`} {...drawing}>
+      <h2 className={ui.containerHeader}>
+        {/* The title is a flex row: the bar needs a line of its own in it to keep the line's height. */}
+        <span>
+          <Bar width="5em" />
+        </span>
+      </h2>
+      <div className={ui.containerBody}>
+        {holds === "pairs" || holds === "pair" ? (
+          <LoadingFacts className={ui.pairs} n={holds === "pair" ? 2 : 6} />
+        ) : holds === "text" ? (
+          <p>
+            <Bar width="100%" />
+            <Bar width="100%" />
+            <Bar width="60%" />
+          </p>
+        ) : (
+          <TableBars rows={rows} cols={typeof holds === "number" ? holds : undefined} />
+        )}
+      </div>
+    </section>
+  ));
+
+// A list page's titled sections. `rows`: how many in each table.
+export const LoadingSections = (props: SectionsProps) => (
+  <>
+    <Loading />
+    <Sections {...props} />
+  </>
+);
 
 const LoadingFacts = ({ className, n }: { className: string; n: number }) => (
   <dl className={className} {...drawing}>
@@ -310,35 +324,43 @@ const LoadingFacts = ({ className, n }: { className: string; n: number }) => (
   </dl>
 );
 
-// A list's table.
-export function LoadingTable({ rows = 3, cols = 4 }: { rows?: number; cols?: number }) {
-  return (
-    <>
-      <Loading />
-      <div className={ui.scroll} {...drawing}>
-        <table className={ui.table}>
-          <thead>
-            <tr>
-              {times(cols, (i) => (
-                <th key={i}>
-                  <Bar width="4em" />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {times(rows, (r) => (
-              <tr key={r}>
-                {times(cols, (i) => (
-                  <td key={i}>
-                    <Bar width={i ? "5em" : "8em"} />
-                  </td>
-                ))}
-              </tr>
+const TableBars = ({ rows = 3, cols = 4 }: { rows?: number; cols?: number }) => (
+  <div className={ui.scroll} {...drawing}>
+    <table className={ui.table}>
+      <thead>
+        <tr>
+          {times(cols, (i) => (
+            <th key={i}>
+              <Bar width="4em" />
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {times(rows, (r) => (
+          <tr key={r}>
+            {times(cols, (i) => (
+              <td key={i}>
+                <Bar width={i ? "5em" : "8em"} />
+              </td>
             ))}
-          </tbody>
-        </table>
-      </div>
-    </>
-  );
-}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+// A list's table.
+
+// A list page under its title. `tabs`: room for its status tabs.
+export const LoadingList = ({ tabs, rows = 8, cols }: { tabs?: boolean; rows?: number; cols: number }) => (
+  <div className={ui.listing}>
+    <Loading />
+    {tabs && <div className={ui.tabs} aria-hidden />}
+    <TableBars rows={rows} cols={cols} />
+  </div>
+);
+
+// The room a title row's search will take, so what's under it doesn't move when it comes.
+export const SearchRoom = () => <div className={ui.search} style={{ minHeight: "var(--size-vertical-input)" }} aria-hidden />;

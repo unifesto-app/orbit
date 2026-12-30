@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, ListTable, PageHeader, Pages, ui } from "../../ui";
+import { Alert, ListTable, LoadingList, PageHeader, Pages, ui } from "../../ui";
 import { time } from "../requests/status";
 
 // Rooms (inRoom, Feature 3; API: GET /galaxy/rooms), for holders of Queues: meetups whose checked-in guests meet in the
@@ -13,7 +13,14 @@ export const metadata: Metadata = { title: "Rooms" };
 export default function Rooms({ searchParams }: PageProps<"/rooms">) {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<PageHeader title="Rooms" />}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Rooms" />
+            <LoadingList cols={6} />
+          </>
+        }
+      >
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

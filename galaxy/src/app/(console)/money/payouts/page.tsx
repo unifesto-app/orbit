@@ -3,11 +3,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
 import { moneyOf, payoutTotals } from "../../../../payouts";
-import { Alert, Badge, Container, ListTable, ui } from "../../../ui";
+import { Alert, Badge, Container, ListTable, LoadingSections, ui } from "../../../ui";
 import { Act } from "../../act";
 import { cancelPayout, newPayout, payoutPaid } from "../actions";
 import styles from "../money.module.css";
-import { OpenNumbers } from "../open-numbers";
+import { LoadingOpenNumbers, OpenNumbers } from "../open-numbers";
 import { signed } from "../paid";
 import { capped, inr, MoneyHeader, when } from "../tabs";
 
@@ -50,7 +50,14 @@ export default function PayoutsPage() {
   return (
     <div className={ui.page}>
       <MoneyHeader current="payouts" />
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <>
+            <LoadingOpenNumbers n={3} />
+            <LoadingSections sections={[9, 10, 12]} />
+          </>
+        }
+      >
         <Body />
       </Suspense>
     </div>

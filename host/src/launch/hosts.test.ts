@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { adminHosts, chosen, crewDoors, crewOnly, eventSeats, landing, toEditor } from './hosts.ts';
+import { adminHosts, chosen, crewDoors, crewOnly, eventSeats, landing, ledEvents, toEditor } from './hosts.ts';
 
 const team = (hostId: string, name: string, admin: boolean, eventRoles: Record<string, 'lead' | 'crew'> = {}) => ({
   hostId,
@@ -64,6 +64,10 @@ test('welcome moves on once a seat starts: a new lead to the event, new Crew to 
     pathname: '/scan',
     params: { hostId: 'h', eventId: 'e' },
   });
+});
+
+test('ledEvents: the events they lead, not those they are Crew on or run as an Admin', () => {
+  assert.deepEqual(ledEvents({ teams: [team('a', 'A', false, { e1: 'lead', e2: 'crew' }), team('b', 'B', true, { e3: 'lead' })] }), ['e1']);
 });
 
 test('two seats of the same role: the first in /me (the API lists the soonest first) wins', () => {

@@ -2,7 +2,7 @@ import { SLOT_HOLDS_MAX, type StaffSlotAlert, type StaffSlotHolds } from "@orbit
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Badge, Container, ListTable, PageHeader, ui } from "../../ui";
+import { Alert, Badge, Container, ListTable, LoadingSections, PageHeader, ui } from "../../ui";
 import { Act } from "../act";
 import { capped } from "../money/tabs";
 import { time } from "../requests/status";
@@ -22,7 +22,7 @@ export default function SlotHolds() {
   return (
     <div className={ui.page}>
       <PageHeader title="Slot holds" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingSections sections={[7, 7]} />}>
         <Body />
       </Suspense>
     </div>

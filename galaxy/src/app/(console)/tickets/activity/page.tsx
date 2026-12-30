@@ -2,7 +2,7 @@ import type { PmActivity } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Alert, ListTable, ui } from "../../../ui";
+import { Alert, ListTable, LoadingList, ui } from "../../../ui";
 import styles from "../pm.module.css";
 import { PmHeader } from "../tabs";
 
@@ -19,7 +19,7 @@ export default function PmActivityPage() {
   return (
     <div className={ui.page}>
       <PmHeader current="activity" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingList cols={3} />}>
         <List />
       </Suspense>
     </div>

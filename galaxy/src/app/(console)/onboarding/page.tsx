@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { type ReactNode, Suspense } from "react";
 import { galaxy } from "../../../api";
-import { Alert, Badge, Container, day, PageHeader, Pairs, ui } from "../../ui";
+import { Alert, Badge, Container, day, LoadingSections, PageHeader, Pairs, ui } from "../../ui";
 import { Answer } from "./forms";
 
 // Onboarding (Galaxy staff plan, PR 8; API: /me/staff-invite): the invited account accepts or declines, signs its papers
@@ -15,7 +15,7 @@ export default function Onboarding() {
   return (
     <div className={ui.page}>
       <PageHeader title="Onboarding" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingSections open sections={["pairs"]} />}>
         <Invite />
       </Suspense>
     </div>

@@ -2,7 +2,7 @@ import type { AskAdmin, ContentAdmin } from "@orbit/contract";
 import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Badge, Container, ListTable, PageHeader, ui } from "../../ui";
+import { Alert, Badge, Container, ListTable, LoadingSections, PageHeader, ui } from "../../ui";
 import { AdsEditor, AsksEditor, AskSwitch, FeaturedEditor, HelpEditor, KnowledgeEditor, PromotedEditor } from "./editors";
 import styles from "./content.module.css";
 import { InterestsEditor } from "./interests";
@@ -16,7 +16,7 @@ export default function AppContentPage() {
   return (
     <div className={`${ui.page} ${styles.page}`}>
       <PageHeader title="App content" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingSections sections={["text", "text", "text", "text", "text", "text", "text"]} />}>
         <Load />
       </Suspense>
     </div>

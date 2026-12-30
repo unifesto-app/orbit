@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import type { DeliveryLog } from "@orbit/contract";
 import { me, read } from "../../../../api";
-import { ui } from "../../../ui";
+import { LoadingSections, SearchRoom, ui } from "../../../ui";
 import { NotificationsHeader, NotificationsTabs } from "../tabs";
 import { LogSearch } from "./search";
 
@@ -14,7 +14,14 @@ export const metadata: Metadata = { title: "Delivery log" };
 export default function DeliveryLogPage() {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<NotificationsHeader current="log" />}>
+      <Suspense
+        fallback={
+          <>
+            <NotificationsHeader current="log" right={<SearchRoom />} />
+            <LoadingSections sections={[8]} rows={8} />
+          </>
+        }
+      >
         <Body />
       </Suspense>
     </div>

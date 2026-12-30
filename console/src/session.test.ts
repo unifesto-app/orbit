@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { apiFetch, safeNext } from "./session.ts";
+import { apiFetch, safeNext, within } from "./session.ts";
 
 // After sign-in the Console goes only to a path on itself, read the way a browser reads it.
 test("safeNext keeps paths on the Console and drops anything else", () => {
@@ -50,4 +50,10 @@ test("apiFetch: FormData as is, JSON stringified, no body neither; signed in thr
   assert.equal(none.headers["content-type"], undefined);
   assert.equal(none.body, undefined);
   for (const s of seen) assert.equal(s.headers.authorization, "Bearer tok");
+});
+
+test("within: the answer in time, else the other; a failure is the other", async () => {
+  assert.equal(await within(1000, Promise.resolve("read"), "none"), "read");
+  assert.equal(await within(5, new Promise<string>(() => {}), "none"), "none");
+  assert.equal(await within(1000, Promise.reject<string>(new Error("no")), "none"), "none");
 });

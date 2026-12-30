@@ -63,8 +63,10 @@ export const seatOnly = (t: Team) => {
 
 const inbox: NavItem = { label: "Inbox", href: "/inbox" };
 
+// `onShows`: the venues on someone else's event: their Admin gets Events for those shows alone (EVENT25), as a venue's own
+// events aren't in the Console.
 // `titles`: each event's title by id, read per seat ((console)/layout.tsx); "Event" or "Door" where that read failed.
-export const navFor = (t: Team | null, titles: Readonly<Record<string, string>> = {}): NavItem[] =>
+export const navFor = (t: Team | null, titles: Readonly<Record<string, string>> = {}, onShows: readonly string[] = []): NavItem[] =>
   t && seatOnly(t)
     ? [...eventSeats(t).map((s) => ({ label: titles[s.id] || (s.role === "lead" ? "Event" : "Door"), href: seatHref(t.hostId, s) })), inbox]
     : [
@@ -76,6 +78,7 @@ export const navFor = (t: Team | null, titles: Readonly<Record<string, string>> 
             ]
           : []),
         ...(t && venueAdmin(t) ? [{ label: "Venue", href: `/${t.hostId}/venue` }] : []),
+        ...(t && venueAdmin(t) && onShows.includes(t.hostId) ? [{ label: "Events", href: `/${t.hostId}/events` }] : []),
         ...(t && anyAdmin(t)
           ? [
               { label: "Team", href: `/${t.hostId}/team` },
