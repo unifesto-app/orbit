@@ -175,7 +175,7 @@ export async function tellClosed(db: Db, notify: Notify, r: Row, by: string, at:
 // bank account, payouts and every other ask are the host's, and stay. Orbit's host agreement is signed by the owner, so a
 // copy still waiting on the old one is voided (as POST /galaxy/signatures/:id/void); a signed one is a legal record.
 // `undone`: every request an undo undid.
-async function land(tx: Tx, r: Row, x: { from: string; to: string; how: "handover" | "orbit" | "undo"; by: string; reason: string | null; at: Date; undone?: string[] }) {
+async function land(tx: Tx, r: Row, x: { from: string; to: string; how: "handover" | "orbit" | "undo"; by: string; reason: string | null; at: Date; undone?: string[]; recheck?: boolean }) {
   const { at, by, reason } = x;
   await tx.update(hosts).set({ ownerId: x.to, ownerSince: at, updatedAt: at }).where(eq(hosts.id, r.hostId!));
   const voided = await tx
@@ -187,7 +187,7 @@ async function land(tx: Tx, r: Row, x: { from: string; to: string; how: "handove
     const [d] = await tx.select({ slug: documents.slug, version: documents.version }).from(documents).where(eq(documents.id, s.documentId));
     await tx.insert(auditLog).values({ actorId: by, action: "signatures.void", targetUser: x.from, targetHost: r.hostId, reason: "The host's owner changed", data: { id: s.id, ...d! }, at });
   }
-  await tx.insert(auditLog).values({ actorId: by, action: "hosts.owner", targetUser: x.to, targetHost: r.hostId, reason, data: { from: x.from, to: x.to, how: x.how, requestId: r.id, ...(x.undone && { undone: x.undone }) }, at });
+  await tx.insert(auditLog).values({ actorId: by, action: "hosts.owner", targetUser: x.to, targetHost: r.hostId, reason, data: { from: x.from, to: x.to, how: x.how, requestId: r.id, ...(x.undone && { undone: x.undone }), ...(x.recheck && { bankRecheck: true }) }, at });
 }
 
 // The old owner, the new one and every other Admin. `reason`: why staff undid it, for the two it's about.
@@ -559,15 +559,16 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         const when = at(); // one moment for both rows: undoneLast compares them
         const undone = still.map((x) => x.id);
         await tx.update(eventRequests).set({ undoneAt: when, updatedAt: when }).where(inArray(eventRequests.id, undone));
-        // An account saved while the host was wrongly theirs may be theirs, and staff may have verified it since: it's checked
-        // again before Orbit pays to it, and not till the owner saves one or the lock ends (checkHeld).
+        // An account saved, or verified, while the host was wrongly theirs may be theirs: one saved just before the change too,
+        // as staff could verify it once the 7 days were up. It's checked again before Orbit pays to it, and not till the owner saves one or the lock ends (checkHeld).
         const since = new Date(Math.min(...still.map((x) => x.decidedAt!.getTime())));
-        await tx
+        const [recheck] = await tx
           .update(payoutAccounts)
           .set({ state: "checking", reason: null, checkedBy: null, checkedAt: null })
-          .where(and(eq(payoutAccounts.hostId, h.id), eq(payoutAccounts.state, "verified"), gte(payoutAccounts.updatedAt, since)));
+          .where(and(eq(payoutAccounts.hostId, h.id), eq(payoutAccounts.state, "verified"), or(gte(payoutAccounts.updatedAt, since), gte(payoutAccounts.checkedAt, since))))
+          .returning({ id: payoutAccounts.hostId });
         await seatAgain(tx, h.id, from, actor);
-        await land(tx, r, { from: loser, to: from.id, how, by: actor, reason: b.reason, at: when, undone });
+        await land(tx, r, { from: loser, to: from.id, how, by: actor, reason: b.reason, at: when, undone, recheck: !!recheck });
         return { r: { ...r, undoneAt: when, updatedAt: when }, shut, from: loser, to: from.id };
       });
       if (done === "missing") return nothing(c);
