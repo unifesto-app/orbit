@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
+import { TabStrip } from "./tab-strip";
 import ui from "./ui.module.css";
 
 export { ui };
@@ -60,13 +61,13 @@ export function Container({ title, count, side, children }: { title: string; cou
 // audit log. A page puts these, its ListTable and its Pages in ui.listing, which spaces them as the Events board does.
 export function StatusTabs({ label, tabs, count }: { label: string; tabs: { href: string; label: string; on: boolean }[]; count?: number }) {
   return (
-    <nav aria-label={label} className={ui.tabs}>
+    <TabStrip label={label} on={`${tabs.find((t) => t.on)?.href} ${count}`}>
       {tabs.map((t) => (
         <Link key={t.href} href={t.href} prefetch={false} className={ui.tab} aria-current={t.on ? "page" : undefined}>
           {t.label} {t.on && count !== undefined && <span className="num">{count.toLocaleString("en-IN")}</span>}
         </Link>
       ))}
-    </nav>
+    </TabStrip>
   );
 }
 

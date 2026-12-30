@@ -3,7 +3,7 @@
 import type { GalaxyPeople } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useEffectEvent } from "react";
-import { Alert, Badge, day, ListTable, PageHeader, Pages, phone, ui } from "../../ui";
+import { Alert, Badge, Container, day, ListTable, PageHeader, Pages, phone, ui } from "../../ui";
 import type { Result } from "../../../session";
 import { Icon } from "../../icons";
 import { LiveSearch, sendKeeping } from "../../live-search";
@@ -14,8 +14,8 @@ export type Listing = GalaxyPeople;
 
 // The Users page: every account a page at a time (read by the server, so only the page number is in the address), and
 // the search in its title row. The search is a Server Action held on this page, so nothing typed goes in the address;
-// while it has results they stand in for the list, and the title counts them. After an action the same search runs
-// again, so the row shows what changed.
+// while it has results they stand in for the list, uncounted: the API sends the first 20, which would read as the total.
+// After an action the same search runs again, so the row shows what changed.
 export function PeopleSearch({ self, list }: { self: string | null; list: Result<Listing> }) {
   const [found, search] = useActionState(searchPeople, { q: "" });
   const run = (q: string) => {
@@ -35,7 +35,7 @@ export function PeopleSearch({ self, list }: { self: string | null; list: Result
       {/* Emptying the box brings the list back, after any search still running (an empty one never reaches the API). */}
       <PageHeader
         title="Users"
-        count={found.people ? found.people.length : list.ok ? list.data.total : undefined}
+        count={!found.people && list.ok ? list.data.total : undefined}
         right={
           <form action={search} onSubmit={sendKeeping(search)} role="search" className={ui.search}>
             <Icon name="search" />
@@ -47,11 +47,13 @@ export function PeopleSearch({ self, list }: { self: string | null; list: Result
         {!list.ok && <Alert>{list.error.message}</Alert>}
         <Alert>{found.error}</Alert>
         {found.people ? (
-          found.people.length === 0 ? (
-            <p className={ui.secondary}>Nobody matches.</p>
-          ) : (
-            <PeopleTable label="Search results" people={found.people} self={self} onDone={() => run(found.q)} />
-          )
+          <Container title="Search results">
+            {found.people.length === 0 ? (
+              <p className={ui.secondary}>Nobody matches.</p>
+            ) : (
+              <PeopleTable label="Search results" people={found.people} self={self} onDone={() => run(found.q)} />
+            )}
+          </Container>
         ) : (
           list.ok && (
             <>

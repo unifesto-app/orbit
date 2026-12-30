@@ -46,12 +46,12 @@ async function Body({ searchParams }: Pick<PageProps<"/events">, "searchParams">
       ) : (
         <>
           {host && (
-            <p className={ui.row}>
-              {r.data.events[0] && <strong>{r.data.events[0].host.name}</strong>}
+            <div className={ui.row}>
+              {r.data.events[0] && <h2 className={ui.containerHeader}>{r.data.events[0].host.name}</h2>}
               <Link href={status ? `/events?status=${status}` : "/events"} prefetch={false}>
                 Every host
               </Link>
-            </p>
+            </div>
           )}
           {r.data.events.length === 0 ? (
             <p className={ui.secondary}>No events here.</p>
