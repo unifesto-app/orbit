@@ -229,7 +229,7 @@ const M = () => midnight(t.now()); // today's IST midnight, as UTC
 test("8 each feature opens only its blocks and its waiting counts; tickets for any staff", async () => {
   const only = async (f: string) => { const u = await join(); await give(u, f); return dash(u); };
   const w = async (f: string) => Object.keys((await only(f)).waiting).sort();
-  assert.deepEqual(await w("hosts"), ["papers", "requests", "tickets", "verifyRequests"]);
+  assert.deepEqual(await w("hosts"), ["ownerRequests", "papers", "requests", "tickets", "verifyRequests"]);
   assert.deepEqual(await w("queues"), ["reports", "support", "tickets"]);
   assert.deepEqual(await w("money"), ["payoutAccounts", "payouts", "refundAsks", "refunds", "tickets"]);
   assert.deepEqual(await w("staff"), ["papers", "tickets"]);
@@ -368,6 +368,10 @@ test("13 waiting counts equal their lists", async () => {
     t.db.insert(eventRequests).values({ userId: await user(), kind: "verify", hostId: f.hostId, link: "https://a.example.com", status, host: { name: "H", kind: "venue", city: "Hyderabad", about: null } as any });
   await ask("open"); await ask("declined");
 
+  // an Admin's ask to be a host's owner (an offer never counts: hosts/owner.test.ts)
+  const to = await user();
+  await t.db.insert(eventRequests).values({ userId: to, kind: "owner", hostId: f.hostId, fromUserId: await user(), toUserId: to, why: "left", host: { name: "H", kind: "venue", city: "Hyderabad", about: null } as any });
+
   // support
   const thread = async (status: "open" | "answered" | "closed") =>
     t.db.insert(supportThreads).values({ userId: await user(), app: "orbit", status, createdAt: new Date(t.now()), updatedAt: new Date(t.now()) });
@@ -422,11 +426,12 @@ test("13 waiting counts equal their lists", async () => {
 
   const b = await sw();
   const d = delta(a, b);
-  assert.deepEqual(d, { requests: 2, verifyRequests: 1, support: 1, reports: 2, refunds: 2, refundAsks: 0, payouts: 2, payoutAccounts: 2, tickets: 2, papers: 3 });
+  assert.deepEqual(d, { requests: 2, verifyRequests: 1, ownerRequests: 1, support: 1, reports: 2, refunds: 2, refundAsks: 0, payouts: 2, payoutAccounts: 2, tickets: 2, papers: 3 });
 
   // and each against its own list
   assert.equal(b.requests, (await list(v, "/galaxy/event-requests")).total);
   assert.equal(b.verifyRequests, (await list(v, "/galaxy/event-requests?kind=verify")).total);
+  assert.equal(b.ownerRequests, (await list(v, "/galaxy/event-requests?kind=owner")).total);
   assert.equal(b.support, (await list(v, "/galaxy/support")).total);
   assert.equal(b.reports, (await list(v, "/galaxy/reports")).total);
   assert.equal(b.refunds, (await list(v, "/galaxy/money/refunds")).failed.length);

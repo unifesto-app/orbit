@@ -7,6 +7,7 @@ import type { Db } from "./db/index.ts";
 import { activeCounts, activeDays, addDays, bookingDays, checkInCounts, fill30, last30, revenueDays, startOf, ts, weeksOf } from "./analytics.ts";
 import { istDay } from "./activity.ts";
 import { auditLog, documents, eventRequests, events, follows, hosts, payoutAccounts, payouts, pmTasks, refunds, signatures, supportThreads } from "./db/schema.ts";
+import { forStaff as ownerForStaff } from "./hosts/owner.ts";
 import { REFUNDS_FAILED } from "./payments/galaxy.ts";
 import { orbitAskCount } from "./payments/refund-requests.ts";
 import { openReports } from "./reports.ts";
@@ -108,9 +109,10 @@ export async function dashboardOf(db: Db, actor: Actor, user: User, at: number):
 
   // What waits on staff, each as its Galaxy list counts it (the list's own where), only for that list's page.
   const waiting: NonNullable<DashboardStats["waiting"]> = {};
-  const openRequests = (kind: RequestKind) => n(db.select({ n: count() }).from(eventRequests).where(and(eq(eventRequests.kind, kind), eq(eventRequests.status, "open"))));
+  const openRequests = (kind: RequestKind) => n(db.select({ n: count() }).from(eventRequests).where(and(eq(eventRequests.kind, kind), kind === "owner" ? ownerForStaff : undefined, eq(eventRequests.status, "open"))));
   if (has("requests")) waiting.requests = await openRequests("host"); // /galaxy/event-requests
   if (has("requests")) waiting.verifyRequests = await openRequests("verify"); // /galaxy/event-requests?kind=verify
+  if (has("requests")) waiting.ownerRequests = await openRequests("owner"); // /galaxy/event-requests?kind=owner
   if (has("support")) waiting.support = await n(db.select({ n: count() }).from(supportThreads).where(eq(supportThreads.status, "open"))); // /galaxy/support
   if (has("reports")) waiting.reports = await openReports(db, user, at); // /galaxy/reports
   if (has("refunds")) waiting.refunds = await n(db.select({ n: count() }).from(refunds).where(REFUNDS_FAILED)); // /galaxy/money/refunds, failed

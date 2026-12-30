@@ -32,7 +32,7 @@ const DELETED = [
   "Roles on hosts and staff access",
   "Hosts you follow",
   "Photo",
-  "Requests to host, or to be verified, that weren’t approved",
+  "Requests to host, to be verified, or to own a host, that weren’t approved",
   "Messages to Orbit support and our replies",
   "Room cards, connections and blocks",
   "Papers you were asked to sign and didn’t",

@@ -208,7 +208,11 @@ export const KINDS = {
   disputeHold: host("must", "PIE", "launch", [], "money"),
   feeChange: host("must", "PIE", "launch", [], "money"),
   eventTakenDown: host("must", "PIE", "launch", [], "event"),
-  ownerChange: host("must", "PIE", "launch", [], "host"),
+  // A host's owner (EVENT27): offered, to who's offered it; asked, to the owner and every other Admin; closed, to who sent it.
+  hostOwnerOffered: host("must", "PIE", "launch", ["hostName", "name", "until"], "host"),
+  hostOwnerAsked: host("must", "PIE", "launch", ["hostName", "name", "why", "from"], "host"),
+  hostOwnerClosed: host("must", "PIE", "launch", ["hostName", "name", "ask", "how", "reason", "until"], "host"),
+  ownerChange: host("must", "PIE", "launch", ["hostName", "name", "you", "how", "until", "reason"], "host"),
   seriesDateKept: host("normal", "PIE", "launch", [], "event"),
   seriesDatesAdded: host("normal", "PIE", "launch", ["eventId", "title", "hostName"], "event"), // to each act host's Admins (EVENT16)
   eventSummary: host("normal", "PIE", "launch", [], "event"),
@@ -238,6 +242,7 @@ export const KINDS = {
   // Galaxy staff: a queue item waiting, to the holders of its feature (roles/access.ts tellQueue)
   staffNewRequest: staff(["again"]), // hosts; nothing the requester typed (it would reach lock screens unvetted)
   staffVerifyAsked: staff(), // requests; nothing the host typed, not even its name
+  staffOwnerAsked: staff(), // requests; no names
   staffNewSupport: staff(["app"]), // queues
   staffNewReport: staff(["about", "title", "reason"]), // queues
   staffPayoutAsked: staff(["name", "title", "amountPaise"]), // money

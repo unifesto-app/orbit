@@ -76,12 +76,13 @@ function RequestPage() {
       {refused}
     </Text>
   );
-  if (!ok || !q)
+  const unshown = q?.kind === 'owner'; // EVENT27: no screen for one yet
+  if (!ok || !q || q.kind === 'owner')
     return (
       <View style={[ui.page, { paddingTop: insets.top + space.big }]}>
         {head}
         {said}
-        {!ok ? <Empty text="That request isn’t here." /> : load.error ? <Failed text="Couldn’t load the request." error={load.error} onRetry={load.reload} /> : <Loading />}
+        {!ok || unshown ? <Empty text="That request isn’t here." /> : load.error ? <Failed text="Couldn’t load the request." error={load.error} onRetry={load.reload} /> : <Loading />}
       </View>
     );
 

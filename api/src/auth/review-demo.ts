@@ -166,6 +166,7 @@ export function dashboardSample(at: number): DashboardStats {
     waiting: {
       requests: REQUESTS.filter((r) => r.status === "open").length,
       verifyRequests: 1, // verifySample
+      ownerRequests: 0, // no sample
       support: SUPPORT.filter((t) => t.status === "open").length,
       reports: REPORTS.filter((r) => r.status === "open").length,
       refunds: REFUNDS.filter((r) => r.status === "failed").length,
@@ -773,7 +774,7 @@ export function requestsSample(at: number, query: Query = {}) {
     const { rows, ...page } = paged(status === "open" ? [verifySample(at)] : [], query);
     return { requests: rows, ...page };
   }
-  const { rows, ...page } = paged(REQUESTS.filter((r) => r.status === status).sort((a, b) => b.hours - a.hours), query);
+  const { rows, ...page } = paged(REQUESTS.filter((r) => r.status === status && query.kind !== "owner").sort((a, b) => b.hours - a.hours), query);
   return { requests: rows.map((r) => requestOf(at, r)), ...page };
 }
 export const requestSample = (at: number, _q: Query = {}, p: Query = {}): StaffRequest => (p.id === uuid(1004) ? verifySample(at) : requestOf(at, pick(REQUESTS, p.id)));
