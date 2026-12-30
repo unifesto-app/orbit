@@ -1,6 +1,7 @@
-import { hasPage, HOST_KINDS, HOST_STATUS_WORDS, type Me, type StaffVerifyRequest } from "@orbit/contract";
+import { HOST_KINDS, HOST_STATUS_WORDS, type Me, type StaffVerifyRequest } from "@orbit/contract";
 import type { ReactNode } from "react";
 import { linkOf } from "../../../../link";
+import { verifyActs } from "../../../../requests";
 import { Container, Facts, PageHeader, Pairs, phone, ui } from "../../../ui";
 import { Act, Actions } from "../../act";
 import { declineRequest, verifyHost } from "../../actions";
@@ -13,8 +14,7 @@ import { time, VerifyBadge } from "../status";
 // Admins. The API refuses staff on the host's team, and staff their own ask, the platform owner aside.
 export function VerifyAsk({ q, viewer }: { q: StaffVerifyRequest; viewer: Me | null }) {
   const h = q.host;
-  const staff = viewer?.staff;
-  const own = viewer?.id === q.user.id && !staff?.owner;
+  const acts = verifyActs(viewer, q);
   const sender = q.user.name ?? (q.user.phone ? phone(q.user.phone) : q.user.email) ?? "No name yet";
 
   return (
@@ -29,10 +29,10 @@ export function VerifyAsk({ q, viewer }: { q: StaffVerifyRequest; viewer: Me | n
         ]}
       />
 
-      {!own && q.status === "open" && (
+      {acts.length > 0 && (
         <Actions>
-          {/* The name staff checked goes with it: a rename since then refuses it. */}
-          {hasPage(staff, "hosts") && <Act label="Verify" action={verifyHost} hidden={{ id: h.id, name: h.name }} who="Staff see this; the host doesn’t" />}
+          {/* The name staff checked goes with it: a rename since then refuses it, as does this ask answered or withdrawn. */}
+          {acts.includes("verify") && <Act label="Verify" action={verifyHost} hidden={{ id: h.id, name: h.name, askId: q.id }} who="Staff see this; the host doesn’t" />}
           <Act label="Decline" action={declineRequest} hidden={{ id: q.id }} who="The host’s Admins see this" />
         </Actions>
       )}
@@ -46,7 +46,7 @@ export function VerifyAsk({ q, viewer }: { q: StaffVerifyRequest; viewer: Me | n
       <Container side title="Is it theirs?">
         <Pairs
           pairs={[
-            ["Their link", q.link && <TheirLink key="l" link={q.link} />],
+            ["Their link", q.link && <TheirLink key="l" link={q.link} />, true],
             ["Must be on that page", `heyorbit.in/h/${h.slug}`],
           ]}
         />
@@ -73,10 +73,10 @@ export function VerifyAsk({ q, viewer }: { q: StaffVerifyRequest; viewer: Me | n
 // plain <a>, so nothing is fetched before the press, and the page it opens learns nothing of HQ.
 function TheirLink({ link }: { link: string }) {
   const l = linkOf(link);
-  if (!l) return link;
+  if (!l) return <span className={styles.host}>{link}</span>;
   return (
     <>
-      <a href={l.href} target="_blank" rel="noopener noreferrer nofollow">
+      <a className={styles.host} href={l.href} target="_blank" rel="noopener noreferrer nofollow">
         {l.site}
       </a>
       {l.more && <span className={styles.address}>{l.more}</span>}

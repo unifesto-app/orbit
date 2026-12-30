@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { StaffEventRequest, StaffVerifyRequest } from '@orbit/contract';
+import { type StaffEventRequest, type StaffVerifyRequest, VerifyLink } from '@orbit/contract';
 
-import { afterVerify, decisions, decisionWrite, isId, linkOf, own, reasonHint, REQUEST_CHIPS, requestFile, requestRow, requestsIn, requestsPath, sentLabel, verifyFile } from './requests.ts';
+import { afterVerify, decisions, decisionWrite, isId, linkOf, own, reasonHint, REQUEST_CHIPS, requestFile, requestRow, requestsIn, requestsPath, sentLabel, unbroken, verifyFile } from './requests.ts';
 
 const ME = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const req = (over: Partial<StaffEventRequest> = {}): StaffEventRequest => ({
@@ -118,6 +118,22 @@ test('a host’s link: its site in full, opened only as plain https', () => {
     assert.equal(linkOf(x), null, String(x));
 });
 
+test('what the contract keeps of a typed link reads as the same site here', () => {
+  for (const typed of ['footlights.example', 'HTTPS://Instagram.com/Footlights', 'instagram.com-profile.evil.co/x?a=b#c', 'https://a.example?q=1', 'xn--nstagram-9fg.com', 'https://a.example/caf\u00e9/{x}^|~']) {
+    const kept = VerifyLink.parse(typed);
+    assert.equal(linkOf(kept)?.site, new URL(kept).hostname, typed);
+    assert.equal(linkOf(kept)?.href, kept);
+  }
+});
+
+test('a long site wraps only where its line is full, and is read and opened as it is', () => {
+  assert.equal(unbroken('instagram.com-profile.evil.co'), 'instagram.com-\u2060profile.evil.co');
+  const f = verifyFile(ask({ link: 'https://instagram.com-profile.evil.co/x' }), { people: false, hosts: false }, NOW);
+  assert.equal(f.site.spoken, 'instagram.com-profile.evil.co, https://instagram.com-profile.evil.co/x');
+  assert.equal(f.site.drawn.split('\n')[0], unbroken('instagram.com-profile.evil.co'));
+  assert.equal(f.link?.href, 'https://instagram.com-profile.evil.co/x');
+});
+
 test('each kind reads its own list, and an older API’s answer is no verify asks', () => {
   assert.equal(requestsPath(REQUEST_CHIPS.verify[1]!.key, 2), '/galaxy/event-requests?kind=verify&status=approved&page=2');
   assert.deepEqual(REQUEST_CHIPS.verify.map((c) => c.label), ['Open', 'Verified', 'Declined']);
@@ -131,7 +147,7 @@ test('each kind reads its own list, and an older API’s answer is no verify ask
 test('the ask’s page: Asked as only after a rename, what’s missing, and Orbit’s answer', () => {
   const f = verifyFile(ask(), { people: false, hosts: false }, NOW);
   assert.deepEqual(f.host, [{ label: 'Status', value: 'Live, public page' }, { label: 'Sent by', value: 'Kabir Nair' }, { label: 'Sent', value: 'Today 16:20' }]);
-  assert.deepEqual([f.site, f.must, f.answer], ['footlights.example', 'heyorbit.in/h/footlights', []]);
+  assert.deepEqual([f.site.drawn, f.must, f.answer], ['footlights.example', 'heyorbit.in/h/footlights', []]);
   const g = verifyFile(ask({ askedName: 'Footlights Club', host: { ...ask().host, logo: null } }), { people: true, hosts: true }, NOW);
   assert.deepEqual(g.host[0], { label: 'Asked as', value: 'Footlights Club' });
   assert.deepEqual(g.host[2], { label: 'Missing', value: 'Logo' });
@@ -140,5 +156,5 @@ test('the ask’s page: Asked as only after a rename, what’s missing, and Orbi
   assert.deepEqual(no.answer, [{ label: 'Answered', value: 'Today 16:30' }, { label: 'Reason given', sub: 'No Orbit link there' }]);
   const yes = verifyFile(afterVerify(ask(), '2026-12-30T11:00:00.000Z'), { people: false, hosts: false }, NOW);
   assert.equal(yes.tags[0]!.text, 'Verified');
-  assert.equal(verifyFile(ask({ link: null }), { people: false, hosts: false }, NOW).site, 'None');
+  assert.equal(verifyFile(ask({ link: null }), { people: false, hosts: false }, NOW).site.drawn, 'None');
 });

@@ -51,7 +51,9 @@ export type BannerSaved = { banner: string | null };
 export const SetParent = z.object({ parentId: z.uuid().nullable(), reason: z.string().trim().min(3).max(500) });
 
 // POST /galaxy/hosts/:id/verify: carries the name the staff member saw, so the badge can't land on a name they never checked.
-export const VerifyHost = z.object({ reason: z.string().trim().min(3).max(500), name: z.string() });
+// `askId`: from a host's ask to be verified (EVENT23), the ask staff were reading: refused once it's answered or withdrawn, so
+// a link sent since is never verified unseen. The host's own page, and older HQ apps, send none.
+export const VerifyHost = z.object({ reason: z.string().trim().min(3).max(500), name: z.string(), askId: z.uuid().optional() });
 
 // What anyone reads of a public, live host: GET /public/hosts/:slug. The slug is the current one, so a client that
 // came by an old link redirects. `followers` is null under 10 (Discover decision 16); `following` is null signed out.

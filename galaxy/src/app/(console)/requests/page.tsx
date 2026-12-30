@@ -1,9 +1,10 @@
-import { HOST_KINDS, REQUEST_STATUSES, type RequestKind, type RequestStatus, type StaffEventRequest, type StaffRequest, type StaffVerifyRequest, VERIFY_STATUS_WORDS } from "@orbit/contract";
+import { HOST_KINDS, REQUEST_STATUSES, type RequestKind, type RequestStatus, type StaffEventRequest, type StaffVerifyRequest, VERIFY_STATUS_WORDS } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cache, Suspense } from "react";
 import { read } from "../../../api";
 import { linkOf } from "../../../link";
+import { requestsIn, type RequestsPage } from "../../../requests";
 import { Alert, ListTable, PageHeader, Pages, phone, StatusTabs, ui } from "../../ui";
 import styles from "./requests.module.css";
 import { STATUS_LABELS, time } from "./status";
@@ -13,7 +14,6 @@ import { STATUS_LABELS, time } from "./status";
 // to be verified, the queue's second kind.
 export const metadata: Metadata = { title: "Requests" };
 
-type List = { requests: StaffRequest[]; total: number; page: number; pageSize: number };
 type Props = Pick<PageProps<"/requests">, "searchParams">;
 
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -26,9 +26,10 @@ const VERIFY_STATUSES = Object.keys(VERIFY_STATUS_WORDS) as (keyof typeof VERIFY
 
 // One read of each list per request: the switch counts the open ones, and the page shows one of them. Cheaper than the
 // Dashboard's counts, which read every block and write to the audit log.
-const list = cache((kind: RequestKind, status: RequestStatus, page: string) =>
-  read<List>(`/galaxy/event-requests?kind=${kind}&status=${status}&page=${encodeURIComponent(page)}`),
-);
+const list = cache(async (kind: RequestKind, status: RequestStatus, page: string) => {
+  const r = await read<RequestsPage>(`/galaxy/event-requests?kind=${kind}&status=${status}&page=${encodeURIComponent(page)}`);
+  return r.ok ? { ...r, data: requestsIn(kind, r.data) } : r;
+});
 
 export default function Requests({ searchParams }: PageProps<"/requests">) {
   return (

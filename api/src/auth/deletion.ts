@@ -41,7 +41,7 @@ export async function blockersOf(db: Db | Tx, u: User, now: number): Promise<Blo
 
 // What the one screen lists (User flow): what goes, what is scrubbed, what stays.
 const WHAT = {
-  deleted: ["Sign-in methods and passkeys", "Sessions", "Roles on hosts and staff access", "Hosts you follow", "Photo", "Requests to host that weren't approved", "Messages to Orbit support and our replies", "Room cards, connections and blocks", "Papers you were asked to sign and didn't"],
+  deleted: ["Sign-in methods and passkeys", "Sessions", "Roles on hosts and staff access", "Hosts you follow", "Photo", "Requests to host, or to be verified, that weren't approved", "Messages to Orbit support and our replies", "Room cards, connections and blocks", "Papers you were asked to sign and didn't"],
   scrubbed: ["Name", "Phone", "Email", "Date of birth", "Gender", "City"],
   kept: [
     "Bookings, payments, refunds and payouts, with your details scrubbed, kept 8 years as books of account",
