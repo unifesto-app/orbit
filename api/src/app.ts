@@ -18,6 +18,7 @@ import { picksRoutes } from "./picks/routes.ts";
 import { reportsRoutes } from "./reports.ts";
 import { roomsRoutes } from "./rooms.ts";
 import { peopleRoutes } from "./people.ts";
+import { showsRoutes } from "./shows.ts";
 import { supportRoutes } from "./support.ts";
 import { meNotificationsRoutes } from "./me-notifications.ts";
 import { bookingsRoutes } from "./bookings.ts";
@@ -85,6 +86,7 @@ export function createApp(deps?: Deps) {
     app.route("/", reportsRoutes(deps));
     app.route("/", roomsRoutes(deps));
     app.route("/", peopleRoutes(deps));
+    app.route("/", showsRoutes(deps));
     app.route("/", supportRoutes(deps));
     app.route("/", meNotificationsRoutes(deps));
     app.route("/", bookingsRoutes(deps));

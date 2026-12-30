@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Db } from "../db/index.ts";
-import { activity, askLog, bookings, deliveries, eventInterests, eventLoves, eventRequests, events, eventWaitlist, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, refundRequests, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, staffInvites, teamRoles, userBlocks, users } from "../db/schema.ts";
+import { activity, askLog, bookings, deliveries, eventActLeaves, eventInterests, eventLoves, eventRequests, events, eventWaitlist, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, refundRequests, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, staffInvites, teamRoles, userBlocks, users } from "../db/schema.ts";
 import { refundPaid } from "../payments/routes.ts";
 import { endClaims, holdParent, seatBack } from "../seats.ts";
 import { forgetNames } from "../teams.ts";
@@ -154,6 +154,7 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         await tx.update(eventRequests).set({ note: null }).where(requests);
         // Reports they sent stay for staff, without their free text.
         await tx.update(reports).set({ note: null }).where(eq(reports.userId, u.id));
+        await tx.update(eventActLeaves).set({ leftBy: null }).where(eq(eventActLeaves.leftBy, u.id)); // the row stays, so the set null never fires
         // Refund asks stay with the money (refund-requests.ts), without their words: hosts' Admins read them.
         await tx.update(refundRequests).set({ reason: "" }).where(inArray(refundRequests.bookingId, tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.userId, u.id))));
         await tx.update(bookings).set({ names: [], answers: [] }).where(and(eq(bookings.userId, u.id), sql`(${bookings.names} <> '[]'::jsonb or ${bookings.answers} <> '[]'::jsonb)`)); // who they brought to a fest, and what they told hosts
