@@ -46,20 +46,10 @@
   flex-basis: 220px;
 }
 
-/* Numbers over a page's lists, three across (two on a phone); an amount never breaks or runs under the next one, so a
-   wide one moves down. */
+/* Numbers over a page's lists. */
 .open {
   margin: var(--space-xs) 0 var(--space-xxl);
-}
-
-.open dl {
-  display: flex;
-  flex-wrap: wrap;
-}
-
-.open dl > div {
-  flex: 1 1 28%;
-  min-width: min-content;
+  container-type: inline-size;
 }
 
 /* Payouts' tables have the most columns: wider before they scroll, so a row's words don't stack up on a phone. Twice, to beat .scroll > .table. */
@@ -69,10 +59,4 @@
 
 .statement + p {
   margin-top: var(--space-xs);
-}
-
-@media (max-width: 688px) {
-  .open dl > div {
-    flex-basis: 40%;
-  }
 }
