@@ -77,6 +77,9 @@ everywhere else. Here they are still refused when they are the asker themselves.
 | Open verify request, refund requests, team invites | Stay. They're the host's. |
 | Fee plan, events, links, own domain, followers | Unchanged. |
 
+A host can't be handed over again for 7 days after a change of owner. Otherwise a thief could pass it to an accomplice, and the
+first owner would lose both their protected seat and Undo.
+
 While an Ask Orbit request is open, the bank account can't be replaced, payouts can't be asked for, and none can be marked paid.
 That lets one Admin freeze the money, so: 30 days on the team first, anyone else on the team can stop it in one tap, and once it's
 stopped or declined the same person can't ask again for 30 days.

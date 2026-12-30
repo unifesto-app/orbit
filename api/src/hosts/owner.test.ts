@@ -94,6 +94,8 @@ const handed = async (a: P, id: string, b: P) => {
   assert.equal((await accept(b, id)).status, 200);
   return (await last(id)).id;
 };
+// The host's last change was 7 days ago: it can be handed on again.
+const settle = (id: string) => t.db.update(hosts).set({ ownerSince: ago(7) }).where(eq(hosts.id, id));
 // An ask 7 days old, ready for staff.
 const waited = async (u: P, id: string) => {
   assert.equal((await ask(u, id)).status, 201);
@@ -485,12 +487,14 @@ test("undo: the latest change only, while it stands; the seat comes back, and wh
   const id = await hosted(a, [b, c, d]);
   const first = await handed(a, id, b);
   t.tick(1000);
+  await settle(id);
   const second = await handed(b, id, c);
   assert.deepEqual(code(await undo(st, first)), [409, "ownerMoved"]);
   // b left, and was invited again: that invite gives way to the seat.
   assert.equal((await as(b)("POST", `/hosts/${id}/leave`)).status, 204);
   await seat(id, b, { userId: null, acceptedAt: null, startedAt: null, addedAt: new Date(t.now()) });
   t.tick(1000);
+  await settle(id);
   assert.equal((await offer(c, id, d)).status, 201); // the wrong owner passing it on
   t.tick(1000);
   const done = await undo(st, second);
@@ -579,6 +583,23 @@ test("the previous owner stays 7 days, but may leave; the asker or the one offer
 });
 
 const bank = (u: P, id: string) => as(u)("PUT", `/hosts/${id}/payout-account`, { upi: "thief@upi" });
+test("not handed on for 7 days after a change, so the first owner keeps their seat and HQ its Undo", async () => {
+  const a = await join("Asha Owner"), thief = await join(), friend = await join(), st = await staff();
+  const id = await hosted(a, [thief, friend]);
+  const first = await handed(a, id, thief);
+  const until = new Date(t.now() + 7 * DAY).toISOString();
+  const no = await offer(thief, id, friend);
+  assert.deepEqual([...code(no), no.body.until], [409, "ownerChanged", until]);
+  const [seatA] = await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, id), eq(teamRoles.userId, a.me.id)));
+  assert.deepEqual(code(await as(thief)("DELETE", `/hosts/${id}/team/${seatA!.id}`)), [409, "wasOwner"]);
+  assert.equal((await undo(st, first)).status, 200);
+  assert.equal(await owner(id), a.me.id);
+  // An undo is a change too; 7 days on, the host can be handed over again.
+  assert.deepEqual(code(await offer(a, id, friend)), [409, "ownerChanged"]);
+  await settle(id);
+  assert.equal((await offer(a, id, friend)).status, 201);
+});
+
 test("the bank account can't change for 7 days after a new owner, nor while an ask is open; an offer holds nothing", async () => {
   const a = await join(), b = await join(), c = await join();
   const id = await hosted(a, [b, c]);
@@ -637,6 +658,7 @@ test("the old owner's unsigned host agreement is voided, a signed one kept; the 
   // A signing under way: it holds the paper, and names the host in its audit row while a landing holds the host.
   const c = await join();
   await seat(id, c);
+  await settle(id);
   const mine = agreement.paper.id as string;
   assert.equal((await offer(b, id, c)).status, 201);
   let landing!: Promise<any>;

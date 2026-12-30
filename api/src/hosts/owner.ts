@@ -31,7 +31,7 @@ type Row = typeof eventRequests.$inferSelect;
 const DAY = 24 * 3600 * 1000;
 const OFFER_DAYS = 14; // to accept; then it's lapsed
 const WAIT_DAYS = 7; // before staff may approve an ask
-const LOCK_DAYS = 7; // the bank account, and the previous owner's seat, after a change
+const LOCK_DAYS = 7; // the bank account, the previous owner's seat and another hand over, after a change
 const SEAT_DAYS = 30; // on the team before asking
 const COOL_DAYS = 30; // after an ask was stopped or declined
 const ASKS = 3; // a person's, on a host, in 30 days, their own withdrawn ones too
@@ -305,6 +305,10 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         const cant = cantOwn(to, now());
         if (cant) return cant;
         if (await openOf(tx, h.id, now())) return "open" as const;
+        // Not in the 7 days after a change: handed on again, whoever gave it up first would lose their seat's hold, and HQ its
+        // Undo back to them (seatHeld, landedOn).
+        const until = lockedUntil(h, now());
+        if (until) return { until };
         // The person's, on any host, counted under their lock.
         const [sent] = await tx.select({ n: count() }).from(eventRequests).where(and(ownerRow, isNull(eventRequests.why), eq(eventRequests.userId, u.id), gt(eventRequests.createdAt, new Date(now() - DAY))));
         if (sent!.n >= OFFERS_PER_DAY) return "tooMany" as const;
@@ -313,6 +317,7 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       if (done === "gone") return nothing(c);
       if (done === "tooMany") return fail(c, 429, "tooMany", `You can offer a host ${OFFERS_PER_DAY} times a day. Try again tomorrow.`);
       if (typeof done === "string") return refused[done](c);
+      if ("until" in done) return fail(c, 409, "ownerChanged", `This host's owner just changed. It can be handed over again ${LOCK_DAYS} days after that.`, { until: done.until.toISOString() });
       const data = { hostId: id, hostName: done.h.name, name: u.name, until: later(done.r.createdAt, OFFER_DAYS).toISOString() };
       await tell(notify, [done.r.toUserId!], "hostOwnerOffered", data, `owner:${done.r.id}`);
       return answer(c, id, 201);
