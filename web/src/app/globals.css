@@ -93,31 +93,91 @@ html:not([data-young]) [data-under21] {
   font-variant-numeric: tabular-nums;
 }
 
-/* Every button: frosted glass, a Stone label, a pill. Never the accent. */
+/* Liquid glass (Take 3, WEB60), on every button and floating control: a tint, frost, a 1px ring lit at the top and
+   bottom edge and dark at the sides (::before), and a glow in from both edges; no drop shadow. lenses.tsx adds the lens
+   (--lens) in Chromium; elsewhere it is the frost alone. data-tint picks the ground: iris, ink, pearl or light; clear (and
+   dark, the same) by default. */
+.lq,
+.button {
+  position: relative;
+  background-color: var(--orbit-glass-tint-clear);
+  box-shadow: var(--orbit-glass-rim-glow);
+  /* -webkit- first, in every glass rule: the other order loses backdrop-filter in the CSS build, so no blur in Chrome (glass.test.ts). */
+  -webkit-backdrop-filter: blur(18px) var(--lens,) saturate(1.25) brightness(1.08);
+  backdrop-filter: blur(18px) var(--lens,) saturate(1.25) brightness(1.08);
+  color: var(--orbit-glass-label);
+  --lit: var(--orbit-glass-rim-lit);
+  --side: var(--orbit-glass-rim-side);
+}
+
+.lq::before,
+.button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  corner-shape: inherit;
+  background: linear-gradient(180deg, var(--lit), transparent 30%, var(--side) 50%, transparent 70%, var(--lit));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.lq {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+:is(.lq, .button)[data-tint="iris"] {
+  background-color: var(--orbit-glass-tint-iris);
+  color: var(--orbit-pearl);
+}
+
+:is(.lq, .button)[data-tint="ink"] {
+  background-color: var(--orbit-glass-tint-ink);
+  color: var(--orbit-pearl);
+}
+
+:is(.lq, .button):is([data-tint="pearl"], [data-tint="light"]) {
+  background-color: var(--orbit-glass-tint-pearl);
+  box-shadow: var(--orbit-glass-rim-glow-light);
+  color: var(--orbit-ink);
+  --lit: var(--orbit-glass-rim-lit-light);
+  --side: var(--orbit-glass-rim-side-light);
+}
+
+:is(.lq, .button)[data-tint="light"] {
+  background-color: var(--orbit-glass-tint-light);
+}
+
+/* Cards and containers: a squircle, and a plain 22px corner where the browser has no corner-shape. Buttons, pills and
+   fields stay round. */
+.sq {
+  border-radius: 22px;
+  corner-shape: squircle;
+}
+
+/* Every button: the glass, a pill, an Inverter label. */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 44px;
   padding: 0 20px;
-  border: 1px solid var(--orbit-glass-border);
+  border: 0;
   border-radius: var(--orbit-radius-pill);
-  background: var(--orbit-glass-background);
-  box-shadow: var(--orbit-glass-highlight);
-  /* -webkit- first, in every glass rule: the other order loses backdrop-filter in the CSS build, so no blur in Chrome (glass.test.ts). */
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
-  backdrop-filter: blur(20px) saturate(140%);
-  color: var(--orbit-glass-label);
   text-decoration: none; /* a link drawn as a button */
   font-family: var(--display);
   font-weight: var(--orbit-weight-inverter);
   font-size: 15px;
   cursor: pointer;
-  transition: border-color 0.2s, transform 0.2s;
-}
-
-.button:hover {
-  border-color: var(--orbit-text-2);
+  transition: transform 0.2s;
 }
 
 .button:active {
@@ -135,5 +195,12 @@ html:not([data-young]) [data-under21] {
   *::after {
     animation: none !important;
     transition: none !important;
+  }
+
+  /* The lens bends what scrolls under it: Reduce Motion keeps the frost and drops the lens. */
+  .lq,
+  .button {
+    -webkit-backdrop-filter: blur(18px) saturate(1.25) brightness(1.08);
+    backdrop-filter: blur(18px) saturate(1.25) brightness(1.08);
   }
 }

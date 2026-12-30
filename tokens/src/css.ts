@@ -1,5 +1,5 @@
 // Renders the tokens as CSS custom properties (tokens.css) and as JSON (tokens.json) for tools and the brand kit.
-import { channels, depth, font, functional, glass, glassTint, palette, radius, role, space } from "./index.ts";
+import { channels, depth, font, functional, glass, glassRim, glassTint, palette, radius, role, space } from "./index.ts";
 
 const kebab = (s: string) => s.replace(/([a-z0-9])([A-Z])/g, "$1-$2").replace(/([a-z])(\d)/g, "$1-$2").toLowerCase();
 
@@ -28,6 +28,8 @@ export function renderCss(): string {
   for (const [k, v] of Object.entries(glass)) add(`glass-${k}`, v);
   lines.push("  /* Glass tints: the six glass grounds */");
   for (const [k, v] of Object.entries(glassTint)) add(`glass-tint-${k}`, v);
+  lines.push("  /* Glass rim: the ring and glow of the liquid glass */");
+  for (const [k, v] of Object.entries(glassRim)) add(`glass-rim-${kebab(k)}`, v);
   return (
     "/* Generated from tokens/src/index.ts by `pnpm --filter @orbit/tokens build`. Don't edit by hand. */\n" +
     `:root {\n${lines.join("\n")}\n}\n`
@@ -35,5 +37,5 @@ export function renderCss(): string {
 }
 
 export function renderJson(): string {
-  return JSON.stringify({ palette, functional, role, radius, space, font, glass, glassTint, depth }, null, 2) + "\n";
+  return JSON.stringify({ palette, functional, role, radius, space, font, glass, glassTint, glassRim, depth }, null, 2) + "\n";
 }
