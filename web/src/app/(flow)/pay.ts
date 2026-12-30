@@ -8,7 +8,7 @@ import { CONFIRMING, type Next, SIGNED_OUT, type Step } from "./event/[slug]/boo
 // is the page's (book/next.ts; h/[slug]/book/[claim]/slot.ts; door/[link]/door.ts). `call`: the page's way of asking the API as whoever is
 // signed in, null when nobody is.
 
-const ORDER = /^order_[A-Za-z0-9]{1,40}$/;
+export const ORDER = /^order_[A-Za-z0-9]{1,40}$/;
 const PAYMENT = /^pay_[A-Za-z0-9]{1,40}$/;
 const SIGNATURE = /^[a-f0-9]{64}$/;
 

@@ -1,7 +1,8 @@
 import { type ApiError, type DoorPage, type Me, type MyTickets, oldEnough, type PayOrder, tooYoungSays, type Verified } from "@orbit/contract";
 import type { Result } from "../../../../session";
-import { afterClosed, afterPaid, have, type Next, PAY_OPEN, type Said, SIGNED_OUT, type Step } from "../../event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, have, type Next, PAY_OPEN, paise, type Said, SIGNED_OUT, type Step } from "../../event/[slug]/book/next.ts";
 import { curly } from "../../login/words.ts";
+import { ORDER } from "../../pay.ts";
 
 // What the page the Door's QR opens shows and does (EVENT15; plan choices 1 to 13), from the API's answers: ask.ts asks,
 // view.tsx draws it. The rules for money are Book's (book/next.ts), with one more: while a payment may still land, there's
@@ -44,7 +45,7 @@ export function shutOf(v: View): Shut | null {
     case "used":
       return v.me ? { title: "This QR has been used", line: NEW_ONE } : { title: "This QR has been used", line: `${NEW_ONE} If that was you, sign in to carry on.`, go: ["Sign in", "login"] };
     case "ended":
-      return v.me ? { title: "This QR has run out", line: `${NEW_ONE} If you’ve paid, your ticket will be in your account.`, go: ["Your account", "account"] } : { title: "This QR has run out", line: NEW_ONE };
+      return v.me ? { title: "This QR has run out", line: `${NEW_ONE} If you’ve paid, your ticket or your money back is on its way.`, go: ["Your account", "account"] } : { title: "This QR has run out", line: NEW_ONE };
     case "paid":
       return v.ticket ? { title: "Opening your ticket", go: ["See your ticket", "ticket"] } : { title: "That ticket has been cancelled", go: ["Your account", "account"] };
     case "young":
@@ -127,17 +128,34 @@ export async function payNow(d: { order: () => Promise<Did>; still: () => Promis
 
 // ---------- Checking by itself ----------
 
-// The API reads an order's status 10 times a minute a person (payments/routes.ts). Any two reads start GAP apart, so
-// there are 9 at most, tapped ones too.
+// The API reads an order's status 10 times a minute a person (payments/routes.ts). Any two of this page's reads are GAP
+// apart, whatever caused them, so there are 9 at most.
 export const EVERY = 8_000;
 export const GAP = 7_000;
 export const TIMES = 30; // 4 minutes of the page being looked at; after that they tap
-/** Whether the page checks by itself now. `last`: when the last read started; `times`: how many it has made on its own. */
-export const due = (last: number, now: number, times: number, visible: boolean) => visible && times < TIMES && now - last >= EVERY;
-/** How long a tap waits for its read. */
-export const tapWait = (last: number, now: number) => Math.max(0, GAP - (now - last));
+const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+/** When this page may read an order's status. `turn` waits for the next read's time and takes it; `read` says one has just
+ * been answered, as it can have run at any moment until then. `due`: whether the page checks by itself now, having done so
+ * `times` times. */
+export function pacer(clock = () => performance.now(), wait = sleep) {
+  let next = -Infinity;
+  return {
+    async turn() {
+      const at = Math.max(clock(), next);
+      next = at + GAP;
+      if (at > clock()) await wait(at - clock());
+    },
+    read: () => void (next = Math.max(next, clock() + GAP)),
+    due: (times: number, visible: boolean) => visible && times < TIMES && clock() - next >= EVERY - GAP,
+  };
+}
+/** Whether /pay's answer came with a read of an order's status: all but a new order may have. */
+export const mayHaveRead = (r: Did) => !("order" in r) || r.order.already;
 
-// The order being waited on, kept in this tab: a phone often drops the page while its UPI app is open.
+// ---------- The order money may be on its way on, kept in this tab ----------
+
+// A phone often drops the page while its UPI app is open, so it's kept from the moment checkout opens until its status says
+// it's done. By person and link: nobody else signed in here, and no other QR, finds it.
 const key = (me: string, link: string) => `orbit.door.${me}.${link}`;
 export function keepOrder(me: string, link: string, on: On | null) {
   try {
@@ -148,8 +166,22 @@ export function keepOrder(me: string, link: string, on: On | null) {
 export function keptOrder(me: string, link: string): On | null {
   try {
     const on = JSON.parse(sessionStorage.getItem(key(me, link)) ?? "null") as On | null;
-    return typeof on?.orderId === "string" ? on : null;
+    return on && ORDER.test(on.orderId) ? { orderId: on.orderId, amountPaise: paise(on.amountPaise), paid: on.paid === true } : null;
   } catch {
     return null;
   }
+}
+/** The order as checkout leaves it: open or closed, or said paid. */
+export const onOf = (o: PayOrder, paid: boolean): On => ({ orderId: o.orderId, amountPaise: o.amountPaise, paid });
+/** Opens checkout with its order kept first; forgotten if it doesn't open. */
+export function openKept(me: string, link: string, o: PayOrder, open: () => Said | null): Said | null {
+  keepOrder(me, link, onOf(o, false));
+  const not = open();
+  if (not) keepOrder(me, link, null);
+  return not;
+}
+/** After an answer: a wait's order is kept, a settled one forgotten. Signed out, or someone else here, it stays for them. */
+export function keepAfter(me: string, link: string, r: Did) {
+  if ("wait" in r) keepOrder(me, link, r);
+  else if ("go" in r || "say" in r) keepOrder(me, link, null);
 }

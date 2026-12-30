@@ -17,7 +17,7 @@ import { answersOf, namesOf, others, unanswered } from "../../event/[slug]/book/
 import { CONFIRMING, RELOAD, type Said, UNREACHED } from "../../event/[slug]/book/next";
 import { book, check, order, still } from "./actions";
 import d from "./door.module.css";
-import { CHECKING, type Did, due, goSays, keepOrder, keptOrder, noRefund, type On, payNow, shutOf, tapWait, type View } from "./door.ts";
+import { CHECKING, type Did, goSays, keepAfter, keepOrder, keptOrder, mayHaveRead, noRefund, type On, onOf, openKept, pacer, payNow, shutOf, type View } from "./door.ts";
 
 // The Door's QR page as it's drawn (EVENT15, Take 28), in Book's Review layout and with its pieces: every state's words
 // are door.ts's. Pay makes the order on the tap, checks its amount is the total shown, and opens Razorpay's checkout on
@@ -35,20 +35,31 @@ const focusOn = (el: HTMLElement) => {
 
 export function Door({ link, v }: { link: string; v: View }) {
   const shut = shutOf(v);
+  const [kept, setKept] = useState<boolean | null>(null); // run out: whether an order from here may still be paid; null until this tab is asked
+  const me = v.me?.id;
+  const ended = v.screen === "ended" && !!me;
+  useEffect(() => {
+    if (!ended) return;
+    const soon = setTimeout(() => setKept(keptOrder(me, link) !== null));
+    return () => (clearTimeout(soon), setKept(null));
+  }, [ended, me, link]);
+  const shown = !ended ? v.screen : kept === null ? null : kept ? "open" : "ended"; // that order is followed first
   // Straight on to a ticket paid for here: loaded whole, for its no-referrer header, and not a step to come back to.
   useEffect(() => {
     if (v.ticket) location.replace(new URL(`/t/${v.ticket}`, location.origin));
   }, [v.ticket]);
   // Read again after a tap and it's over: its heading takes the focus the button had.
   const root = useRef<HTMLDivElement>(null);
-  const was = useRef(v.screen);
+  const was = useRef<typeof shown>(null);
   useEffect(() => {
-    if (was.current === v.screen) return;
-    was.current = v.screen;
+    if (!shown || was.current === shown) return;
+    const first = !was.current;
+    was.current = shown;
+    if (first) return;
     const h = root.current?.querySelector<HTMLElement>("#shut") ?? root.current?.querySelector<HTMLElement>("h1");
     if (h) focusOn(h);
-  }, [v.screen]);
-  return <div ref={root}>{shut ? <Shut link={link} shut={shut} v={v} /> : <Open link={link} v={v} />}</div>;
+  }, [shown]);
+  return <div ref={root}>{!shown ? <div className={s.space} /> : shut && shown !== "open" ? <Shut link={link} shut={shut} v={v} /> : <Open link={link} v={v} onOver={ended ? () => setKept(false) : undefined} />}</div>;
 }
 
 const When = ({ v: { page: { event: e } } }: { v: View }) => (
@@ -90,12 +101,13 @@ export function Shut({ link, shut, v }: { link: string; shut: NonNullable<Return
   );
 }
 
-function Open({ link, v: { page: p, me, started } }: { link: string; v: View }) {
+// `onOver`: the QR has run out, so this only follows an order made on it, then hands back.
+function Open({ link, v: { page: p, me, started }, onOver }: { link: string; v: View; onOver?: () => void }) {
   const router = useRouter();
   const [drawing, draw] = useTransition(); // the page being read again: no Pay until what it says now is up
   const [busy, setBusy] = useState(false);
   const [say, setSay] = useState<Said | null>(null);
-  const [off, setOff] = useState(false); // nothing more can be paid here: sold out, or the money went back
+  const [off, setOff] = useState(!!onOver); // nothing more can be paid here: sold out, or the money went back
   const [wait, setWait] = useState<({ text: Said; out?: true } & On) | null>(null); // an order whose money may still land
   const [typed, setTyped] = useState<string[]>([]);
   const [told, setTold] = useState<Answer[]>([]);
@@ -109,28 +121,30 @@ function Open({ link, v: { page: p, me, started } }: { link: string; v: View }) 
   const missing = !names ? "Add everyone’s name" : open ? `Answer ${open.ask}` : null;
 
   const visit = useRef(0); // up by one each time the page goes off screen, even when Next keeps it
-  const last = useRef(-Infinity); // when the last read of an order's status started
+  const [pace] = useState(() => pacer()); // when an order's status may be read again
   const times = useRef(0); // how many the page has made by itself
   const asking = useRef(false); // one at a time
   const paidOn = useRef<string>(undefined); // the order checkout said was paid
   const tapped = useRef(false);
 
   const take = (r: Did) => {
+    if (me) keepAfter(me.id, link, r);
     if ("go" in r) {
       // As Book: a full load, so Razorpay's checkout goes with this page and the ticket's no-referrer header holds. Stays
       // busy while it opens.
-      if (me) keepOrder(me.id, link, null);
       return location.assign(new URL(`/t/${r.go}`, location.origin));
     }
-    if ("out" in r && !("wait" in r)) return router.push(login(link));
+    if ("out" in r && !("wait" in r)) {
+      setBusy(false); // Next keeps this page, and they come back to it
+      return router.push(login(link));
+    }
     if ("other" in r) return location.reload(); // drawn for the last person: afresh, for who's here now
     if ("wait" in r) {
       const { wait: text, ...on } = r;
-      if (me) keepOrder(me.id, link, on);
       setSay(null);
       setWait({ text, ...on });
     } else if ("say" in r) {
-      if (me) keepOrder(me.id, link, null);
+      if (onOver && !r.off) return onOver(); // nothing was taken, and there's no more paying here
       setWait(null);
       setSay(r.say);
       if (r.off) setOff(true);
@@ -156,29 +170,38 @@ function Open({ link, v: { page: p, me, started } }: { link: string; v: View }) 
     setBusy(true);
     const here = visit.current;
     const r = await payNow({
-      order: () => order(me.id, want).catch((e): Did => ({ say: lost(e) })),
+      // It reads an order that's open already, so it waits its turn too.
+      order: async () => {
+        await pace.turn();
+        if (visit.current !== here) return { say: UNREACHED }; // left: none is made, and this isn't said
+        const r = await order(me.id, want).catch((e): Did => ({ say: lost(e) }));
+        if (mayHaveRead(r)) pace.read();
+        return r;
+      },
       still: () => still(me.id).catch((e): Did => ({ say: lost(e) })),
       here: () => visit.current === here,
       shown: sums.total,
       open: (o) => {
         paidOn.current = undefined; // a new try at the same order, whose closing counts again
-        return openCheckout(o, p.event.title, me, { paid: (x) => void finish(o, x), closed: () => paidOn.current !== o.orderId && void finish(o) });
+        return openKept(me.id, link, o, () => openCheckout(o, p.event.title, me, { paid: (x) => void finish(o, x), closed: () => paidOn.current !== o.orderId && void finish(o) }));
       },
     });
-    if (r === "left") return setBusy(false);
-    if (r !== "open" && "wait" in r) last.current = performance.now(); // its status was just read
+    if (r === "left") return; // what shows it again starts it afresh
     if (r !== "open") return take(r);
   };
-  // Checkout is done: said paid, or closed. Kept before it's asked about, as the page can go at any moment.
+  // Checkout is done: said paid, or closed. Kept before it's asked about, as the page can go at any moment. Said paid, it's
+  // verified at once, which isn't a read of its status.
   const finish = async (o: PayOrder, paid?: Paid) => {
-    const on: On = { orderId: o.orderId, amountPaise: o.amountPaise, paid: !!paid };
+    const on = onOf(o, !!paid);
     if (paid) paidOn.current = o.orderId;
     keepOrder(me!.id, link, on);
     setSay(null);
     setWait({ text: paid ? CONFIRMING : CHECKING, ...on });
     asking.current = true;
-    last.current = performance.now();
-    const r = await check(on, paid).catch(lostOn(on));
+    if (!paid) await pace.turn();
+    if (!paid && paidOn.current === o.orderId) return; // it said paid meanwhile
+    const r = await check(me!.id, on, paid).catch(lostOn(on));
+    pace.read();
     asking.current = false;
     take(paidOn.current === o.orderId && !paid ? { wait: CONFIRMING, ...on, paid: true } : r); // it said paid while the close was asked about
   };
@@ -189,33 +212,45 @@ function Open({ link, v: { page: p, me, started } }: { link: string; v: View }) 
       tapped.current = true;
       setBusy(true); // until the answer, the one already on its way too
     }
-    if (asking.current) return;
+    if (asking.current || !me) return;
     asking.current = true;
     const here = visit.current;
-    const ms = tap ? tapWait(last.current, performance.now()) : 0;
-    if (ms) await new Promise((done) => setTimeout(done, ms));
-    last.current = performance.now();
-    const r = await check(on).catch(lostOn(on));
+    await pace.turn();
+    if (visit.current !== here) return; // left: asked again when it's back
+    const r = await check(me.id, on).catch(lostOn(on));
+    pace.read();
+    if (visit.current !== here) return;
     asking.current = false;
-    if (visit.current === here) take(r);
-    else setBusy(false); // left meanwhile: asked again when it's back
+    take(r);
   };
 
-  // Back on a page the phone dropped, or Next kept, with an order still open: it's followed before anything else.
+  // On screen, for the first time or again (the phone dropped it, or Next or the browser kept it): what was on its way is
+  // over, and an order still open is followed before anything else.
   const onShow = useEffectEvent(() => {
+    asking.current = false;
+    setBusy(false);
     const on = me && keptOrder(me.id, link);
-    if (!on) return;
-    setWait({ text: on.paid ? CONFIRMING : CHECKING, ...on });
-    void follow(on, false);
+    setWait(on ? { text: on.paid ? CONFIRMING : CHECKING, ...on } : null);
+    if (on) void follow(on, false);
+  });
+  const onKept = useEffectEvent(() => {
+    visit.current++;
+    onShow();
+    draw(() => router.refresh()); // as old as when they left it: paid since, it opens their ticket
   });
   useEffect(() => {
     const soon = setTimeout(() => onShow()); // so development's mount, unmount, mount is one showing
-    return () => clearTimeout(soon);
+    const kept = (e: PageTransitionEvent) => e.persisted && onKept();
+    window.addEventListener("pageshow", kept);
+    return () => {
+      clearTimeout(soon);
+      window.removeEventListener("pageshow", kept);
+    };
   }, []);
   useEffect(() => () => void visit.current++, []);
   const following = !!wait && !wait.out;
   const onTick = useEffectEvent(() => {
-    if (!wait || asking.current || !due(last.current, performance.now(), times.current, document.visibilityState === "visible")) return;
+    if (!wait || asking.current || !pace.due(times.current, document.visibilityState === "visible")) return;
     times.current++;
     void follow(wait, false);
   });
@@ -240,6 +275,7 @@ function Open({ link, v: { page: p, me, started } }: { link: string; v: View }) 
     else if (words) focusOn(words);
   }, [busy, drawing]);
 
+  const over = off && !wait; // nothing to tap
   const count = (
     <>
       <span className="num">{n}</span> {n === 1 ? "ticket" : "tickets"}
@@ -290,14 +326,14 @@ function Open({ link, v: { page: p, me, started } }: { link: string; v: View }) 
             {sums ? (
               <>
                 <Statement n={n} sums={sums} included={p.breakdown!.feeIncluded} />
-                {!off && <p className={d.refund}>{noRefund(started)}</p>}
+                {!over && <p className={d.refund}>{noRefund(started)}</p>}
               </>
             ) : (
               <div className={`num ${s.big} ${d.free}`}>Free</div>
             )}
-            {missing && !wait && !off && <p className={`${s.sub} ${d.missing}`}>{missing}</p>}
-            {!off && button(s.cta, true)}
-            {!wait && !off && (
+            {missing && !wait && !over && <p className={`${s.sub} ${d.missing}`}>{missing}</p>}
+            {!over && button(s.cta, true)}
+            {!wait && !over && (
               <p className={`${s.terms} ${d.terms}`}>
                 {free ? "By booking you agree to Orbit’s " : "Paid through Razorpay. By paying you agree to Orbit’s "}
                 <Link href="/terms">Terms</Link>.
@@ -305,7 +341,7 @@ function Open({ link, v: { page: p, me, started } }: { link: string; v: View }) 
             )}
           </aside>
         </div>
-        {!off && (
+        {!over && (
           <BuyBar
             region="Order total"
             price={total}

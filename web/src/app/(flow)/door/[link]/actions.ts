@@ -18,4 +18,4 @@ const call = async <T,>(method: "GET" | "POST", path: string, body?: unknown): P
 export const still = async (me: string): Promise<Did | null> => asks.still(call, me);
 export const order = async (me: string, w: asks.Want): Promise<Did> => asks.order(call, me, w);
 export const book = async (me: string, w: asks.Want): Promise<Did> => asks.book(call, me, w);
-export const check = async (on: On, paid?: Paid): Promise<Did> => asks.check(call, on, paid);
+export const check = async (me: string, on: On, paid?: Paid): Promise<Did> => asks.check(call, me, on, paid);

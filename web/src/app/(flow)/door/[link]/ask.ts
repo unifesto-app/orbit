@@ -57,7 +57,7 @@ export async function order(call: Call, me: string, w: Want): Promise<Did> {
   if (!o.already) return { order: o };
   const was = await statusOf(call, o.orderId);
   if (was === "bad") return { say: BAD };
-  const s = reopen(o, was);
+  const s = reopen(o, was, true); // `true`: not read, it says so, as it may be this page's own
   if ("order" in s) return { order: o };
   if ("say" in s && s.open) return { wait: s.say, orderId: o.orderId, amountPaise: o.amountPaise, paid: false };
   return settle(call, was, { orderId: o.orderId, amountPaise: o.amountPaise, paid: false });
@@ -75,8 +75,12 @@ export async function book(call: Call, me: string, w: Want): Promise<Did> {
   return r.data.link ? { go: r.data.link } : { say: BAD };
 }
 
-/** Checkout said paid (`paid`), it closed, or a wait is checked: where the order stands. */
-export async function check(call: Call, on: On, paid?: Paid): Promise<Did> {
+/** Checkout said paid (`paid`), it closed, or a wait is checked: where the order stands, for whoever paid it (`me`). Not
+ * knowing who's here is as not reading it: still a wait. */
+export async function check(call: Call, me: string, on: On, paid?: Paid): Promise<Did> {
+  const who = await call<Me>("GET", "/me");
+  if (!who?.ok) return settle(call, who, on);
+  if (who.data.id !== me) return { other: true };
   const r = paid ? await verifyPaid(call, on.orderId, paid) : await statusOf(call, on.orderId);
   return r === "bad" ? { say: BAD } : settle(call, r, on);
 }

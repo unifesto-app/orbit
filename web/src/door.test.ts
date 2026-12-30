@@ -4,7 +4,7 @@ import * as nodeModule from "node:module";
 import { test } from "node:test";
 import type { DoorPage, Me, MyTickets, PayOrder, Verified } from "@orbit/contract";
 import { book, check, order, readDoor, type Want } from "./app/(flow)/door/[link]/ask.ts";
-import { type Did, DOWN, due, GAP, GONE, goSays, noRefund, type On, payNow, PRICE_CHANGED, refused, shutOf, standing, tapWait, TIMES, type View, viewOf } from "./app/(flow)/door/[link]/door.ts";
+import { type Did, DOWN, GAP, GONE, goSays, keepAfter, keepOrder, keptOrder, mayHaveRead, noRefund, type On, onOf, openKept, pacer, payNow, PRICE_CHANGED, refused, shutOf, standing, TIMES, type View, viewOf } from "./app/(flow)/door/[link]/door.ts";
 import { ALREADY, CONFIRMING, FAILED_LATE, PAY_OPEN, refunded, UNREACHED } from "./app/(flow)/event/[slug]/book/next.ts";
 import { cameFrom } from "./app/site.ts";
 
@@ -50,7 +50,7 @@ test("each state, signed in and out, and what it says", () => {
   assert.deepEqual(see({ state: "used" }, me), ["used", "This QR has been used", "Ask at the door for a new one.", undefined]);
   assert.deepEqual(see({ state: "used" }, null), ["used", "This QR has been used", "Ask at the door for a new one. If that was you, sign in to carry on.", "Sign in"]);
   assert.deepEqual(see({ state: "ended" }, null), ["ended", "This QR has run out", "Ask at the door for a new one.", undefined]);
-  assert.deepEqual(see({ state: "ended" }, me), ["ended", "This QR has run out", "Ask at the door for a new one. If you’ve paid, your ticket will be in your account.", "Your account"]);
+  assert.deepEqual(see({ state: "ended" }, me), ["ended", "This QR has run out", "Ask at the door for a new one. If you’ve paid, your ticket or your money back is on its way.", "Your account"]);
   assert.deepEqual(see({ minAge: 21 }, me), ["young", "This event is for people 21 and over.", undefined, undefined]);
   assert.equal(see({ minAge: 21 }, null)[0], "open"); // not known till they sign in
   assert.equal(see({ minAge: 18 }, me)[0], "open");
@@ -114,7 +114,7 @@ test("an order open already comes back only with nothing taken on it and nobody 
   const at = (s: unknown) => order(api({ ...signed, [`POST /events/${E}/pay`]: ok(open), "GET /payments/order_A": s, [`GET /me/tickets/${B}`]: ok({ link: "L" }) }).call, "me", want);
   for (const s of ["created", "failed", "expired"] as const) assert.deepEqual(await at(v(s)), { order: open });
   assert.deepEqual(await at(v("pending")), { wait: ALREADY, ...on });
-  assert.deepEqual(await at(err("tooMany", 429)), { wait: ALREADY, ...on });
+  for (const s of [err("tooMany", 429), err("paymentsDown", 502), err("offline", 0)]) assert.deepEqual(await at(s), { wait: UNREACHED, ...on });
   assert.deepEqual(await at(v("confirming")), { wait: CONFIRMING, ...on, paid: true });
   assert.deepEqual(await at(v("paid", B)), { go: "L" });
   assert.deepEqual(await at(v("refunded", null, "doorLate")), { say: refunded("doorLate", 62790), off: true });
@@ -160,7 +160,7 @@ test("each refusal: the page again, no Pay any more, or Pay still there", async 
   assert.deepEqual(await book(gone.call, "me", want), { go: "L" });
 });
 
-test("while money may still land there's no Pay, only a wait", async () => {
+test("an order whose money may still land is a wait, and only the person who paid is told of it", async () => {
   const on = (paid: boolean): On => ({ orderId: "order_A", amountPaise: 62790, paid });
   const waits = (r: object | null) => r !== null && "wait" in r;
   // Checkout closed: their UPI app, a status that can't be read, or money on its way
@@ -175,38 +175,95 @@ test("while money may still land there's no Pay, only a wait", async () => {
   assert.ok("out" in out && waits(out));
   for (const paid of [true, false]) assert.deepEqual(standing(v("refundPending", null, "fewLeft"), on(paid)), { say: refunded("fewLeft", 62790), off: true });
 
-  const a = api({ "GET /payments/order_A": v("paid", B), [`GET /me/tickets/${B}`]: err("server", 500), "POST /payments/order_A/verify": v("paid", B) });
-  assert.deepEqual(await check(a.call, on(false)), { wait: CONFIRMING, ...on(true) }); // booked, its link not read yet
-  assert.deepEqual(await check(a.call, on(true), { paymentId: "pay_1", signature: "a".repeat(64) }), { wait: CONFIRMING, ...on(true) });
+  const a = api({ "GET /me": ok(me), "GET /payments/order_A": v("paid", B), [`GET /me/tickets/${B}`]: err("server", 500), "POST /payments/order_A/verify": v("paid", B) });
+  assert.deepEqual(await check(a.call, "me", on(false)), { wait: CONFIRMING, ...on(true) }); // booked, its link not read yet
+  assert.deepEqual(await check(a.call, "me", on(true), { paymentId: "pay_1", signature: "a".repeat(64) }), { wait: CONFIRMING, ...on(true) });
   assert.deepEqual(a.did().filter((x) => x.startsWith("POST")), ["POST /payments/order_A/verify"]);
-  const b = api({ "GET /payments/order_A": v("paid", B), [`GET /me/tickets/${B}`]: ok({ link: null }) });
-  assert.deepEqual(await check(b.call, on(true)), { say: "That ticket has been cancelled.", off: true });
-  const c = api({ "GET /payments/order_A": v("paid", B), [`GET /me/tickets/${B}`]: null });
-  assert.ok("out" in (await check(c.call, on(true))));
+  const b = api({ "GET /me": ok(me), "GET /payments/order_A": v("paid", B), [`GET /me/tickets/${B}`]: ok({ link: null }) });
+  assert.deepEqual(await check(b.call, "me", on(true)), { say: "That ticket has been cancelled.", off: true });
+  const c = api({ "GET /me": ok(me), "GET /payments/order_A": v("paid", B), [`GET /me/tickets/${B}`]: null });
+  assert.ok("out" in (await check(c.call, "me", on(true))));
+  // Someone else here, nobody, or not known: nothing's asked about the order
+  for (const [who, paid, did] of [[ok({ ...me, id: "else" }), true, { other: true }], [null, false, { out: true }], [err("offline", 0), true, { wait: CONFIRMING, ...on(true) }]] as const) {
+    const d = api({ "GET /me": who });
+    assert.deepEqual(await check(d.call, "me", on(paid)), did);
+    assert.deepEqual(d.did(), ["GET /me"]);
+  }
+  assert.ok("wait" in (await check(api({ "GET /me": err("offline", 0) }).call, "me", on(false))));
 });
 
-test("the page checks every 8 seconds while it's looked at, for 4 minutes, and never passes 10 a minute with taps", () => {
-  assert.equal(due(0, 7_999, 0, true), false);
-  assert.equal(due(0, 8_000, 0, true), true);
-  assert.equal(due(0, 60_000, 0, false), false);
-  assert.equal(due(0, 8_000, TIMES, true), false);
-  assert.equal(tapWait(0, 2_000), 5_000);
-  assert.equal(tapWait(-Infinity, 0), 0);
-  // Someone tapping every 100 ms, on top of the page's own
+// The page's own calls, on a clock that waiting moves on: what's paced is every read, whichever tap or timer caused it.
+test("no mix of its own checks, Check again, closing checkout and Pay reads a status 10 times in a minute", async () => {
+  let now = 0;
+  const pace = pacer(() => now, async (ms) => void (now += ms));
   const reads: number[] = [];
-  let last = -Infinity, times = 0;
-  for (let now = 0; now < 600_000; now += 100) {
-    if (due(last, now, times, true)) times++;
-    else if (tapWait(last, now) > 0) continue;
-    last = now;
+  const read = async (slow: number) => {
+    await pace.turn();
+    now += slow; // the status is read at the end of the call, the worst case for the next one
     reads.push(now);
-  }
+    pace.read();
+  };
+  // Pay on an order already open, closed at once, then Check again as fast as it's answered; slow and quick calls in turn
+  const did: Did[] = [{ order: { ...o, already: true } }, { wait: ALREADY, orderId: "order_A", paid: false }, { go: "L" }, { say: UNREACHED }];
+  assert.deepEqual(did.map(mayHaveRead), [true, true, true, true]);
+  assert.equal(mayHaveRead({ order: o }), false); // new: nothing to read yet
+  for (let i = 0; i < 200; i++) await read([3_000, 0, 50, 900][i % 4]!);
   for (const at of reads) assert.ok(reads.filter((r) => r >= at && r < at + 60_000).length < 10);
-  assert.ok(GAP * 9 > 60_000);
-  // Nobody tapping: it stops by itself
-  let own = 0;
-  for (let now = 0, was = 0; now < 3_600_000; now += 1000) if (due(was, now, own, true)) [own, was] = [own + 1, now];
-  assert.equal(own, TIMES);
+  assert.ok(reads.length / (now / 60_000) > 6); // paced, not stopped
+  // Two at once (checkout closing as a check waits) take turns
+  now = 1e6;
+  const waits: number[] = [];
+  const two = pacer(() => now, async (ms) => void waits.push(ms));
+  await Promise.all([two.turn(), two.turn(), two.turn()]);
+  assert.deepEqual(waits, [GAP, 2 * GAP]);
+});
+
+test("by itself it checks 8 seconds after the last answer, only while it's looked at, 30 times", () => {
+  let now = 0;
+  const pace = pacer(() => now);
+  assert.equal(pace.due(0, true), true); // nothing read yet
+  pace.read();
+  for (const [at, due] of [[7_999, false], [8_000, true]] as const) assert.equal(((now = at), pace.due(0, true)), due);
+  assert.equal(pace.due(0, false), false);
+  assert.equal(pace.due(TIMES, true), false);
+});
+
+test("the order is kept from the moment checkout opens until it's settled, for that person and link only", () => {
+  const kept = new Map<string, string>();
+  const real = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, x: string) => kept.set(k, x), removeItem: (k: string) => kept.delete(k) } });
+  try {
+    const at = () => keptOrder("me", LINK), on = onOf(o, false), paid = onOf(o, true);
+    assert.equal(at(), null);
+    // Opening: there before checkout is on screen
+    assert.equal(openKept("me", LINK, o, () => (assert.deepEqual(at(), on), null)), null);
+    assert.deepEqual(at(), on);
+    assert.equal(keptOrder("else", LINK), null);
+    assert.equal(keptOrder("me", `${LINK.slice(1)}B`), null);
+    // It didn't open: forgotten
+    assert.deepEqual(openKept("me", LINK, o, () => UNREACHED), UNREACHED);
+    assert.equal(at(), null);
+    // Closed, still waited on; then said paid; then signed out, or someone else here
+    keepAfter("me", LINK, { wait: UNREACHED, ...on });
+    assert.deepEqual(at(), on);
+    keepAfter("me", LINK, { wait: CONFIRMING, ...paid });
+    for (const r of [{ out: true }, { other: true }] as Did[]) keepAfter("me", LINK, r);
+    assert.deepEqual(at(), paid);
+    // Settled: their ticket, nothing taken, or sent back
+    for (const r of [{ go: "L" }, { say: FAILED_LATE }, { say: "x", off: true }] as Did[]) {
+      keepOrder("me", LINK, paid);
+      keepAfter("me", LINK, r);
+      assert.equal(at(), null);
+    }
+    keepOrder("me", LINK, on);
+    const key = [...kept.keys()][0]!;
+    for (const junk of ["", "{", "null", "7", "[]", "{}", '{"orderId":7}', '{"orderId":"../x"}', '{"orderId":"pay_1","paid":true}']) assert.equal((kept.set(key, junk), at()), null, junk);
+    kept.set(key, '{"orderId":"order_A","amountPaise":"1","paid":"yes"}');
+    assert.deepEqual(at(), { orderId: "order_A", amountPaise: undefined, paid: false });
+  } finally {
+    if (real) Object.defineProperty(globalThis, "sessionStorage", real);
+    else delete (globalThis as { sessionStorage?: unknown }).sessionStorage;
+  }
 });
 
 // ---------- A private link ----------
@@ -220,7 +277,7 @@ test("a visit never says it came from our own page, whose address may be a priva
 });
 
 // The access log's own patterns, read from the file (RE2 there, the same in JavaScript for these).
-test("the access log masks a ticket's, a claim's and a door's link wherever one shows", () => {
+test("the access log's patterns mask a ticket's, a claim's and a door's link wherever one shows", () => {
   const file = readFileSync(new URL("../../deploy/Caddyfile", import.meta.url), "utf8");
   const masks = Object.fromEntries([...file.matchAll(/^\t+(request>\S+|resp_headers>\S+) regexp (.+) (\S+)$/gm)].map(([, field, re, to]) => [field, (x: string) => x.replace(new RegExp(re!, "g"), to!.replace(/\$\{(\d)\}/g, "$$$1"))]));
   assert.deepEqual(Object.keys(masks), ["request>uri", "request>headers>Referer", "request>headers>Next-Url", "resp_headers>Location", "resp_headers>X-Action-Redirect"]);
@@ -249,7 +306,7 @@ registerHooks({
   },
 });
 
-test("the proxy lets a signed-out visitor see the door, and renews a session that needs it", async () => {
+test("the proxy sends a signed-out visitor to the door's page, not to sign in, and renews a session that needs it", async () => {
   const { NextRequest } = await import("next/server.js");
   const { proxy, config } = await import("./proxy.ts");
   const real = globalThis.fetch;
