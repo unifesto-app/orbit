@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import sharp from "sharp";
-import { feeTerms, HOST_AGREEMENT, MySlot, type SlotTicket, PHONE_HEADER } from "@orbit/contract";
+import { type EventEarnings, feeTerms, HOST_AGREEMENT, MySlot, type SlotTicket, PHONE_HEADER } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { keyed } from "./http.ts";
 import { testApp } from "./testkit.ts";
@@ -404,6 +404,26 @@ test("Galaxy Money: only holders of Money; staff refunds up to what's left; payo
   const listed = (await as(boss)("GET", "/galaxy/money/fees")).body.hosts.find((h: { id: string }) => h.id === e.hostId);
   assert.deepEqual([listed.plan, listed.feeIncluded], ["5+0", false]);
   assert.ok(Array.isArray((await as(boss)("GET", "/galaxy/money/failed-webhooks")).body));
+});
+
+test("Galaxy Fees: how many hosts are on each plan, over every real host, whatever the search or page", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const club = (u: P, name: string) => as(u)("POST", "/hosts", { name, kind: "comedy-group", city: "Hyderabad" });
+  const h = (await club(a, "Plan Count Club")).body.id as string;
+  const fees = async (query = "") => (await as(boss)("GET", `/galaxy/money/fees${query}`)).body;
+  const was = await fees();
+  assert.equal(was.plans["3+2"] + was.plans["5+0"], was.total);
+  for (const query of ["?q=Plan%20Count", "?q=nobody-has-this-name", "?page=2"]) assert.deepEqual((await fees(query)).plans, was.plans, query);
+
+  assert.equal((await as(boss)("PUT", `/galaxy/money/fees/${h}`, { plan: "5+0", feeIncluded: false, reason: "Host asked" })).status, 200);
+  assert.deepEqual((await fees()).plans, { "3+2": was.plans["3+2"] - 1, "5+0": was.plans["5+0"] + 1 });
+
+  // A review account's host isn't one, though a search still finds it.
+  await club(b, "Plan Count Demo");
+  await t.db.update(users).set({ review: "guest5" }).where(eq(users.id, b.me.id));
+  const now = await fees("?q=Plan%20Count");
+  assert.deepEqual([now.total, now.plans], [2, { "3+2": was.plans["3+2"] - 1, "5+0": was.plans["5+0"] + 1 }]);
 });
 
 test("a refund is sent once when two senders race for it", async () => {
@@ -2707,6 +2727,13 @@ test("B50: a host's cancel charges Orbit's 5% on both plans, fee on top or inclu
   assert.deepEqual([money.readyPaise, money.heldPaise, money.owesPaise], [0, 0, charged]);
   const galaxy = (await as(boss)("GET", "/galaxy/money/payouts")).body;
   assert.equal(galaxy.earnings.filter((e: { hostId: string; chargePaise: number }) => e.hostId === h && e.chargePaise > 0).length, 4);
+  // Every row Payouts draws adds up, the charge in it (HQ30).
+  for (const e of galaxy.earnings as EventEarnings[])
+    assert.deepEqual(
+      [e.salesPaise - e.commissionPaise - e.includedPaise - e.refundedPaise - (e.chargePaise ?? 0), e.earningsPaise - e.paidOutPaise - e.requestedPaise],
+      [e.earningsPaise, e.availablePaise],
+      e.eventTitle ?? "",
+    );
 });
 
 test("B50: Orbit's cancel charges the same and says so; an event cancelled before B50 stays at ₹0; a part refund before the cancel; two cancels at once charge once", async () => {
@@ -3098,4 +3125,67 @@ test("API29: the ask that was short records the hold, on its short row; staff ca
   const again = await ask(h3, { eventId: p1!.id, amountPaise: each });
   assert.deepEqual(await recorded(again.id), [0, [], held3]);
   assert.deepEqual(await preview(h3), [0, []]);
+});
+
+test("Galaxy Bookings pages: true totals past 100, no overlap; found by booking id; each read logged; without page the newest 100 as an array", async () => {
+  const a = await join(), b = await join(), boss = await join(), people = await join();
+  await give(boss, "money");
+  await give(boss, "people");
+  await give(people, "people");
+  const { e, o } = await bought(a, b);
+  const paid = (await paymentOf(o.orderId)).bookingId!;
+  const bulk = await t.db.insert(users).values(Array.from({ length: 130 }, () => ({ name: "Bulk Booker" }))).returning({ id: users.id });
+  const createdAt = new Date(t.now() + DAY); // the newest, all at one moment: the id breaks the tie
+  await t.db.insert(bookings).values(bulk.map((u) => ({ userId: u.id, eventId: e.id, ticketTypeId: e.tier, quantity: 1, qr: randomUUID(), code: randomUUID(), createdAt })));
+  const read = async (qs: string) => (await as(boss)("GET", `/galaxy/bookings?${qs}`)).body;
+  const logs = async () => (await t.db.select().from(auditLog).where(and(eq(auditLog.action, "bookings.search"), eq(auditLog.actorId, boss.me.id)))).length;
+  const all = (await t.db.select({ id: bookings.id }).from(bookings)).length;
+  for (const [qs, total] of [["", all], [`event=${e.id}&`, 131], ["person=bulk%20booker&", 130], ["person=bulk%20booker&event=open%20mic&", 130]] as const) {
+    const seen: string[] = [], before = await logs(), pages = Math.ceil(total / 50);
+    for (let page = 1; page <= pages; page++) {
+      const r = await read(`${qs}page=${page}`);
+      assert.deepEqual([r.total, r.page, r.pageSize], [total, page, 50], qs);
+      seen.push(...r.bookings.map((x: { id: string }) => x.id));
+    }
+    assert.equal((await logs()) - before, pages);
+    assert.deepEqual([seen.length, new Set(seen).size], [total, total], qs);
+    assert.deepEqual((await read(qs)).map((x: { id: string }) => x.id), seen.slice(0, 100), qs);
+  }
+  assert.deepEqual((await read(`event=${paid}`)).map((x: { id: string }) => x.id), [paid]);
+  const one = await read(`event=${paid}&page=1`);
+  assert.deepEqual([one.total, one.bookings[0].id, one.bookings[0].payment.status], [1, paid, "paid"]);
+  assert.deepEqual(await read(`event=${randomUUID()}&page=1`), { bookings: [], total: 0, page: 1, pageSize: 50 });
+  assert.equal((await as(people)("GET", "/galaxy/bookings?page=1")).status, 404);
+  const money = await join();
+  await give(money, "money");
+  assert.equal((await as(money)("GET", "/galaxy/bookings?person=bulk%20booker&page=1")).body.error, "needsPeople");
+});
+
+test("Galaxy Payments search: the event's title, the host's name, the payment's or booking's id, never the buyer's name; pages don't overlap", async () => {
+  const a = await join(), b = await join(), boss = await join();
+  await give(boss, "money");
+  const { e, o } = await bought(a, b);
+  const p = await paymentOf(o.orderId);
+  await t.db.update(events).set({ title: "Zither 50%_Night" }).where(eq(events.id, e.id));
+  await t.db.update(hosts).set({ name: "Quokka Hall" }).where(eq(hosts.id, e.hostId));
+  await t.db.update(users).set({ name: "Wombat Buyer" }).where(eq(users.id, b.me.id));
+  const find = async (q: string, more = "") => {
+    const r = (await as(boss)("GET", `/galaxy/money/payments?q=${encodeURIComponent(q)}${more}`)).body;
+    assert.equal(r.total, r.payments.length);
+    return r.payments.map((x: { id: string }) => x.id);
+  };
+  for (const q of ["zither", "50%_n", "quokka", p.id, p.bookingId!, p.razorpayOrderId, p.razorpayPaymentId!]) assert.deepEqual(await find(q), [p.id], q);
+  for (const q of ["wombat", "Wombat Buyer", "50%n", "zither%", "z", randomUUID()]) assert.deepEqual(await find(q), [], q);
+  assert.deepEqual(await find("zither", "&status=failed"), []);
+
+  await t.db.insert(payments).values(
+    Array.from({ length: 70 }, () => ({
+      kind: "ticket" as const, userId: b.me.id, hostId: e.hostId, eventId: e.id, ticketTypeId: e.tier, quantity: 1, unitPricePaise: 100, plan: "3+2" as const, buyerFeeBps: 300, buyerFeePaise: 3,
+      commissionBps: 200, commissionPaise: 2, feeIncluded: false, amountPaise: 103, razorpayOrderId: `order_${randomUUID()}`, status: "failed" as const, createdAt: p.createdAt, updatedAt: p.createdAt,
+    })),
+  );
+  const pages = [];
+  for (const page of [1, 2]) pages.push((await as(boss)("GET", `/galaxy/money/payments?q=quokka&page=${page}`)).body);
+  assert.deepEqual(pages.map((r) => [r.payments.length, r.total]), [[50, 71], [21, 71]]);
+  assert.equal(new Set(pages.flatMap((r) => r.payments.map((x: { id: string }) => x.id))).size, 71);
 });

@@ -56,4 +56,4 @@ export type Broadcast = {
   // The viewer may confirm it: waiting, and not theirs or no one else holds Platform.
   canConfirm: boolean;
 };
-export type Broadcasts = { items: Broadcast[] };
+export type Broadcasts = { items: Broadcast[]; total: number; page: number; pageSize: number };

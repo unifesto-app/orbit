@@ -24,6 +24,9 @@ export const eventSeats = (me: Pick<Me, 'teams'>): EventSeat[] =>
     .flatMap((t) => Object.entries(t.eventRoles ?? {}).map(([eventId, role]) => ({ hostId: t.hostId, eventId, role })))
     .sort((a, b) => Number(a.role === 'crew') - Number(b.role === 'crew'));
 
+// The events they lead: a push about one opens it (notices.ts).
+export const ledEvents = (me: Pick<Me, 'teams'>) => eventSeats(me).flatMap((s) => (s.role === 'lead' ? [s.eventId] : []));
+
 // One event's door, for Crew: the scanner with its host (the door's path) and event; the title comes from the door.
 export const doorOf = (s: Pick<EventSeat, 'hostId' | 'eventId'>) => ({ pathname: '/scan' as const, params: { hostId: s.hostId, eventId: s.eventId } });
 

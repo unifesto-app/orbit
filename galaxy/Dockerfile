@@ -10,7 +10,8 @@ COPY . .
 # pnpm's package store is kept between builds, so a rebuilt image installs from disk instead of the network.
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store pnpm install --frozen-lockfile --store-dir /pnpm/store --filter @orbit/galaxy...
 RUN pnpm --filter @orbit/galaxy build
-ENV NODE_ENV=production PORT=3000
+# Server errors in the log and in Sentry name the source's file and line. The maps stay in the image.
+ENV NODE_ENV=production PORT=3000 NODE_OPTIONS=--enable-source-maps
 EXPOSE 3000
 WORKDIR /repo/galaxy
 CMD ["pnpm", "exec", "next", "start", "-p", "3000"]

@@ -42,15 +42,27 @@
   margin-top: var(--space-m);
 }
 
-/* A heading between the parts of a page. */
-.section {
-  margin: var(--space-xxl) 0 0;
-  font-size: 28px;
-  line-height: 1.2;
+/* Analytics, Website and Careers, on their .wrap: parts 48 apart, and 80 either side of a section. Two classes, to win over
+   .board + .part. */
+.insights {
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
 }
 
-.part .section {
-  margin: 0;
+.wrap.insights > section,
+.wrap.insights > section + * {
+  margin-top: var(--space-xxl);
+}
+
+.insights > .part {
+  gap: var(--space-xxl);
+}
+
+/* A part's heading. */
+.section {
+  font-size: 28px;
+  line-height: 1.2;
 }
 
 /* Each a glass pill (ui.btn): the count, then its words in the text face. */
@@ -72,7 +84,6 @@
 
 /* Every number: Inverter's one face, tabular. */
 .number,
-.big,
 .value,
 .up,
 .down,
@@ -83,7 +94,6 @@
 .legend strong,
 .gaugeValue,
 .rows strong,
-.facts dd,
 .cohorts td {
   font-family: var(--font-family-num);
   font-weight: 700;
@@ -99,8 +109,6 @@
 .switch button,
 .ringMiddle span,
 .rows small,
-.facts dt,
-.facts small,
 .cohorts th {
   color: var(--orbit-text-2);
 }
@@ -174,6 +182,62 @@
   font-size: 14px;
 }
 
+/* 56: a column each, but a value too long for its column widens its item, which then moves to the next line. */
+.numbers.large {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xxxl) var(--space-xxl);
+}
+
+.numbers.large > div {
+  flex: 0 1 calc((100% - var(--space-xxl)) / 2);
+  min-width: auto;
+  max-width: 100%;
+}
+
+@container (min-width: 640px) {
+  .numbers.large:not(:has(> :nth-child(4):last-child)) > div {
+    flex-basis: calc((100% - 2 * var(--space-xxl)) / 3);
+  }
+}
+
+.large .number {
+  font-size: 56px;
+  white-space: nowrap;
+}
+
+.large dt {
+  margin-top: 10px;
+  font-size: 17px;
+}
+
+/* 24: a quiet label, close under its value. */
+.numbers.small {
+  gap: var(--space-xxl);
+}
+
+@container (min-width: 640px) {
+  .numbers.small {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Under a section's title, 24 with the 16 it has. */
+.insights > section:not(.part) .small {
+  margin-top: var(--space-xs);
+}
+
+.small .number {
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+.numbers.small dt {
+  margin-top: var(--space-xxs);
+  color: var(--orbit-text-2);
+  font-size: 15px;
+}
+
 .numbers a {
   text-decoration: none;
 }
@@ -244,15 +308,10 @@
   inset: -3px;
 }
 
-.big,
 .value {
   margin-top: auto;
-  font-size: 52px;
-  line-height: 1;
-}
-
-.value {
   font-size: 40px;
+  line-height: 1;
 }
 
 .sub {
@@ -435,6 +494,17 @@
   position: relative;
   height: 300px;
   min-width: 0;
+}
+
+/* Shorter on Analytics, Website and Careers, as their boards draw them. */
+.insights .area {
+  height: 200px;
+}
+
+@container (min-width: 640px) {
+  .insights .wide .area {
+    height: 240px;
+  }
 }
 
 .washTop {
@@ -777,7 +847,7 @@
   white-space: nowrap;
 }
 
-/* Words inside a row's value ("1,204 views"): the numbers stay Inverter, the words go back to the text face. Only the
+/* Words inside a row's value ("12 applied"): the numbers stay Inverter, the words go back to the text face. Only the
    face: undo what `.rows span` sets for the row's name. */
 .rows strong .words {
   overflow: visible;
@@ -804,32 +874,6 @@
   background: var(--orbit-accent);
 }
 
-/* ── Facts: labelled numbers ──────────────────────────── */
-
-.facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-m);
-}
-
-.facts dt {
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.facts dd {
-  margin: 4px 0 0;
-  font-size: 22px;
-}
-
-.facts small {
-  display: block;
-  font-family: var(--font-family-base);
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 400;
-}
-
 /* ── Retention: weekly cohorts as steps ───────────────── */
 
 .cohorts {
@@ -838,24 +882,35 @@
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 4px;
-  font-size: 12px;
+  font-size: 15px;
 }
 
 .cohorts th {
-  font-weight: 400;
   text-align: left;
   white-space: nowrap;
 }
 
 .cohorts thead th {
   padding-bottom: 4px;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* Over their steps. */
+.cohorts thead th:nth-child(n + 3) {
+  text-align: center;
+}
+
+.cohorts tbody th {
+  color: var(--orbit-text);
+  font-weight: 700;
 }
 
 .cohorts td > span {
   display: grid;
   place-items: center;
-  height: 32px;
-  border-radius: calc(var(--orbit-radius) * var(--squircle));
+  height: 36px;
+  border-radius: calc(12px * var(--squircle));
 }
 
 .cohorts .low {
@@ -865,7 +920,27 @@
 .cohorts .mid,
 .cohorts .high {
   color: var(--orbit-charcoal);
-  font-weight: 600;
+}
+
+/* ── Website's Pages table ────────────────────────────── */
+
+/* Four short columns: they fit a phone, so not ListTable's 720, which would put every number off the screen. */
+.wrap.insights table:has(.path) {
+  min-width: 0;
+}
+
+.insights table:has(.path) thead th:nth-child(n + 2) {
+  width: 18%;
+}
+
+/* A page's address wraps anywhere; its time, "1 min 12 s", never. */
+.path ~ td {
+  white-space: nowrap;
+}
+
+.path {
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 /* As in ui.module.css: a phone's sizes. */
@@ -899,8 +974,16 @@
     font-size: 48px;
   }
 
-  .numbers:not(.week) dt {
+  .numbers:not(.week, .small) dt {
     font-size: 16px;
+  }
+
+  .large .number {
+    font-size: 40px;
+  }
+
+  .numbers.small {
+    gap: var(--space-xl);
   }
 
   .week {
@@ -922,6 +1005,10 @@
 
   .area {
     height: 200px;
+  }
+
+  .cohorts {
+    font-size: 13px;
   }
 
   .switch {

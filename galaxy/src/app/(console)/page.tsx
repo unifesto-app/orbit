@@ -5,8 +5,8 @@ import { Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { me, read } from "../../api";
 import { hasQueue, waitingOn } from "../../waiting";
-import { Alert, PageHeader, ui } from "../ui";
-import { Card, Gauge, type Num, Numbers } from "./board";
+import { Alert, Loading, PageHeader, ui } from "../ui";
+import { Card, Gauge, LoadingNumbers, type Num, Numbers } from "./board";
 import { Audience, DayArea } from "./dashboard";
 import d from "./dashboard.module.css";
 import { inr } from "./money/tabs";
@@ -23,7 +23,14 @@ export default function Dashboard() {
   return (
     <div className={ui.page}>
       <PageHeader title="Dashboard" />
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <div className={`${d.wrap} ${d.dash}`}>
+            <Loading />
+            <LoadingNumbers />
+          </div>
+        }
+      >
         <Body />
       </Suspense>
     </div>
@@ -116,7 +123,8 @@ async function Body() {
   if (!people && !week.length && !waiting.length)
     return (
       <p className={ui.secondary}>
-        {hasQueue(r.data.waiting) ? "Nothing is waiting on you." : "Nothing here for your access yet: the Dashboard shows each page’s numbers to those who hold it."}
+        {/* Disputes have no line under Waiting on you till their page is built (HQ23 D5). */}
+        {r.data.waiting?.disputes ? `Disputed payments to answer in Razorpay’s dashboard: ${r.data.waiting.disputes}.` : hasQueue(r.data.waiting) ? "Nothing is waiting on you." : "Nothing here for your access yet: the Dashboard shows each page’s numbers to those who hold it."}
       </p>
     );
 

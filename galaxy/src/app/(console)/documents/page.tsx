@@ -1,9 +1,10 @@
-import { DOC_AUDIENCES, DOC_PAGE, type DocAudience, type DocList } from "@orbit/contract";
+import { DOC_AUDIENCES, DOC_PAGE, type DocList } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { me, read } from "../../../api";
-import { Alert, Badge, Container, PageHeader, ui } from "../../ui";
+import { Alert, Badge, Container, ListTable, LoadingList, PageHeader, ui } from "../../ui";
+import { AUDIENCE } from "./audience";
 import { NewDocument } from "./forms";
 
 // Documents (API: /galaxy/documents, api/src/sign/routes.ts): papers typed here, published as numbered versions, and
@@ -11,33 +12,46 @@ import { NewDocument } from "./forms";
 // events.
 export const metadata: Metadata = { title: "Documents" };
 
-const AUDIENCE: Record<DocAudience, string> = { staff: "Staff", host: "Hosts" };
-
 export default function Documents() {
   return (
     <div className={ui.page}>
-      <PageHeader title="Documents" />
-      <Suspense fallback={null}>
-        <List />
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Documents" />
+            <LoadingList cols={5} />
+          </>
+        }
+      >
+        <Body />
       </Suspense>
     </div>
   );
 }
 
-async function List() {
+async function Body() {
   const [r, mine] = await Promise.all([read<DocList>("/galaxy/documents"), me()]);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok)
+    return (
+      <>
+        <PageHeader title="Documents" />
+        <div className={ui.listing}>
+          <Alert>{r.error.message}</Alert>
+        </div>
+      </>
+    );
   const staff = mine.ok ? mine.data.staff : null;
   const audiences = DOC_AUDIENCES.filter((a) => staff && (staff.owner || staff.pages.includes(DOC_PAGE[a])));
   const docs = r.data.documents;
 
   return (
     <>
-      <Container title="Documents" count={docs.length}>
+      <PageHeader title="Documents" count={docs.length} />
+      <div className={`${ui.listing} ${ui.before}`}>
         {docs.length === 0 ? (
           <p className={ui.secondary}>None yet.</p>
         ) : (
-          <table className={ui.table}>
+          <ListTable label="Documents">
             <thead>
               <tr>
                 <th>Title</th>
@@ -73,9 +87,9 @@ async function List() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         )}
-      </Container>
+      </div>
 
       <Container title="New document">
         <NewDocument audiences={audiences} />

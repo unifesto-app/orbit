@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { me, read } from "../../../api";
-import { Alert, PageHeader, ui } from "../../ui";
+import { LoadingList, PageHeader, SearchRoom, ui } from "../../ui";
 import { notFound } from "next/navigation";
 import { type Listing, PeopleSearch } from "./search";
 
@@ -13,8 +13,14 @@ export const metadata: Metadata = { title: "Users" };
 export default function Users({ searchParams }: PageProps<"/users">) {
   return (
     <div className={ui.page}>
-      <PageHeader title="Users" />
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Users" right={<SearchRoom />} />
+            <LoadingList cols={6} />
+          </>
+        }
+      >
         <Body searchParams={searchParams} />
       </Suspense>
     </div>
@@ -28,10 +34,5 @@ async function Body({ searchParams }: Pick<PageProps<"/users">, "searchParams">)
   const raw = (await searchParams).page;
   const page = Array.isArray(raw) ? raw[0] : raw; // the API answers page 1 for anything it can't read
   const list = await read<Listing>(`/galaxy/people?page=${encodeURIComponent(page ?? "1")}`);
-  return (
-    <>
-      {!list.ok && <Alert>{list.error.message}</Alert>}
-      <PeopleSearch self={r.ok ? r.data.id : null} list={list.ok ? list.data : null} />
-    </>
-  );
+  return <PeopleSearch self={r.ok ? r.data.id : null} list={list} />;
 }

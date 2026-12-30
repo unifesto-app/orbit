@@ -8,7 +8,7 @@ const nextConfig: NextConfig = {
   // heyorbit.in/careers"; 6 Dec: "add login/signup to heyorbit.in website"; 7 Dec: /delete-account, the stores' link,
   // the redesign's /for-hosts, /explore, and
   // its event pages, /event/<slug>, host pages, /h/<slug>, with a venue's slot being booked, /h/<slug>/book/<claim>, and people's pages, /p/<id>, public on deploy; the new Home at /, and /app, the link in
-  // its QR, app/app/route.ts); booking an event on the web, /event/<slug>/book, and a ticket's own link, /t/<link>, and a claim link, /claim/<link>; 10 Dec: the new Home went onto
+  // its QR, app/app/route.ts); booking an event on the web, /event/<slug>/book, and a ticket's own link, /t/<link>, and a claim link, /claim/<link>, and what a walk-in pays on, /door/<link>; 10 Dec: the new Home went onto
   // /, so /home-next, where it was built, now opens /; 11 Dec: the new Explore, built at /explore-next; on /explore since
   // 15 Dec, so /explore-next opens it, its query passed through as Next does). Any other address, old links like
   // /coming-soon and /waitlist (gone 4 Dec 2026) too, opens /. Temporary (307), so search engines keep / as the page.
@@ -17,7 +17,7 @@ const nextConfig: NextConfig = {
   // tools read files there as JSON or text, so one the site doesn't have answers 404, not Home's HTML (PageSpeed, 9 Dec
   // 2026: "ARD manifest is invalid"). Regex: dots escaped.
   async redirects() {
-    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "t/", "claim/", "\\.well-known/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "demo/", "share/", "v$", "app$"];
+    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "t/", "claim/", "door/", "\\.well-known/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "demo/", "share/", "v$", "app$"];
     return [
       { source: "/explore-next", destination: "/explore", permanent: false },
       { source: `/:path((?!${keep.join("|")}).+)`, destination: "/", permanent: false },
@@ -40,6 +40,16 @@ const nextConfig: NextConfig = {
         source: "/claim/:link",
         headers: [
           { key: "Referrer-Policy", value: "same-origin" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      // The Door's QR (EVENT15), whose link takes one order: never indexed, and masked in the log too. Other sites get
+      // heyorbit.in and never the link: a claim's same-origin would tell Razorpay nothing, and it only takes payments from
+      // the website it knows (WEB53).
+      {
+        source: "/door/:link",
+        headers: [
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },

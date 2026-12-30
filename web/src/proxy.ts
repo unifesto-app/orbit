@@ -5,7 +5,7 @@ import { domainMove, isOurs, slugOf } from "./domain";
 import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session";
 
 // The Console's (console/src/proxy.ts), for the pages behind sign-in, /account, booking an event
-// (/event/<slug>/book) and a venue's slot (/h/<slug>/book/<claim>), their Server Actions too, for an event or host page's Server Actions (Save, Follow, holding a slot) and a claim link's (Claim my ticket), and for those of Home,
+// (/event/<slug>/book) and a venue's slot (/h/<slug>/book/<claim>), and the Door's QR (/door/<link>), their Server Actions too, for an event or host page's Server Actions (Save, Follow, holding a slot) and a claim link's (Claim my ticket), and for those of Home,
 // Explore and a person's page (whether they're under 21, young-ask.ts), never
 // those pages themselves. Tokens are renewed here, because only a proxy or a Server Action can
 // set cookies: a page that renewed the refresh token couldn't keep the new one. Every other request skips this, so the
@@ -34,9 +34,12 @@ export async function proxy(req: NextRequest) {
   const refresh = req.cookies.get(REFRESH)?.value;
   const r = refresh ? await apiFetch<Tokens>("POST", "/auth/refresh", { body: { refresh }, xff: req.headers.get("x-forwarded-for") }) : null;
   if (!r?.ok) {
+    // The Door's QR (EVENT15) is read signed out too: its page and its actions run without a token, never sent to /login.
+    // One the API didn't answer for keeps its refresh token, so the page can tell (src/account.ts tell).
+    const door = req.nextUrl.pathname.startsWith("/door/");
     // A Server Action that can't be renewed runs without a token rather than being sent to /login, where its page's
     // actions aren't (console/src/proxy.ts says why). `signedIn` (src/account.ts) still sends signed-in work to sign-in.
-    if (req.method === "POST" && req.headers.has("next-action")) {
+    if (door || (req.method === "POST" && req.headers.has("next-action"))) {
       const res = NextResponse.next();
       if (r && r.status !== 0 && r.status < 500) forget(res.cookies);
       return res;
@@ -67,6 +70,7 @@ export const config = {
     "/account/:path*",
     "/event/:slug/book",
     "/h/:slug/book/:claim",
+    "/door/:link", // signed in or not: renewed when it can be, never sent to sign in (above)
     // Only a Server Action carries next-action (Save, Follow); a signed-out one runs without a token (above) and the
     // button says to sign in.
     { source: "/event/:slug", has: [{ type: "header", key: "next-action" }] },

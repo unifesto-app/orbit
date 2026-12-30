@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Container, PageHeader, ui } from "../../ui";
+import { Alert, ListTable, LoadingList, PageHeader, Pages, StatusTabs, ui } from "../../ui";
 import { time } from "../requests/status";
 import { appLabel, STATUS_LABELS, who } from "./status";
 
@@ -17,7 +17,7 @@ export default function Support({ searchParams }: PageProps<"/support">) {
   return (
     <div className={ui.page}>
       <PageHeader title="Support" />
-      <Suspense fallback={<nav aria-label="Thread status" className={ui.tabs} />}>
+      <Suspense fallback={<LoadingList tabs cols={4} />}>
         <Body searchParams={searchParams} />
       </Suspense>
     </div>
@@ -25,27 +25,27 @@ export default function Support({ searchParams }: PageProps<"/support">) {
 }
 
 async function Body({ searchParams }: Pick<PageProps<"/support">, "searchParams">) {
-  const raw = first((await searchParams).status);
+  const sp = await searchParams;
+  const raw = first(sp.status);
   const status: SupportStatus = SUPPORT_STATUSES.includes(raw as SupportStatus) ? (raw as SupportStatus) : "open";
-  const r = await read<StaffSupportList>(`/galaxy/support?status=${status}`);
+  const page = first(sp.page) ?? "1"; // the API answers page 1 for anything it can't read
+  const r = await read<StaffSupportList>(`/galaxy/support?status=${status}&page=${encodeURIComponent(page)}`);
 
   return (
-    <>
-      <nav aria-label="Thread status" className={ui.tabs}>
-        {SUPPORT_STATUSES.map((s) => (
-          <Link key={s} href={`/support?status=${s}`} prefetch={false} className={ui.tab} aria-current={s === status ? "page" : undefined}>
-            {STATUS_LABELS[s]}
-          </Link>
-        ))}
-      </nav>
+    <div className={ui.listing}>
+      <StatusTabs
+        label="Thread status"
+        tabs={SUPPORT_STATUSES.map((s) => ({ href: `/support?status=${s}`, label: STATUS_LABELS[s], on: s === status }))}
+        count={r.ok ? r.data.total : undefined}
+      />
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (
-        <Container title={STATUS_LABELS[status]} count={r.data.threads.length}>
+        <>
           {r.data.threads.length === 0 ? (
-            <p className={ui.secondary}>Nothing here.</p>
+            <p className={ui.secondary}>{r.data.total === 0 ? "Nothing here." : "Nothing on this page."}</p>
           ) : (
-            <table className={ui.table}>
+            <ListTable label="Support">
               <thead>
                 <tr>
                   <th>From</th>
@@ -68,10 +68,11 @@ async function Body({ searchParams }: Pick<PageProps<"/support">, "searchParams"
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ListTable>
           )}
-        </Container>
+          <Pages path={`/support?status=${status}`} {...r.data} />
+        </>
       )}
-    </>
+    </div>
   );
 }

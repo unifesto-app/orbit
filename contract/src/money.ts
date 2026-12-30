@@ -177,6 +177,7 @@ export type PaymentRow = {
   amountPaise: number; merchant: string; razorpayOrderId: string; razorpayPaymentId: string | null;
   razorpayFeePaise: number | null; razorpayTaxPaise: number | null; bookingId: string | null; createdAt: string; updatedAt: string;
   couponCode?: string; couponOffPaise?: number; // EVENT19: what it took off each ticket; unitPricePaise is the price after it. Only with a coupon
+  doorBy?: string | null; // EVENT15: made on a Door's QR, and who made that; null once their account is deleted. Only on those (and not from APIs before D4)
 };
 export type RefundRow = {
   id: string; paymentId: string; razorpayPaymentId: string | null; amountPaise: number; reason: string;
@@ -186,6 +187,24 @@ export type RefundRow = {
 export type PaymentList = { payments: PaymentRow[]; total: number; page: number; pageSize: number };
 export type PaymentDetail = { payment: PaymentRow; refunds: RefundRow[]; refundablePaise: number };
 export type RefundQueue = { open: RefundRow[]; failed: RefundRow[] };
+
+// ---------- Disputed payments (HQ23): a buyer's bank questions a payment, and Orbit answers it by Razorpay's deadline ----------
+
+// Where a dispute stands for staff, worked out from Razorpay's status: toAnswer (open: evidence is wanted, or more of it), sent
+// (the bank has it), or how it ended. A status we don't know counts as open.
+export const DISPUTE_STATES = ["toAnswer", "sent", "won", "lost", "closed"] as const;
+export type DisputeState = (typeof DISPUTE_STATES)[number];
+// `id`: Razorpay's. `phase` and `status`: Razorpay's own words, any text. `respondBy`: after it, the dispute is lost.
+// `paymentId` and what follows from it are null on a payment that isn't a sale in Orbit (the Razorpay account is older).
+export type DisputeRow = {
+  id: string; state: DisputeState; status: string; phase: string | null; reasonCode: string | null; reasonText: string | null;
+  amountPaise: number; deductedPaise: number; respondBy: string | null; submittedAt: string | null; closedAt: string | null; createdAt: string;
+  razorpayPaymentId: string; paymentId: string | null; userName: string | null; hostId: string | null; hostName: string | null; eventId: string | null; eventTitle: string | null;
+};
+export type DisputeList = { disputes: DisputeRow[]; total: number; page: number; pageSize: number };
+// `parentId`: the round before this one. `fee`: Razorpay's own, on later rounds, in its currency's smallest unit.
+export type DisputeFee = { phase: string; amount: number; currency: string; reversed: boolean };
+export type DisputeDetail = DisputeRow & { parentId: string | null; fee: DisputeFee | null; syncedAt: string | null };
 
 // ---------- Refund asks (B9): a buyer asks for a paid ticket's price back; the host's Admins answer, then Orbit ----------
 
@@ -240,6 +259,8 @@ export type RefundAsk = {
   buyerFeePaise?: number; refundedBeforePaise?: number; reason: string; status: RefundAskStatus; decides: "host" | "orbit" | null; hostUntil: string;
   answer: string | null; decidedAs: "host" | "orbit" | null; decidedAt: string | null; createdAt: string;
 };
+// GET /galaxy/money/refund-requests?page=: Orbit's to answer, oldest first. With no page, RefundAsk[].
+export type RefundAsks = { asks: RefundAsk[]; total: number; page: number; pageSize: number };
 export type PayoutStatus = "requested" | "paid" | "cancelled";
 // `eventId` null: a Venue's slot money. `fromHost`: a host Admin asked (Event Partner, Play Partner), else staff.
 export type PayoutRow = {
@@ -266,12 +287,18 @@ export type EventEarnings = {
 };
 // A Venue's slot money (X4), as EventEarnings, with when it can be asked for: a slot's money 3 days after it ends
 // (`waitingPaise` till then, the last of it by `opensAt`), and a host's ask at most once a week (`nextAskAt`, null: now).
-// `availablePaise`: ready, less paid out and asked for, never below nothing.
+// `availablePaise`: ready, less paid out and asked for; below 0 when refunds come after an ask.
 export type VenueEarnings = {
   hostId: string; hostName: string; bookings: number;
   salesPaise: number; commissionPaise: number; includedPaise: number; refundedPaise: number; earningsPaise: number;
   paidOutPaise: number; requestedPaise: number; waitingPaise: number; opensAt: string | null; availablePaise: number; nextAskAt: string | null;
 };
+// The most rows Galaxy's Money lists send (refunds: each list); at that many, a count of them isn't the total.
+export const PAYOUTS_MAX = 500;
+export const REFUNDS_MAX = 200;
+export const ACCOUNTS_MAX = 500;
+export const WEBHOOKS_MAX = 200;
+export const BOOKINGS_MAX = 100; // of a read with no page (the HQ app); Galaxy pages them
 // `accounts`: each host's bank account state by host id, so staff see it before marking anything paid; none if not added.
 // `owes` (B50): by host id, what a host owes Orbit for its cancels that its ready money doesn't cover (HostMoney's
 // owesPaise); hosts that owe nothing aren't in it. Optional: APIs before B50 don't send it.
@@ -354,7 +381,8 @@ export type StaffPayoutAccount = {
   bankName: string; state: AccountState; reason: string | null; checkedByName: string | null; checkedAt: string | null; updatedAt: string;
 };
 export const CheckAccount = z.object({ reason: z.string().trim().min(3).max(500), seen: z.iso.datetime() });
-export type HostFees = { hosts: { id: string; name: string; plan: FeePlan; feeIncluded: boolean }[]; total: number; page: number; pageSize: number };
+// `plans`: how many hosts are on each, over every real host (no review or demo ones) whatever was searched. Optional: APIs before HQ30 don't send it.
+export type HostFees = { hosts: { id: string; name: string; plan: FeePlan; feeIncluded: boolean }[]; total: number; page: number; pageSize: number; plans?: Record<FeePlan, number> };
 export type FailedWebhook = { id: string; receivedAt: string; reason: string; excerpt: string };
 
 // The app's Account › Transactions and Refunds (X3): the signed-in person's own. A payment is listed once money moved
@@ -367,7 +395,8 @@ export type MyRefund = {
   id: string; eventId: string | null; eventTitle: string | null; hostName: string; amountPaise: number; status: (typeof REFUND_STATUSES)[number]; createdAt: string; updatedAt: string;
 };
 
-// Galaxy's Bookings and tickets (X3): a booking with its ticket and the payment that paid for it, if any.
+// Galaxy's Bookings and tickets (X3): a booking with its ticket and the payment that paid for it, if any. With no page,
+// the newest as StaffBooking[]; with one, StaffBookings.
 export type StaffBooking = {
   id: string; status: BookingStatus; quantity: number; createdAt: string; cancelledAt: string | null;
   userId: string; userName: string | null; eventId: string; eventTitle: string; hostId: string; hostName: string;
@@ -377,3 +406,4 @@ export type StaffBooking = {
   claimed?: true; // a seat a friend claimed off someone's booking (APP16): that booking paid for it, so its price isn't theirs
   couponCode?: string; // EVENT19: the code it was booked with: `pricePaise` 0 is free by it, else it's the ticket's price before it. Only with one
 };
+export type StaffBookings = { bookings: StaffBooking[]; total: number; page: number; pageSize: number };

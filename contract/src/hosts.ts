@@ -1,8 +1,17 @@
 import { z } from "zod";
 import { Clip } from "./clip.ts";
 import { CityName, type GalaxyPerson, HostKind } from "./roles.ts";
+import { Text, UNSEEN } from "./text.ts";
 
 // Hosts without events (Orbit flows: Hosts, Galaxy and Discover): the profile, its edits, and what the app and web read.
+
+// A hostname out on the web: dotted, each label well formed, ending in a real-looking domain (never an IP address).
+// Lowercase ASCII, as DNS and URL have it.
+const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
+const realHostname = (d: string) => {
+  const labels = d.split(".");
+  return d.length <= 253 && labels.length >= 2 && labels.every((l) => LABEL.test(l)) && /^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(labels.at(-1)!);
+};
 
 // The host's link: heyorbit.in/h/<slug>.
 export const HostSlug = z
@@ -42,7 +51,9 @@ export type BannerSaved = { banner: string | null };
 export const SetParent = z.object({ parentId: z.uuid().nullable(), reason: z.string().trim().min(3).max(500) });
 
 // POST /galaxy/hosts/:id/verify: carries the name the staff member saw, so the badge can't land on a name they never checked.
-export const VerifyHost = z.object({ reason: z.string().trim().min(3).max(500), name: z.string() });
+// `askId`: from a host's ask to be verified (EVENT23), the ask staff were reading: refused once it's answered or withdrawn, so
+// a link sent since is never verified unseen. The host's own page, and older HQ apps, send none.
+export const VerifyHost = z.object({ reason: z.string().trim().min(3).max(500), name: z.string(), askId: z.uuid().optional() });
 
 // What anyone reads of a public, live host: GET /public/hosts/:slug. The slug is the current one, so a client that
 // came by an old link redirects. `followers` is null under 10 (Discover decision 16); `following` is null signed out.
@@ -73,6 +84,80 @@ export type PublicHost = z.infer<typeof PublicHost>;
 export const HOST_STATUSES = ["live", "paused", "suspended", "archived"] as const;
 export type HostStatus = (typeof HOST_STATUSES)[number];
 
+// Asking Orbit to verify a host (EVENT23; api/src/hosts/requests.ts). POST /hosts/:id/verification { link }, DELETE withdraws.
+// The link is a page of the host's own that shows its Orbit link; staff open it, the API never does. `https://` is added
+// when there's no scheme. What staff read must be what opens, so the site is typed in plain letters (no lookalikes,
+// %-codes, port or username; a name in another script as its punycode) and the link kept is the one a browser makes of it.
+const SITE_WHY = "Type the site in plain letters, like https://myclub.com";
+export const VerifyLink = Text(1, 200).transform((typed, ctx) => {
+  const no = (message: string) => {
+    ctx.addIssue({ code: "custom", message });
+    return z.NEVER;
+  };
+  const s = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
+  if (!/^https:\/\//i.test(s)) return no("Give a link that starts with https://");
+  if (!/^https:\/\/[a-z0-9.-]+(?=[/?#]|$)/i.test(s)) return no(SITE_WHY);
+  if (/[\s\\]/.test(s) || UNSEEN.test(s)) return no("Take the spaces and hidden characters out of the link");
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return no(SITE_WHY);
+  }
+  if (!realHostname(u.hostname)) return no(SITE_WHY);
+  // A host's own Orbit page has its Orbit link on it, and proves nothing.
+  if (u.hostname === "heyorbit.in" || u.hostname.endsWith(".heyorbit.in")) return no("Give your own website or profile, not your Orbit page");
+  return u.href.length > 200 ? no("That link is too long. Use a shorter one") : u.href;
+});
+export const AskVerify = z.object({ link: VerifyLink });
+// What a host needs before it can ask: a logo, an about, a public page, and to be live.
+export const VERIFY_NEEDS = ["logo", "about", "public", "live"] as const;
+export type VerifyNeed = (typeof VERIFY_NEEDS)[number];
+// Where a host stands. `at`: since when it's verified, when it asked, or when Orbit declined. `link`: the ask's, while it's
+// asked or declined. `reason`: Orbit's, declined only.
+export const HostVerification = z.object({
+  state: z.enum(["none", "asked", "verified", "declined"]),
+  at: z.string().nullable(),
+  link: z.string().nullable(),
+  reason: z.string().nullable(),
+  missing: z.array(z.enum(VERIFY_NEEDS)),
+});
+export type HostVerification = z.infer<typeof HostVerification>;
+
+// Changing a host's owner (EVENT27; api/src/hosts/owner.ts). The owner offers it to another Admin (POST /hosts/:id/owner),
+// who accepts within 14 days (POST …/owner/accept). With the owner gone, an Admin asks Orbit for themselves (POST
+// …/owner/ask), and staff decide after 7 days. DELETE /hosts/:id/owner withdraws, turns down or stops the open one.
+export const OfferOwner = z.object({ to: z.uuid() });
+export const OWNER_WHYS = ["left", "unreachable", "lostAccount"] as const; // the owner left, can't be reached, lost their account
+export const OwnerWhy = z.enum(OWNER_WHYS);
+export type OwnerWhy = z.infer<typeof OwnerWhy>;
+export const AskOwner = z.object({ why: OwnerWhy });
+// Why someone can't ask now: the host is archived or suspended, a demo, or has a change open already; their account is set
+// to be deleted; under 30 days an Admin; stopped or declined in the last 30 days; or asked 3 times in them.
+export const OWNER_ASK_BLOCKS = ["closed", "review", "leaving", "open", "tooNew", "cooldown", "tooMany"] as const;
+export type OwnerAskBlock = (typeof OWNER_ASK_BLOCKS)[number];
+const OwnerName = z.object({ id: z.string(), name: z.string().nullable() }); // null once their account is deleted
+// Where a change stands, for the host's Admins. An offer shows only to its two people; to any other Admin it's `none`.
+export const HostOwnership = z.object({
+  state: z.enum(["none", "offered", "asked"]),
+  from: OwnerName.nullable(), // the owner; this and the next five are null with none open
+  to: OwnerName.nullable(),
+  why: OwnerWhy.nullable(), // an ask's
+  at: z.string().nullable(), // when it was sent
+  until: z.string().nullable(), // an offer's last moment to accept
+  decideFrom: z.string().nullable(), // when Orbit may first answer an ask
+  mine: z.boolean(), // the reader sent it
+  forMe: z.boolean(), // it's offered to the reader
+  canStop: z.boolean(), // another Admin's ask, which the reader may stop
+  canAsk: z.boolean(), // the reader may ask Orbit now; always false for the owner
+  askBlock: z.enum(OWNER_ASK_BLOCKS).nullable(), // why not; null for the owner
+  askFrom: z.string().nullable(), // when they may, for tooNew, cooldown and tooMany
+  admins: z.array(OwnerName), // who the owner can offer it to; empty for anyone else
+  lockedUntil: z.string().nullable(), // the owner just changed: till then the reader can't add or change the bank account. Null for the owner after Orbit undid a change
+  handOverFrom: z.string().nullable(), // the owner just changed: when the owner may next hand the host over; null if now, and for anyone else
+});
+export type HostOwnership = z.infer<typeof HostOwnership>;
+
 // The team's view: GET /hosts/:id and what PATCH returns.
 export const HostPage = PublicHost.omit({ followers: true, following: true, loves: true }).extend({
   status: z.enum(HOST_STATUSES),
@@ -81,6 +166,8 @@ export const HostPage = PublicHost.omit({ followers: true, following: true, love
   followers: z.number(),
   owner: z.boolean(), // the person reading is the owner
   feePlan: FeePlan,
+  verification: HostVerification.optional(), // Admins only; older APIs don't send it
+  ownership: HostOwnership.optional(), // the same
 });
 export type HostPage = z.infer<typeof HostPage>;
 
@@ -124,8 +211,10 @@ export const HostClosing = z.object({
 });
 export type HostClosing = z.infer<typeof HostClosing>;
 
-// GET /galaxy/hosts?q=: by exact slug or by name; with no q, the newest 50.
+// GET /galaxy/hosts?q=&page=: by exact slug or by name; with no q, every host, newest first. With no page, the first of
+// them as GalaxyHostRow[]; with one, GalaxyHosts.
 export type GalaxyHostRow = { id: string; slug: string; name: string; city: string; status: HostStatus; verified: boolean };
+export type GalaxyHosts = { hosts: GalaxyHostRow[]; total: number; page: number; pageSize: number };
 type HostRef = { id: string; slug: string; name: string };
 // GET /galaxy/hosts/:id: the staff page. The owner's contacts stay masked. `kind` as stored (HOST_KINDS' keys).
 export type GalaxyHostFile = HostRef & {
@@ -157,16 +246,12 @@ export type GalaxySeats = { seats: GalaxySeat[]; total: number; page: number; pa
 // A host's own domain (WEB28, api/src/hosts/domains.ts): www.myclub.com shows its page. A subdomain only: a bare domain
 // can't carry the CNAME, and nothing with Orbit's name in it. Lowercase ASCII, so a name in another script comes in as its
 // punycode, as DNS has it.
-const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 export const OwnDomain = z
   .string()
   .trim()
   .toLowerCase()
   .transform((d) => d.replace(/^https?:\/\//, "").replace(/\/$/, ""))
-  .refine((d) => {
-    const labels = d.split(".");
-    return d.length <= 253 && labels.length >= 3 && labels.every((l) => LABEL.test(l)) && /^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(labels.at(-1)!) && !d.includes("heyorbit");
-  });
+  .refine((d) => realHostname(d) && d.split(".").length >= 3 && !d.includes("heyorbit"));
 export const SetDomain = z.object({ domain: OwnDomain });
 /** What to add at the domain's DNS: a TXT that shows it's this host's, and the CNAME to Orbit. */
 export type DomainRecord = { type: "CNAME" | "TXT"; name: string; value: string };

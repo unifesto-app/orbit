@@ -1,28 +1,35 @@
+/* Broadcasts' compose form too. */
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-m);
+  gap: var(--space-l);
   max-width: 880px;
 }
 
 .fields {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: var(--space-s) var(--space-l);
+  gap: var(--space-l);
 }
 
-.fields input,
-.fields select {
-  width: 100%;
-}
-
-.about {
+/* With the element, to win over act.module.css's .reason. */
+textarea.about {
   min-height: 180px;
 }
 
-/* A wide table scrolls inside its container, never the page. */
-.scroll {
-  overflow-x: auto;
+/* "See the site" and its icon. */
+.site {
+  gap: var(--space-xs);
+}
+
+/* An applicant's status in its row: 36 tall as a row's actions, as wide as its words. With the element, to win over
+   ui.input. */
+select.picker {
+  width: auto;
+  max-width: none;
+  height: 36px;
+  padding-left: var(--space-m);
+  backdrop-filter: none;
 }
 
 .nowrap,

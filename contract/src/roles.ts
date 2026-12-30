@@ -25,6 +25,7 @@ export const STAFF_PAGES = [
   "payments",
   "bookings",
   "refunds",
+  "disputes",
   "payouts",
   "payout-accounts",
   "fees",
@@ -54,7 +55,7 @@ export const FEATURE_PAGES: Record<StaffFeature, readonly StaffPage[]> = {
   people: ["analytics", "website", "users", "careers"],
   hosts: ["requests", "hosts", "teams", "events", "check-in", "venues", "slot-holds"],
   queues: ["support", "reports", "rooms"],
-  money: ["payments", "bookings", "refunds", "payouts", "payout-accounts", "fees", "failed-webhooks"],
+  money: ["payments", "bookings", "refunds", "disputes", "payouts", "payout-accounts", "fees", "failed-webhooks"],
   platform: ["app-content", "notifications"],
   staff: ["staff"],
 };
@@ -201,7 +202,7 @@ export type StaffGrant = {
 };
 
 // A person as GET /galaxy/people finds them: contacts in full for holders of Users, masked for holders of Staff alone.
-// A search answers GalaxyPerson[]; no q, a page of everyone (GalaxyPeople).
+// No q, a page of everyone (GalaxyPeople); a search, a page of who it found, or with no page the first as GalaxyPerson[].
 export type GalaxyPerson = { id: string; name: string | null; phone: string | null; email: string | null; suspended: boolean; since: string };
 export type GalaxyPeople = { people: GalaxyPerson[]; total: number; page: number; pageSize: number };
 // GET /galaxy/people/:id. `owner` and `staff` are null for viewers without Staff.

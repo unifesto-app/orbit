@@ -252,9 +252,15 @@ const SECTIONS = [
     body: (
       <>
         <p>
-          If you run a host, we keep your requests to host, your host’s details and events, your team and the phone number
-          or email each invite went to (the host’s Admins see invites that are waiting), announcements with your name on
-          them, and your payout account, as above.
+          If you run a host, we keep your requests to host or to be verified, and the link you send with one, your host’s
+          details and events, your team and the phone number or email each invite went to (the host’s Admins see invites
+          that are waiting), announcements with your name on them, and your payout account, as above.
+        </p>
+        <p>
+          We also keep requests to change a host’s owner: who offered or asked, and who it was for. An Admin who asks us to
+          make them the owner picks a reason, such as that the owner can’t be reached. The owner and the host’s other Admins
+          see who asked and why. To decide, our staff also look at when the owner last used Orbit, whether our message
+          reached them, who has been on the team and when the host’s bank account last changed.
         </p>
       </>
     ),
@@ -297,15 +303,15 @@ const SECTIONS = [
         <p>
           You can delete your account in the Orbit app, under Account, or at <Link href="/account">heyorbit.in/account</Link>.
           Every device signs out at once, and the account is deleted 30 days later; sign in before then to keep it. If you
-          started a host that’s still running, or you’re the only one who can manage Orbit’s staff, that has to be handed
+          own a host that’s still running, or you’re the only one who can manage Orbit’s staff, that has to be handed
           over first.
         </p>
         <p>
           When it’s deleted, these go: your sign-in methods and passkeys, devices, roles on hosts and staff access, the hosts
-          you follow, your photo, requests to host that weren’t approved, your messages to Orbit support and our replies,
+          you follow, your photo, requests to host, to be verified, or to own a host, that weren’t approved, your messages to Orbit support and our replies,
           your room cards, connections and blocks, and papers you were asked to sign and didn’t. Your name, phone, email,
           date of birth, gender and city are wiped from what stays. We keep bookings, payments, refunds and payouts, with your details wiped, for 8 years as our books
-          of account; reports you sent, without your notes; and papers you signed, as you signed them, since they’re a legal
+          of account; reports you sent, without your notes; changes of a host’s owner that went through, with your details wiped; and papers you signed, as you signed them, since they’re a legal
           record.
         </p>
       </>

@@ -67,6 +67,28 @@
   color: var(--color-text-button-normal-default);
 }
 
+/* A search in the title row: a field with a lens, growing with the title; under it where both don't fit. */
+.search {
+  position: relative;
+  flex: 1 1 320px;
+}
+
+.search svg {
+  position: absolute;
+  top: 15px;
+  left: 21px;
+  z-index: 1; /* over the field, whose glass would blur it */
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.33;
+  pointer-events: none;
+}
+
+.search .input {
+  width: 100%;
+  padding-left: 51px;
+}
+
 .secondary {
   color: var(--color-text-body-secondary);
 }
@@ -84,6 +106,11 @@
 /* 64 between two sections, with the page's own 32. */
 .container + .container {
   margin-top: var(--space-xxl);
+}
+
+/* The same after what isn't a section: a page's open numbers, or its list. */
+.before {
+  margin-bottom: var(--space-xxl);
 }
 
 .containerHeader {
@@ -128,6 +155,48 @@
   overflow-x: auto;
 }
 
+/* An open section's button (Staff's New role): at the right of the title, its form under them, over the content. A browser
+   without ::details-content shows the button under the title. */
+@supports selector(::details-content) {
+  .container:not(.side):has(> details) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .container:not(.side) > details {
+    display: contents;
+  }
+
+  .container:not(.side) > details > summary {
+    grid-area: 1 / 2;
+  }
+
+  .container:not(.side) > details::details-content {
+    grid-area: 2 / 1 / auto / span 2;
+    min-width: 0;
+    padding-bottom: var(--space-xl);
+  }
+
+  /* Right under the title: no line over it. */
+  .container:not(.side) > details > form:first-of-type {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .container:not(.side) > details:not([open])::details-content {
+    display: none;
+  }
+
+  .container:not(.side):has(> details) > .containerBody {
+    grid-area: 3 / 1 / auto / span 2;
+  }
+
+  .container:not(.side):has(> details:not([open])) > .containerBody {
+    grid-row: 2;
+  }
+}
+
 /* A detail page's section: its title on the left, its content beside it, a line above. */
 .side {
   display: grid;
@@ -137,9 +206,61 @@
   border-top: var(--border-divider-section-width) solid var(--color-border-divider-default);
 }
 
-.side + .side,
-.container + .side {
+.page > .side {
   margin-top: var(--space-m); /* 48 above */
+}
+
+/* Its button under the title, and its form beside it, over the content, so a long list can't leave the form off the
+   screen. The <details> itself draws no box, so both sit in the grid.
+   A browser without ::details-content shows the button under the content. */
+.side > details {
+  grid-column: -2;
+}
+
+@supports selector(::details-content) {
+  .side:has(> details) {
+    grid-template-rows: auto 1fr;
+    row-gap: var(--space-m);
+  }
+
+  .side > details {
+    display: contents;
+  }
+
+  .side > details:not([open])::details-content {
+    display: none;
+  }
+
+  .side > details > summary {
+    place-self: start;
+  }
+
+  @media (min-width: 689px) {
+    .side:has(> details) > .containerBody {
+      grid-area: 1 / 2 / span 2;
+    }
+
+    .side > details > summary {
+      grid-area: 2 / 1;
+    }
+
+    .side > details::details-content {
+      grid-area: 1 / 2 / span 2;
+      min-width: 0;
+      padding-bottom: var(--space-xl);
+    }
+
+    .side:has(> details[open]) > .containerBody {
+      grid-area: 3 / 2;
+    }
+
+    /* First in its column: no line over it. */
+    .side > details > form:first-of-type {
+      margin-top: 0;
+      padding-top: 0;
+      border-top: 0;
+    }
+  }
 }
 
 .side > .containerHeader {
@@ -386,6 +507,41 @@ select.input:disabled {
   text-align: right;
 }
 
+/* A list page under its title: status tabs, the table, its pages. */
+.listing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-width: 0;
+}
+
+.listing > .pager {
+  margin-top: 0;
+}
+
+/* The table's own box: what's too wide scrolls here, and the pages under it stay put. 4px for focus rings, as
+   .containerBody has. */
+.scroll {
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+}
+
+.scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.scroll > .table {
+  min-width: 720px;
+}
+
+/* Beside its title a table takes the column it has, which is a little under 720 on a laptop. */
+@media (min-width: 689px) {
+  .side .containerBody .table {
+    min-width: 0;
+  }
+}
+
 /* Column lists, like the console home's "Recently visited" */
 .columns {
   display: grid;
@@ -419,8 +575,9 @@ select.input:disabled {
   color: var(--color-text-status-error);
 }
 
-/* In a container, an error is red words, not a box (owner, 4 Dec 2026: "never use card inside card/container"). */
-.container .alert {
+/* In a container or a list, an error is red words, not a box (owner, 4 Dec 2026: "never use card inside card/container"). */
+.container .alert,
+.listing > .alert {
   padding: 0;
   border: 0;
   background: none;
@@ -435,35 +592,41 @@ select.input:disabled {
 
 /* The value on top, though its label comes first in the page, so a screen reader hears the label first. */
 .pairs > div,
-.fact {
+.facts > div {
   display: flex;
-  flex-direction: column;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
   gap: var(--space-xxs);
   min-width: 0;
 }
 
-.pairs > div {
-  flex-direction: column-reverse;
-  justify-content: flex-end;
-}
-
 .pairs dt,
-.factLabel {
+.facts dt {
   color: var(--color-text-body-secondary);
   font-size: 15px;
   line-height: 1.5;
 }
 
 .pairs dd,
-.factValue {
+.facts dd {
   color: var(--color-text-heading-default);
   font: 700 17px/1.3 var(--font-family-num);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-.factValue {
+.facts dd {
   font-size: 20px;
+}
+
+.facts dd > .status {
+  display: flex; /* on the same line as the facts beside it */
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-m) var(--space-xxxl);
 }
 
 /* Long text: the full width, to be read and not scanned. */
@@ -513,7 +676,7 @@ select.input:disabled {
   margin-top: var(--space-xs);
 }
 
-/* The name "hq", lower case as on the HQ app splash, in Sacramento (layout.tsx), drawn as web's explore.module.css draws it: one thin weight, so a
+/* The name "hq", lower case as on the HQ app splash, in Sacramento (fonts.ts), drawn as web's explore.module.css draws it: one thin weight, so a
    hairline stroke fills it out. No tight line-height: under its natural height the capitals clip. */
 .script {
   font-family: var(--font-script), cursive;
@@ -565,4 +728,48 @@ a.tab:hover {
 .tab[aria-disabled="true"] {
   color: var(--color-text-interactive-disabled);
   cursor: default;
+}
+
+/* A bar where a line of text will be (LoadingPage, LoadingList). Shorter than the letters' own height, on the baseline,
+   so the line keeps the height the words will have. */
+.bar {
+  display: inline-block;
+  max-width: 100%;
+  height: 0.7em;
+  border-radius: 4px;
+  background: rgb(var(--orbit-stone-rgb) / 0.08);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    animation: pulse 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.4;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* A page with no shell round it (global-error.tsx): the shell's own sides and width. */
+.alone {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 40px;
+}
+
+@media (max-width: 903px) {
+  .alone {
+    padding: 40px 20px;
+  }
 }

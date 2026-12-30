@@ -2,9 +2,9 @@ import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { createHmac, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import type { DoorPage, DoorSale, DoorTickets } from "@orbit/contract";
+import type { DoorPage, DoorSale, DoorTickets, PaymentDetail } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
-import { bookings, coupons, doorSales, events, hosts, payments, refunds, teamRoles, ticketTypes, users } from "./db/schema.ts";
+import { bookings, coupons, doorSales, events, hosts, payments, refunds, staffGrants, teamRoles, ticketTypes, users } from "./db/schema.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
 import { pollPayments } from "./payments/routes.ts";
 import { testApp } from "./testkit.ts";
@@ -173,6 +173,26 @@ test("a walk-in pays: waiting, paying, paid; then the Door's own admit and undo"
   assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain" })).status, 200);
   const off = await read(crew, e, s);
   assert.deepEqual([off.state, off.payer, off.reason], ["refunded", "Neha", undefined]);
+});
+
+test("HQ reads who made the QR a payment was made on, and nothing on one made elsewhere", async () => {
+  const a = await join("Meera Iyer"), w = await join(), x = await join(), hq = await join("Staff Person");
+  await t.db.insert(staffGrants).values({ userId: hq.me.id, roleId: t.roles.money, addedBy: hq.me.id, addedAt: at(-2 * DAY), startsAt: at(-DAY) });
+  const e = await publish(a);
+  const crew = await seat(a, e, "crew", e.id); // Kabir, not the host's owner
+  const s = await qr(crew, e);
+  const door = (await pay(w, e, s)).body, plain = (await pay(x, e)).body;
+  const seen = async (orderId: string) => {
+    const r = await as(hq)("GET", `/galaxy/money/payments/${(await paymentOf(orderId)).id}`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const text = JSON.stringify(r.body);
+    assert.ok(!text.includes("doorSaleId") && !text.includes(s.id) && !text.includes(s.link));
+    return (r.body as PaymentDetail).payment;
+  };
+  assert.equal((await seen(door.orderId)).doorBy, "Kabir Singh");
+  assert.equal("doorBy" in (await seen(plain.orderId)), false);
+  await t.db.update(users).set({ name: null }).where(eq(users.id, crew.me.id)); // as account deletion leaves it
+  assert.equal((await seen(door.orderId)).doorBy, null);
 });
 
 test("two people on one QR at once: one gets the order, the other reads used and has none", async () => {
@@ -638,9 +658,14 @@ test("taking a QR waits its turn: it's the last lock, so money landing on anothe
 
 // ---------- Locks: a row held by another transaction, and two requests seen waiting behind it before it lets go ----------
 
+let holder = 0; // the backend holding the row
+// n requests waiting behind the held row, or behind one that is. Not any lock in the database: a passing wait on another
+// row would count, and the second request could then get to this one first.
 const blocked = async (n: number) => {
   for (const until = Date.now() + 5000; Date.now() < until; await new Promise((r) => setTimeout(r, 20))) {
-    const [r] = (await t.db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)) as unknown as { n: number }[];
+    const [r] = (await t.db.execute(sql`with recursive w as materialized (select pid, pg_blocking_pids(pid) as by from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'),
+      behind as (select pid from w where ${holder}::int = any(by) union select w.pid from w join behind b on b.pid = any(w.by))
+      select count(*)::int as n from behind`)) as unknown as { n: number }[];
     if (r!.n >= n) return;
   }
   assert.fail(`never saw ${n} waiting`);
@@ -651,7 +676,8 @@ const holding = async <T extends unknown[]>(table: Held, id: string, run: () => 
   let free!: () => void, got!: () => void;
   const gate = new Promise<void>((r) => (free = r)), held = new Promise<void>((r) => (got = r));
   const side = t.db.transaction(async (tx) => {
-    await tx.execute(sql`select 1 from ${table} where ${table.id} = ${id} for update`);
+    const [r] = (await tx.execute(sql`select pg_backend_pid() as pid from ${table} where ${table.id} = ${id} for update`)) as unknown as { pid: number }[];
+    holder = r!.pid;
     got();
     await gate;
   });

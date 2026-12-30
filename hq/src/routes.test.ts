@@ -25,8 +25,9 @@ const shape = (path: string) => path.replace(/\[[^\]]+\]/g, '[]');
 
 const GALAXY = new URL('../../galaxy/src/app/(console)/', import.meta.url);
 // Galaxy pages with no line, on purpose: the console's Home (the app's own tab), its catch-all, onboarding (the staff
-// gate's invite), Connect Claude and Design tokens (not in the app's plan), and Activity (HQ46, the owner's, no board).
-const LEFT_OUT = ['/', '/[...missing]', '/onboarding', '/tickets/connect', '/tokens', '/activity'];
+// gate's invite), Connect Claude and Design tokens (not in the app's plan), Activity (HQ46, the owner's, no
+// board) and Disputes (HQ23, web only).
+const LEFT_OUT = ['/', '/[...missing]', '/onboarding', '/tickets/connect', '/tokens', '/activity', '/money/disputes'];
 const HQ = paths(new URL('./app/', import.meta.url), (n) => n.endsWith('.tsx') && n !== '_layout.tsx' && !n.startsWith('+')).map(shape);
 
 test('every Galaxy page and every hqNav href has its line, and no line is stale', () => {
@@ -50,6 +51,7 @@ test('a page opens here with its params and query; another host, an unknown path
   assert.deepEqual(target('/careers/new'), { native: { pathname: '/careers/new', params: {} } }); // not /careers/[id]
   assert.deepEqual(target('/notifications/log?to=x'), { native: { pathname: '/notify/log', params: { to: 'x' } } });
   assert.deepEqual(target('/hosts/9?tab=team'), { native: { pathname: '/hosts/[id]', params: { id: '9', tab: 'team' } } });
+  assert.deepEqual(target('/requests?kind=verify'), { native: { pathname: '/requests', params: { kind: 'verify' } } });
   for (const href of ['/', ...LEFT_OUT.filter((p) => p.startsWith('/') && !p.includes('[')), '/activity?x=1', '/nowhere/at/all', '/users/%E0%A4'])
     assert.equal(target(href), null, href);
   for (const href of ['@evil.example/x', 'https://evil.example/x', '.evil.example/x', ''])
@@ -61,7 +63,7 @@ test('nothing that opens nothing is shown: linked drops it', () => {
   assert.deepEqual(linked(items), [{ href: '/users' }, { href: '/staff' }]);
   const all = sections.flatMap((s) => s.items);
   const kept = new Set(linked(all));
-  assert.deepEqual(all.filter((i) => !kept.has(i)).map((i) => i.href), ['/activity']); // the only nav item left out
+  assert.deepEqual(all.filter((i) => !kept.has(i)).map((i) => i.href), ['/money/disputes', '/activity']); // the only nav items left out
 });
 
 const staff = (pages: string[], owner = false): Staff => ({ owner, pages, features: [], confirmed: true });

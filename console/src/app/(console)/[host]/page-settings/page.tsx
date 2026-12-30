@@ -13,6 +13,7 @@ import { HostForm } from "./form";
 import styles from "./page.module.css";
 import { Pictures } from "./pictures";
 import { Status } from "./status";
+import { Verify } from "./verify";
 
 // A host's own page settings (WEB22, docs/context/web22-console-host-page.md; HostPage.dc.html, Take 8): pictures, the
 // fields, who can find it, followers, status and the owner's moves. Any host's Admins; anyone else finds Page not found.
@@ -87,7 +88,16 @@ async function Body({ host, owner }: { host: string; owner: boolean }) {
               <Figs text={followersLine(stats)} />
             </span>
           </section>
-          <Status host={host} name={h.name} word={HOST_STATUS_WORDS[h.status]} reason={h.status === "suspended" ? h.suspendReason : null} verified={h.verified} moves={moves} line={line} />
+          <Status
+            host={host}
+            name={h.name}
+            word={HOST_STATUS_WORDS[h.status]}
+            reason={h.status === "suspended" ? h.suspendReason : null}
+            verified={h.verified}
+            verify={h.verification && <Verify host={host} h={h} v={h.verification} />}
+            moves={moves}
+            line={line}
+          />
           {own && editable(h.status) && <Domain host={host} domain={own.domain} />}
         </aside>
       }

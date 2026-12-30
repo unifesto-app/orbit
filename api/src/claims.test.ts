@@ -111,8 +111,10 @@ test("a friend claims a seat: their own ticket, the booker's admits one fewer, a
   assert.deepEqual([mine.claimable, mine.claimLink, mine.claims], [2, null, []]);
   const link = await share(a, mine.id);
   assert.equal(await share(a, mine.id), link); // the same one, not a second
+  await t.db.update(events).set({ poster: "events/claim/poster.webp", wide: "events/claim/wide.webp" }).where(eq(events.id, e.id));
   const offer = (await t.call("POST", "/public/claim", { link })).body as ClaimOffer;
   assert.deepEqual([offer.from, offer.whole, offer.ticketType.name, offer.event.id], ["Aarav", false, "General", e.id]);
+  assert.deepEqual([offer.event.poster, offer.event.wide], ["events/claim/poster.webp", "events/claim/wide.webp"]); // the web's claim page draws them (WEB63)
   assert.equal((await claim(a, link)).body.error, "yours");
   const theirs = await take(b, link);
   assert.deepEqual([theirs.quantity, theirs.from, theirs.claimable], [1, { name: "Aarav" }, 1]);

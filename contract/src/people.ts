@@ -48,7 +48,8 @@ export type SetEventPeople = z.input<typeof SetEventPeople>;
 
 export const MAX_EVENT_ACTS = 10;
 // PUT /galaxy/events/:id/acts and PUT /events/:id/acts: the event's acts (other hosts, public and live), the whole list
-// in the order the page shows it; each once. Any public live host but the event's own; nobody asks the act (staff remove).
+// in the order the page shows it; each once. Any public live host but the event's own; nobody asks the act, which is told and can
+// leave (EVENT25). One that left can't be put back by the event's host (409 actLeft), only by staff.
 // `shown`: the acts the page showed, in order, so a change made since is refused (409 stale) rather than overwritten.
 export const SetEventActs = z.object({
   shown: z.array(ListId).max(MAX_EVENT_ACTS),
@@ -117,5 +118,15 @@ export type StaffFestItem = Omit<PublicFestItem, "act"> & { actHostId: string | 
 export type EventAct = { hostId: string; name: string; slug: string; shown: boolean; addedBy: { id: string; name: string | null } | null; addedAt: string };
 // GET and PUT /events/:id/acts, in order: a hidden act's host is only its id to the event's team.
 export type TeamAct = { hostId: string; shown: true; name: string; slug: string } | { hostId: string; shown: false };
+// GET /hosts/:id/shows (EVENT25): the published and cancelled events of other hosts that this host is an act on, for its
+// Admins. Upcoming soonest first, a cancelled one until its end; past, the newest 50 that went ahead. `slug` is null when
+// the event's page can't be opened. `canLeave`: DELETE /hosts/:id/shows/:eventId would take the host off now; `later`:
+// how many later dates of its series ?rest=1 would too.
+export type HostShow = {
+  eventId: string; slug: string | null; title: string; startsAt: string; endsAt: string; timezone: string;
+  venue: string | null; area: string | null; city: string | null; online: boolean;
+  host: { name: string; slug: string }; status: "published" | "cancelled"; canLeave: boolean; later: number;
+};
+export type HostShows = { upcoming: HostShow[]; past: HostShow[] };
 // GET /galaxy/events/:id/lineup: the event's people (their full record and role), its fest items and its acts, in order.
 export type StaffLineup = { people: (StaffPerson & { role: string })[]; festItems: StaffFestItem[]; acts: EventAct[] };

@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { CLIP_WHY, type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPerson, saveRoles, typedClip } from "@orbit/contract";
+import { CLIP_WHY, type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPeople, type GalaxyPerson, saveRoles, typedClip } from "@orbit/contract";
 import { galaxy } from "../../api";
 import { languagesBody } from "./events/languages";
 
@@ -23,16 +23,17 @@ async function run(method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, bod
 
 // ─── People ───
 export type Person = GalaxyPerson;
-export type Found = { q: string; people?: Person[]; error?: string };
+export type Found = { q: string; found?: GalaxyPeople; error?: string };
 
 // A Server Action (a POST), never a link: what's typed is often a phone number or an email, and a page address would
 // carry it into Caddy's access log (kept 180 days), Cloudflare's and the browser's history. Galaxy's server reaches the
-// API directly, past Caddy's log, and the API logs who searched, never what was typed.
+// API directly, past Caddy's log, and the API logs who searched, never what was typed. `page`: 1 unless the form says,
+// so a new search starts at its first.
 export async function searchPeople(_: Found, f: FormData): Promise<Found> {
   const q = text(f, "q");
   if (!q) return { q }; // Clear: back to the list
-  const r = await galaxy<Person[]>("GET", `/galaxy/people?q=${encodeURIComponent(q)}`);
-  return r.ok ? { q, people: r.data } : { q, error: r.error.message };
+  const r = await galaxy<GalaxyPeople>("GET", `/galaxy/people?${new URLSearchParams({ q, page: text(f, "page") || "1" })}`);
+  return r.ok ? { q, found: r.data } : { q, error: r.error.message };
 }
 
 // "Until" is a day, in India's time: suspended to the end of it. Empty closes the account for good.
@@ -78,9 +79,10 @@ export async function setSupportStatus(_: Done, f: FormData) {
 }
 
 // ─── Hosts ───
-// Verify carries the name staff saw, so the badge can't land on a name nobody checked.
+// Verify carries the name staff saw, so the badge can't land on a name nobody checked; from a
+// host's ask to be verified, that ask's id too, so only the ask on screen is answered.
 export async function verifyHost(_: Done, f: FormData) {
-  return run("POST", `/galaxy/hosts/${path(f, "id")}/verify`, { reason: text(f, "reason"), name: String(f.get("name") ?? "") });
+  return run("POST", `/galaxy/hosts/${path(f, "id")}/verify`, { reason: text(f, "reason"), name: String(f.get("name") ?? ""), askId: text(f, "askId") || undefined });
 }
 export async function unverifyHost(_: Done, f: FormData) {
   return run("DELETE", `/galaxy/hosts/${path(f, "id")}/verify`, { reason: text(f, "reason") });
@@ -93,10 +95,10 @@ export async function liftHost(_: Done, f: FormData) {
 }
 // The parent by its current link; empty takes it out from under one.
 export async function setParent(_: Done, f: FormData) {
-  // "https://heyorbit.in/jam-circle/?utm=x", "heyorbit.in/jam-circle" and "jam-circle" are all jam-circle.
+  // "https://heyorbit.in/h/jam-circle/?utm=x", "heyorbit.in/jam-circle" and "jam-circle" are all jam-circle.
   const slug = text(f, "parent")
     .toLowerCase()
-    .replace(/^.*heyorbit\.in\//, "")
+    .replace(/^.*heyorbit\.in\/(h\/)?/, "")
     .split(/[?#]/)[0]!
     .replace(/^\/+|\/+$/g, "");
   let parentId: string | null = null;
@@ -121,6 +123,13 @@ export async function askChanges(_: Done, f: FormData) {
 }
 export async function declineRequest(_: Done, f: FormData) {
   return run("POST", `/galaxy/event-requests/${path(f, "id")}/decline`, { reason: text(f, "reason") });
+}
+// A change of owner (EVENT27): give the host to the Admin who asked, or back to whoever had it.
+export async function approveOwner(_: Done, f: FormData) {
+  return run("POST", `/galaxy/event-requests/${path(f, "id")}/owner`, { reason: text(f, "reason") });
+}
+export async function undoOwner(_: Done, f: FormData) {
+  return run("POST", `/galaxy/event-requests/${path(f, "id")}/undo`, { reason: text(f, "reason") });
 }
 
 // ─── Events ───

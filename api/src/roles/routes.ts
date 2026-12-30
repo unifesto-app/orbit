@@ -27,7 +27,7 @@ import {
 import type { Store } from "../auth/store.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, documents, events, hosts, hostSlugs, sessions, signatures, staffGrants, staffInvites, staffRoles, teamRoles, users } from "../db/schema.ts";
-import { contactOf, type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
+import { askedPage, contactOf, type Env, fail, invalid, isUuid, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import {
   activePages,
   actorOf,
@@ -47,6 +47,7 @@ import {
   teamOf as teamOf_,
   tell,
 } from "./access.ts";
+import { closeWithSeat, seatHeld, tellClosed } from "../hosts/owner.ts";
 import { slugFor } from "../slugs.ts";
 import { isReview } from "../auth/review.ts";
 import { OPEN, type SendPolicy } from "../auth/codes.ts";
@@ -88,6 +89,7 @@ const EVENT_INVITES_PER_DAY = 10; // event invites to one address, from any host
 const DAY = 24 * 3600 * 1000;
 const IST = 5.5 * 3600 * 1000; // India is UTC+5:30, with no daylight saving
 const HEAVY_PAGES = 20; // 1,000 accounts: a day of honest support work rarely pages this far
+const SEARCH_PAGE = 20; // a page of a people search never shows more contacts than one search does
 
 const ERRORS: Record<string, [403 | 404 | 409, string]> = {
   forbidden: [404, "There's nothing here."],
@@ -303,6 +305,8 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     const role = seat.eventId ? seat.role : seat.role === "crew" ? "desk" : "admin";
     try {
       const done = await db.transaction(async (tx) => {
+        // The host before any seat, as a removal takes them.
+        const [h] = await tx.select().from(hosts).where(eq(hosts.id, seat.hostId)).for("share");
         // Their own places on this host that lapsed unconfirmed don't stand in the way of this one.
         await tx
           .update(teamRoles)
@@ -316,7 +320,6 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
               lte(teamRoles.addedAt, new Date(now() - INVITE_DAYS * DAY)),
             ),
           );
-        const [h] = await tx.select().from(hosts).where(eq(hosts.id, seat.hostId)).for("share");
         // A seat on an event: while the event stands and its door is open, and never for someone on the host itself,
         // who has every event already.
         const [event] = seat.eventId ? await tx.select().from(events).where(eq(events.id, seat.eventId)).for("share") : [];
@@ -382,33 +385,47 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   // DELETE /hosts/:id/team/:seat: withdraw an invite, or remove someone. Events they made stay. With ?withdraw=1 (a
   // Withdraw press) it only withdraws: a seat that started meanwhile is refused (`accepted`), never removed. Without it
   // (older apps), a withdraw whose seat started after it was read ends nothing and is refused the same (`accepted`).
+  // The person removed and the host are locked and it's all read again, so who the owner is, and which Admin is asking, is
+  // as it stands now: EVENT27 changes an owner. Whoever just gave up the host stays 7 days (seatHeld).
   app.delete("/hosts/:id/team/:seat", auth, async (c) => {
     const withdraw = c.req.query("withdraw") === "1";
     const t = await teamOf(c.req.param("id"), c.var.user.id);
     const seat = t && (await seatById(t.host.id, c.req.param("seat")));
     if (!t || !seat) return nothing(c);
-    const ok = endSeatRule(c.var.user.id, t.mine.role === "admin", { ...seat, owner: !!seat.startedAt && seat.userId === t.host.ownerId }, now());
-    if (!ok.ok)
-      return ok.error === "owner"
-        ? fail(c, 403, "owner", "The owner can't be removed.")
-        : ok.error === "self"
-          ? fail(c, 403, "self", "To step down, leave the team instead.")
-          : refuse(c, ok.error);
-    if (withdraw && seat.startedAt) return refuse(c, "accepted");
-    const ended = await db.transaction(async (tx) => {
+    const done = await db.transaction(async (tx) => {
+      await lock(tx, [c.var.user.id, ...(seat.userId ? [seat.userId] : [])]);
+      await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, t.host.id)).for("no key update");
+      const again = await teamOf_(tx, t.host.id, c.var.user.id);
+      const [cur] = await tx.select().from(teamRoles).where(eq(teamRoles.id, seat.id));
+      if (!again || !cur) return nothing(c);
+      const ok = endSeatRule(c.var.user.id, again.mine.role === "admin", { ...cur, owner: !!cur.startedAt && cur.userId === again.host.ownerId }, now());
+      if (!ok.ok)
+        return ok.error === "owner"
+          ? fail(c, 403, "owner", "The owner can't be removed.")
+          : ok.error === "self"
+            ? fail(c, 403, "self", "To step down, leave the team instead.")
+            : refuse(c, ok.error);
+      if (cur.startedAt && (withdraw || !seat.startedAt)) return refuse(c, "accepted");
+      const held = ok.reason === "removed" ? await seatHeld(tx, again.host, cur.userId!, now()) : null;
+      if (held) return fail(c, 409, "wasOwner", "They owned this host until a few days ago, so they can't be removed for 7 days after that. They can leave.", { until: held.toISOString() });
       const [row] = await tx
         .update(teamRoles)
         .set({ endedAt: at(), endedBy: c.var.user.id, endReason: ok.reason })
         .where(and(eq(teamRoles.id, seat.id), isNull(teamRoles.endedAt), ok.reason === "withdrawn" ? isNull(teamRoles.startedAt) : undefined))
         .returning();
-      if (row && ok.reason === "removed") await offEventsOf(tx, t.host.id, seat.userId!, c.var.user.id, "removed");
-      return row;
+      if (!row) return null;
+      if (ok.reason === "withdrawn") return { ok, shut: null };
+      await offEventsOf(tx, t.host.id, seat.userId!, c.var.user.id, "removed");
+      return { ok, shut: await closeWithSeat(tx, t.host.id, seat.userId!, c.var.user.id, at()) };
     });
-    if (!ended) {
+    if (done instanceof Response) return done;
+    if (!done) {
       const [again] = await db.select().from(teamRoles).where(eq(teamRoles.id, seat.id));
       return refuse(c, again?.startedAt && !again.endedAt ? "accepted" : "notOpen");
     }
+    const { ok, shut } = done;
     if (ok.reason === "removed") await holdIfUnanswered(db, t.host.id, at());
+    if (shut) await tellClosed(db, notify, shut, c.var.user.id, at());
     const data = { hostId: t.host.id, hostName: t.host.name };
     if (ok.reason === "removed") await notify({ to: { userId: seat.userId! }, kind: "teamRemoved", data });
     else if (seat.addedBy !== c.var.user.id) await notify({ to: { userId: seat.addedBy }, kind: "teamInviteWithdrawn", data: { ...data, contact: seat.contact } });
@@ -416,16 +433,24 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     return c.body(null, 204);
   });
 
-  // POST /hosts/:id/leave. The owner can't leave.
+  // POST /hosts/:id/leave. The owner can't leave, read again under the host's lock as a removal does.
   app.post("/hosts/:id/leave", auth, async (c) => {
     const t = await teamOf(c.req.param("id"), c.var.user.id);
     if (!t) return nothing(c);
-    if (t.host.ownerId === c.var.user.id) return fail(c, 403, "owner", "The owner can't leave. Ask Orbit to change the owner first.");
-    await db.transaction(async (tx) => {
-      await tx.update(teamRoles).set({ endedAt: at(), endedBy: c.var.user.id, endReason: "left" }).where(and(eq(teamRoles.id, t.mine.id), isNull(teamRoles.endedAt)));
-      await offEventsOf(tx, t.host.id, c.var.user.id, c.var.user.id, "left");
+    const me = c.var.user.id;
+    const done = await db.transaction(async (tx) => {
+      await lock(tx, [me]);
+      await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, t.host.id)).for("no key update");
+      const again = await teamOf_(tx, t.host.id, me);
+      if (!again) return nothing(c);
+      if (again.host.ownerId === me) return fail(c, 403, "owner", "The owner can't leave. Hand the host to another Admin first, in the Console's Team.");
+      await tx.update(teamRoles).set({ endedAt: at(), endedBy: me, endReason: "left" }).where(and(eq(teamRoles.id, again.mine.id), isNull(teamRoles.endedAt)));
+      await offEventsOf(tx, t.host.id, me, me, "left");
+      return closeWithSeat(tx, t.host.id, me, me, at());
     });
+    if (done instanceof Response) return done;
     await holdIfUnanswered(db, t.host.id, at());
+    if (done) await tellClosed(db, notify, done, me, at());
     await say(await adminsOf(db, t.host.id), "teamLeft", { hostId: t.host.id, hostName: t.host.name, name: c.var.user.name });
     return c.body(null, 204);
   });
@@ -1074,7 +1099,27 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   const peopleOnly = requirePage(db, now, "users");
   // Holders of Staff search too, for HQ app builds from before HQ50, which give access from Users.
   const peopleOrStaff = requirePage(db, now, "users", "staff");
-  // GET /galaxy/people?q=: by exact phone or email, or by name; without q, every account, newest first (People only).
+  // Paging is how every contact could be taken, so each HEAVY_PAGES pages one person reads in a day (India's), of the
+  // list or past a search's first, tell everyone with People; nobody is stopped (owner, 17 Nov 2026: "Alert on heavy
+  // paging"). Every 20th, not only the first, so two pages read at once across the line can't skip it for the rest of the day.
+  // A search's page read again (back from someone's page, or after a suspend) shows nobody new, so it counts once a day.
+  const tellHeavyPaging = async (by: string, results?: string[]) => {
+    const dayStart = new Date(Math.floor((now() + IST) / DAY) * DAY - IST);
+    const mine = and(eq(auditLog.actorId, by), gte(auditLog.at, dayStart));
+    // As jsonb, so a row whose page isn't a number is left out, never an error.
+    const searched = and(eq(auditLog.action, "people.search"), sql`${auditLog.data}->'page' > '1'::jsonb`);
+    if (results) {
+      const [same] = await db.select({ n: count() }).from(auditLog).where(and(mine, searched, sql`${auditLog.data}->'results' = ${JSON.stringify(results)}::jsonb`));
+      if (same!.n > 1) return; // this read's own row is one
+    }
+    const [today] = await db
+      .select({ n: sql<number>`(count(*) filter (where ${auditLog.action} = 'people.list') + count(distinct ${auditLog.data}->'results') filter (where ${auditLog.action} = 'people.search'))::int` })
+      .from(auditLog)
+      .where(and(mine, or(eq(auditLog.action, "people.list"), searched)));
+    if (today!.n % HEAVY_PAGES === 0) await say(await holders("users"), "staffHeavyPaging", { by, pages: today!.n });
+  };
+  // GET /galaxy/people?q=&page=: by exact phone or email, or by name, A to Z, 20 a page with the total (with no page,
+  // the HQ app: the first 20, as an array); without q, every account, newest first, 50 a page (People only).
   // Contacts show in full to holders of Users, masked to holders of Staff alone. Every read is logged, by ids only.
   app.get("/galaxy/people", auth, peopleOrStaff, async (c) => {
     const shown = holds(c.var.actor, "users") ? person : masked;
@@ -1085,15 +1130,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       const rows = await db.select().from(users).where(live).orderBy(desc(users.createdAt), desc(users.id)).limit(limit).offset(offset);
       const [total] = await db.select({ n: count() }).from(users).where(live);
       await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "people.list", data: { page, results: rows.map((r) => r.id) } }));
-      // Paging is how every contact could be taken, so each HEAVY_PAGES pages one person reads in a day (India's)
-      // tell everyone with People; nobody is stopped (owner, 17 Nov 2026: "Alert on heavy paging"). Every 20th, not
-      // only the first, so two pages read at once across the line can't skip it for the rest of the day.
-      const dayStart = new Date(Math.floor((now() + IST) / DAY) * DAY - IST);
-      const [today] = await db
-        .select({ n: count() })
-        .from(auditLog)
-        .where(and(eq(auditLog.actorId, c.var.actor.id), eq(auditLog.action, "people.list"), gte(auditLog.at, dayStart)));
-      if (today!.n % HEAVY_PAGES === 0) await say(await holders("users"), "staffHeavyPaging", { by: c.var.actor.id, pages: today!.n });
+      await tellHeavyPaging(c.var.actor.id);
       return c.json({ people: rows.map(person), total: total!.n, page, pageSize: limit } satisfies GalaxyPeople);
     }
     const q = (c.req.query("q") ?? "").trim();
@@ -1103,11 +1140,16 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     // Holders of Staff alone find someone by their exact number or email; browsing by name is Users'.
     if (!exact && !holds(c.var.actor, "users")) return fail(c, 400, "invalid", "Search by their exact phone number or email.");
     const where = exact ?? ilike(users.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`);
-    const rows = await db.select().from(users).where(and(where, isNull(users.deletedAt))).limit(20);
+    const found = and(where, isNull(users.deletedAt));
+    const page = askedPage(c)?.page;
+    const rows = await db.select().from(users).where(found).orderBy(users.name, users.id).limit(SEARCH_PAGE).offset(((page ?? 1) - 1) * SEARCH_PAGE);
     // Only ids are kept, never the phone or email typed, so a deleted person leaves no contact in the log.
     const by = exact ? (q.includes("@") ? "email" : "phone") : "name";
-    await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "people.search", data: { by, results: rows.map((r) => r.id) } }));
-    return c.json(rows.map(shown) satisfies GalaxyPerson[]);
+    await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "people.search", data: { by, ...(page && { page }), results: rows.map((r) => r.id) } }));
+    if (!page) return c.json(rows.map(shown) satisfies GalaxyPerson[]);
+    if (page > 1) await tellHeavyPaging(c.var.actor.id, rows.map((r) => r.id));
+    const [total] = await db.select({ n: count() }).from(users).where(found);
+    return c.json({ people: rows.map(shown), total: total!.n, page, pageSize: SEARCH_PAGE } satisfies GalaxyPeople);
   });
 
   // GET /galaxy/people/:id: a person's page (Galaxy flow, People): contacts and the ways in, staff access, the hosts

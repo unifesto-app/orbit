@@ -939,3 +939,24 @@ test("logo and banner: replacing deletes the old file; DELETE clears it, and aga
   assert.deepEqual((await as(a)("DELETE", `/hosts/${h.id}/logo`)).body, { logo: null });
   assert.ok(!stored(logo));
 });
+
+test("Galaxy hosts pages: true totals past the old caps, no overlap, the list and a search; without page the same arrays", async () => {
+  const a = await join(), st = await staff("hosts"), people = await staff("people");
+  const createdAt = new Date(t.now() + DAY); // the newest, all at one moment: the id breaks the tie
+  await t.db.insert(hosts).values(Array.from({ length: 120 }, (_, i) => ({ name: `Bulk Hall ${i % 7}`, slug: `bulk-hall-${i}`, kind: "venue", city: "Hyderabad", ownerId: a.me.id, createdBy: a.me.id, createdAt })));
+  const read = async (qs: string) => (await as(st)("GET", `/galaxy/hosts${qs}`)).body;
+  const all = (await t.db.select({ id: hosts.id }).from(hosts)).length;
+  for (const [qs, total, cap] of [["?", all, 50], ["?q=bulk%20hall&", 120, 20]] as const) {
+    const seen: { id: string; name: string }[] = [];
+    for (let page = 1; page <= Math.ceil(total / 50); page++) {
+      const r = await read(`${qs}page=${page}`);
+      assert.deepEqual([r.total, r.page, r.pageSize], [total, page, 50]);
+      seen.push(...r.hosts);
+    }
+    assert.deepEqual([seen.length, new Set(seen.map((h) => h.id)).size], [total, total]);
+    if (cap === 20) assert.deepEqual(seen.map((h) => h.name), seen.map((h) => h.name).sort()); // a search is A to Z
+    assert.deepEqual(await read(qs.slice(0, -1)), seen.slice(0, cap));
+  }
+  assert.equal((await as(st)("GET", "/galaxy/hosts?q=b&page=1")).status, 400);
+  assert.equal((await as(people)("GET", "/galaxy/hosts?page=1")).status, 404);
+});

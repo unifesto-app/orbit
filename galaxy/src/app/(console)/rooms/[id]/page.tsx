@@ -4,8 +4,9 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Badge, Container, PageHeader, Pairs, ui } from "../../../ui";
-import { Act } from "../../act";
+import { Address, Badge, Container, Facts, ListTable, LoadingPage, PageHeader, Pairs, Refused, ui } from "../../../ui";
+import { Act, ToHash } from "../../act";
+import { PageLink } from "../../page-link";
 import { barFromRooms, removeRoomCard } from "../../actions";
 import { time } from "../../requests/status";
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Room" };
 
 export default function RoomPage({ params }: PageProps<"/rooms/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/rooms" sub facts={4} sections={["pair", "table"]} />}>
       <Room params={params} />
     </Suspense>
   );
@@ -25,32 +26,38 @@ async function Room({ params }: Pick<PageProps<"/rooms/[id]">, "params">) {
   const { id } = await params;
   await connection(); // opening it is written to the audit log: never for a prefetch
   const [r, viewer] = await Promise.all([read<StaffRoom>(`/galaxy/rooms/${encodeURIComponent(id)}`), me()]);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="Room" back="/rooms">{r.error.message}</Refused>;
   const { room, members } = r.data;
   // A person's page is People's; holders of Queues alone see the name.
   const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
 
   return (
     <div className={ui.page}>
-      <PageHeader title={room.title} description={`Room of ${room.hostName}`} />
+      <PageHeader title={room.title} back="/rooms" description={`Room of ${room.hostName}`} />
 
-      <Container title="Room">
+      <Facts
+        facts={[
+          ["In the room", String(room.members)],
+          ["Removed", String(room.removed)],
+          ["Starts", room.startsAt && time(room.startsAt)],
+          ["Closes", room.closesAt && time(room.closesAt)],
+        ]}
+      />
+
+      <Container side title="Room">
         <Pairs
           pairs={[
-            ["Link", `heyorbit.in/event/${room.slug}`],
-            ["Starts", room.startsAt && <span key="s" className="num">{time(room.startsAt)}</span>],
-            ["Closes", room.closesAt && <span key="c" className="num">{time(room.closesAt)}</span>],
-            ["In the room", <span key="m" className="num">{String(room.members)}</span>],
-            ["Removed", <span key="r" className="num">{String(room.removed)}</span>],
+            ["Event", <PageLink key="e" page="events" href={`/events/${room.eventId}`}>{room.title}</PageLink>],
+            ["Link", <Address key="l" kind="event" slug={room.slug} />],
           ]}
         />
       </Container>
 
-      <Container title="Cards" count={members.length}>
+      <Container side title="Cards" count={members.length}>
         {members.length === 0 ? (
           <p className={ui.secondary}>Nobody has joined yet.</p>
         ) : (
-          <table className={ui.table}>
+          <ListTable label="Cards">
             <thead>
               <tr>
                 <th>Person</th>
@@ -103,8 +110,9 @@ async function Room({ params }: Pick<PageProps<"/rooms/[id]">, "params">) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         )}
+        <ToHash />
       </Container>
     </div>
   );

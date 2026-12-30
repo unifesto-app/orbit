@@ -31,6 +31,13 @@
   --orbit-fill: #2a2342;
   --orbit-warn: #ff9f0a;
   --orbit-shadow: #090811;
+  --orbit-pearl-2: rgba(245, 238, 224, 0.76);
+  --orbit-ink-2: rgba(42, 35, 66, 0.74);
+  --orbit-paper-2: rgba(18, 18, 21, 0.64);
+  --orbit-line: rgba(223, 218, 215, 0.22);
+  --orbit-ink-line: rgba(42, 35, 66, 0.16);
+  --orbit-pearl-line: rgba(245, 238, 224, 0.16);
+  --orbit-veil: rgba(18, 18, 21, 0.3);
   /* Shape and space */
   --orbit-radius: 6px;
   --orbit-radius-pill: 999px;
@@ -48,4 +55,11 @@
   --orbit-glass-border: rgba(223, 218, 215, 0.22);
   --orbit-glass-highlight: inset 0 1px 0 rgba(223, 218, 215, 0.22);
   --orbit-glass-label: #dfdad7;
+  /* Glass tints: the six glass grounds */
+  --orbit-glass-tint-clear: rgba(30, 30, 34, 0.5);
+  --orbit-glass-tint-iris: rgba(142, 126, 207, 0.56);
+  --orbit-glass-tint-ink: rgba(42, 35, 66, 0.92);
+  --orbit-glass-tint-pearl: rgba(42, 35, 66, 0.05);
+  --orbit-glass-tint-dark: rgba(30, 30, 34, 0.5);
+  --orbit-glass-tint-light: rgba(245, 238, 224, 0.72);
 }

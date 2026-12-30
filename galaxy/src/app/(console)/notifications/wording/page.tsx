@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { me, read } from "../../../../api";
-import { Alert, Container, ui } from "../../../ui";
+import { Alert, Container, LoadingSections, ui } from "../../../ui";
 import { CHANNEL_NAMES, GROUPS, kindName, NotificationsHeader } from "../tabs";
 
 // Notifications › Wording (notifications build plan, PR 8), for holders of Platform: every kind by group, each opening
@@ -15,7 +15,7 @@ export default function WordingPage() {
   return (
     <div className={ui.page}>
       <NotificationsHeader current="wording" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<LoadingSections sections={GROUPS.map(() => 2)} />}>
         <Body />
       </Suspense>
     </div>
@@ -31,7 +31,7 @@ async function Body() {
     const kinds = r.data.kinds.filter((k) => k.group === group);
     return (
       <Container key={group} title={title} count={kinds.length}>
-        <table className={ui.table}>
+        <table className={ui.table} aria-label={title}>
           <thead>
             <tr>
               <th>Kind</th>

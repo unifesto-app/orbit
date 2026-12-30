@@ -32,6 +32,10 @@ const WORD: Record<string, string> = {
   teamRoleStarted: 'Team',
   teamRemoved: 'Team',
   teamLeft: 'Team',
+  hostVerifyDeclined: 'Not verified',
+  hostOwnerOffered: 'Hand over',
+  hostOwnerAsked: 'Owner change',
+  hostOwnerClosed: 'Owner change',
 };
 // Event Partner's Inbox board words; Play Partner keeps the catalog's.
 const LAUNCH_WORD: Record<string, string> = {
@@ -39,6 +43,8 @@ const LAUNCH_WORD: Record<string, string> = {
   eventSummary: 'After the event',
   bankChecked: 'Bank account',
   bankChanged: 'Bank account',
+  showUpdate: 'Show',
+  actLeft: 'Left',
 };
 export const kindWord = (k: string, app?: Variant) => {
   if (app === 'launch' && LAUNCH_WORD[k]) return LAUNCH_WORD[k];

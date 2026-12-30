@@ -15,6 +15,7 @@
     "./mark": "./src/mark.ts",
     "./tabs": "./src/tabs.tsx",
     "./parts": "./src/parts.tsx",
+    "./splash": "./src/splash.tsx",
     "./states": "./src/states.tsx",
     "./charts": "./src/charts.tsx",
     "./format": "./src/format.ts",

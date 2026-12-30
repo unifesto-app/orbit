@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useReportWebVitals } from "next/web-vitals";
 import { useEffect } from "react";
-import { pageOf } from "./site";
+import { cameFrom, pageOf } from "./site";
 
 // The site's own visit log (contract visit.ts; owner, 19 Nov 2026: "website and pages analytics in galaxy web", "Our
 // own visit log"): a view when a page opens, and on leaving (each time the page is hidden) the time it was visible and
@@ -24,7 +24,7 @@ function pageFacts() {
   const utm = Object.keys(own).length ? own : landingUtm;
   landingUtm ??= utm;
   return {
-    referrer: document.referrer.slice(0, 1000) || undefined,
+    referrer: cameFrom(document.referrer, location.origin),
     utm,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone?.slice(0, 64),
     language: navigator.language?.slice(0, 35),

@@ -18,6 +18,7 @@ import { AppState, Platform } from 'react-native';
 
 import { refreshInbox, markRead, useInbox } from './launch/inboxStore';
 import { adminHosts, pickHost } from './launch/host';
+import { ledEvents } from './launch/hosts';
 import { tapTarget } from './notices';
 import { api, kept, PUSH_ASKED, useSession } from './session';
 import { thisApp } from './variant';
@@ -47,6 +48,7 @@ async function pushStatus(): Promise<'on' | 'ask' | 'off'> {
 
 let me: string | null = null; // the account signed in, as PushHost last saw it
 let hosts: string[] = []; // its Admin hosts, as PushHost last saw them: a push opens only on one of these
+let led: string[] = []; // or on an event it leads
 let token: string | null = null; // this install's APNs or FCM token
 let sent: { me: string; token: string } | null = null; // as the API last took it
 // ponytail: __DEV__ picks the APNs environment, as the people app does; a dev-client build is on sandbox.
@@ -116,7 +118,7 @@ function openPush(n: import('expo-notifications').Notification) {
   opened = n.request.identifier;
   const { id, opens } = (n.request.content.data ?? {}) as { id?: unknown; opens?: unknown };
   if (typeof id === 'string' && id) markRead([id]);
-  const to = tapTarget(app, opens, hosts);
+  const to = tapTarget(app, opens, hosts, led);
   if (to.host) pickHost(to.host); // Event Partner: the push's host, not the one last picked
   if (to.dismiss) router.dismissTo(to.href as Href);
   else router.push(to.href as Href);
@@ -128,6 +130,7 @@ export function PushHost() {
   const session = useSession();
   const id = session?.me.id ?? null;
   hosts = session ? adminHosts(session.me).map((h) => h.id) : []; // set while rendering, so a launching push sees it
+  led = session ? ledEvents(session.me) : [];
   const { unread } = useInbox();
   // First, so a push that launched the app knows who's signed in. Signed in: the token goes to the API for this
   // account, and the inbox is read, and again whenever the app comes back to the front. Signed out, nothing is sent and

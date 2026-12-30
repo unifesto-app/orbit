@@ -3,8 +3,7 @@
 // looks, and Orbit follows them: Reduce Transparency swaps the glass for a solid fill (src/glass.tsx), Reduce Motion
 // stops the Home carousel (src/home/Carousel.tsx). Each is also Orbit's own switch (owner, 27 Nov 2026), for Orbit
 // alone; when the phone's is on, the row just says On. Titles only, no descriptions (owner, 15 Nov 2026).
-// The app icon: the main one or an alternate (owner, 16 Nov 2026: Ticket and Hologram approved; 19 Nov 2026: In orbit,
-// Heart and Glass added, Ticket redrawn green).
+// The app icon: the main one or an alternate (the owner's ten, 30 Dec 2026; Vivid is the main one).
 import { requireOptionalNativeModule } from 'expo';
 import { useState } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
@@ -24,14 +23,21 @@ type IconModule = {
 const native = requireOptionalNativeModule<IconModule>('ExpoAlternateAppIcons');
 const icons = native?.supportsAlternateIcons ? native : null;
 // null is the main icon. The other names are app.json's expo-alternate-app-icons entry. Each row shows the icon itself
-// (owner, 19 Nov 2026: "allow to see in appearance screen"); scripts/app-icon.cjs draws the art and these previews.
+// (owner, 19 Nov 2026: "allow to see in appearance screen").
+// Never remove or rename a name that has shipped: Android keeps the picked icon switched on by that name, so an update
+// without it leaves the app with no launcher icon. Heart, Ticket, Glass, Hologram and InOrbit are the first set's names
+// (live on Play since 7 Dec 2026), now carrying new art.
 const ICONS = [
-  { name: null, label: 'Orbit', thumb: require('../../../assets/icons/orbit-thumb.png') },
-  { name: 'InOrbit', label: 'In orbit', thumb: require('../../../assets/icons/inorbit-thumb.png') },
-  { name: 'Heart', label: 'Heart', thumb: require('../../../assets/icons/heart-thumb.png') },
-  { name: 'Glass', label: 'Glass', thumb: require('../../../assets/icons/glass-thumb.png') },
-  { name: 'Ticket', label: 'Ticket', thumb: require('../../../assets/icons/ticket-thumb.png') },
-  { name: 'Hologram', label: 'Hologram', thumb: require('../../../assets/icons/hologram-thumb.png') },
+  { name: null, label: 'Vivid', thumb: require('../../../assets/icons/orbit-thumb.png') },
+  { name: 'Heart', label: 'Clean', thumb: require('../../../assets/icons/clean-thumb.png') },
+  { name: 'Ticket', label: 'Soft gradient', thumb: require('../../../assets/icons/soft-thumb.png') },
+  { name: 'Glass', label: 'Pressed in', thumb: require('../../../assets/icons/pressed-thumb.png') },
+  { name: 'Hologram', label: 'Repeat', thumb: require('../../../assets/icons/repeat-thumb.png') },
+  { name: 'InOrbit', label: 'Logo', thumb: require('../../../assets/icons/logo-thumb.png') },
+  { name: 'VividLine', label: 'Vivid, one line', thumb: require('../../../assets/icons/vivid-line-thumb.png') },
+  { name: 'CleanLine', label: 'Clean, one line', thumb: require('../../../assets/icons/clean-line-thumb.png') },
+  { name: 'SoftLine', label: 'Soft gradient, one line', thumb: require('../../../assets/icons/soft-line-thumb.png') },
+  { name: 'PressedLine', label: 'Pressed in, one line', thumb: require('../../../assets/icons/pressed-line-thumb.png') },
 ] as const;
 
 export default function Appearance() {

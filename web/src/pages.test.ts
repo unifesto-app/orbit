@@ -13,9 +13,9 @@ test("the keep list lets the site's pages through and sends the rest to /", asyn
   const rule = ((await config.redirects!()) as { source: string; destination: string }[]).find((r) => r.destination === "/");
   const inner = rule!.source.slice("/:path(".length, -1);
   const sent = (path: string) => new RegExp(`^${inner}$`).test(path.slice(1));
-  for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/h/x/book/0f8fad5b-d9cb-469f-a165-70867728950e", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
+  for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/h/x/book/0f8fad5b-d9cb-469f-a165-70867728950e", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/door/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
     assert.equal(sent(path), false, `${path} should be kept`);
-  for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-next", "/application", "/hx", "/explore-nextx", "/share"]) assert.equal(sent(path), true, `${path} should go to /`);
+  for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-next", "/application", "/hx", "/explore-nextx", "/share", "/door"]) assert.equal(sent(path), true, `${path} should go to /`);
 });
 
 // Next redirects before it looks in public/, so a file there that's off the list opens Home (the demo posters did, 29 Dec 2026).
@@ -47,6 +47,12 @@ test("a claim link's page is never indexed and sends its address to no other sit
   assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow" });
 });
 
+// As a claim's, but Razorpay hears the site's name, as it only takes payments from the website it knows (WEB53).
+test("the Door's QR page is never indexed and sends its link to no other site", async () => {
+  const rule = (await config.headers!()).find((r) => r.source === "/door/:link")!;
+  assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "strict-origin-when-cross-origin", "X-Robots-Tag": "noindex, nofollow" });
+});
+
 test("a held or booked slot's page is never indexed and sends its address to no other site", async () => {
   const rule = (await config.headers!()).find((r) => r.source === "/h/:slug/book/:claim")!;
   // The site's name alone goes with a request to another, as Razorpay only takes payments from the website it knows (WEB53).
@@ -61,7 +67,8 @@ test("only the hold action makes a hold, and only the two buttons' files name it
   assert.deepEqual(who(/\/holds`/), ["(home)/h/[slug]/actions.ts"]);
   assert.deepEqual(who(/import \{[^}]*\bhold\b[^}]*\} from "[^"]*actions"/), ["(flow)/h/[slug]/book/[claim]/hold.tsx", "(home)/h/[slug]/booker.tsx"]);
   // Nor an order (WEB53): hold.tsx asks for a slot's once it's open, and only its first draw is the server's.
-  assert.deepEqual(who(/\/pay`/), ["(flow)/event/[slug]/book/actions.ts", "(flow)/h/[slug]/book/[claim]/look.ts"]);
+  // The Door's QR page asks for one on Pay (EVENT15).
+  assert.deepEqual(who(/\/pay`/), ["(flow)/door/[link]/ask.ts", "(flow)/event/[slug]/book/actions.ts", "(flow)/h/[slug]/book/[claim]/look.ts"]);
   assert.deepEqual(who(/\b(?:look|paidFor)\(/), ["(flow)/h/[slug]/book/[claim]/actions.ts", "(flow)/h/[slug]/book/[claim]/hold.tsx", "(flow)/h/[slug]/book/[claim]/look.ts"]);
 });
 
@@ -77,6 +84,9 @@ test("visits name a page by its pattern, one the API counts, never its slug, id 
     assert.ok((PAGES as readonly string[]).includes(page), `${page} is not in PAGES`);
   }
 });
+
+// Not in PAGES yet, so the API drops it: what matters here is that the link is never sent.
+test("a visit to the Door's QR page never holds its link", () => assert.equal(pageOf("/door/Ab3_-x"), "/door/[id]"));
 
 test("every page in the footer is one the API counts", () => {
   for (const [, path] of FOOTER_LINKS) assert.ok((PAGES as readonly string[]).includes(path), `${path} is not in PAGES`);

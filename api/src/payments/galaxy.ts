@@ -1,18 +1,20 @@
-import { and, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   CheckAccount, type EventEarnings, type FailedWebhook, type HostFees, NewPayout, PAYMENT_STATUSES, type PaymentDetail, type PaymentList, type PaymentRow,
-  MoneyReason, PayoutPaid, type Payouts, readPhone, type RefundQueue, type RefundRow, SetFees, type StaffBooking, type StaffPayoutAccount, StaffRefund,
-  type VenueEarnings, type StaffPage, type HostMoney,
+  MoneyReason, PayoutPaid, type Payouts, PAYOUTS_MAX, readPhone, type RefundQueue, type RefundRow, SetFees, type StaffBooking, type StaffBookings, type StaffPayoutAccount, StaffRefund,
+  type VenueEarnings, type StaffPage, type HostMoney, ACCOUNTS_MAX, BOOKINGS_MAX, REFUNDS_MAX, WEBHOOKS_MAX,
 } from "@orbit/contract";
 import { alias } from "drizzle-orm/pg-core";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, bookings, coupons, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
-import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
+import { auditLog, bookings, coupons, doorSales, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
+import { askedPage, fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
 import { realHost } from "../auth/review.ts";
 import { endClaims, holdParent, seatBack } from "../seats.ts";
+import { checkHeld, ownerAsked } from "../hosts/owner.ts";
+import { agreementOf } from "../sign/routes.ts";
 import { adminsOf, changeable, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
@@ -28,12 +30,13 @@ type Ref = typeof refunds.$inferSelect;
 
 // The names only: callers pass their whole joined row, whose `p` would otherwise ride along as a second copy.
 // What the buyer typed on an open order stays out: a fest group's names (APP18), the team's, and answers to the host's
-// questions (EVENT18). Orbit's staff never see them. A coupon's code and what it took off (EVENT19) only with one.
+// questions (EVENT18). Orbit's staff never see them. A coupon's code and what it took off (EVENT19) only with one;
+// who made the Door's QR it was paid on (EVENT15) only on those, never the QR's own id or link.
 const paymentRow = (
-  { names: _names, teamName: _team, answers: _answers, couponId: _coupon, doorSaleId: _door, couponOffPaise, ...p }: Pay,
-  { userName, hostName, eventTitle, couponCode }: { userName: string | null; hostName: string; eventTitle: string | null; couponCode: string | null },
+  { names: _names, teamName: _team, answers: _answers, couponId: _coupon, doorSaleId, couponOffPaise, ...p }: Pay,
+  { userName, hostName, eventTitle, couponCode, doorBy }: { userName: string | null; hostName: string; eventTitle: string | null; couponCode: string | null; doorBy: string | null },
 ): PaymentRow => ({
-  ...p, ...(couponCode && { couponCode, couponOffPaise }), userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
+  ...p, ...(couponCode && { couponCode, couponOffPaise }), ...(doorSaleId && { doorBy }), userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
 });
 const refundRow = (r: Ref, byName: string | null): RefundRow => ({
   id: r.id, paymentId: r.paymentId, razorpayPaymentId: r.razorpayPaymentId, amountPaise: r.amountPaise, reason: r.reason, kind: r.kind,
@@ -43,7 +46,7 @@ const refundRow = (r: Ref, byName: string | null): RefundRow => ({
 // Refunds that failed: the refunds queue's second list, and the Dashboard's waiting count.
 export const REFUNDS_FAILED = eq(refunds.status, "failed");
 const refundsWhere = async (db: Db, where: SQL) =>
-  (await db.select({ r: refunds, by: users.name }).from(refunds).leftJoin(users, eq(users.id, refunds.by)).where(where).orderBy(desc(refunds.createdAt)).limit(200)).map(
+  (await db.select({ r: refunds, by: users.name }).from(refunds).leftJoin(users, eq(users.id, refunds.by)).where(where).orderBy(desc(refunds.createdAt)).limit(REFUNDS_MAX)).map(
     (x) => refundRow(x.r, x.by),
   );
 
@@ -323,6 +326,9 @@ export function spread(pots: Pot[], amountPaise: number): Pot[] | null {
 
 type No = { no: [400 | 404 | 409, string, string, object?] };
 type Payout = typeof payouts.$inferSelect;
+// Older apps have no screen for the agreement, and show this message as it is.
+export const AGREEMENT_NEEDED: [409, string, string] = [409, "agreementNeeded", "Payouts wait until this host's owner signs Orbit's host agreement, from the Money tab in Event Partner or Play Partner. Don't see it there? Update the app."];
+const OWNER_ASKED: [409, string, string] = [409, "ownerAsked", "An Admin has asked Orbit to be this host's owner. Payouts wait until that's settled."];
 // A payout asked for: an event's (`eventId`), a Venue's slot money (`hostId` alone), or a host Admin's one ask across an
 // event host's ready events (`hostId` alone, B8), one payout per event, oldest first. Serialised by row locks, so two
 // asks never both take what's available: an event's ask by the event's, slot money by its host's, and one across events
@@ -376,6 +382,11 @@ export async function askPayout(
       await tx.update(payouts).set({ idemKey: null }).where(eq(payouts.id, o.id)); // a cancel never comes back
     }
   }
+  // EVENT27: nobody asks, staff neither, while an Admin's ask to be the owner is open. That ask takes the host's lock too, so
+  // it's either seen here or finds this payout made.
+  if (await ownerAsked(tx, hostId)) return { no: OWNER_ASKED };
+  // The route looked before the lock; the owner whose signature counts is the one there is now. Plain reads, no lock.
+  if (who.fromHost && !(await agreementOf(tx, h)).current) return { no: AGREEMENT_NEEDED };
   let pots: Pot[];
   if (b.eventId) {
     const [e] = await tx.select({ id: events.id, hostId: events.hostId, endsAt: events.endsAt }).from(events).where(eq(events.id, b.eventId)); // held above
@@ -437,16 +448,23 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   const tellMoney = async (page: StaffPage, action: string, reason: string, by: string) =>
     tell(notify, await holdersOf(db, [page], at()), "staffRiskyAction", { action, reason, by });
 
+  const maker = alias(users, "maker");
   const named = (q = db) =>
     q
-      .select({ p: payments, userName: users.name, hostName: hosts.name, eventTitle: events.title, couponCode: coupons.code })
+      .select({ p: payments, userName: users.name, hostName: hosts.name, eventTitle: events.title, couponCode: coupons.code, doorBy: maker.name })
       .from(payments)
       .innerJoin(users, eq(users.id, payments.userId))
       .innerJoin(hosts, eq(hosts.id, payments.hostId))
       .leftJoin(events, eq(events.id, payments.eventId))
-      .leftJoin(coupons, eq(coupons.id, payments.couponId));
+      .leftJoin(coupons, eq(coupons.id, payments.couponId))
+      .leftJoin(doorSales, eq(doorSales.id, payments.doorSaleId))
+      .leftJoin(maker, eq(maker.id, doorSales.madeBy));
 
-  // GET /galaxy/money/payments?status=&host=&event=&q=&page=: newest first. `q`: a Razorpay order or payment id.
+  const like = (q: string) => `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+
+  // GET /galaxy/money/payments?status=&host=&event=&q=&page=: newest first. `q`: a Razorpay order or payment id, the
+  // payment's own id or its booking's, or (2+ characters) any part of the event's title or the host's name. Never the
+  // buyer's name: q rides in Galaxy's address.
   app.get("/galaxy/money/payments", ...staff("payments"), async (c) => {
     const { page, limit, offset } = listPage(c);
     const status = c.req.query("status"), host = c.req.query("host"), event = c.req.query("event"), q = c.req.query("q")?.trim();
@@ -454,9 +472,21 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       status && (PAYMENT_STATUSES as readonly string[]).includes(status) ? eq(payments.status, status as Pay["status"]) : undefined,
       host && isUuid(host) ? eq(payments.hostId, host) : undefined,
       event && isUuid(event) ? eq(payments.eventId, event) : undefined,
-      q ? or(eq(payments.razorpayOrderId, q), eq(payments.razorpayPaymentId, q)) : undefined,
+      q
+        ? or(
+            eq(payments.razorpayOrderId, q),
+            eq(payments.razorpayPaymentId, q),
+            ...(isUuid(q) ? [eq(payments.id, q), eq(payments.bookingId, q)] : []),
+            ...(q.length >= 2
+              ? [
+                  inArray(payments.eventId, db.select({ id: events.id }).from(events).where(ilike(events.title, like(q)))),
+                  inArray(payments.hostId, db.select({ id: hosts.id }).from(hosts).where(ilike(hosts.name, like(q)))),
+                ]
+              : []),
+          )
+        : undefined,
     );
-    const rows = await named().where(where).orderBy(desc(payments.createdAt)).limit(limit).offset(offset);
+    const rows = await named().where(where).orderBy(desc(payments.createdAt), desc(payments.id)).limit(limit).offset(offset);
     const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(payments).where(where)) as [{ n: number }];
     const out: PaymentList = { payments: rows.map((r) => paymentRow(r.p, r)), total: n, page, pageSize: PAGE_SIZE };
     return c.json(out);
@@ -584,7 +614,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     return c.json((await refundsWhere(db, eq(refunds.id, id)))[0]);
   });
 
-  // GET /galaxy/money/payouts: every payout, newest first (slot money has no event), with who asked, each event's
+  // GET /galaxy/money/payouts: the newest PAYOUTS_MAX payouts (slot money has no event), with who asked, each event's
   // earnings and each Venue's slot money.
   app.get("/galaxy/money/payouts", ...staff("payouts"), async (c) => {
     const asker = alias(users, "asker");
@@ -596,7 +626,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .leftJoin(users, eq(users.id, payouts.by))
       .leftJoin(asker, eq(asker.id, payouts.askedBy))
       .orderBy(desc(payouts.createdAt))
-      .limit(500);
+      .limit(PAYOUTS_MAX);
     // ponytail: one venueEarningsOf per Venue with slot sales; a grouped query when there are hundreds of venues.
     const venueIds = await db.selectDistinct({ id: payments.hostId }).from(payments).where(eq(payments.slotBooked, true));
     const venues: VenueEarnings[] = [];
@@ -646,7 +676,9 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   // A requested payout moved on by `set`, under its event's lock, or its host's for slot money, as askPayout takes, then
   // its own. Paid only to a verified account, and only while what it's from still covers it: refunds since the ask can
   // take available below 0. A cancel since the ask doesn't stop it (B50, MoneyOwes "asked this morning"): that money is
-  // on its way, and the charge is owed, shown in `owes`, off what opens next.
+  // on its way, and the charge is owed, shown in `owes`, off what opens next. Not paid while an Admin's ask to be the host's
+  // owner is open (EVENT27), a plain read: an event's payout holds its event, and a booking takes the event before the host,
+  // so a host lock here could deadlock. An ask landing at this very moment comes after the transfer it would have held.
   const settlePayout = (id: string, actorId: string, action: string, reason: string, set: Partial<typeof payouts.$inferInsert>) =>
     db.transaction(async (tx) => {
       const [from] = await tx.select({ eventId: payouts.eventId, hostId: payouts.hostId }).from(payouts).where(eq(payouts.id, id));
@@ -657,6 +689,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       if (!o) return "notFound" as const;
       if (o.status !== "requested") return "notOpen" as const;
       if (set.status === "paid") {
+        if (await ownerAsked(tx, o.hostId)) return "ownerAsked" as const;
         const [a] = await tx.select({ state: payoutAccounts.state }).from(payoutAccounts).where(eq(payoutAccounts.hostId, o.hostId)).for("share");
         if (a?.state !== "verified") return "unverified" as const;
         // This payout is already off available as requested; paid moves it, so available stays as it is now.
@@ -688,6 +721,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     }
     if (o === "notFound") return fail(c, 404, "notFound", "There's nothing here.");
     if (o === "notOpen") return fail(c, 409, "notOpen", "Only a requested payout can be marked paid.");
+    if (o === "ownerAsked") return fail(c, ...OWNER_ASKED);
     if (o === "unverified") return fail(c, 409, "accountNotVerified", "This host's bank account isn't verified. Check it on Accounts first.");
     if (o === "short") return fail(c, 409, "short", "Refunds since this ask leave less than its amount. Cancel it and pay what's available.");
     await tell(notify, await adminsOf(db, o.hostId), "payoutPaid", { hostId: o.hostId, amountPaise: o.amountPaise, utr: b.utr.toUpperCase() });
@@ -721,7 +755,7 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .innerJoin(hosts, eq(hosts.id, payoutAccounts.hostId))
       .leftJoin(users, eq(users.id, payoutAccounts.checkedBy))
       .orderBy(sql`${payoutAccounts.state} <> 'checking'`, desc(payoutAccounts.updatedAt))
-      .limit(500);
+      .limit(ACCOUNTS_MAX);
     const out: StaffPayoutAccount[] = rows.map(({ a, hostName, checkedByName }) => ({
       hostId: a.hostId, hostName, kind: a.kind, holder: a.holder, accountNumber: a.accountNumber, ifsc: a.ifsc, upi: a.upi, bankName: a.bankName,
       state: a.state, reason: a.reason, checkedByName, checkedAt: a.checkedAt?.toISOString() ?? null, updatedAt: a.updatedAt.toISOString(),
@@ -744,10 +778,15 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       const actorId = c.var.actor.id;
       const state = action === "verify" ? "verified" : "rejected";
       const done = await db.transaction(async (tx) => {
+        // The host, then its account, as a change of the account takes them: an ask to be its owner, or a change of owner, is
+        // seen here or comes after (EVENT27).
+        const [h] = await tx.select().from(hosts).where(eq(hosts.id, id)).for("share");
         const [a] = await tx.select().from(payoutAccounts).where(eq(payoutAccounts.hostId, id)).for("update");
         if (!a) return fail(c, 404, "notFound", "There's nothing here.");
         if (a.updatedAt.getTime() !== Date.parse(b.seen)) return fail(c, 409, "changed", "The host changed this account since you opened it. Look at it again.");
         if (a.state === state) return fail(c, 409, "already", `This account is already ${state}.`);
+        const held = action === "verify" ? await checkHeld(tx, h!, a.updatedAt, now()) : null;
+        if (held) return fail(c, ...held);
         await tx
           .update(payoutAccounts)
           .set({ state, reason: action === "reject" ? b.reason : null, checkedBy: actorId, checkedAt: at() })
@@ -762,14 +801,17 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       return c.json({ ok: true });
     });
 
-  // GET /galaxy/money/fees?q=&page=: hosts by name with their fee plan.
+  // GET /galaxy/money/fees?q=&page=: hosts by name with their fee plan, and how many are on each plan (`plans`: every real
+  // host, whatever `q` or the page).
   app.get("/galaxy/money/fees", ...staff("fees"), async (c) => {
     const { page, limit, offset } = listPage(c);
     const q = c.req.query("q")?.trim();
     const where = q ? ilike(hosts.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`) : realHost(hosts.id);
     const rows = await db.select({ id: hosts.id, name: hosts.name, plan: hosts.feePlan, feeIncluded: hosts.feeIncluded }).from(hosts).where(where).orderBy(hosts.name).limit(limit).offset(offset);
     const [{ n }] = (await db.select({ n: sql<number>`count(*)::int` }).from(hosts).where(where)) as [{ n: number }];
-    const out: HostFees = { hosts: rows, total: n, page, pageSize: PAGE_SIZE };
+    const on = await db.select({ plan: hosts.feePlan, n: sql<number>`count(*)::int` }).from(hosts).where(realHost(hosts.id)).groupBy(hosts.feePlan);
+    const plans = { "3+2": 0, "5+0": 0, ...Object.fromEntries(on.map((r) => [r.plan, r.n])) };
+    const out: HostFees = { hosts: rows, total: n, page, pageSize: PAGE_SIZE, plans };
     return c.json(out);
   });
 
@@ -794,17 +836,16 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
 
   // GET /galaxy/money/failed-webhooks: the last 200 refused.
   app.get("/galaxy/money/failed-webhooks", ...staff("failed-webhooks"), async (c) => {
-    const rows = await db.select().from(failedWebhooks).orderBy(desc(failedWebhooks.receivedAt)).limit(200);
+    const rows = await db.select().from(failedWebhooks).orderBy(desc(failedWebhooks.receivedAt)).limit(WEBHOOKS_MAX);
     const out: FailedWebhook[] = rows.map((r) => ({ id: r.id, receivedAt: r.receivedAt.toISOString(), reason: r.reason, excerpt: r.excerpt }));
     return c.json(out);
   });
 
   // ---------- Bookings and tickets (X3), for holders of Money too: a cancel can send money back ----------
-  const like = (q: string) => `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
-
-  // GET /galaxy/bookings?person=&event=: bookings of a person (exact phone or email, else by name; 3 characters at
-  // least) and/or of an event (its id, or by title), newest first, each with its ticket and payment; with neither, the
-  // newest 100 of all. Logged by ids only.
+  // GET /galaxy/bookings?person=&event=&page=: bookings of a person (exact phone or email, else by name; 3 characters at
+  // least) and/or of an event (its id, or by title) or the one with that id, newest first, each with its ticket and
+  // payment; with neither, all. 50 a page, with the total; with no page (the HQ app), the newest 100, as an array.
+  // Logged by ids only.
   // ponytail: no index on bookings.created_at alone, so the unfiltered list sorts the table; add one if it grows large.
   // Finding a person also needs Users, as Users' own search does; by event, Bookings is enough. No entry code: staff
   // never need the gate's credential.
@@ -816,7 +857,15 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
     const by = !person ? null : typeof phone === "string" && phone !== "abroad" ? "phone" : person.includes("@") ? "email" : "name";
     const who =
       by === "phone" ? eq(users.phone, phone as string) : by === "email" ? eq(users.email, person.toLowerCase()) : by === "name" ? ilike(users.name, like(person)) : undefined;
-    const what = !event ? undefined : isUuid(event) ? eq(bookings.eventId, event) : ilike(events.title, like(event));
+    // Neither condition joins anything, so the count reads bookings alone.
+    const theirs = (w: SQL) => inArray(bookings.userId, db.select({ id: users.id }).from(users).where(w));
+    const what = !event
+      ? undefined
+      : isUuid(event)
+        ? or(eq(bookings.eventId, event), eq(bookings.id, event))
+        : inArray(bookings.eventId, db.select({ id: events.id }).from(events).where(ilike(events.title, like(event))));
+    const where = who || what ? and(who && theirs(who), what) : theirs(isNull(users.review));
+    const paged = askedPage(c);
     const rows = await db
       .select({
         b: bookings, userName: users.name, eventTitle: events.title, hostId: hosts.id, hostName: hosts.name, ticketTypeName: ticketTypes.name,
@@ -827,17 +876,20 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       .innerJoin(events, eq(events.id, bookings.eventId))
       .innerJoin(hosts, eq(hosts.id, events.hostId))
       .innerJoin(ticketTypes, eq(ticketTypes.id, bookings.ticketTypeId))
-      .leftJoin(payments, eq(payments.bookingId, bookings.id))
+      .leftJoin(payments, eq(payments.bookingId, bookings.id)) // one at most: settle gives each booking it makes to one payment
       .leftJoin(coupons, sql`${coupons.id} = coalesce(${bookings.couponId}, ${payments.couponId})`)
-      .where(who || what ? and(who, what) : isNull(users.review))
-      .orderBy(desc(bookings.createdAt))
-      .limit(100);
+      .where(where)
+      .orderBy(desc(bookings.createdAt), desc(bookings.id))
+      .limit(paged?.limit ?? BOOKINGS_MAX)
+      .offset(paged?.offset ?? 0);
     await db.insert(auditLog).values({ actorId: c.var.actor.id, action: "bookings.search", data: { by, event: !!event, results: rows.map((r) => r.b.id) }, at: at() });
     const out: StaffBooking[] = rows.map(({ b, pay, couponCode, ...r }) => ({
       id: b.id, status: b.status, quantity: b.quantity, createdAt: b.createdAt.toISOString(), cancelledAt: b.cancelledAt?.toISOString() ?? null,
       userId: b.userId, eventId: b.eventId, ...r, payment: pay?.id ? pay : null, ...(b.parentId && { claimed: true as const }), ...(couponCode && { couponCode }),
     }));
-    return c.json(out);
+    if (!paged) return c.json(out);
+    const [total] = await db.select({ n: count() }).from(bookings).where(where);
+    return c.json({ bookings: out, total: total!.n, page: paged.page, pageSize: paged.limit } satisfies StaffBookings);
   });
 
   // POST /galaxy/bookings/:id/cancel {reason}: a confirmed booking is cancelled, its seats free; a paid one goes back in

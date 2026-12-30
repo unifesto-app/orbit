@@ -1,0 +1,40 @@
+/* Which requests, at the title's right: New hosts, Verify and Owner, each a link with its open count, the one shown filled Stone. */
+.switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.switch a {
+  gap: var(--space-xs);
+}
+
+.switch a[aria-current="page"],
+.switch a[aria-current="page"]:hover {
+  border-color: var(--color-border-button-primary-default);
+  background: var(--color-background-button-primary-default);
+  box-shadow: none;
+  color: var(--color-text-button-primary-default);
+}
+
+/* A host's link is never cut short: its end says whose site it is. Too long for its line, it breaks where the line is full,
+   not early after a hyphen, which would leave "instagram.com-" on a line of its own. */
+.site,
+.host,
+.address {
+  word-break: break-all;
+}
+
+/* In the list's column. */
+.site {
+  display: block;
+  max-width: 36ch;
+}
+
+/* The whole address under its site, in the text face. */
+.address {
+  display: block;
+  margin-top: var(--space-xxs);
+  color: var(--color-text-body-secondary);
+  font: 400 15px/1.5 var(--font-family-base);
+}

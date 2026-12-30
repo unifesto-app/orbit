@@ -1,96 +1,118 @@
-import { captured, PAYMENT_STATUS_WORDS, type PaymentDetail } from "@orbit/contract";
+import { captured, doorWords, PAYMENT_STATUS_WORDS, type PaymentDetail } from "@orbit/contract";
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { read } from "../../../../../api";
-import { Alert, Badge, Container, Pairs, ui } from "../../../../ui";
-import { Act } from "../../../act";
+import { type Line, statement } from "../../../../../statement";
+import { Alert, Badge, Container, Facts, LoadingPage, PageHeader, Pairs, Refused, ui } from "../../../../ui";
+import { Act, Copy } from "../../../act";
+import { PageLink } from "../../../page-link";
 import { refund } from "../../actions";
-import { feeRows, paidRows, signed } from "../../paid";
-import { inr, MoneyHeader, RefundTable, STATUS_TONES, when } from "../../tabs";
+import styles from "../../money.module.css";
+import { signed } from "../../paid";
+import { inr, RefundTable, STATUS_TONES, when } from "../../tabs";
 
-// Money › one payment (API: GET /galaxy/money/payments/:id): its frozen terms, what they add up to, Razorpay's ids and fee, its refunds, and
-// a staff refund up to what's left.
+// Money › one payment (API: GET /galaxy/money/payments/:id; board G3): what was charged, its frozen terms and what they
+// add up to (statement.ts), Razorpay's ids and fee, its refunds, and a staff refund up to what's left.
 export const metadata: Metadata = { title: "Payment" };
 
-export default function Payment({ params }: PageProps<"/money/payments/[id]">) {
+export default function PaymentPage({ params }: PageProps<"/money/payments/[id]">) {
+  return (
+    <Suspense fallback={<LoadingPage back="/money/payments" sub facts={5} sections={["text", "pairs", "table"]} />}>
+      <Payment params={params} />
+    </Suspense>
+  );
+}
+
+async function Payment({ params }: Pick<PageProps<"/money/payments/[id]">, "params">) {
+  const { id } = await params;
+  const r = await read<PaymentDetail>(`/galaxy/money/payments/${encodeURIComponent(id)}`);
+  if (!r.ok) return <Refused title="Payment" back="/money/payments">{r.error.message}</Refused>;
+  const { payment: p, refunds, refundablePaise } = r.data;
+  const { paid, fees } = statement(r.data);
+  const took = captured(p);
+  const ids: [string, string | null][] = [["Order", p.razorpayOrderId], ["Payment", p.razorpayPaymentId], ["Booking", p.bookingId]];
   return (
     <div className={ui.page}>
-      <MoneyHeader current="payments" />
-      <Suspense fallback={null}>
-        <Body params={params} />
-      </Suspense>
+      <PageHeader title={inr(p.amountPaise)} back="/money/payments" crumb={p.razorpayOrderId} sub={`${p.userName ?? "No name yet"} · ${p.eventTitle ?? "Slot"}`} />
+
+      <Facts
+        facts={[
+          ["Status", <Badge key="s" tone={STATUS_TONES[p.status]}>{PAYMENT_STATUS_WORDS[p.status]}</Badge>],
+          ["Host", <PageLink key="h" page="hosts" href={`/hosts/${p.hostId}`}>{p.hostName}</PageLink>],
+          ["Fee plan", `${p.plan}, fee ${p.feeIncluded ? "in the price" : "on top"}`],
+          ["Where", doorWords(p)],
+          ["Created", when(p.createdAt)],
+        ]}
+      />
+
+      <Container side title={took ? "What they paid" : "The order"}>
+        <Statement rows={paid.rows} total={took ? "Charged" : "Order total"} paise={paid.total} />
+        {paid.included !== null && (
+          <p className={ui.secondary}>
+            of which buyer fee <span className="num">{inr(paid.included)}</span>
+          </p>
+        )}
+        {!paid.adds && <Alert>These lines don’t add up to what was charged.</Alert>}
+      </Container>
+
+      {fees && (
+        <Container side title="Orbit’s fees">
+          <Statement rows={fees.rows} total="Orbit keeps" paise={fees.keeps} />
+          <p className={ui.secondary}>
+            {fees.razorpay ? (
+              <>
+                Razorpay’s fee on it: <span className="num">{inr(fees.razorpay.feePaise)}</span>
+                {!!fees.razorpay.taxPaise && <> (GST <span className="num">{inr(fees.razorpay.taxPaise)}</span>)</>}, <span className="num">{signed(fees.razorpay.after)}</span> after it
+              </>
+            ) : (
+              "Razorpay’s fee not in yet"
+            )}
+          </p>
+        </Container>
+      )}
+
+      <Container side title="Ids">
+        <Pairs pairs={ids.flatMap(([label, value]): [string, ReactNode, boolean][] => (value ? [[label, <Copy key={label} value={value} />, true]] : []))} />
+      </Container>
+
+      <Container
+        side
+        title="Refunds"
+        count={refunds.length}
+        action={
+          refundablePaise > 0 && (
+            <Act label="Refund" action={refund} hidden={{ id: p.id, left: String(refundablePaise) }} who="The buyer is told the amount; the reason stays with staff" keyed="refund">
+              <label>
+                Amount in rupees, up to <span className="num">{inr(refundablePaise)}</span>
+                <input className={ui.input} name="rupees" type="number" min="0.01" step="0.01" max={refundablePaise / 100} required />
+              </label>
+            </Act>
+          )
+        }
+      >
+        {refunds.length === 0 ? <p className={ui.secondary}>No refunds.</p> : <RefundTable label="Refunds" rows={refunds} payments />}
+      </Container>
     </div>
   );
 }
 
-async function Body({ params }: Pick<PageProps<"/money/payments/[id]">, "params">) {
-  const { id } = await params;
-  const r = await read<PaymentDetail>(`/galaxy/money/payments/${encodeURIComponent(id)}`);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
-  const { payment: p, refunds, refundablePaise } = r.data;
-  const took = captured(p);
-  const fees = took ? feeRows(r.data) : null; // nothing captured, nothing kept
+// Lines over their total. Every amount shows its paise when any has some, so they line up.
+function Statement({ rows, total, paise }: { rows: Line[]; total: string; paise: number }) {
+  const paisa = [...rows.map((l) => l.paise), paise].some((n) => n % 100 !== 0);
   return (
-    <>
-      <Container title="Details">
-        <Pairs
-          pairs={[
-            ["Status", <Badge key="s" tone={STATUS_TONES[p.status]}>{PAYMENT_STATUS_WORDS[p.status]}</Badge>],
-            ["Buyer", p.userName ?? "No name yet"],
-            ["Event", p.eventTitle],
-            ["Host", p.hostName],
-            ["Fee plan", `${p.plan}${p.feeIncluded ? ", fee in the price" : ""}`],
-            ["Order", p.razorpayOrderId],
-            ["Payment", p.razorpayPaymentId],
-            ["Booking", p.bookingId],
-            ["Created", <span key="t" className="num">{when(p.createdAt)}</span>],
-          ]}
-        />
-      </Container>
-      <Container title={took ? "What they paid" : "The order"}>
-        <Sums rows={paidRows(p)} total={took ? "Charged" : "Order total"} paise={p.amountPaise} />
-      </Container>
-      {fees && (
-        <Container title="Orbit’s fees">
-          <Sums rows={fees.rows} total="Orbit keeps" paise={fees.keeps} note={fees.note} />
-        </Container>
-      )}
-      <Container title="Refunds" count={refunds.length}>
-        {refunds.length === 0 ? <p className={ui.secondary}>No refunds.</p> : <RefundTable rows={refunds} payments />}
-        {refundablePaise > 0 && (
-          <Act label="Refund" action={refund} hidden={{ id: p.id, left: String(refundablePaise) }} who="The buyer is told the amount; the reason stays with staff" keyed="refund">
-            <label>
-              Amount in rupees, up to <span className="num">{inr(refundablePaise)}</span>
-              <input className={ui.input} name="rupees" type="number" min="0.01" step="0.01" max={refundablePaise / 100} required />
-            </label>
-          </Act>
-        )}
-      </Container>
-    </>
-  );
-}
-
-// Rows that add up to their total; `note`: what the total says of itself.
-function Sums({ rows, total, paise, note }: { rows: { what: string; n: string; paise: number }[]; total: string; paise: number; note?: string }) {
-  return (
-    <table className={ui.table}>
-      <tbody>
-        {rows.map((l) => (
-          <tr key={l.what}>
-            <td>
-              {l.what} <span className="num">{l.n}</span>
-            </td>
-            <td className={`num ${ui.amount}`}>{signed(l.paise)}</td>
-          </tr>
-        ))}
-        <tr>
-          <th scope="row">
-            {total}
-            {note && <div className={ui.secondary}>{note}</div>}
-          </th>
-          <td className={`num ${ui.amount}`}>{signed(paise)}</td>
-        </tr>
-      </tbody>
-    </table>
+    <dl className={styles.statement}>
+      {rows.map((l) => (
+        <div key={l.what} className={l.side && styles.side}>
+          <dt>
+            {l.what} <span className="num">{l.n}</span>
+          </dt>
+          <dd className="num">{signed(l.paise, paisa)}</dd>
+        </div>
+      ))}
+      <div className={styles.total}>
+        <dt>{total}</dt>
+        <dd className="num">{signed(paise, paisa)}</dd>
+      </div>
+    </dl>
   );
 }

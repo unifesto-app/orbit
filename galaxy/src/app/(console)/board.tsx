@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "../icons";
+import { Bar, drawing, times } from "../ui";
 import d from "./dashboard.module.css";
 
 // The board's pieces, shared by the Dashboard, Analytics, Website and Careers: numbers open on the page with a
@@ -40,11 +41,13 @@ function Delta({ now, before }: { now?: number; before?: number }) {
 }
 
 // Numbers open on the page, in no card: each value, its label, a line. In the page the label comes first, so a screen
-// reader hears what the number is. `week`: the smaller ones under hairlines. One with an href opens its page from
-// anywhere on it; no prefetch, as a card's link.
-export type Num = { value: string; label: string; line: ReactNode; href?: string; now?: number; before?: number };
-export const Numbers = ({ items, week }: { items: Num[]; week?: boolean }) => (
-  <dl className={week ? `${d.numbers} ${d.week}` : d.numbers}>
+// reader hears what the number is. `week`: the smaller ones under hairlines. `size`: Analytics', Website's and Careers', 56 for a
+// page's or a section's main numbers (three across, but four sit two by two), 24 for the lesser ones, four across. One
+// with an href opens its page from anywhere on it; no prefetch, as a card's link.
+export type Num = { value: string; label: string; line?: ReactNode; href?: string; now?: number; before?: number };
+const numbers = (size?: 56 | 24, week?: boolean) => [d.numbers, week && d.week, size === 56 && d.large, size === 24 && d.small].filter(Boolean).join(" ");
+export const Numbers = ({ items, week, size }: { items: Num[]; week?: boolean; size?: 56 | 24 }) => (
+  <dl className={numbers(size, week)}>
     {items.map((x) => (
       <div key={x.label}>
         <dt>
@@ -60,15 +63,32 @@ export const Numbers = ({ items, week }: { items: Num[]; week?: boolean }) => (
           <span className={d.number}>{x.value}</span>
           <Delta now={x.now} before={x.before} />
         </dd>
-        <dd className={d.sub}>{x.line}</dd>
+        {x.line && <dd className={d.sub}>{x.line}</dd>}
       </div>
     ))}
   </dl>
 );
 
-// A number in a card, until its page's own slice opens it on the page (HQ31, HQ33).
-export const Big = ({ value }: { value: string }) => <span className={d.big}>{value}</span>;
-export const Small = ({ value }: { value: string }) => <span className={d.value}>{value}</span>;
+// Numbers while they're read: `n` of them, as bars. No "Loading" of its own: a page puts one beside it (ui.tsx).
+export const LoadingNumbers = ({ n = 3, size }: { n?: number; size?: 56 | 24 }) => (
+  <dl className={numbers(size)} {...drawing}>
+    {times(n, (i) => (
+      <div key={i}>
+        <dt>
+          <Bar width="6em" />
+        </dt>
+        <dd className={d.kpi}>
+          <span className={d.number}>
+            <Bar width="2em" />
+          </span>
+        </dd>
+        <dd className={d.sub}>
+          <Bar width="8em" />
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
 
 // A share (0 to 100) as a ring of bars, the number in its middle; `children` go under it. The number and its label are
 // drawn in the ring's own SVG, so they shrink with it in a narrow card and never reach the bars: at 34 units, "100%"
@@ -139,19 +159,4 @@ export const Note = ({ lead, children }: { lead?: ReactNode; children: ReactNode
     {lead && <strong>{lead} </strong>}
     {children}
   </p>
-);
-
-// A few labelled numbers, two to a row; a third string is a word under the number ("Good").
-export const Facts = ({ facts }: { facts: [string, string, string?][] }) => (
-  <dl className={d.facts}>
-    {facts.map(([k, v, word]) => (
-      <div key={k}>
-        <dt>{k}</dt>
-        <dd>
-          {v}
-          {word && <small>{word}</small>}
-        </dd>
-      </div>
-    ))}
-  </dl>
 );

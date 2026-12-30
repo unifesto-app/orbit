@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { type AnyPgColumn, bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { AgendaItem, Answer, AutoMessages, BroadcastChannel, BroadcastSegment, EventDetails, EventLanguage, FaqItem, LoveTag, PersonLink, Question, RefundCutoff, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
+import type { AgendaItem, Answer, AutoMessages, BroadcastChannel, BroadcastSegment, DisputeFee, EventDetails, EventLanguage, FaqItem, LoveTag, PersonLink, Question, RefundCutoff, RequestEvent, RequestHost, RolePage, RoomReach, SignFields, Week } from "@orbit/contract";
 
 // The User flow's tables (Orbit flows: User). Migrated people keep their Unifesto ids, so `id` takes any UUID.
 // Phone and email are the ways in by code; Google and Apple live in `identities`, passkeys in `passkeys`.
@@ -81,6 +81,7 @@ export const hosts = pgTable("hosts", {
   verifiedBy: uuid("verified_by").references(() => users.id),
   // A club under a host, one level deep (Hosts decision 3). Nothing is inherited.
   parentId: uuid("parent_id").references((): AnyPgColumn => hosts.id),
+  ownerSince: at("owner_since"), // EVENT27: when its owner last changed (hosts/owner.ts); null for a first owner
   suspendReason: text("suspend_reason"), // what staff said, shown to the host's Admins
   liftTo: text("lift_to", { enum: ["live", "paused", "archived"] }), // where a staff lift returns a staff-suspended host
   // How Orbit's 5% fee splits (owner, 25 Nov 2026): 3% from the buyer + 2% from the host, or 5% from the buyer + 0%; the
@@ -529,6 +530,19 @@ export const eventActs = pgTable(
   (t) => [primaryKey({ columns: [t.eventId, t.hostId] }), index().on(t.hostId)],
 );
 
+// An act that took itself off an event (EVENT25): the event's host can't put it back, staff can, which deletes the row.
+// Apart from event_acts, so nothing that reads who's on an event has to leave these out.
+export const eventActLeaves = pgTable(
+  "event_act_leaves",
+  {
+    eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
+    hostId: uuid("host_id").notNull().references(() => hosts.id, { onDelete: "cascade" }),
+    leftBy: uuid("left_by").references(() => users.id, { onDelete: "set null" }), // the act's Admin; cleared with their account (auth/deletion.ts)
+    leftAt: at("left_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.eventId, t.hostId] }), index().on(t.hostId)],
+);
+
 // One thing inside a fest: a competition, a performance, a workshop or the food. It comes with the fest's booking.
 export const festItems = pgTable(
   "fest_items",
@@ -833,7 +847,7 @@ export const slotAlerts = pgTable(
 // again; it is retired only once nobody holds it, and its row stays for the grants that named it. `createdBy` null:
 // one of the six the migration from features to roles made.
 const PERMISSIONS = [
-  "analytics", "website", "users", "support", "reports", "rooms", "requests", "hosts", "teams", "events", "check-in", "venues", "slot-holds", "payments", "bookings", "refunds", "payouts", "payout-accounts", "fees", "failed-webhooks", "app-content", "notifications", "staff", "careers",
+  "analytics", "website", "users", "support", "reports", "rooms", "requests", "hosts", "teams", "events", "check-in", "venues", "slot-holds", "payments", "bookings", "refunds", "disputes", "payouts", "payout-accounts", "fees", "failed-webhooks", "app-content", "notifications", "staff", "careers",
 ] as const satisfies readonly RolePage[]; // never an owner page (OWNER_PAGES): no role holds one
 export const staffRoles = pgTable(
   "staff_roles",
@@ -848,7 +862,7 @@ export const staffRoles = pgTable(
   },
   (t) => [
     uniqueIndex("staff_roles_one_name").on(sql`lower(${t.name})`).where(sql`${t.endedAt} is null`),
-    check("staff_roles_permissions", sql`cardinality(${t.permissions}) > 0 and ${t.permissions} <@ array['analytics', 'website', 'users', 'support', 'reports', 'rooms', 'requests', 'hosts', 'teams', 'events', 'check-in', 'venues', 'slot-holds', 'payments', 'bookings', 'refunds', 'payouts', 'payout-accounts', 'fees', 'failed-webhooks', 'app-content', 'notifications', 'staff', 'careers']::text[]`),
+    check("staff_roles_permissions", sql`cardinality(${t.permissions}) > 0 and ${t.permissions} <@ array['analytics', 'website', 'users', 'support', 'reports', 'rooms', 'requests', 'hosts', 'teams', 'events', 'check-in', 'venues', 'slot-holds', 'payments', 'bookings', 'refunds', 'disputes', 'payouts', 'payout-accounts', 'fees', 'failed-webhooks', 'app-content', 'notifications', 'staff', 'careers']::text[]`),
   ],
 );
 
@@ -1289,14 +1303,15 @@ export const deliveries = pgTable(
 // Notices a transaction decides on but mustn't write itself (API30): a cancel holds its event's lock, and a notice's
 // rows name their person (inbox_items, deliveries), so writing one takes that person's row, which a booking locks before
 // the event. Written with the cancel, with no key to users; run after the commit and by the notice-jobs worker until
-// each person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words.
+// each person is told (notifications.ts runNoticeJobs). `data`: who to tell, the cancel's refunds and the words. An act
+// leaving (EVENT25, shows.ts) writes the same, with its own `key` for the notices, as it can leave one event twice.
 export const noticeJobs = pgTable(
   "notice_jobs",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    kind: text("kind", { enum: ["eventCancelled"] }).notNull(),
+    kind: text("kind", { enum: ["eventCancelled", "actLeft"] }).notNull(),
     eventId: uuid("event_id").notNull().references(() => events.id, { onDelete: "cascade" }),
-    data: jsonb("data").$type<{ holders: string[]; back: string[]; title: string; reason: string; hostName?: string }>().notNull(),
+    data: jsonb("data").$type<{ holders: string[]; back: string[]; key?: string; title: string; hostName?: string; reason?: string; actName?: string; start?: string | null; later?: number }>().notNull(),
     runAt: at("run_at").notNull(), // due, or claimed until
     attempts: integer("attempts").notNull().default(0),
     doneAt: at("done_at"),
@@ -1341,15 +1356,25 @@ export const pushDevices = pgTable(
 
 // Event Requests (contract/src/requests.ts; Hosts flow H1.1–H1.7): asking to host, answered by staff. Approving makes
 // the host and its draft event and keeps their ids here. Rows stay, so a person's past requests stay known.
+// EVENT23: `kind` verify is a host's Admin asking Orbit to verify it: `hostId` is that host, `link` the page staff check, and
+// `host` its name, kind, city and about as they were. Every reader says which kind it means.
+// EVENT27: `kind` owner is a change of a host's owner (hosts/owner.ts): `fromUserId` its owner when sent, `toUserId` who
+// gets it. An offer is the owner's (`why` null); an ask to Orbit is sent by the Admin who'd get it, with `why`.
 export const eventRequests = pgTable(
   "event_requests",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     userId: uuid("user_id").notNull().references(() => users.id),
+    kind: text("kind", { enum: ["host", "verify", "owner"] }).notNull().default("host"),
     status: text("status", { enum: ["open", "changes", "approved", "declined", "withdrawn"] }).notNull().default("open"),
     note: text("note"), // staff's, to the requester, on changes or decline
     host: jsonb("host").$type<RequestHost>().notNull(),
     event: jsonb("event").$type<RequestEvent>(),
+    link: text("link"),
+    toUserId: uuid("to_user_id").references(() => users.id),
+    fromUserId: uuid("from_user_id").references(() => users.id),
+    why: text("why", { enum: ["left", "unreachable", "lostAccount"] }),
+    undoneAt: at("undone_at"), // when staff undid a change that had landed; it stays approved
     hostId: uuid("host_id").references(() => hosts.id),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }), // a draft may be deleted later
     decidedBy: uuid("decided_by").references(() => users.id),
@@ -1358,8 +1383,23 @@ export const eventRequests = pgTable(
     updatedAt: at("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    // One open request per person: open, or sent back for changes.
-    uniqueIndex("event_requests_one_open_per_user").on(t.userId).where(sql`${t.status} in ('open', 'changes')`),
+    // One open request to host per person: open, or sent back for changes. One open verify ask per host, whoever sent it.
+    uniqueIndex("event_requests_one_open_per_user").on(t.userId).where(sql`${t.kind} = 'host' and ${t.status} in ('open', 'changes')`),
+    uniqueIndex("event_requests_one_verify_per_host").on(t.hostId).where(sql`${t.kind} = 'verify' and ${t.status} = 'open'`),
+    // One open change of owner per host, an offer or an ask.
+    uniqueIndex("event_requests_one_owner_per_host").on(t.hostId).where(sql`${t.kind} = 'owner' and ${t.status} = 'open'`),
+    check("event_requests_kind", sql`${t.kind} in ('host', 'verify', 'owner')`),
+    // A verify ask names its host and its link; an approved one's link goes with its asker's account (auth/deletion.ts).
+    check("event_requests_verify", sql`${t.kind} <> 'verify' or (${t.hostId} is not null and (${t.link} is not null or ${t.status} = 'approved'))`),
+    // A change of owner is whole, sent by the owner (an offer) or by who'd get it (an ask), and never sent back; no other
+    // kind has any of it. `is not null` in the parts: a check that comes out null passes.
+    check(
+      "event_requests_owner",
+      sql`case when ${t.kind} = 'owner' then ${t.hostId} is not null and ${t.toUserId} is not null and ${t.fromUserId} is not null and ${t.toUserId} <> ${t.fromUserId} and ${t.status} <> 'changes'
+        and (${t.undoneAt} is null or ${t.status} = 'approved')
+        and case when ${t.why} is null then ${t.userId} = ${t.fromUserId} else ${t.why} in ('left', 'unreachable', 'lostAccount') and ${t.userId} = ${t.toUserId} end
+        else ${t.toUserId} is null and ${t.fromUserId} is null and ${t.why} is null and ${t.undoneAt} is null end`,
+    ),
     index("event_requests_status_idx").on(t.status, t.createdAt),
     index("event_requests_user_idx").on(t.userId, t.createdAt),
   ],
@@ -1495,6 +1535,38 @@ export const refunds = pgTable(
     index().on(t.status, t.nextAttemptAt),
     uniqueIndex("refunds_one_per_key").on(t.by, t.idemKey).where(sql`${t.idemKey} is not null`),
   ],
+);
+
+// Payments a buyer's bank is questioning (HQ23, payments/disputes.ts), by Razorpay's dispute id; a later round is a dispute of
+// its own. `paymentId` null: not a sale of ours, or not settled yet. `phase` and `status` are Razorpay's words with no check,
+// so a new one is kept; any status but won, lost and closed is open. `submittedAt`: when evidence last
+// went, kept if the bank then wants more. `submittedBy`, `acceptedBy`: staff. `orbitBears`: Orbit takes the loss, not the host. `syncedAt`: when
+// Razorpay was last read for it, null until the first time. `notedAt`: when we first heard of it; `createdAt` is Razorpay's.
+export const disputes = pgTable(
+  "disputes",
+  {
+    id: text("id").primaryKey(),
+    razorpayPaymentId: text("razorpay_payment_id").notNull(),
+    paymentId: uuid("payment_id").references(() => payments.id),
+    parentId: text("parent_id"),
+    phase: text("phase"),
+    status: text("status").notNull().default("open"),
+    reasonCode: text("reason_code"),
+    reasonText: text("reason_text"),
+    amountPaise: integer("amount_paise").notNull(),
+    deductedPaise: integer("deducted_paise").notNull().default(0),
+    fee: jsonb("fee").$type<DisputeFee>(),
+    respondBy: at("respond_by"),
+    submittedAt: at("submitted_at"),
+    submittedBy: uuid("submitted_by").references(() => users.id),
+    acceptedBy: uuid("accepted_by").references(() => users.id),
+    orbitBears: boolean("orbit_bears").notNull().default(false),
+    closedAt: at("closed_at"),
+    syncedAt: at("synced_at"),
+    notedAt: at("noted_at").notNull(),
+    createdAt: at("created_at").notNull(),
+  },
+  (t) => [index().on(t.paymentId)],
 );
 
 // A buyer's ask for a paid ticket's price back (B9, payments/refund-requests.ts), one per ticket, with their reason.

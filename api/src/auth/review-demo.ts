@@ -56,6 +56,8 @@ import {
   type StaffBooking,
   type StaffEvent,
   type StaffEventRequest,
+  type StaffRequest,
+  type StaffVerifyRequest,
   type StaffEvents,
   type StaffFeature,
   STAFF_FEATURES,
@@ -71,12 +73,17 @@ import {
   type StaffRoomRow,
   type StaffRooms,
   type StaffSlotHolds,
+  type StaffSupportList,
   type StaffSupportRow,
   type StaffSupportThread,
   type StaffVenues,
   SUPPORT_STATUSES,
   type SupportApp,
   type Wording,
+  DISPUTE_STATES,
+  type DisputeDetail,
+  type DisputeList,
+  type DisputeRow,
 } from "@orbit/contract";
 import { istDay } from "../activity.ts";
 import { addDays, last30, weeksOf } from "../analytics.ts";
@@ -162,10 +169,13 @@ export function dashboardSample(at: number): DashboardStats {
     // As each list counts it (dashboard.ts): Tickets' is the viewer's own, and the reviewer is on no ticket.
     waiting: {
       requests: REQUESTS.filter((r) => r.status === "open").length,
+      verifyRequests: 1, // verifySample
+      ownerRequests: 0, // no sample
       support: SUPPORT.filter((t) => t.status === "open").length,
       reports: REPORTS.filter((r) => r.status === "open").length,
       refunds: REFUNDS.filter((r) => r.status === "failed").length,
       refundAsks: refundAsksSample(at).length,
+      disputes: disputesSample(at, { state: "toAnswer" }).total,
       payouts: 1, // payoutsSample's one asked
       payoutAccounts: ACCOUNTS.filter((a) => a.state === "checking").length,
       tickets: 0,
@@ -446,8 +456,8 @@ export function hostsSample(_at: number, query: Query = {}) {
   return rows.map(({ id, slug, name, city, status, verified }) => ({ id, slug, name, city, status, verified }));
 }
 
-// GET /galaxy/bookings?person=&event= (payments/galaxy.ts): by exact phone or email or by name, and/or by event id or
-// title; newest 100.
+// GET /galaxy/bookings?person=&event= (payments/galaxy.ts): by exact phone or email or by name, and/or by event id,
+// booking id or event title; newest 100.
 export function bookingsSample(at: number, query: Query = {}): StaffBooking[] {
   const person = (query.person ?? "").trim(), event = (query.event ?? "").trim();
   if ((person && person.length < 3) || (event && event.length < 3)) return []; // the real one's 400
@@ -457,12 +467,13 @@ export function bookingsSample(at: number, query: Query = {}): StaffBooking[] {
     return !person || (phone ? u.phone === phone : person.includes("@") ? u.email === person.toLowerCase() : has(u.name, person));
   };
   return payments(at)
-    .filter((p) => p.bookingId && who(p.userId) && (!event || (isUuid(event) ? p.eventId === event : has(p.eventTitle!, event))))
+    .filter((p) => p.bookingId && who(p.userId) && (!event || (isUuid(event) ? p.eventId === event || p.bookingId === event : has(p.eventTitle!, event))))
     .map(bookingOf)
     .slice(0, 100);
 }
 
-// GET /galaxy/money/payments?status=&host=&event=&q=&page= (payments/galaxy.ts): `q` an exact Razorpay order or payment id.
+// GET /galaxy/money/payments?status=&host=&event=&q=&page= (payments/galaxy.ts): `q` an exact Razorpay order
+// or payment id, a payment or booking id, or (2+) any part of the event title or host name.
 export function paymentsSample(at: number, query: Query = {}) {
   const { page, limit, offset } = pageOf(query.page);
   const { status, host, event } = query, q = query.q?.trim();
@@ -471,7 +482,7 @@ export function paymentsSample(at: number, query: Query = {}) {
       (!status || !(PAYMENT_STATUSES as readonly string[]).includes(status) || p.status === status) &&
       (!host || !isUuid(host) || p.hostId === host) &&
       (!event || !isUuid(event) || p.eventId === event) &&
-      (!q || p.razorpayOrderId === q || p.razorpayPaymentId === q),
+      (!q || p.razorpayOrderId === q || p.razorpayPaymentId === q || p.id === q || p.bookingId === q || (q.length >= 2 && (has(p.eventTitle ?? "", q) || has(p.hostName, q)))),
   );
   return { payments: rows.slice(offset, offset + limit), total: rows.length, page, pageSize: limit } satisfies PaymentList;
 }
@@ -539,10 +550,10 @@ const supportRow = (at: number, t: (typeof SUPPORT)[number]): StaffSupportRow =>
 
 // GET /galaxy/support?status=&q= (support.ts): no q, up to 200 in one status (open unless given); with q (3+), up to 20
 // of the people found by exact phone or email or by name, in every status unless one is given. Contacts masked.
-export function supportSample(at: number, query: Query = {}) {
+export function supportSample(at: number, query: Query = {}): StaffSupportList {
   const { status } = query, q = query.q?.trim();
-  if (status !== undefined && !(SUPPORT_STATUSES as readonly string[]).includes(status)) return { threads: [] }; // the real one's 400
-  if (q !== undefined && q.length < 3) return { threads: [] }; // the real one's 400
+  const cap = q === undefined ? 200 : 20;
+  if ((status !== undefined && !(SUPPORT_STATUSES as readonly string[]).includes(status)) || (q !== undefined && q.length < 3)) return { threads: [], total: 0, page: 1, pageSize: cap }; // the real one's 400
   const phone = q ? phoneOf(q) : null;
   const threads: StaffSupportRow[] = SUPPORT.flatMap((t) => {
     const u = PEOPLE.find((x) => x.id === t.userId)!;
@@ -550,7 +561,7 @@ export function supportSample(at: number, query: Query = {}) {
     if (!found) return [];
     return [supportRow(at, t)];
   });
-  return { threads: threads.slice(0, q === undefined ? 200 : 20) };
+  return { threads: threads.slice(0, cap), total: threads.length, page: 1, pageSize: cap };
 }
 
 // ---------- Every other HQ page: the same cast, from each page's list to its detail ----------
@@ -687,7 +698,8 @@ const reportRow = (at: number, r: (typeof REPORTS)[number]): StaffReport => {
 // GET /galaxy/reports?status= (reports.ts): one status, open unless given, newest first.
 export function reportsSample(at: number, query: Query = {}): StaffReportList {
   const status = query.status ?? "open";
-  return { reports: REPORTS.filter((r) => r.status === status).map((r) => reportRow(at, r)) };
+  const reports = REPORTS.filter((r) => r.status === status).map((r) => reportRow(at, r));
+  return { reports, total: reports.length, page: 1, pageSize: 200 };
 }
 // GET /galaxy/reports/:id: with what staff decided.
 export function reportSample(at: number, _q: Query = {}, p: Query = {}): StaffReportDetail {
@@ -705,7 +717,7 @@ const roomRow = (at: number): StaffRoomRow => ({
   startsAt: startOf(at, ROOM), closesAt: startOf(at, ROOM, ROOM.long + ROOM_OPEN_DAYS * 24), members: MEMBERS.length, removed: 0,
 });
 // GET /galaxy/rooms (rooms.ts), GET /galaxy/rooms/:eventId: the one meetup with its room on.
-export const roomsSample = (at: number): StaffRooms => ({ rooms: [roomRow(at)] });
+export const roomsSample = (at: number): StaffRooms => ({ rooms: [roomRow(at)], total: 1, page: 1, pageSize: 200 });
 export function roomSample(at: number): StaffRoom {
   return {
     room: roomRow(at),
@@ -742,17 +754,35 @@ const requestOf = (at: number, r: (typeof REQUESTS)[number]): StaffEventRequest 
   const { userId, hours, decided, by, ...rest } = r;
   const u = personOf(userId);
   return {
-    ...rest, event: rest.event && { ...rest.event, startsAt: asked(at, r) }, createdAt: ago(at, hours), updatedAt: ago(at, decided ?? hours), decidedAt: decided === null ? null : ago(at, decided),
+    ...rest, kind: "host", event: rest.event && { ...rest.event, startsAt: asked(at, r) }, createdAt: ago(at, hours), updatedAt: ago(at, decided ?? hours), decidedAt: decided === null ? null : ago(at, decided),
     user: { id: u.id, name: u.name, phone: u.phone && mask(u.phone), email: u.email && mask(u.email) }, decidedBy: by,
   };
 };
-// GET /galaxy/event-requests?status=&page= (hosts/requests.ts): one status, open unless given, oldest first.
+// The one ask to be verified, open: Marigold Comedy House's.
+const verifySample = (at: number): StaffVerifyRequest => {
+  const h = hostSample(at, {}, { id: uuid(202) });
+  const { id, name, phone, email } = h.owner;
+  return {
+    id: uuid(1004), kind: "verify", status: "open", note: null, link: "https://marigoldcomedy.example.com", askedName: h.name,
+    host: {
+      id: h.id, slug: h.slug, name: h.name, kind: "comedy-group", city: h.city, about: h.about, logo: h.logo, website: h.website,
+      status: h.status, visibility: h.visibility, verified: false, followers: h.followers,
+    },
+    user: { id, name, phone, email }, createdAt: ago(at, 20), updatedAt: ago(at, 20), decidedAt: null, decidedBy: null,
+  };
+};
+// GET /galaxy/event-requests?kind=&status=&page= (hosts/requests.ts): one kind and status, open requests to host unless
+// given, oldest first.
 export function requestsSample(at: number, query: Query = {}) {
   const status = query.status ?? "open";
-  const { rows, ...page } = paged(REQUESTS.filter((r) => r.status === status).sort((a, b) => b.hours - a.hours), query);
+  if (query.kind === "verify") {
+    const { rows, ...page } = paged(status === "open" ? [verifySample(at)] : [], query);
+    return { requests: rows, ...page };
+  }
+  const { rows, ...page } = paged(REQUESTS.filter((r) => r.status === status && query.kind !== "owner").sort((a, b) => b.hours - a.hours), query);
   return { requests: rows.map((r) => requestOf(at, r)), ...page };
 }
-export const requestSample = (at: number, _q: Query = {}, p: Query = {}) => requestOf(at, pick(REQUESTS, p.id));
+export const requestSample = (at: number, _q: Query = {}, p: Query = {}): StaffRequest => (p.id === uuid(1004) ? verifySample(at) : requestOf(at, pick(REQUESTS, p.id)));
 
 const FOLLOWERS: Record<string, number> = { [uuid(201)]: 140, [uuid(202)]: 820, [uuid(203)]: 1_310, [uuid(204)]: 460 };
 const ABOUT: Record<string, string> = {
@@ -947,6 +977,30 @@ export function refundsSample(at: number): RefundQueue {
   const rows = REFUNDS.map((r) => refundOf(at, r));
   return { open: rows.filter((r) => r.status === "requested" || r.status === "sent"), failed: rows.filter((r) => r.status === "failed") };
 }
+
+// GET /galaxy/money/disputes?state=&page= (payments/disputes.ts): one to answer in two days, and one Orbit won. Each is on
+// a paid payment above, by its number.
+const DISPUTES = [
+  { n: 2, id: "disp_Demo0000000002", state: "toAnswer", status: "open", code: "chargeback", text: "The buyer says the event didn't happen", hours: 5, by: 48 },
+  { n: 5, id: "disp_Demo0000000005", state: "won", status: "won", code: "chargeback", text: "The buyer doesn't recognise the payment", hours: 90, by: -20 },
+] as const;
+const disputeOf = (at: number, d: (typeof DISPUTES)[number]): DisputeRow => {
+  const p = paymentOf(at, PAYMENTS.find((x) => x.n === d.n)!);
+  return {
+    id: d.id, state: d.state, status: d.status, phase: "chargeback", reasonCode: d.code, reasonText: d.text, amountPaise: p.amountPaise, deductedPaise: 0,
+    respondBy: fromNow(at, d.by), submittedAt: d.state === "won" ? ago(at, 70) : null, closedAt: d.state === "won" ? ago(at, 12) : null, createdAt: ago(at, d.hours),
+    razorpayPaymentId: p.razorpayPaymentId!, paymentId: p.id, userName: p.userName, hostId: p.hostId, hostName: p.hostName, eventId: p.eventId, eventTitle: p.eventTitle,
+  };
+};
+export function disputesSample(at: number, query: Query = {}): DisputeList {
+  const { page, limit, offset } = pageOf(query.page);
+  const state = DISPUTE_STATES.find((s) => s === query.state);
+  const rows = DISPUTES.filter((d) => !state || d.state === state).map((d) => disputeOf(at, d));
+  return { disputes: rows.slice(offset, offset + limit), total: rows.length, page, pageSize: limit };
+}
+export const disputeSample = (at: number, _q: Query = {}, p: Query = {}): DisputeDetail => ({
+  ...disputeOf(at, pick(DISPUTES, p.id)), parentId: null, fee: null, syncedAt: ago(at, 0),
+});
 
 // GET /galaxy/money/refund-requests (payments/refund-requests.ts): Orbit's to answer. Meera asked an hour after paying
 // (payment 4); the host's 3 days ran out 2 hours ago, well before the run's day-before cut-off.
@@ -1256,7 +1310,7 @@ const broadcastOf = (at: number, b: (typeof BROADCASTS)[number]): Broadcast => (
   audienceCount: b.audienceCount, sent: b.sent, failed: b.failed, reason: b.reason, createdAt: ago(at, b.hours), autoAt: null, autoSent: false, canConfirm: b.status === "waiting",
 });
 // GET /galaxy/notifications/broadcasts (broadcasts.ts), GET …/broadcasts/:id.
-export const broadcastsSample = (at: number): Broadcasts => ({ items: BROADCASTS.map((b) => broadcastOf(at, b)) });
+export const broadcastsSample = (at: number): Broadcasts => ({ items: BROADCASTS.map((b) => broadcastOf(at, b)), total: BROADCASTS.length, page: 1, pageSize: 100 });
 export const broadcastSample = (at: number, _q: Query = {}, p: Query = {}) => broadcastOf(at, pick(BROADCASTS, p.id));
 
 // ---------- Website: GET /galaxy/website/stats (visits.ts), its last 7 days the Dashboard's website block ----------
@@ -1320,6 +1374,8 @@ export const SAMPLES: ReadonlyMap<string, Sample> = new Map<string, Sample>([
   ["GET /galaxy/bookings", bookingsSample], // Bookings, Search
   ["GET /galaxy/money/refunds", refundsSample], // Refunds
   ["GET /galaxy/money/refund-requests", refundAsksSample], // Refunds' asks
+  ["GET /galaxy/money/disputes", disputesSample],
+  ["GET /galaxy/money/disputes/:id", disputeSample],
   ["GET /galaxy/money/payouts", payoutsSample], // Payouts, Earnings
   ["GET /galaxy/money/payout-accounts", payoutAccountsSample], // Payout accounts
   ["GET /galaxy/money/fees", feesSample], // Fees

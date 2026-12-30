@@ -1,6 +1,8 @@
 // Console Host page's words and checks (WEB22, plan F42 B45; docs/context/web22-console-host-page.md, board
 // HostPage.dc.html, Take 8): worked out here so they can be tested without a browser. The page reads; these only shape.
-import { allCities, EditHost, hasClip, HOST_KINDS, HostSlug, type HostPage, type HostStats, type HostStatus, PHOTO_MAX_BYTES, typedClip } from "@orbit/contract";
+import {
+  allCities, EditHost, hasClip, HOST_KINDS, HostSlug, type HostPage, type HostStats, type HostStatus, type HostVerification, indiaDay, PHOTO_MAX_BYTES, typedClip, type VerifyNeed,
+} from "@orbit/contract";
 import { count } from "./home.ts";
 
 // ---------- The form ----------
@@ -135,4 +137,24 @@ export function confirmOf(action: Action, name: string) {
   if (action === "pause") return { title: `Pause ${name}?`, line: "Its page and events stop showing till you resume it.", go: "Pause" };
   if (action === "archive") return { title: `Archive ${name}?`, line: "It closes till you restore it.", go: "Archive" };
   return null;
+}
+
+// ---------- Verification (EVENT23) ----------
+// The line's word: "Asked 30 Dec" while Orbit has it.
+export function verifyWord(v: HostVerification) {
+  if (v.state === "asked") return v.at ? `Asked ${indiaDay(v.at).slice(4)}` : "Asked";
+  return { none: "Not verified", declined: "Declined", verified: "Verified" }[v.state];
+}
+
+// Why it can't ask yet, in one line; null when it can. A host that isn't live comes first: Orbit's to lift when it's
+// suspended, else the owner's, whose button is under it in Status. An archived host's page can't be edited, so what else is missing waits.
+const NEED: Record<Exclude<VerifyNeed, "live">, string> = { logo: "add a logo", about: "say what you do", public: "make it public" };
+export function verifyNeedsLine(missing: readonly VerifyNeed[], status: HostStatus, owner: boolean) {
+  if (status === "suspended") return "Orbit suspended this host.";
+  const back = status === "paused" ? "resume" : status === "archived" ? "restore" : null;
+  if (back && !owner) return `Only the owner can ${back} this host.`;
+  const all = missing.filter((m) => m !== "live").map((m) => NEED[m]);
+  if (back && (!all.length || back === "restore")) return `Press ${LABEL[back]} first.`;
+  if (back) all.push(`press ${LABEL[back]}`);
+  return all.length ? `Finish your page first: ${all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]}.` : null;
 }

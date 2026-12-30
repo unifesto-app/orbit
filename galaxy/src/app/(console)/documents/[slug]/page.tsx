@@ -2,10 +2,11 @@ import { type DocDetail, type DocSignature, PLACEHOLDERS } from "@orbit/contract
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Alert, Badge, Container, day, PageHeader, Pages, Pairs, ui } from "../../../ui";
+import { Badge, Container, day, Facts, ListTable, LoadingPage, PageHeader, Pages, Pairs, Refused, ui } from "../../../ui";
 import { Act } from "../../act";
 import { time } from "../../requests/status";
 import { voidSignature } from "../actions";
+import { AUDIENCE } from "../audience";
 import { Ask, Editor, Publish } from "../forms";
 import styles from "../documents.module.css";
 
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Document" };
 
 export default function DocumentPage({ params, searchParams }: PageProps<"/documents/[slug]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/documents" facts={3} sections={["text"]} />}>
       <Doc params={params} searchParams={searchParams} />
     </Suspense>
   );
@@ -26,7 +27,7 @@ async function Doc({ params, searchParams }: Pick<PageProps<"/documents/[slug]">
   const raw = (await searchParams).page;
   const page = Array.isArray(raw) ? raw[0] : raw; // the API answers page 1 for anything it can't read
   const r = await read<DocDetail>(`/galaxy/documents/${encodeURIComponent(slug)}?page=${encodeURIComponent(page ?? "1")}`);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="Document" back="/documents">{r.error.message}</Refused>;
   const { versions, signatures } = r.data;
   const top = versions[0]!; // newest first
   const draft = top.publishedAt ? null : top;
@@ -35,9 +36,18 @@ async function Doc({ params, searchParams }: Pick<PageProps<"/documents/[slug]">
 
   return (
     <div className={ui.page}>
-      <PageHeader title={top.title} />
+      <PageHeader title={top.title} back="/documents" />
 
-      <Container title={draft ? `Version ${draft.version}, draft` : `Start version ${top.version + 1}`}>
+      <Facts
+        facts={[
+          ["Signed by", AUDIENCE[top.audience]],
+          ["Published", published[0] ? `Version ${published[0].version}` : "None"],
+          ["Draft", draft && `Version ${draft.version}`],
+          ["Asked to sign", r.data.total.toLocaleString("en-IN")],
+        ]}
+      />
+
+      <Container side title={draft ? `Version ${draft.version}, draft` : `Start version ${top.version + 1}`}>
         <p className={ui.secondary}>
           Blanks filled in for each person: {blanks}. Latin letters, digits and punctuation, curly quotes and dashes included: no ₹, emoji or other scripts.
         </p>
@@ -46,20 +56,20 @@ async function Doc({ params, searchParams }: Pick<PageProps<"/documents/[slug]">
       </Container>
 
       {published[0] && (
-        <Container title={`Ask someone to sign version ${published[0].version}`}>
+        <Container side title={`Ask someone to sign version ${published[0].version}`}>
           <Ask documentId={published[0].id} host={top.audience === "host"} />
         </Container>
       )}
 
       {r.data.total > 0 && (
-        <Container title="Asked to sign" count={r.data.total}>
+        <Container side title="Asked to sign" count={r.data.total}>
           <Signatures slug={top.slug} rows={signatures} />
           <Pages path={`/documents/${top.slug}`} {...r.data} />
         </Container>
       )}
 
       {published.map((v) => (
-        <Container key={v.id} title={`Version ${v.version}`}>
+        <Container key={v.id} side title={`Version ${v.version}`}>
           <Pairs
             pairs={[
               ["Published", <span key="p" className="num">{day(v.publishedAt!)}</span>],
@@ -68,9 +78,7 @@ async function Doc({ params, searchParams }: Pick<PageProps<"/documents/[slug]">
             ]}
           />
           <details className={styles.read}>
-            <summary className={ui.btn}>
-              Read version <span className="num">{v.version}</span>
-            </summary>
+            <summary className={ui.btn}>{`Read version ${v.version}`}</summary>
             <p className={styles.body}>{v.body}</p>
           </details>
         </Container>
@@ -81,7 +89,7 @@ async function Doc({ params, searchParams }: Pick<PageProps<"/documents/[slug]">
 
 function Signatures({ slug, rows }: { slug: string; rows: DocSignature[] }) {
   return (
-    <table className={ui.table}>
+    <ListTable label="Asked to sign">
       <thead>
         <tr>
           <th>Name</th>
@@ -125,6 +133,6 @@ function Signatures({ slug, rows }: { slug: string; rows: DocSignature[] }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </ListTable>
   );
 }

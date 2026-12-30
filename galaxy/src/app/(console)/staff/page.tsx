@@ -3,9 +3,11 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../api";
-import { Alert, Badge, Container, day, PageHeader, phone, ui } from "../../ui";
+import { Alert, Badge, Container, day, ListTable, LoadingSections, PageHeader, phone, ui } from "../../ui";
 import { Act, Copy } from "../act";
 import { confirmGrant, endGrant, retireRole, saveRole, withdrawInvite } from "../actions";
+import { LoadingNumbers, Numbers } from "../board";
+import d from "../dashboard.module.css";
 import { Invite } from "./invite";
 import { PagesField } from "./pages-field";
 import { People } from "./people";
@@ -21,7 +23,17 @@ export const metadata: Metadata = { title: "Staff" };
 export default function Staff() {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<PageHeader title="Staff" />}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Staff" />
+            <div className={`${d.wrap} ${ui.before}`}>
+              <LoadingNumbers size={56} />
+            </div>
+            <LoadingSections sections={[4, 6, 3]} />
+          </>
+        }
+      >
         <List />
       </Suspense>
     </div>
@@ -50,7 +62,10 @@ function RoleFields({ role }: { role?: StaffRole }) {
   );
 }
 
-// An invite's state as a pill (Galaxy staff plan, PR 8).
+// The API sends the latest 100 invites (GET /galaxy/staff/invites): at that many, none of their counts is a total.
+const INVITES_MAX = 100;
+
+// An invite's state (Galaxy staff plan, PR 8).
 const INVITE_STATE: Record<InviteState, ReactNode> = {
   invited: <Badge tone="info">Invited</Badge>,
   accepted: <Badge tone="warning">Signing papers</Badge>,
@@ -76,20 +91,62 @@ async function List() {
   if (!r.ok) return failed(r.error.message);
   if (!roles.ok) return failed(roles.error.message);
   if (!invites.ok) return failed(invites.error.message);
-  const papers = docs.ok ? docs.data.documents.filter((d) => d.audience === "staff" && d.publishedId).map((d) => ({ id: d.publishedId!, title: d.title, version: d.published! })) : [];
+  const papers = docs.ok ? docs.data.documents.filter((x) => x.audience === "staff" && x.publishedId).map((x) => ({ id: x.publishedId!, title: x.title, version: x.published! })) : [];
   const self = mine.ok ? mine.data.id : null;
   const owner = mine.ok && !!mine.data.staff?.owner;
   const nameOf = (id: string) => (id === self ? "You" : (r.data.find((g) => g.userId === id)?.name ?? "Someone"));
   const waiting = r.data.filter((g) => g.status !== "active");
   const told = "Everyone with Staff sees this";
   const openInvite = (i: StaffInvite) => i.state === "invited" || i.state === "accepted";
+  const people = staffPeople(r.data);
+  const held = new Set(people.flatMap((p) => p.active.map((g) => g.role.id))).size;
+  const open = invites.data.filter(openInvite);
+  const signing = open.filter((i) => i.state === "accepted").length;
+  const capped = invites.data.length >= INVITES_MAX;
+  const later = waiting.filter((g) => g.status === "startsLater").length;
 
   return (
     <>
       <PageHeader title="Staff" right={<Invite roles={roles.data} papers={papers} owner={owner} />} />
+      <div className={`${d.wrap} ${ui.before}`}>
+        <Numbers
+          size={56}
+          items={[
+            {
+              value: String(people.length),
+              label: "With access",
+              line: (
+                <>
+                  <span className="num">{held}</span> {held === 1 ? "role" : "roles"}
+                </>
+              ),
+            },
+            {
+              value: `${open.length}${capped ? "+" : ""}`,
+              label: "Invites open",
+              line: (
+                <>
+                  <span className="num">{signing}{capped && "+"}</span> signing papers
+                </>
+              ),
+            },
+            {
+              value: String(waiting.length),
+              label: "Waiting",
+              line: later ? (
+                <>
+                  <span className="num">{waiting.length - later}</span> for someone to confirm, <span className="num">{later}</span> to start later
+                </>
+              ) : (
+                "For someone to confirm"
+              ),
+            },
+          ]}
+        />
+      </div>
       {waiting.length > 0 && (
         <Container title="Waiting" count={waiting.length}>
-          <table className={ui.table}>
+          <ListTable label="Waiting">
             <thead>
               <tr>
                 <th>Name</th>
@@ -119,16 +176,16 @@ async function List() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         </Container>
       )}
 
-      <Container title="People" count={staffPeople(r.data).length}>
+      <Container title="People" count={people.length}>
         <People grants={r.data} roles={roles.data} self={self} owner={owner} />
       </Container>
 
-      <Container title="Invites" count={invites.data.length}>
-        {invites.data.some((i) => openInvite(i) && i.contact.startsWith("+")) && (
+      <Container title="Invites" count={capped ? undefined : invites.data.length}>
+        {open.some((i) => i.contact.startsWith("+")) && (
           <p className={ui.secondary}>
             Invited by phone? Send them this link: <Copy value={ONBOARDING_LINK} />
           </p>
@@ -136,7 +193,7 @@ async function List() {
         {invites.data.length === 0 ? (
           <p className={ui.secondary}>No invites yet.</p>
         ) : (
-          <table className={ui.table}>
+          <ListTable label="Invites">
             <thead>
               <tr>
                 <th>To</th>
@@ -151,11 +208,11 @@ async function List() {
               {invites.data.map((i) => (
                 <tr key={i.id}>
                   <td>
-                    {i.contact.startsWith("+") ? phone(i.contact) : i.contact}
+                    {i.contact.startsWith("+") ? <span className="num">{phone(i.contact)}</span> : i.contact}
                     {i.user && <span className={ui.secondary}> {i.user.name ?? "No name yet"}</span>}
                   </td>
                   <td>{i.roles.length ? i.roles.map((role) => role.name).join(", ") : "None"}</td>
-                  <td>{i.papers ? `${i.signed} of ${i.papers}` : "None"}</td>
+                  <td className={i.papers ? "num" : undefined}>{i.papers ? `${i.signed} of ${i.papers}` : "None"}</td>
                   <td>{i.invitedBy.id === self ? "You" : (i.invitedBy.name ?? "Someone")}</td>
                   <td>
                     {INVITE_STATE[i.state]}
@@ -169,17 +226,28 @@ async function List() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         )}
+        {capped && <p className={ui.secondary}>The latest 100.</p>}
       </Container>
 
-      <Container title="Roles" count={roles.data.length}>
-        <table className={ui.table}>
+      <Container
+        title="Roles"
+        count={roles.data.length}
+        action={
+          owner && (
+            <Act label="New role" action={saveRole} hidden={{}} who={told}>
+              <RoleFields />
+            </Act>
+          )
+        }
+      >
+        <ListTable label="Roles">
           <thead>
             <tr>
               <th>Name</th>
               <th>Pages</th>
-              <th>People</th>
+              <th className={ui.amount}>People</th>
               {owner && <th>Actions</th>}
             </tr>
           </thead>
@@ -188,7 +256,7 @@ async function List() {
               <tr key={role.id}>
                 <td>{role.name}</td>
                 <td>{rolePages(role.permissions)}</td>
-                <td>{role.holders}</td>
+                <td className={`num ${ui.amount}`}>{role.holders}</td>
                 {owner && (
                   <td>
                     <div className={ui.row}>
@@ -202,14 +270,8 @@ async function List() {
               </tr>
             ))}
           </tbody>
-        </table>
-        {owner ? (
-          <Act label="New role" action={saveRole} hidden={{}} who={told}>
-            <RoleFields />
-          </Act>
-        ) : (
-          <p className={ui.secondary}>Only the platform owner makes, edits and retires roles.</p>
-        )}
+        </ListTable>
+        {!owner && <p className={ui.secondary}>Only the platform owner makes, edits and retires roles.</p>}
       </Container>
 
       <p className={ui.secondary}>The platform owner has every page and isn’t listed.</p>

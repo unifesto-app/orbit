@@ -262,6 +262,8 @@ export type PlaceCard = HostCard & { tile: StationTile; area: string; stations: 
 // Galaxy's Slot holds: live holds (staff can release one) and the freed-slot alerts of the last 7 days.
 export type StaffSlotHold = { id: string; hostId: string; venue: string; station: string; person: string | null; start: string; count: number; holdEndsAt: string; minutesLeft: number };
 export type StaffSlotAlert = { id: string; venue: string; station: string; person: string | null; start: string; count: number; createdAt: string; sentAt: string | null; state: "waiting" | "sent" | "expired" };
+// The most rows of each it sends; at that many, a count of them isn't the total.
+export const SLOT_HOLDS_MAX = 300;
 export type StaffSlotHolds = { holds: StaffSlotHold[]; alerts: StaffSlotAlert[] };
 
 // What a slot costs, in paise: each half hour at its own hourly rate, halved, for every station booked, so a 3:30 PM

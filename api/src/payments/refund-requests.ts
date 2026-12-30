@@ -1,11 +1,11 @@
-import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNotNull, isNull, lte, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { ApproveRefund, AskRefund, askStatus, type BookingStatus, type ChangeRefunded, hostUntil, MoneyReason, type RefundAsk, type TicketRefundAsk } from "@orbit/contract";
+import { ApproveRefund, AskRefund, askStatus, type BookingStatus, type ChangeRefunded, hostUntil, MoneyReason, type RefundAsk, type RefundAsks, type TicketRefundAsk } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
 import { auditLog, bookings, events, hosts, payments, refundRequests, teamRoles, ticketTypes, users } from "../db/schema.ts";
-import { fail, invalid, isUuid, type Notify, parse, signedIn, type Tx } from "../http.ts";
+import { askedPage, fail, invalid, isUuid, type Notify, parse, signedIn, type Tx } from "../http.ts";
 import { adminsOf, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, teamOf, tell } from "../roles/access.ts";
 import { endClaims, friendsIn } from "../seats.ts";
 import { CHANGE_REFUND_FOR, stageOf } from "../events/rules.ts";
@@ -26,6 +26,17 @@ import { askedBack, autoRefund, sendRefund } from "./routes.ts";
 export const decides = (a: { createdAt: Date; startsAt: Date; hours: number; hostStatus: string }, now: number): "host" | "orbit" =>
   now < hostUntil(a.createdAt, a.startsAt, a.hours).getTime() && (a.hostStatus === "live" || a.hostStatus === "paused") ? "host" : "orbit";
 
+// The same rule as a condition, for Orbit's queue: joined to the ask's event and host. `now` is the caller's, as decides
+// takes it, and both spans are in hours, so they're absolute time in any time zone.
+export const ORBITS = (now: number) =>
+  or(
+    notInArray(hosts.status, ["live", "paused"]),
+    lte(
+      sql`least(${refundRequests.createdAt} + interval '72 hours', ${events.startsAt} - make_interval(hours => ${events.refundCutoffHours}))`,
+      sql`${new Date(now).toISOString()}::timestamptz`,
+    ),
+  );
+
 // Asks nobody has answered whose ticket still stands (askStatus "open"), for counts: joined to their bookings.
 export const OPEN_ASK = and(eq(refundRequests.status, "open"), eq(bookings.status, "confirmed"));
 
@@ -44,10 +55,11 @@ export const ticketAsk = (r: Ask, booking: BookingStatus): TicketRefundAsk => ({
   status: askStatus(r.status, booking), amountPaise: r.amountPaise, answer: r.answer, createdAt: r.createdAt.toISOString(), decidedAt: r.decidedAt?.toISOString() ?? null,
 });
 
-// Asks as the host's Admins and Galaxy read them, newest first unless `order` says otherwise. An open one's amount is
+// Asks as the host's Admins and Galaxy read them, newest first unless `oldest`. An open one's amount is
 // worked out afresh (a staff refund since the ask leaves less); an answered one's is what it was answered with.
-// ponytail: 500 at most, no paging; a page when a host or the queue has more.
-async function asksWhere(db: Db, where: SQL | undefined, now: number, order = desc(refundRequests.createdAt)): Promise<RefundAsk[]> {
+// ponytail: a host's are 500 at most, no paging; a page when a host has more.
+async function asksWhere(db: Db, where: SQL | undefined, now: number, { oldest = false, limit = 500, offset = 0 } = {}): Promise<RefundAsk[]> {
+  const order = oldest ? asc : desc;
   const rows = await db
     .select({
       r: refundRequests, p: payments, booking: { status: bookings.status }, eventTitle: events.title, startsAt: events.startsAt, hours: events.refundCutoffHours,
@@ -61,8 +73,9 @@ async function asksWhere(db: Db, where: SQL | undefined, now: number, order = de
     .innerJoin(users, eq(users.id, bookings.userId))
     .innerJoin(ticketTypes, eq(ticketTypes.id, bookings.ticketTypeId))
     .where(where)
-    .orderBy(order)
-    .limit(500);
+    .orderBy(order(refundRequests.createdAt), order(refundRequests.id))
+    .limit(limit)
+    .offset(offset);
   const back = await refundsOf(db, rows.map((x) => x.p.id));
   return rows.map(({ r, p, booking, startsAt, hours, hostStatus, ...x }) => {
     const status = askStatus(r.status, booking.status);
@@ -80,21 +93,20 @@ async function asksWhere(db: Db, where: SQL | undefined, now: number, order = de
   });
 }
 
-// Galaxy's queue: open asks that are Orbit's to answer now, oldest first.
-// ponytail: reads every open ask (asksWhere's 500) and keeps Orbit's here; a stored switch time if there are ever more.
-export const orbitAsks = async (db: Db, now: number) => (await asksWhere(db, OPEN_ASK, now, asc(refundRequests.createdAt))).filter((a) => a.decides === "orbit");
+// Galaxy's queue: open asks that are Orbit's to answer now, oldest first: a page of them, or the first 500.
+const orbitAsks = (db: Db, now: number, page?: { limit: number; offset: number }) => asksWhere(db, and(OPEN_ASK, ORBITS(now)), now, { oldest: true, ...page });
 
-// How many the queue holds, for the Dashboard, read on every visit: the same asks by the same rule, without their money.
-export async function orbitAskCount(db: Db, now: number) {
-  const open = await db
-    .select({ createdAt: refundRequests.createdAt, startsAt: events.startsAt, hours: events.refundCutoffHours, hostStatus: hosts.status })
-    .from(refundRequests)
-    .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
-    .innerJoin(events, eq(events.id, refundRequests.eventId))
-    .innerJoin(hosts, eq(hosts.id, events.hostId))
-    .where(OPEN_ASK);
-  return open.filter((a) => decides({ ...a, startsAt: a.startsAt! }, now) === "orbit").length; // startsAt: as in asksWhere
-}
+// How many the queue holds, for its total and the Dashboard.
+export const orbitAskCount = async (db: Db, now: number) =>
+  (
+    await db
+      .select({ n: count() })
+      .from(refundRequests)
+      .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
+      .innerJoin(events, eq(events.id, refundRequests.eventId))
+      .innerJoin(hosts, eq(hosts.id, events.hostId))
+      .where(and(OPEN_ASK, ORBITS(now)))
+  )[0]!.n;
 
 type No = { no: [404 | 409, string, string] };
 // One open ask answered by the host's Admin (`as` "host", on `hostId`) or by Orbit's staff, each only while it's
@@ -286,8 +298,13 @@ export function refundRequestsRoutes({ db, secret, notify, razorpay: rz, now = D
     return c.json(await asksWhere(db, and(eq(events.hostId, t.host.id), event && isUuid(event) ? eq(refundRequests.eventId, event) : undefined), now()));
   });
 
-  // GET /galaxy/money/refund-requests: the asks that are Orbit's to answer (orbitAsks).
-  app.get("/galaxy/money/refund-requests", ...staff, async (c) => c.json(await orbitAsks(db, now())));
+  // GET /galaxy/money/refund-requests?page=: the asks that are Orbit's to answer (orbitAsks), 50 a page, with the total;
+  // with no page (the HQ app), the first 500, as an array.
+  app.get("/galaxy/money/refund-requests", ...staff, async (c) => {
+    const p = askedPage(c), at = now();
+    if (!p) return c.json(await orbitAsks(db, at));
+    return c.json({ asks: await orbitAsks(db, at, p), total: await orbitAskCount(db, at), page: p.page, pageSize: p.limit } satisfies RefundAsks);
+  });
 
   for (const verdict of ["approve", "decline"] as const) {
     const as = verdict === "approve" ? "approved" : "declined";

@@ -8,7 +8,9 @@ import { drawn, factsBlock, last14 } from './parts.ts';
 
 export function hosts(d: DashboardStats): SectionModel {
   const { events, bookings, hosts: h, waiting } = d;
-  const requests = waiting?.requests;
+  // All the page's lists: people asking to host, hosts asking to be verified and changes of owner (an older API sends
+  // neither of those counts).
+  const requests = waiting?.requests === undefined ? undefined : waiting.requests + (waiting.verifyRequests ?? 0) + (waiting.ownerRequests ?? 0);
   const rate = bookings?.checkInRate;
   const pct = typeof rate === 'number' ? `${Math.round(rate * 100)}%` : null;
   const gauge: Block[] =

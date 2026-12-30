@@ -3,22 +3,30 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, PageHeader, ui } from "../../ui";
-import { Big, Card, Facts, Note, Rows, Small } from "../board";
+import { Alert, Badge, Container, ListTable, Loading, PageHeader, ui } from "../../ui";
+import { Card, LoadingNumbers, Note, type Num, Numbers, Rows } from "../board";
 import { DayArea } from "../dashboard";
 import d from "../dashboard.module.css";
 
 // Website (owner, 19 Nov 2026: "website and pages analytics in galaxy web", "Our own visit log"): visits to heyorbit.in
 // from the site's own log (contract visit.ts): no cookies, each visitor a code that changes daily, so a visitor here is
 // a visitor-day.
-// API: GET /galaxy/website/stats, for holders of People. Laid out as the Dashboard's board (owner, 3 Dec 2026).
+// API: GET /galaxy/website/stats, for holders of People. Laid out as board G4 (owner, 23 Dec 2026):
+// numbers and the Pages table open on the page, cards only round graphs.
 export const metadata: Metadata = { title: "Website" };
 
 export default function Website() {
   return (
     <div className={ui.page}>
       <PageHeader title="Website" />
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <div className={`${d.wrap} ${d.insights}`}>
+            <Loading />
+            <LoadingNumbers n={4} size={56} />
+          </div>
+        }
+      >
         <Body />
       </Suspense>
     </div>
@@ -36,8 +44,11 @@ const secs = (s: number | null) => {
 const day = (x: string) => new Date(`${x}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 // Core Web Vitals in words, by Google's thresholds (good, then poor): the 75th percentile of views.
-const rate = (v: number | null, good: number, poor: number, show: (v: number) => string): [string, string] =>
-  v === null ? ["–", ""] : [show(v), v <= good ? "Good" : v <= poor ? "Needs work" : "Poor"];
+function speed(label: string, v: number | null, good: number, poor: number, show: (v: number) => string): Num {
+  if (v === null) return { label, value: "–" };
+  const [tone, word] = v <= good ? (["success", "Good"] as const) : v <= poor ? (["warning", "Needs work"] as const) : (["error", "Poor"] as const);
+  return { label, value: show(v), line: <Badge tone={tone}>{word}</Badge> };
+}
 const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 const msOf = (ms: number) => `${ms} ms`;
 
@@ -48,32 +59,31 @@ async function Body() {
   const t = r.data;
   if (!t.since)
     return (
-      <Card title="Visits">
+      <Container title="Visits">
         <Note lead="No visits logged yet.">They show here once the site with the visit log is live.</Note>
-      </Card>
+      </Container>
     );
   return (
-    <div className={d.wrap}>
-      <div className={d.board}>
-        <Card title="Visitors">
-          <Big value={n(t.visitors)} />
-          <p className={d.sub}>Last 30 days, a visitor counted once a day</p>
-        </Card>
-        <Card title="Page views">
-          <Big value={n(t.views)} />
-          <p className={d.sub}>Last 30 days</p>
-        </Card>
-        <Card title="Visitors today">
-          <Big value={n(t.today.visitors)} />
-          <p className={d.sub}>
-            <span className="num">{n(t.today.views)}</span> {t.today.views === 1 ? "page view" : "page views"} so far
-          </p>
-        </Card>
-        <Card title="Time on a page">
-          <Small value={secs(t.seconds)} />
-          <p className={d.sub}>The median a view, all pages</p>
-        </Card>
+    <div className={`${d.wrap} ${d.insights}`}>
+      <Numbers
+        size={56}
+        items={[
+          { value: n(t.visitors), label: "Visitors", line: "Last 30 days, a visitor counted once a day" },
+          { value: n(t.views), label: "Page views", line: "Last 30 days" },
+          {
+            value: n(t.today.visitors),
+            label: "Visitors today",
+            line: (
+              <>
+                <span className="num">{n(t.today.views)}</span> {t.today.views === 1 ? "page view" : "page views"} so far
+              </>
+            ),
+          },
+          { value: secs(t.seconds), label: "Time on a page", line: "The median a view, all pages" },
+        ]}
+      />
 
+      <div className={d.board}>
         <Card title="Visitors a day" className={d.wide}>
           <DayArea days={t.days.map((x) => ({ day: x.day, count: x.visitors }))} series="Visitors" />
           <Note
@@ -90,52 +100,73 @@ async function Body() {
           <Rows data={t.sources.map((s) => ({ name: s.name, count: s.visitors }))} of={t.visitors} />
           <Note>Each visitor counts under the source of their first page that day.</Note>
         </Card>
-
-        <Card title="Pages" className={d.wide}>
-          <Rows
-            data={t.pages.map((p) => ({
-              name: p.name,
-              count: p.views,
-              value: (
-                <>
-                  {n(p.views)}
-                  <span className={d.words}> {p.views === 1 ? "view" : "views"} · </span>
-                  {n(p.visitors)}
-                  <span className={d.words}> {p.visitors === 1 ? "visitor" : "visitors"} · </span>
-                  {secs(p.seconds)}
-                </>
-              ),
-            }))}
-          />
-          <Note>Time is the median a view, counting only while the page was on screen.</Note>
-        </Card>
-        <Card title="Speed">
-          <Facts
-            facts={[
-              ["Load (largest paint)", ...rate(t.vitals.lcp, 2500, 4000, sec)],
-              ["Response to taps (INP)", ...rate(t.vitals.inp, 200, 500, msOf)],
-              ["Layout shift (CLS)", ...rate(t.vitals.cls, 0.1, 0.25, String)],
-              ["Server response (TTFB)", ...rate(t.vitals.ttfb, 800, 1800, msOf)],
-            ]}
-          />
-          <Note>
-            {t.vitals.samples
-              ? `The slowest quarter of ${count(t.vitals.samples, "view", "views")} is at or above these, by Google’s Core Web Vitals.`
-              : "Load times show once visits from real browsers are logged."}
-          </Note>
-        </Card>
-
         <Card title="Phone or computer">
           <Rows data={t.os} of={t.visitors} />
         </Card>
+      </div>
+
+      <Container title="Pages">
+        {t.pages.length ? (
+          <ListTable label="Pages">
+            <thead>
+              <tr>
+                <th scope="col">Page</th>
+                <th scope="col" className={ui.amount}>
+                  Views
+                </th>
+                <th scope="col" className={ui.amount}>
+                  Visitors
+                </th>
+                <th scope="col" className={ui.amount}>
+                  Time
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {t.pages.map((p) => (
+                <tr key={p.name}>
+                  <th scope="row" className={d.path}>
+                    {p.name}
+                  </th>
+                  <td className={`num ${ui.amount}`}>{n(p.views)}</td>
+                  <td className={`num ${ui.amount}`}>{n(p.visitors)}</td>
+                  <td className={`num ${ui.amount}`}>{secs(p.seconds)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </ListTable>
+        ) : (
+          <p className={ui.secondary}>Nothing yet.</p>
+        )}
+        <Note>Time is the median a view, counting only while the page was on screen.</Note>
+      </Container>
+
+      <Container title="Speed">
+        <Numbers
+          size={24}
+          items={[
+            speed("Load (largest paint)", t.vitals.lcp, 2500, 4000, sec),
+            speed("Response to taps (INP)", t.vitals.inp, 200, 500, msOf),
+            speed("Layout shift (CLS)", t.vitals.cls, 0.1, 0.25, String),
+            speed("Server response (TTFB)", t.vitals.ttfb, 800, 1800, msOf),
+          ]}
+        />
+        <Note>
+          {t.vitals.samples
+            ? `The slowest quarter of ${count(t.vitals.samples, "view", "views")} is at or above these, by Google’s Core Web Vitals.`
+            : "Load times show once visits from real browsers are logged."}
+        </Note>
+      </Container>
+
+      <div className={d.board}>
         <Card title="Browser or app">
           <Rows data={t.apps} of={t.visitors} />
         </Card>
-        <Card title="Cities">
-          <Rows data={t.cities} of={t.visitors} />
-        </Card>
         <Card title="Countries">
           <Rows data={t.countries.map((x) => ({ ...x, name: country(x.name) }))} of={t.visitors} />
+        </Card>
+        <Card title="Cities" className={d.wide}>
+          <Rows data={t.cities} of={t.visitors} />
         </Card>
       </div>
     </div>

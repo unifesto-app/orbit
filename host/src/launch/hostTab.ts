@@ -49,8 +49,9 @@ export const agreementWord = (a: { current: boolean; owner: boolean }) => (a.cur
 /** A week's new followers or saves as the pill beside the count: "+32". None when nothing new. */
 export const newPill = (n: number) => (n > 0 ? `+${n}` : null);
 
-/** A write's request: a team act on a seat, an invite (`add`, with who to), or a status move (team.ts's StatusAction). */
-export type Call = { method: 'POST' | 'DELETE'; path: string; body?: { to: string } };
+/** A write's request: a team act on a seat, an invite (`add`, with who to), a status move (team.ts's StatusAction), or a
+ * change of owner (owner.ts). */
+export type Call = { method: 'POST' | 'DELETE'; path: string; body?: { to: string } | { why: string } };
 
 export function teamCall(host: string, act: TeamAct | 'add', seat = '', to = ''): Call {
   if (act === 'add') return { method: 'POST', path: `/hosts/${host}/team`, body: { to: to.trim() } };

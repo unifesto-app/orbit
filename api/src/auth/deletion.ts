@@ -1,15 +1,16 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Db } from "../db/index.ts";
-import { activity, askLog, bookings, deliveries, eventInterests, eventLoves, eventRequests, events, eventWaitlist, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, refundRequests, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, staffInvites, teamRoles, userBlocks, users } from "../db/schema.ts";
+import { activity, askLog, bookings, deliveries, eventActLeaves, eventInterests, eventLoves, eventRequests, events, eventWaitlist, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, refundRequests, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, staffInvites, teamRoles, userBlocks, users } from "../db/schema.ts";
 import { refundPaid } from "../payments/routes.ts";
 import { endClaims, holdParent, seatBack } from "../seats.ts";
 import { forgetNames } from "../teams.ts";
 import { type Env, fail, type Notify, signedIn } from "../http.ts";
 import { drop, type Media } from "../media.ts";
 import { dropPicks, orderKey } from "../picks/routes.ts";
+import { closeLeaving, tellClosed } from "../hosts/owner.ts";
 import { holdersOf, holdIfUnanswered, ownerOnlySql } from "../roles/access.ts";
-import { fresh, heldUntil, otherAddress, waysIn } from "./security.ts";
+import { provedIt } from "./security.ts";
 import type { User } from "./sessions.ts";
 import type { Store } from "./store.ts";
 
@@ -41,7 +42,7 @@ export async function blockersOf(db: Db | Tx, u: User, now: number): Promise<Blo
 
 // What the one screen lists (User flow): what goes, what is scrubbed, what stays.
 const WHAT = {
-  deleted: ["Sign-in methods and passkeys", "Sessions", "Roles on hosts and staff access", "Hosts you follow", "Photo", "Requests to host that weren't approved", "Messages to Orbit support and our replies", "Room cards, connections and blocks", "Papers you were asked to sign and didn't"],
+  deleted: ["Sign-in methods and passkeys", "Sessions", "Roles on hosts and staff access", "Hosts you follow", "Photo", "Requests to host, to be verified, or to own a host, that weren't approved", "Messages to Orbit support and our replies", "Room cards, connections and blocks", "Papers you were asked to sign and didn't"],
   scrubbed: ["Name", "Phone", "Email", "Date of birth", "Gender", "City"],
   kept: [
     "Bookings, payments, refunds and payouts, with your details scrubbed, kept 8 years as books of account",
@@ -65,28 +66,21 @@ export function deletionRoutes({ db, store, notify, secret, now = Date.now }: De
   // POST /me/deletion: a fresh code, then Delete. Every session ends, this one too.
   app.post("/me/deletion", auth, async (c) => {
     const u = c.var.user;
-    const [s] = await db.select().from(sessions).where(eq(sessions.id, c.var.sid));
-    if (!fresh(s!, now())) return fail(c, 403, "needsFresh", "For your security, confirm it's you first.");
-    // The 7-day hold after "Is this you?" covers deleting the account too: it would take every other way in with it.
-    const held = (await waysIn(db, u)) > (u.phone ? 1 : 0) ? heldUntil(u, s!, now()) : null;
-    if (held) {
-      // The other way in hears someone tried, at most once an hour, as for a held email change.
-      const to = await otherAddress(db, u);
-      if (to && (await store.incr(`heldNotice:${u.id}`, 3600 * 1000)) === 1)
-        await notify({ to: { contact: to }, kind: "signInMethodChangeHeld", data: { method: "account", change: "delete", until: held.toISOString() } });
-      return fail(c, 403, "held", "You signed in with your number on a new phone. To delete your account this week, confirm it's you with a way in you had before then.", {
-        until: held.toISOString(),
-      });
-    }
+    // The hold covers this too: it would take every other way in with it.
+    const no = await provedIt({ db, store, notify, now }, c, u, c.var.sid, { method: "account", change: "delete", to: "delete your account this week" });
+    if (no) return no;
     if (u.deletionDueAt) return fail(c, 409, "pending", "Your account is already set to be deleted.");
     const blockers = await blockersOf(db, u, now());
     if (blockers.length) return fail(c, 409, "blocked", "Some things need sorting out before your account can be deleted.", { blockers });
     const due = new Date(now() + GRACE_DAYS * DAY);
-    await db.transaction(async (tx) => {
+    const shut = await db.transaction(async (tx) => {
+      const shut = await closeLeaving(tx, u.id, at());
       await tx.update(users).set({ deletionRequestedAt: at(), deletionDueAt: due, updatedAt: at() }).where(eq(users.id, u.id));
       await tx.update(sessions).set({ endedAt: at() }).where(and(eq(sessions.userId, u.id), isNull(sessions.endedAt)));
       await dropPicks(tx, u.id); // now, not on day 30 (Recommendations flow); keeping the account starts them empty
+      return shut;
     });
+    for (const r of shut) await tellClosed(db, notify, r, u.id, at());
     await store.del(orderKey(u.id)).catch(() => {}); // it runs out within the hour anyway
     await notify({ to: { userId: u.id }, kind: "deletionScheduled", data: { dueAt: due.toISOString() } });
     return c.json({ dueAt: due.toISOString() });
@@ -153,11 +147,14 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
         await tx.delete(eventInterests).where(eq(eventInterests.userId, u.id)); // I'm interested, as private as saves
         await tx.delete(eventLoves).where(eq(eventLoves.userId, u.id)); // Loved it goes too; the row stays, so no cascade
         await dropPicks(tx, u.id); // any made since they asked; a cached order runs out within the hour
-        // Requests to host that never became one go, free text and all; approved ones stay, pointing at a real host.
-        await tx.delete(eventRequests).where(and(eq(eventRequests.userId, u.id), ne(eventRequests.status, "approved")));
-        await tx.update(eventRequests).set({ note: null }).where(eq(eventRequests.userId, u.id));
+        // Requests to host that never became one go, free text and all; approved ones stay, pointing at a real host. Before
+        // their inbox goes: an answer landing now is waited for here, so its messages go too.
+        const requests = and(eq(eventRequests.userId, u.id), eq(eventRequests.kind, "host"));
+        await tx.delete(eventRequests).where(and(requests, ne(eventRequests.status, "approved")));
+        await tx.update(eventRequests).set({ note: null }).where(requests);
         // Reports they sent stay for staff, without their free text.
         await tx.update(reports).set({ note: null }).where(eq(reports.userId, u.id));
+        await tx.update(eventActLeaves).set({ leftBy: null }).where(eq(eventActLeaves.leftBy, u.id)); // the row stays, so the set null never fires
         // Refund asks stay with the money (refund-requests.ts), without their words: hosts' Admins read them.
         await tx.update(refundRequests).set({ reason: "" }).where(inArray(refundRequests.bookingId, tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.userId, u.id))));
         await tx.update(bookings).set({ names: [], answers: [] }).where(and(eq(bookings.userId, u.id), sql`(${bookings.names} <> '[]'::jsonb or ${bookings.answers} <> '[]'::jsonb)`)); // who they brought to a fest, and what they told hosts
@@ -227,6 +224,15 @@ export async function runDeletions(db: Db, notify: Notify, now: number, revokeAp
           .where(and(eq(teamRoles.userId, u.id), isNull(teamRoles.endedAt)))
           .returning({ hostId: teamRoles.hostId });
         for (const { hostId } of seats) await holdIfUnanswered(tx, hostId, at);
+        // Their asks to verify a host the same as requests to host above, an approved one without its link. Here, not there:
+        // holdIfUnanswered locks a host (only one whose remaining Admins are all suspended), and every other write to a
+        // verify ask locks its host before the ask.
+        const asks = and(eq(eventRequests.userId, u.id), eq(eventRequests.kind, "verify"));
+        await tx.delete(eventRequests).where(and(asks, ne(eventRequests.status, "approved")));
+        await tx.update(eventRequests).set({ note: null, link: null }).where(asks);
+        // A change of a host's owner they'd sent or were offered goes too, unless it landed (hosts/owner.ts); a landed one
+        // stays as the host's, with no words of theirs on it. Every step of one locks its people first, then the host.
+        await tx.delete(eventRequests).where(and(eq(eventRequests.kind, "owner"), ne(eventRequests.status, "approved"), or(eq(eventRequests.userId, u.id), eq(eventRequests.toUserId, u.id))));
         // Their places and invites keep no contact. Invites still open to them end too: an open row can't share
         // "deleted" with another, and nobody is left to accept it.
         const contacts = [u.phone, u.email].filter((x): x is string => !!x);

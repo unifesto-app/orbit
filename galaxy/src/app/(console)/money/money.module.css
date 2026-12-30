@@ -1,0 +1,76 @@
+/* A payment's statement (board G3): each line's words on the left, its amount on the right. */
+.statement {
+  max-width: 520px;
+  font-size: 17px;
+}
+
+.statement > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-xl);
+  padding: 12px 0;
+}
+
+.statement dd {
+  flex: none;
+}
+
+.statement > .side {
+  color: var(--color-text-body-secondary);
+}
+
+.statement > .total {
+  margin-top: 4px;
+  padding: 16px 0 0;
+  border-top: 1px solid var(--color-border-divider-default);
+}
+
+.total dt {
+  font-weight: 600;
+}
+
+.total dd {
+  font-size: 22px;
+}
+
+/* Bookings' two searches, side by side in the title row; one under the other where both don't fit. */
+.searches {
+  display: flex;
+  flex: 1 1 320px;
+  flex-wrap: wrap;
+  gap: var(--space-s);
+}
+
+.searches > div {
+  flex-basis: 220px;
+}
+
+/* Numbers over a page's lists. */
+.open {
+  margin: var(--space-xs) 0 var(--space-xxl);
+  container-type: inline-size;
+}
+
+/* The tables with the most columns: wider before they scroll, so a row's words don't stack up on a phone. Twice, to beat
+   .scroll > .table. */
+.wide.wide table {
+  min-width: 920px;
+}
+
+/* An open form goes under its row, back over the columns beside it: in its own narrow column it would run out of the
+   table's box, taking the amount it can go up to with it. The row's own words stay above it. */
+.wide tr:has(details[open]) > td {
+  vertical-align: top;
+}
+
+.wide td details[open] > form {
+  --form: min(520px, 100vw - 56px);
+  width: var(--form);
+  margin-top: 56px;
+  margin-left: calc(110px - var(--form));
+}
+
+.statement + p {
+  margin-top: var(--space-xs);
+}

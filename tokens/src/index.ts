@@ -40,6 +40,13 @@ export const role = {
   fill: palette.ink, // raised fills
   warn: functional.amber, // a failed action's line; text only
   shadow: palette.shade,
+  pearl2: alpha(palette.pearl, 0.76), // muted words on Indigo and Ink (Take 3)
+  ink2: alpha(palette.ink, 0.74), // muted words on Pearl
+  paper2: alpha(palette.charcoal, 0.64), // muted words on the Pearl ticket
+  line: alpha(palette.stone, 0.22), // hairlines on Charcoal in the Take 3 look (hairline stays 8% for the other surfaces)
+  inkLine: alpha(palette.ink, 0.16), // hairlines on Pearl
+  pearlLine: alpha(palette.pearl, 0.16), // hairlines on Ink
+  veil: alpha(palette.charcoal, 0.3), // the flat veil between a photo and its words; never a gradient
 } as const;
 
 // One corner (owner, 15 Nov 2026), and pills for every button, chip and search field: never squared buttons.
@@ -75,6 +82,17 @@ export const glass = {
   border: alpha(palette.stone, 0.22),
   highlight: `inset 0 1px 0 ${alpha(palette.stone, 0.22)}`,
   label: palette.stone,
+} as const;
+
+// The six glass grounds of Take 3 (plan NB35, WEB59); WEB60's liquid glass reads them.
+// From the approved generator docs/context/artifacts/orbit-patterns/home_take3.py (TINT).
+export const glassTint = {
+  clear: alpha('#1e1e22', 0.5), // the default dark frost; #1e1e22 is the boards' frost, not a palette colour
+  iris: alpha(palette.iris, 0.56), // the main action
+  ink: alpha(palette.ink, 0.92),
+  pearl: alpha(palette.ink, 0.05), // glass on a Pearl band (an Ink film; Ink words)
+  dark: alpha('#1e1e22', 0.5), // the navbar over dark ground
+  light: alpha(palette.pearl, 0.72), // the navbar over Pearl (Ink words)
 } as const;
 
 // The 3D look shared by the wordmark, the symbols (heart, star, spark, pearl) and one line of type per piece:

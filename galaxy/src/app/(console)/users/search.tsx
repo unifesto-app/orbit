@@ -3,7 +3,9 @@
 import type { GalaxyPeople } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState, useEffect, useEffectEvent } from "react";
-import { Alert, Badge, Container, day, Pages, phone, ui } from "../../ui";
+import { Alert, Badge, Container, day, ListTable, PageHeader, Pages, phone, ui } from "../../ui";
+import type { Result } from "../../../session";
+import { Icon } from "../../icons";
 import { LiveSearch, sendKeeping } from "../../live-search";
 import { Act } from "../act";
 import { liftPerson, type Person, searchPeople, suspendPerson } from "../actions";
@@ -11,48 +13,66 @@ import { liftPerson, type Person, searchPeople, suspendPerson } from "../actions
 export type Listing = GalaxyPeople;
 
 // The Users page: every account a page at a time (read by the server, so only the page number is in the address), and
-// the search above it. The search is a Server Action held on this page, so nothing typed goes in the address; while it
-// has results they stand in for the list. After an action the same search runs again, so the row shows what changed.
-export function PeopleSearch({ self, list }: { self: string | null; list: Listing | null }) {
-  const [found, search] = useActionState(searchPeople, { q: "" });
-  const run = (q: string) => {
+// the search in its title row. The search is a Server Action held on this page, so nothing typed goes in the address;
+// while it has results they stand in for the list, a page at a time through the same action. After an action the same
+// page of the search runs again, so the row shows what changed.
+export function PeopleSearch({ self, list }: { self: string | null; list: Result<Listing> }) {
+  const [{ q, found, error }, search, pending] = useActionState(searchPeople, { q: "" });
+  const run = (q: string, page = 1) => {
     const f = new FormData();
     f.set("q", q);
+    f.set("page", String(page));
     startTransition(() => search(f));
   };
   // Next keeps a page kept, hidden, when you leave it (cacheComponents), and runs its effects again when you come back:
   // search again then, so a person suspended on their page meanwhile doesn't still show Active here.
   const again = useEffectEvent(() => {
-    if (found.q) run(found.q);
+    if (q) run(q, found?.page);
   });
   useEffect(() => again(), []);
 
   return (
     <>
       {/* Emptying the box brings the list back, after any search still running (an empty one never reaches the API). */}
-      <form action={search} onSubmit={sendKeeping(search)} className={ui.row}>
-        <LiveSearch className={ui.input} name="q" defaultValue={found.q} placeholder="Name, phone or email" aria-label="Name, phone or email" minLength={3} onEmpty={() => run("")} />
-      </form>
-      <Alert>{found.error}</Alert>
-      {found.people ? (
-        <Container title="Search results" count={found.people.length}>
-          {found.people.length === 0 ? <p className={ui.secondary}>Nobody matches.</p> : <PeopleTable people={found.people} self={self} onDone={() => run(found.q)} />}
-        </Container>
-      ) : (
-        list && (
-          <Container title="All users" count={list.total}>
-            <PeopleTable people={list.people} self={self} />
-            <Pages path="/users" {...list} />
+      <PageHeader
+        title="Users"
+        count={!found && list.ok ? list.data.total : undefined}
+        right={
+          <form action={search} onSubmit={sendKeeping(search)} role="search" className={ui.search}>
+            <Icon name="search" />
+            <LiveSearch className={ui.input} name="q" defaultValue={q} placeholder="Name, phone or email" aria-label="Name, phone or email" minLength={3} onEmpty={() => run("")} />
+          </form>
+        }
+      />
+      <div className={ui.listing}>
+        {!list.ok && <Alert>{list.error.message}</Alert>}
+        <Alert>{error}</Alert>
+        {found ? (
+          <Container title="Search results" count={found.total}>
+            {found.people.length === 0 ? (
+              <p className={ui.secondary}>{found.total === 0 ? "Nobody matches." : "Nothing on this page."}</p>
+            ) : (
+              <PeopleTable label="Search results" people={found.people} self={self} onDone={() => run(q, found.page)} />
+            )}
+            {/* Not while a new search is on its way: the turn would bring the old one back over it. */}
+            <Pages onPage={(page) => pending || run(q, page)} {...found} />
           </Container>
-        )
-      )}
+        ) : (
+          list.ok && (
+            <>
+              <PeopleTable label="All users" people={list.data.people} self={self} />
+              <Pages path="/users" {...list.data} />
+            </>
+          )
+        )}
+      </div>
     </>
   );
 }
 
-export function PeopleTable({ people, self, onDone }: { people: Person[]; self: string | null; onDone?: () => void }) {
+function PeopleTable({ label, people, self, onDone }: { label: string; people: Person[]; self: string | null; onDone?: () => void }) {
   return (
-    <table className={ui.table}>
+    <ListTable label={label}>
       <thead>
         <tr>
           <th>Name</th>
@@ -80,7 +100,7 @@ export function PeopleTable({ people, self, onDone }: { people: Person[]; self: 
           </tr>
         ))}
       </tbody>
-    </table>
+    </ListTable>
   );
 }
 

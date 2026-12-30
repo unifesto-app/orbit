@@ -183,7 +183,7 @@ test("every staff read has a sample but GETS_REFUSED, and every sample is a regi
   const gets = registered().filter((r) => isGalaxy(r) && r[0] === "GET").map(([m, p]) => `${m} ${p}`);
   assert.deepEqual(gets.filter((k) => !SAMPLES.has(k)).sort(), GETS_REFUSED);
   assert.deepEqual([...SAMPLES.keys()].filter((k) => !gets.includes(k)), []);
-  assert.equal(SAMPLES.size, 52);
+  assert.equal(SAMPLES.size, 54);
   assert.deepEqual([...FILES].filter((k) => !GETS_REFUSED.includes(k)), []);
 });
 
@@ -237,7 +237,7 @@ test("the Dashboard's sample is the one requirePage answers, keyed by the route 
   }
   assert.ok(sends.days.every((d: { count: number }, i: number) => sends.delivered.days[i].count <= d.count));
   assert.ok(r.body.waiting.tickets <= tickets.open);
-  assert.deepEqual(Object.keys(r.body.waiting).sort(), ["papers", "payoutAccounts", "payouts", "refundAsks", "refunds", "reports", "requests", "support", "tickets"]);
+  assert.deepEqual(Object.keys(r.body.waiting).sort(), ["disputes", "ownerRequests", "papers", "payoutAccounts", "payouts", "refundAsks", "refunds", "reports", "requests", "support", "tickets", "verifyRequests"]);
 
   // Another review account gets no sample, only the 404.
   t.tick(30_000);
@@ -383,6 +383,7 @@ test("HQ's samples parse with the contract's schemas, and each list's ids open t
       RequestEvent.parse(r.event);
       assert.deepEqual(await get(`/galaxy/event-requests/${r.id}`), r);
     }
+  for (const r of (await get("/galaxy/event-requests?kind=verify")).requests) assert.deepEqual(await get(`/galaxy/event-requests/${r.id}`), r);
   for (const e of (await get("/galaxy/events")).events) {
     const page = await get(`/galaxy/events/${e.id}`);
     TeamEvent.omit({ onlineLink: true }).strict().parse(page.event);
@@ -424,6 +425,8 @@ test("HQ's samples parse with the contract's schemas, and each list's ids open t
   // Home's waiting counts are what the lists show.
   const w = dashboardSample(t.now()).waiting!;
   assert.equal(w.requests, (await get("/galaxy/event-requests?status=open")).total);
+  assert.equal(w.verifyRequests, (await get("/galaxy/event-requests?kind=verify")).total);
+  assert.equal(w.ownerRequests, (await get("/galaxy/event-requests?kind=owner")).total);
   assert.equal(w.support, (await get("/galaxy/support?status=open")).threads.length);
   assert.equal(w.reports, (await get("/galaxy/reports?status=open")).reports.length);
   assert.equal(w.refunds, (await get("/galaxy/money/refunds")).failed.length);

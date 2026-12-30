@@ -1,16 +1,18 @@
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold } from '@expo-google-fonts/dm-sans';
 import { Sacramento_400Regular } from '@expo-google-fonts/sacramento';
+import { Splash } from '@orbit/mobile/splash';
 import { color } from '@orbit/mobile/theme';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { AppState } from 'react-native';
+import { AppState, View } from 'react-native';
 
 import { adminHosts } from '../launch/host';
 import { eventSeats } from '../launch/hosts';
 import { PushHost } from '../push';
 import { refreshMe, useSession } from '../session';
+import { splashArt } from '../splash';
 import { seats } from '../station/seats';
 import { StationProvider } from '../station/state';
 import { isLaunch, isStation } from '../variant';
@@ -49,11 +51,15 @@ export default function Layout() {
     const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshMe());
     return () => sub.remove();
   }, [signedIn]);
-  if (!loaded && !error) return null;
+  // The splash is up from the first render, on the native launch screen's Charcoal; the screens mount under it once the
+  // fonts load (or fail, or it leaves by its own cap), so there is never a blank screen.
+  const ready = loaded || !!error;
+  const [splashLeaving, setSplashLeaving] = useState(false);
+  const [splashDone, setSplashDone] = useState(false);
   const stack = (
     <>
-      <StatusBar style="light" />
-      <PushHost />
+      {/* Once the splash is gone: a launching push can open a sheet, which iOS would show over it. */}
+      {splashDone && <PushHost />}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}>
         {/* Station's own: in Launch a link to them goes nowhere, since they read Station's state. */}
         <Stack.Protected guard={onStation}>
@@ -126,5 +132,18 @@ export default function Layout() {
     </>
   );
   // Keyed by account: signing out (or in as someone else) drops the last person's seat, day and writes in flight.
-  return isStation ? <StationProvider key={signedIn ? session.me.id : 'out'}>{stack}</StationProvider> : stack;
+  // The splash stays outside it, so nothing restarts it.
+  return (
+    <>
+      <StatusBar style="light" />
+      {(ready || splashLeaving) && (
+        // Out of a screen reader's reach while the splash covers it. Never collapsed: coming and going, it would take
+        // every screen off and put it back.
+        <View collapsable={false} style={{ flex: 1 }} accessibilityElementsHidden={!splashDone} importantForAccessibility={splashDone ? 'auto' : 'no-hide-descendants'}>
+          {isStation ? <StationProvider key={signedIn ? session.me.id : 'out'}>{stack}</StationProvider> : stack}
+        </View>
+      )}
+      {!splashDone && <Splash art={splashArt} ready={ready} onLeave={() => setSplashLeaving(true)} onDone={() => setSplashDone(true)} />}
+    </>
+  );
 }

@@ -8,8 +8,9 @@ import { OWNER_PAGES, STAFF_PAGES, type Staff, type StaffPage } from "./roles.ts
 // `page`: the staff permission that is this page (STAFF_PAGES), ticked per role on Staff, and the gate of the API routes
 // it reads (requirePage in api/src). `openedBy`: other pages whose holders open it too, for the part of it they need.
 // Neither: it opens to every signed-in account, staff or not (My papers, whose API reads are the person's own). The
-// platform owner opens all.
-export type NavItem = { label: string; href: string; also?: string[]; page?: StaffPage; openedBy?: readonly StaffPage[] };
+// platform owner opens all. `soon`: its page isn't built yet, so no nav shows it and nobody opens it, but Staff can already
+// tick it for a role.
+export type NavItem = { label: string; href: string; also?: string[]; page?: StaffPage; openedBy?: readonly StaffPage[]; soon?: true };
 
 // Sections group the pages by the work (owner, 3 Dec 2026: "analyse all sections and restructure them"). In each, the
 // daily work comes first.
@@ -64,6 +65,8 @@ export const sections: { title: string; items: NavItem[] }[] = [
       { label: "Payments", href: "/money/payments", page: "payments" },
       { label: "Bookings and tickets", href: "/money/bookings", page: "bookings" },
       { label: "Refunds", href: "/money/refunds", page: "refunds" },
+      // Payments a buyer's bank is questioning (HQ23). `soon` until its page is built (D5).
+      { label: "Disputes", href: "/money/disputes", page: "disputes", soon: true },
       { label: "Payouts", href: "/money/payouts", page: "payouts" },
       { label: "Payout accounts", href: "/money/payout-accounts", page: "payout-accounts" },
       { label: "Fees", href: "/money/fees", page: "fees" },
@@ -106,8 +109,9 @@ export const sections: { title: string; items: NavItem[] }[] = [
 ];
 
 /** Whether this person can open the item: one that needs no page opens to all; the owner opens all; null is no staff
- * access. */
+ * access. One coming `soon` opens to nobody. */
 export const opens = (staff: Staff | null, item: NavItem) => {
+  if (item.soon) return false;
   const ps = [...(item.page ? [item.page] : []), ...(item.openedBy ?? [])];
   return !ps.length || (!!staff && (staff.owner || ps.some((p) => staff.pages.includes(p))));
 };

@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { type ReactNode, useActionState } from "react";
+import { Icon } from "../../../icons";
 import { LiveSearch, sendKeeping } from "../../../live-search";
-import { Alert, Badge, Container, ui } from "../../../ui";
+import { Alert, Badge, Container, ListTable, PageHeader, ui } from "../../../ui";
+import { capped } from "../../money/tabs";
 import { time } from "../../requests/status";
 import { type Looked, searchDeliveries } from "../actions";
-import { kindName } from "@orbit/contract";
+import { DELIVERY_LOG_MAX, kindName } from "@orbit/contract";
 
 // Why a send didn't go, in plain words (api/src/notifications.ts writes these reasons).
 const REASONS: Record<string, string> = {
@@ -39,18 +41,27 @@ const STATUS: Record<string, string> = { held: "Held for quiet hours" };
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
 // `people`: holders of People also get a link to the person's page, which is theirs alone. `first`: the last sends to
-// anyone, read with the page; an empty search brings them back.
-export function LogSearch({ people, first }: { people: boolean; first: Looked }) {
+// anyone, read with the page; an empty search brings them back. `children`: the tabs, under the title row that holds the
+// search. No count: only the newest DELIVERY_LOG_MAX come back, and at that many a line says so.
+export function LogSearch({ people, first, children }: { people: boolean; first: Looked; children: ReactNode }) {
   const [found, search] = useActionState(searchDeliveries, first);
   const log = found.log;
+  const title = !found.q ? "Latest sends" : log?.person ? (log.person.name ?? "No name yet") : "No account";
   return (
     <>
-      <form action={search} onSubmit={sendKeeping(search)} className={ui.row}>
-        <LiveSearch className={ui.input} name="q" defaultValue={found.q} placeholder="Phone, email or account id" aria-label="Phone, email or account id" />
-      </form>
+      <PageHeader
+        title="Notifications"
+        right={
+          <form action={search} onSubmit={sendKeeping(search)} role="search" className={ui.search}>
+            <Icon name="search" />
+            <LiveSearch className={ui.input} name="q" defaultValue={found.q} placeholder="Phone, email or account id" aria-label="Phone, email or account id" />
+          </form>
+        }
+      />
+      {children}
       <Alert>{found.error}</Alert>
       {log && (
-        <Container title={!found.q ? "Latest sends" : log.person ? (log.person.name ?? "No name yet") : "No account"} count={log.deliveries.length}>
+        <Container title={title}>
           {log.person && people && (
             <p className={ui.secondary}>
               <Link href={`/users/${log.person.id}`} prefetch={false}>
@@ -58,10 +69,11 @@ export function LogSearch({ people, first }: { people: boolean; first: Looked })
               </Link>
             </p>
           )}
+          {capped(log.deliveries.length, DELIVERY_LOG_MAX).line}
           {log.deliveries.length === 0 ? (
             <p className={ui.secondary}>{found.q ? "Nothing sent to them in the last 180 days." : "Nothing sent in the last 180 days."}</p>
           ) : (
-            <table className={ui.table}>
+            <ListTable label={title}>
               <thead>
                 <tr>
                   <th>Message</th>
@@ -90,7 +102,7 @@ export function LogSearch({ people, first }: { people: boolean; first: Looked })
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ListTable>
           )}
         </Container>
       )}

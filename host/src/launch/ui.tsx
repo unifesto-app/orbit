@@ -96,7 +96,7 @@ export function Field({ label, code = false, num = false, ...input }: TextInputP
 }
 
 /** The top of every Launch tab: the host switcher (its logo, name and caret, the caret only with several), and a control on the right. */
-export function HostHead({ host, right }: { host: Host; right?: ReactNode }) {
+export function HostHead({ host, verified = false, right }: { host: Host; verified?: boolean; right?: ReactNode }) {
   const session = useSession();
   const several = !!session && adminHosts(session.me).length > 1;
   return (
@@ -105,12 +105,13 @@ export function HostHead({ host, right }: { host: Host; right?: ReactNode }) {
         style={styles.switcher}
         onPress={several ? () => router.push('/pick') : undefined}
         accessibilityRole={several ? 'button' : 'header'}
-        accessibilityLabel={several ? `${host.name}. Switch host` : host.name}
+        accessibilityLabel={`${host.name}${verified ? ', verified' : ''}${several ? '. Switch host' : ''}`}
       >
         <Monogram host={host} size={32} />
         <Text style={styles.hostName} numberOfLines={1}>
           {host.name}
         </Text>
+        {verified && <Verified />}
         {several && <Image source={CARET} style={styles.caret} />}
       </Pressable>
       {right}

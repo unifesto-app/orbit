@@ -45,14 +45,14 @@ export type KindDef = {
   type: InboxType;
   // The screen it opens in the people app (app/src/inbox.ts Opens); the API fills the id from the data (eventId,
   // venueId, claimId, hostId) and leaves it null when that id is missing. Host-app kinds name Event Partner's screens (refund,
-  // event, money, host: host/src/notices.ts pushHref), filled with the host and the event (api/src/notifications.ts
+  // event, money, host, shows: host/src/notices.ts pushHref), filled with the host and the event (api/src/notifications.ts
   // opensIn) in Event Partner only; in Play Partner they open nothing, bar its Today.
   opens: Target | null;
   vars: readonly string[]; // the data keys the wording may use
   switch: PushSwitch | null; // the person's switch that governs it; null for Must kinds
 };
 
-export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "book" | "room" | "slot" | "slotTicket" | "host" | "today" | "money"; // book: the event's booking, by its slug; slot: a venue's Book a slot; slotTicket: a slot you booked; today: Play Partner's Today; money: Event Partner's Money
+export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "book" | "room" | "slot" | "slotTicket" | "host" | "today" | "money" | "shows"; // book: the event's booking, by its slug; slot: a venue's Book a slot; slotTicket: a slot you booked; today: Play Partner's Today; money: Event Partner's Money; shows: the shows an act is on, on its host (EVENT25; a build without it opens the Inbox)
 
 // Where a kind opens when the catalog doesn't say: a booking its ticket (a refund its refund), an event you hold a
 // ticket for the ticket (inRoom its room, Thanks the event page, for Loved it), a followed host's or nearby event its
@@ -196,6 +196,7 @@ export const KINDS = {
   // Not in the plan's tables, which fold them into hostStatus; the code calls them (default D1).
   hostVerified: host("must", "PIE", "launch", HOST, "host"),
   hostUnverified: host("must", "PIE", "launch", ["hostName", "reason"], "host"),
+  hostVerifyDeclined: host("must", "PIE", "launch", ["hostName", "reason"], "host"), // EVENT23: its ask to be verified
   hostSuspended: host("must", "PIE", "launch", ["hostName", "reason"], "host"),
   hostLifted: host("must", "PIE", "launch", HOST, "host"),
   hostParentSet: host("must", "PIE", "launch", ["hostName", "parentName"], "host"),
@@ -207,13 +208,18 @@ export const KINDS = {
   disputeHold: host("must", "PIE", "launch", [], "money"),
   feeChange: host("must", "PIE", "launch", [], "money"),
   eventTakenDown: host("must", "PIE", "launch", [], "event"),
-  ownerChange: host("must", "PIE", "launch", [], "host"),
+  // A host's owner (EVENT27): offered, to who's offered it; asked, to the owner and every other Admin; closed, to who sent it.
+  hostOwnerOffered: host("must", "PIE", "launch", ["hostName", "name", "until"], "host"),
+  hostOwnerAsked: host("must", "PIE", "launch", ["hostName", "name", "why", "from"], "host"),
+  hostOwnerClosed: host("must", "PIE", "launch", ["hostName", "name", "ask", "how", "reason", "until"], "host"),
+  ownerChange: host("must", "PIE", "launch", ["hostName", "name", "you", "how", "until", "reason"], "host"),
   seriesDateKept: host("normal", "PIE", "launch", [], "event"),
   seriesDatesAdded: host("normal", "PIE", "launch", ["eventId", "title", "hostName"], "event"), // to each act host's Admins (EVENT16)
   eventSummary: host("normal", "PIE", "launch", [], "event"),
-  linkAsked: host("normal", "PIE"),
-  linkAnswered: host("normal", "PIE"),
-  linkRemoved: host("normal", "PIE"),
+  // EVENT25: to an act's Admins, about a show it's on (`change`: added, removed, moved, cancelled, left); `hostId` is the
+  // act's host. And to the event's Admins and Event lead, once an act has left it.
+  showUpdate: host("normal", "PIE", "launch", ["eventId", "title", "hostName", "actName", "change", "name", "start", "venue", "later"], "shows"),
+  actLeft: host("normal", "PIE", "launch", ["eventId", "title", "hostName", "actName", "start", "later"], "event"),
   loveSummary: host("normal", "PIE", "launch", [], "event"),
   loveRemoved: host("normal", "PIE", "launch", [], "event"),
   slotBooked: host("normal", "PI", "station", ["hostName", "station", "start", "count"], "today"),
@@ -235,10 +241,13 @@ export const KINDS = {
   providerFailing: staff(),
   // Galaxy staff: a queue item waiting, to the holders of its feature (roles/access.ts tellQueue)
   staffNewRequest: staff(["again"]), // hosts; nothing the requester typed (it would reach lock screens unvetted)
+  staffVerifyAsked: staff(), // requests; nothing the host typed, not even its name
+  staffOwnerAsked: staff(), // requests; no names
   staffNewSupport: staff(["app"]), // queues
   staffNewReport: staff(["about", "title", "reason"]), // queues
   staffPayoutAsked: staff(["name", "title", "amountPaise"]), // money
   staffRefundFailed: staff(["title", "amountPaise"]), // money
+  staffDispute: staff(["step", "title", "amountPaise", "respondBy"]), // disputes; step: opened, dueSoon, won or lost
 } as const satisfies Record<string, KindDef>;
 
 export type NoticeKind = keyof typeof KINDS;

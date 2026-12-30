@@ -11,6 +11,10 @@ import { testDb } from "../testkit.ts";
 import { connect, migrateDb } from "../db/index.ts";
 import { taken } from "../http.ts";
 
+// Pages made after features became pages (0052): no migration gives them to a role, the owner ticks them.
+const LATER: readonly string[] = ["disputes"];
+const opened = (f: keyof typeof FEATURE_PAGES) => FEATURE_PAGES[f].filter((p) => !LATER.includes(p));
+
 // The migration from features to roles (Galaxy staff plan, "Grants → roles"), run on grants of the old shape: the
 // plan's before and after reads match, every grant, open or ended, takes the starter role of its feature, and the
 // counts stay. Found by its name, so it still runs once renumbered at merge.
@@ -89,12 +93,12 @@ test("grants move from features to roles, and nobody's access changes", async ()
     await migrateDb(db);
     const pagesAfter = await rows<{ user_id: string; ps: string[] }>(sql`select g.user_id, array_agg(distinct p order by p) as ps from staff_grants g
       join staff_roles r on r.id = g.role_id, unnest(r.permissions) p where g.ended_at is null group by 1 order by 1`);
-    const pagesOf = (fs: string[]) => STAFF_FEATURES.filter((f) => fs.includes(f)).flatMap((f) => FEATURE_PAGES[f]).sort();
+    const pagesOf = (fs: string[]) => STAFF_FEATURES.filter((f) => fs.includes(f)).flatMap(opened).sort();
     assert.deepEqual(pagesAfter, pagesBefore.map((r) => ({ user_id: r.user_id, ps: pagesOf(r.fs) })));
     const paged = await rows<{ name: string; permissions: string[] }>(sql`select name, permissions from staff_roles order by name`);
     const starters = { "Hosts and events": "hosts", Money: "money", People: "people", Platform: "platform", Queues: "queues", Staff: "staff" } as const;
     for (const r of paged) {
-      const want = r.name === "Desk" ? STAFF_PAGES.filter((p) => [...FEATURE_PAGES.people, ...FEATURE_PAGES.queues].includes(p)) : FEATURE_PAGES[starters[r.name as keyof typeof starters]];
+      const want = r.name === "Desk" ? STAFF_PAGES.filter((p) => [...FEATURE_PAGES.people, ...FEATURE_PAGES.queues].includes(p)) : opened(starters[r.name as keyof typeof starters]);
       assert.deepEqual(r.permissions, [...want], r.name);
     }
     // A feature is no longer a permission.

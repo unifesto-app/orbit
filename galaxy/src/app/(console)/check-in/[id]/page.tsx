@@ -2,7 +2,7 @@ import type { CheckInEventPage } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Alert, Container, PageHeader, Pairs, ui } from "../../../ui";
+import { Container, Facts, ListTable, LoadingPage, PageHeader, Pairs, Refused, ui } from "../../../ui";
 import { Act } from "../../act";
 import { PageLink } from "../../page-link";
 import { undoCheckIn } from "../../actions";
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Check-in" };
 
 export default function CheckInEvent({ params }: PageProps<"/check-in/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/check-in" sub facts={3} sections={["pair", "table"]} />}>
       <Body params={params} />
     </Suspense>
   );
@@ -23,13 +23,14 @@ export default function CheckInEvent({ params }: PageProps<"/check-in/[id]">) {
 async function Body({ params }: Pick<PageProps<"/check-in/[id]">, "params">) {
   const { id } = await params;
   const r = await read<CheckInEventPage>(`/galaxy/check-in/${encodeURIComponent(id)}`);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="Check-in" back="/check-in">{r.error.message}</Refused>;
   const { event: e, guests } = r.data;
 
   return (
     <div className={ui.page}>
       <PageHeader
         title={e.title}
+        back="/check-in"
         description={
           <>
             {e.hostName}, <span className="num">{time(e.startsAt)}</span>
@@ -37,24 +38,29 @@ async function Body({ params }: Pick<PageProps<"/check-in/[id]">, "params">) {
         }
       />
 
-      <Container title="Door">
+      <Facts
+        facts={[
+          ["In", `${e.in.toLocaleString("en-IN")} of ${e.booked.toLocaleString("en-IN")}`],
+          ["Starts", time(e.startsAt)],
+          ["Ends", time(e.endsAt)],
+        ]}
+      />
+
+      <Container side title="Door">
         <Pairs
           pairs={[
             // No prefetch: opening a host's page is written to the audit log.
             ["Host", <PageLink key="h" page="hosts" href={`/hosts/${e.hostId}`}>{e.hostName}</PageLink>],
-            ["Starts", <span key="s" className="num">{time(e.startsAt)}</span>],
-            ["Ends", <span key="e" className="num">{time(e.endsAt)}</span>],
-            ["Booked", <span key="b" className="num">{String(e.booked)}</span>],
-            ["In", <span key="i" className="num">{String(e.in)}</span>],
+            ["Event", <PageLink key="e" page="events" href={`/events/${e.id}`}>{e.title}</PageLink>],
           ]}
         />
       </Container>
 
-      <Container title="Checked in" count={guests.length}>
+      <Container side title="Checked in" count={guests.length}>
         {guests.length === 0 ? (
           <p className={ui.secondary}>Nobody&rsquo;s checked in yet.</p>
         ) : (
-          <table className={ui.table}>
+          <ListTable label="Checked in">
             <thead>
               <tr>
                 <th>Guest</th>
@@ -84,7 +90,7 @@ async function Body({ params }: Pick<PageProps<"/check-in/[id]">, "params">) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         )}
       </Container>
     </div>

@@ -547,6 +547,34 @@
       "when": 1798615819636,
       "tag": "0078_crew_into_event_partner",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798631298201,
+      "tag": "0079_verify_asks",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798637553194,
+      "tag": "0080_event_act_leaves",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1798648668154,
+      "tag": "0081_owner_change",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1798650473657,
+      "tag": "0082_disputes",
+      "breakpoints": true
     }
   ]
 }
