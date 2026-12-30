@@ -186,6 +186,9 @@ const text = (value: string | undefined, set: (v: string) => void, max: number, 
   <input className={`${ui.input} ${styles.wide}`} value={value ?? ""} maxLength={max} required onChange={(e) => set(e.target.value)} {...extra} />
 );
 
+// The start of a long text for a closed row's line: cut here, as a screen reader would read out all that CSS hides.
+const glimpse = (s: string) => (s.length > 100 ? `${s.slice(0, 100)}…` : s);
+
 // A link as staff paste it ("https://heyorbit.in/event/open-mic-night", or "/event/open-mic-night"), as the app's route.
 const route = (v: string | undefined) => v?.trim().replace(/^(https?:\/\/)?(www\.)?heyorbit\.in(?=\/)/, "") || undefined;
 // Drops what's empty, so an untouched optional box isn't sent as "".
@@ -237,9 +240,15 @@ function ImagePick({ shape, has, onImage }: { shape: ContentShape; has: boolean;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const file = useRef<HTMLInputElement>(null);
+  // Its row may have been closed while it uploaded: opened again, or nothing would say the old image is still there.
+  const fail = (words?: string) => {
+    setError(words);
+    const closed = file.current?.closest("details");
+    if (closed) closed.open = true;
+  };
   const send = async (picked: File) => {
     // Over 5 MB never leaves the browser: past Galaxy's 6 MB limit it wouldn't reach the action at all.
-    if (picked.size > PHOTO_MAX_BYTES) return setError("That image is over 5 MB.");
+    if (picked.size > PHOTO_MAX_BYTES) return fail("That image is over 5 MB.");
     setBusy(true);
     setError(undefined);
     try {
@@ -247,9 +256,9 @@ function ImagePick({ shape, has, onImage }: { shape: ContentShape; has: boolean;
       f.append("image", picked);
       const r = await uploadImage(shape, f);
       if (r.image) onImage(r.image);
-      else setError(r.error);
+      else fail(r.error);
     } catch {
-      setError("The upload didn’t get through. Check your connection and try again.");
+      fail("The upload didn’t get through. Check your connection and try again.");
     } finally {
       setBusy(false);
     }
@@ -524,7 +533,7 @@ export function HelpEditor({ initial, at }: { initial: HelpAnswer[]; at: string 
       noun="question"
       add="an answer"
       blank={() => ({ q: "", a: "" })}
-      head={(h) => ({ title: h.q.trim() || "New question", line: h.a.trim() && <span>· {h.a}</span> })}
+      head={(h) => ({ title: h.q.trim() || "New question", line: h.a.trim() && <span>· {glimpse(h.a)}</span> })}
       row={(h, set) => (
         <div className={styles.fields}>
           <Field label="Question" note="up to 80" wide>
@@ -596,7 +605,7 @@ export function KnowledgeEditor({ initial, at }: { initial: Knowledge[]; at: str
       add="an entry"
       empty="None. Ask Orbit knows only the Help answers and what’s on Orbit."
       blank={() => ({ title: "", body: "" })}
-      head={(e) => ({ title: e.title.trim() || "New entry", line: e.body.trim() && <span>· {e.body}</span> })}
+      head={(e) => ({ title: e.title.trim() || "New entry", line: e.body.trim() && <span>· {glimpse(e.body)}</span> })}
       row={(e, set) => (
         <div className={styles.fields}>
           <Field label="Title" note="up to 80" wide>

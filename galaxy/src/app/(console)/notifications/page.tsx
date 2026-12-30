@@ -35,7 +35,8 @@ async function Body() {
     <>
       <Container title="Whole channel">
         <p className={ui.secondary}>Stops every kind on that channel, Must kinds too, but never HQ staff emails. For when a provider is broken.</p>
-        <ListTable label="Whole channel">
+        {/* Three switches, not a list: they fit a phone, where a list's table would scroll them out of view. */}
+        <table className={ui.table} aria-label="Whole channel">
           <thead>
             <tr>
               {CHANNELS.map((ch) => (
@@ -52,7 +53,7 @@ async function Body() {
               ))}
             </tr>
           </tbody>
-        </ListTable>
+        </table>
       </Container>
       {GROUPS.map(([group, title]) => {
         const kinds = r.data.kinds.filter((k) => k.group === group);
@@ -114,7 +115,7 @@ function Switch({ kind, channel, off, can }: { kind: string; channel: Channel; o
           action={setSwitch}
           hidden={{ kind, channel, off: off ? "false" : "true" }}
           who="Everyone with Platform sees this"
-          title={`Switch ${off ? "on" : "off"} ${kind === "*" ? `every kind of ${CHANNEL_NAMES[channel]}` : `${CHANNEL_NAMES[channel]} for ${kindName(kind)}`}`}
+          title={`Switch ${off ? "on" : "off"} ${kind === "*" ? `the whole ${CHANNEL_NAMES[channel]} channel` : `${CHANNEL_NAMES[channel]} for ${kindName(kind)}`}`}
         />
       )}
     </div>

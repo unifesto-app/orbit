@@ -82,6 +82,7 @@ async function Load() {
 
       <Container side title="Interests" count={content.interests.length}>
         <LastSaved s={saved.interests} />
+        <p>Hiding one keeps it for people who already picked it.</p>
         <InterestsEditor initial={content.interests} at={saved.interests?.at ?? null} />
       </Container>
 
@@ -140,39 +141,41 @@ function Asked({ days, log }: Pick<AskAdmin, "days" | "log">) {
           </tbody>
         </table>
       )}
-      <h3 className={`${ui.containerHeader} ${styles.part}`}>Latest questions</h3>
-      {log.length === 0 ? (
-        <p className={ui.secondary}>Nobody has asked yet.</p>
-      ) : (
-        <ListTable label="Latest questions">
-          <thead>
-            <tr>
-              <th>When</th>
-              <th>Who</th>
-              <th>Question</th>
-              <th>Reply</th>
-              <th>State</th>
-              <th className={ui.amount}>Tokens</th>
-              <th className={ui.amount}>Cost ($)</th>
-            </tr>
-          </thead>
-          <tbody>
-            {log.map((a, i) => (
-              <tr key={i}>
-                <td className="num">{when(a.at)}</td>
-                <td>{a.who ?? "No name yet"}</td>
-                <td>{a.question}</td>
-                <td>{a.reply ?? "–"}</td>
-                <td>
-                  <Badge tone={STATUS[a.status][1]}>{STATUS[a.status][0]}</Badge>
-                </td>
-                <td className={`num ${ui.amount}`}>{a.tokens.toLocaleString("en-IN")}</td>
-                <td className={`num ${ui.amount}`}>{dollars(a.costUsd)}</td>
+      <details className={styles.asked}>
+        <summary className={ui.btn}>Latest questions</summary>
+        {log.length === 0 ? (
+          <p className={ui.secondary}>Nobody has asked yet.</p>
+        ) : (
+          <ListTable label="Latest questions">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Who</th>
+                <th>Question</th>
+                <th>Reply</th>
+                <th>State</th>
+                <th className={ui.amount}>Tokens</th>
+                <th className={ui.amount}>Cost ($)</th>
               </tr>
-            ))}
-          </tbody>
-        </ListTable>
-      )}
+            </thead>
+            <tbody>
+              {log.map((a, i) => (
+                <tr key={i}>
+                  <td className="num">{when(a.at)}</td>
+                  <td>{a.who ?? "No name yet"}</td>
+                  <td>{a.question}</td>
+                  <td>{a.reply ?? "–"}</td>
+                  <td>
+                    <Badge tone={STATUS[a.status][1]}>{STATUS[a.status][0]}</Badge>
+                  </td>
+                  <td className={`num ${ui.amount}`}>{a.tokens.toLocaleString("en-IN")}</td>
+                  <td className={`num ${ui.amount}`}>{dollars(a.costUsd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </ListTable>
+        )}
+      </details>
     </>
   );
 }

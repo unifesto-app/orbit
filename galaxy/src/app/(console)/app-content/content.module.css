@@ -241,6 +241,15 @@
   margin-top: var(--space-m);
 }
 
+/* The latest questions, 50 at most, behind their button so the blocks under them aren't pushed far down. */
+.asked {
+  margin-top: var(--space-m);
+}
+
+.asked[open] > summary {
+  margin-bottom: var(--space-m);
+}
+
 /* Interests: a shown one is glass; a hidden one dashed and Mute. */
 .chips {
   display: flex;
@@ -274,12 +283,14 @@
   color: var(--color-text-body-secondary);
 }
 
-.order > summary {
+.order > summary,
+.asked > summary {
   width: fit-content;
   list-style: none;
 }
 
-.order > summary::-webkit-details-marker {
+.order > summary::-webkit-details-marker,
+.asked > summary::-webkit-details-marker {
   display: none;
 }
 
@@ -296,7 +307,8 @@
   min-width: 0;
 }
 
-@media (max-width: 688px) {
+/* Not only a phone: beside its title and the menu, a block's column is narrow on a small laptop window too. */
+@media (max-width: 1100px) {
   .item {
     grid-template-columns: minmax(0, 1fr);
   }
