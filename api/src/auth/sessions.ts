@@ -165,10 +165,10 @@ export async function refresh(db: Db, secret: string, token: string, now: number
 export const ack = (db: Db, sid: string, refreshHash: string) =>
   db.update(sessions).set({ acked: true }).where(and(eq(sessions.id, sid), eq(sessions.refreshHash, refreshHash), eq(sessions.acked, false)));
 
-// An ended session's push token goes with it, so a signed-out phone gets no more pushes.
+// An ended session's push token goes with it, so a signed-out phone gets no more pushes. Its Live Activities are ended by
+// their worker's next pass (live.ts), however the session ended, and their tokens go then.
 export async function endSession(db: Db, sid: string, now: number) {
   await db.delete(pushDevices).where(eq(pushDevices.sessionId, sid));
-  await db.delete(liveActivityTokens).where(eq(liveActivityTokens.sessionId, sid));
   await db.update(sessions).set({ endedAt: new Date(now) }).where(and(eq(sessions.id, sid), isNull(sessions.endedAt)));
 }
 
@@ -176,7 +176,6 @@ export async function endSession(db: Db, sid: string, now: number) {
 // already skips a device whose session has ended (notifications.ts), and the 270-day prune takes it.
 export async function endSessions(db: Db, userId: string, now: number) {
   await db.delete(pushDevices).where(eq(pushDevices.userId, userId));
-  await db.delete(liveActivityTokens).where(inArray(liveActivityTokens.sessionId, db.select({ id: sessions.id }).from(sessions).where(eq(sessions.userId, userId))));
   await db.update(sessions).set({ endedAt: new Date(now) }).where(and(eq(sessions.userId, userId), isNull(sessions.endedAt)));
 }
 

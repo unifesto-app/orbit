@@ -35,6 +35,12 @@ test("the next booking due: who hasn't come, then a group partly in, then the on
   assert.equal(dueNow([b()], at(19, 5))!.now.small, "late");
   assert.equal(dueNow([b()], at(19, 15))!.now.title, "Nobody’s here yet");
   assert.equal(dueNow([b(), b()], at(18, 50))!.now.title, "2 due at 7 PM");
+  // One nobody came for or released never hides the next, once that one's check-in is open.
+  const next = b({ station: { name: "5-a-side", unit: "pitch" }, count: 1, start: at(19, 30), end: at(21) });
+  assert.equal(dueNow([b(), next], at(19, 14))!.now.title, "Gaming PC, 7 PM");
+  assert.equal(dueNow([b(), next], at(19, 15))!.now.title, "5-a-side, 7:30 PM");
+  assert.equal(dueNow([b(), next, { ...next }], at(19, 15))!.now.title, "2 due at 7:30 PM");
+  assert.equal(dueNow([b(), next], at(19, 45))!.now.title, "Nobody’s here yet"); // both are: the first
   const some = dueNow([b({ in: 1, checkedIn: at(19) })], at(19, 5))!;
   assert.deepEqual([some.now.big, some.now.foot, some.now.share], ["1 of 2", "1 still to come", 0.5]);
   const all = b({ in: 2, checkedIn: at(19) });

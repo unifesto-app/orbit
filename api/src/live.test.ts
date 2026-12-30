@@ -1,11 +1,14 @@
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import type { LiveCard } from "@orbit/contract";
 import { NotSent } from "./auth/senders.ts";
 import { bookings, events, liveActivityTokens, notificationPrefs, sessions, stationClaims, stations, teamRoles, ticketTypes, users, venues } from "./db/schema.ts";
-import { runLive } from "./live.ts";
+import * as schema from "./db/schema.ts";
+import { liveRoutes, runLive } from "./live.ts";
 import type { LivePush, SendLive } from "./push.ts";
 import { testApp } from "./testkit.ts";
 
@@ -106,10 +109,12 @@ test("a phone tells what it runs: its own things only, whole each time, and noth
   const r = { token: tok(), on: "ticket", id: tk }, r2 = { token: tok(), on: "slot", id: s.id };
   assert.equal((await t.call("PUT", "/me/live-activities", { app: "orbit", env: "production", running: [] })).status, 401);
   assert.equal((await put(g, "orbit", [{ ...r, on: "door" }])).status, 400);
-  // Someone else's ticket or slot, a door or a venue they're not on, and an id that's nothing: all the same 404.
-  for (const [app, run] of [["orbit", r], ["orbit", r2], ["orbit", { ...r, id: randomUUID() }], ["launch", { ...r, on: "door", id: e.id }], ["station", { ...r, on: "due", id: v.h, at: s.at }]] as const)
-    assert.equal((await put(x, app, [run])).status, 404, `${app} ${run.on}`);
+  // Someone else's ticket or slot, a door or a venue they're not on, and an id that's nothing: left out, and never said.
+  for (const [app, run] of [["orbit", r], ["orbit", r2], ["orbit", { ...r, id: randomUUID() }], ["launch", { ...r, on: "door", id: e.id }], ["launch", { ...r, on: "door", id: randomUUID() }], ["station", { ...r, on: "due", id: v.h, at: s.at }]] as const)
+    assert.deepEqual(await put(x, app, [run]), { status: 204, body: null }, `${app} ${run.on}`);
   assert.equal((await rows()).length, 0);
+  await tell(g, "orbit", [{ token: tok(), on: "ticket", id: await ticket(x, e) }, r2]); // the rest of the list is kept
+  assert.deepEqual((await rows()).map((y) => y.onId), [s.id]);
 
   const start = tok();
   await tell(g, "orbit", [r, r2], start);
@@ -128,12 +133,40 @@ test("a phone tells what it runs: its own things only, whole each time, and noth
   assert.equal((await rows()).filter((y) => y.token === start).length, 1);
   assert.deepEqual(await kinds(), ["start", "started"]);
 
-  // Signing out takes them at once; a session ended any other way loses them on the next pass, keys or not.
-  assert.equal((await as(x, "POST", "/auth/signout")).status, 204);
-  assert.ok(!(await kinds()).includes("start"));
+  // Signed out, here or from another device: what it runs is ended on the next pass, then nothing is left.
   await tell(g, "orbit", [r], start);
+  await tell(x, "orbit", [], tok());
+  assert.equal((await as(x, "POST", "/auth/signout")).status, 204);
   await t.db.update(sessions).set({ endedAt: new Date(t.now()) }).where(eq(sessions.userId, g.me.id));
-  await runLive({ db: t.db, live: undefined, now: t.now });
+  assert.deepEqual((await pass()).map((y) => [y.token, y.aps.event]), [[r.token, "end"]]);
+  assert.equal((await rows()).length, 0);
+});
+
+test("two phones sending one token at once: one row, no error; a session that runs out, and 12 hours without a word", async () => {
+  const [a, g, x] = [await join("Asha Rao"), await join(), await join()];
+  const e = await event(a);
+  const [one, two] = [{ on: "ticket", id: await ticket(g, e) }, { on: "ticket", id: await ticket(x, e) }];
+  for (let i = 0; i < 10; i++) {
+    const [token, start] = [tok(), tok()];
+    const both = await Promise.all([put(g, "orbit", [{ token, ...one }], start), put(x, "orbit", [{ token, ...two }], start), put(g, "orbit", [{ token, ...one }], start)]);
+    assert.deepEqual(both.map((y) => y.status), [204, 204, 204]);
+    const mine = (await rows()).filter((y) => y.token === token || y.token === start);
+    assert.equal(mine.length, 2);
+    const [run] = mine.filter((y) => y.kind === "ticket");
+    const [who] = await t.db.select().from(sessions).where(eq(sessions.id, run!.sessionId));
+    assert.equal(run!.onId, who!.userId === g.me.id ? one.id : two.id); // whoever has it, it's on their own ticket
+  }
+  await t.db.delete(liveActivityTokens);
+  await tell(g, "orbit", [{ token: tok(), ...one }], tok());
+  await t.db.update(sessions).set({ expiresAt: new Date(t.now()) }).where(eq(sessions.userId, g.me.id));
+  assert.deepEqual(eventsOf(await pass()), ["end"]);
+  assert.equal((await rows()).length, 0);
+  await tell(x, "orbit", [{ token: tok(), ...two }], tok());
+  await t.db.update(liveActivityTokens).set({ seenAt: new Date(t.now() - 12 * HOUR - 1) });
+  assert.equal((await pass()).length, 0);
+  assert.deepEqual((await rows()).map((y) => y.kind), ["start"]); // the start token stays good
+  await t.db.update(sessions).set({ endedAt: new Date(t.now()) }).where(eq(sessions.userId, x.me.id));
+  await runLive({ db: t.db, live: undefined, now: t.now }); // with no key, they only go
   assert.equal((await rows()).length, 0);
 });
 
@@ -156,12 +189,11 @@ test("a door: at most one push in 15 seconds, always with the last count; it end
   const now = Math.floor(t.now() / 1000);
   assert.deepEqual(s!.aps, { timestamp: now, event: "update", "content-state": { name: "Door", props: JSON.stringify({ title: "Late Set", in: 4, of: 5, old: "7:00 PM" }) }, "stale-date": now + 900 });
   assert.equal((await pass(5 * SEC)).length, 0);
-  // An undo is a count too, and a seat that ended gets no more of them: its activity goes.
-  assert.equal((await admit(a, e, tk, 4, 3, "undo")).status, 200);
+  // A seat that ended: its activity goes though no count changed. An undo is a count too.
   await t.db.update(teamRoles).set({ endedAt: new Date(t.now()) }).where(eq(teamRoles.id, seat!.id));
-  const next = await pass(10 * SEC);
-  assert.equal(cardOf(next.find((x) => x.token === run.token)).in, 3);
-  assert.equal(next.find((x) => x.token === theirs.token)!.aps.event, "end");
+  assert.deepEqual((await pass(10 * SEC)).map((x) => [x.token, x.aps.event]), [[theirs.token, "end"]]);
+  assert.equal((await admit(a, e, tk, 4, 3, "undo")).status, 200);
+  assert.deepEqual((await pass()).map((x) => cardOf(x).in), [3]);
   // Check-in closes 3 hours after the end.
   await move(e, t.now() - 6 * HOUR + MIN);
   assert.equal((await pass(30 * SEC)).length, 0);
@@ -258,6 +290,18 @@ test("a venue's next booking: checked in, on to the next, released, and off when
   assert.equal((await rows()).length, 0);
 });
 
+test("a no-show nobody released never hides the next booking; a venue seat that ends takes its activity", async () => {
+  const [a, g] = [await join("Asha Rao"), await join()];
+  const v = await venue(a);
+  const s1 = await slot(g, v), s2 = await slot(g, v, 30 * MIN, 1);
+  await tell(a, "station", [{ token: tok(), on: "due", id: v.h, at: s1.at }]);
+  assert.equal(cardOf((await pass(s1.start - t.now()))[0]).title, "Gaming PC, 7:10 PM");
+  assert.equal(cardOf((await pass(15 * MIN))[0]).title, "Gaming PC, 7:30 PM");
+  assert.ok(s2.start > t.now());
+  await t.db.update(teamRoles).set({ endedAt: new Date(t.now()) }).where(and(eq(teamRoles.hostId, v.h), eq(teamRoles.userId, a.me.id)));
+  assert.deepEqual(eventsOf(await pass(15 * SEC)), ["end"]);
+});
+
 test("push-to-start: an hour before, once a ticket and phone, with nothing running; never for someone in or with reminders off", async () => {
   const [a, g, inside, quiet, busy] = [await join("Asha Rao"), await join(), await join(), await join(), await join()];
   const e = await event(a, { startsIn: 61 * MIN });
@@ -303,6 +347,71 @@ test("push-to-start: an hour before, once a ticket and phone, with nothing runni
   assert.equal((await pass(MIN)).length, 0);
 });
 
+test("push-to-start: a second ticket soon after the first, not in quiet hours, and none for an event with no end", async () => {
+  const [a, g, night, late] = [await join("Asha Rao"), await join(), await join(), await join()];
+  const [e1, e2, open] = [await event(a, { startsIn: 30 * MIN }), await event(a, { startsIn: 50 * MIN }), await event(a, { startsIn: 40 * MIN })];
+  await t.db.update(events).set({ endsAt: null }).where(eq(events.id, open.id));
+  const ids = [await ticket(g, e1), await ticket(g, e2)];
+  await ticket(g, open);
+  await tell(g, "orbit", [], tok());
+  assert.deepEqual((await pass()).map((s) => (s.aps.attributes as { url: string }).url), ids.map((id) => `heyorbit://ticket/${id}`));
+  assert.equal((await rows()).filter((r) => r.kind === "started").length, 2); // nothing taken for the one with no end
+  assert.equal((await pass()).length, 0);
+  // 10 PM to 7 AM, unless they've switched quiet hours off.
+  t.tick(3 * HOUR + 10 * MIN);
+  const e3 = await event(a, { startsIn: 50 * MIN });
+  for (const u of [night, late]) await ticket(u, e3);
+  await t.db.insert(notificationPrefs).values({ userId: late.me.id, quiet: false });
+  const loud = tok();
+  await tell(night, "orbit", [], tok());
+  await tell(late, "orbit", [], loud);
+  assert.deepEqual((await pass()).map((s) => s.token), [loud]);
+});
+
+test("thousands at once: 50 pushes a pass, ends and changes before counts, everyone's in the end; the same few queries, on one connection", async () => {
+  const [a, g] = [await join("Asha Rao"), await join()];
+  const e = await event(a), tk = await ticket(g, e, 5);
+  await tell(a, "launch", [{ token: tok(), on: "door", id: e.id }]);
+  await tell(g, "orbit", [{ token: tok(), on: "ticket", id: tk }]);
+  const [door] = await t.db.select().from(liveActivityTokens).where(eq(liveActivityTokens.kind, "door"));
+  const [plan] = await t.db.select().from(liveActivityTokens).where(eq(liveActivityTokens.kind, "ticket"));
+  let ran: string[] = [];
+  const client = postgres(t.url, { max: 1, onnotice: () => {} });
+  const db = drizzle(client, { schema, logger: { logQuery: (q) => void ran.push(q) } });
+  const go = async () => {
+    sent = [];
+    ran = [];
+    await runLive({ db, live, now: t.now });
+    return ran.length;
+  };
+  const few = await go(); // the one door's count
+  assert.equal(sent.length, 1);
+  const copies = (r: typeof door, k: number) => Array.from({ length: k }, () => ({ ...r!, id: randomUUID(), token: tok(), sentAt: null }));
+  for (let i = 0; i < 4; i++) await t.db.insert(liveActivityTokens).values([...copies({ ...door!, sent: null }, 485), ...copies(plan, 15)]);
+  assert.equal((await rows()).length, 2003); // with the ticket's mark
+  await move(e, e.start + 10 * MIN); // 61 tickets changed
+  const many = await go();
+  assert.deepEqual([sent.length, new Set(sent.map((s) => s.priority))], [50, new Set([10])]);
+  assert.ok(many <= few + 2, `${few} then ${many}`);
+  await go();
+  assert.deepEqual([sent.length, sent.filter((s) => s.priority === 10).length], [50, 11]);
+  let passes = 0;
+  for (; (await t.db.$count(liveActivityTokens, and(eq(liveActivityTokens.kind, "door"), isNull(liveActivityTokens.sent)))) > 0; passes++) {
+    assert.ok(passes < 45);
+    t.tick(5 * SEC);
+    await go();
+    assert.ok(sent.length <= 50);
+  }
+  // A whole PUT, its transaction too, on that one connection.
+  ran = [];
+  const res = await liveRoutes({ db, secret: t.secret, now: t.now }).request("/me/live-activities", {
+    method: "PUT", headers: { "content-type": "application/json", authorization: `Bearer ${g.access}` }, body: JSON.stringify({ app: "orbit", env: "production", start: tok(), running: [{ token: tok(), on: "ticket", id: tk }] }),
+  });
+  assert.equal(res.status, 204, await res.text());
+  assert.ok(ran.length <= 10);
+  await client.end();
+});
+
 test("a gone token goes, a failing Apple is tried again with the last count, and the request never knows; nothing is logged of a token", async (c) => {
   const said: string[] = [];
   for (const k of ["error", "log", "warn"] as const) c.mock.method(console, k, (...x: unknown[]) => void said.push(x.join(" ")));
@@ -320,6 +429,10 @@ test("a gone token goes, a failing Apple is tried again with the last count, and
   }
   fails = null;
   assert.equal((await pass(5 * SEC)).length, 0); // not at once
+  assert.equal(cardOf((await pass(10 * SEC))[0]).in, 2);
+  // Killed between its claim and Apple's answer: only the time was written, so the count still goes.
+  await t.db.update(liveActivityTokens).set({ sentAt: new Date(t.now()), sent: null });
+  assert.equal((await pass(5 * SEC)).length, 0);
   assert.equal(cardOf((await pass(10 * SEC))[0]).in, 2);
   // Two boxes at once: one push.
   assert.equal((await admit(a, e, tk, 2, 3)).status, 200);

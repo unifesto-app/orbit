@@ -238,14 +238,16 @@ test("h2Request: one session per host, reused; a timed-out request takes its ses
 });
 
 test("a Live Activity's push: its own topic, type and priority, on the same provider token; what fails says no token", async () => {
-  const calls: { path: string; headers: Record<string, string>; body: string }[] = [];
+  const calls: { on: string; path: string; headers: Record<string, string>; body: string }[] = [];
   let answer: H2Answer = { status: 200, headers: {}, body: "" };
-  const { ios: alert, live } = apnsSenders({ teamId: "T", keyId: "K", privateKey: ecPem }, async (_h, path, headers, body) => (calls.push({ path, headers, body }), answer));
+  const over = (on: string): H2Request => async (_h, path, headers, body) => (calls.push({ on, path, headers, body }), answer);
+  const { ios: alert, live } = apnsSenders({ teamId: "T", keyId: "K", privateKey: ecPem }, over("push"), Date.now, over("live"));
   const d = { app: "launch" as const, env: "production" as const, token: ios.token };
   await alert(ios, msg);
   await live(d, { priority: 5, aps: { event: "update" } });
   await live(d, { priority: 10, expires: 1_800_000_000_500, aps: { event: "start" } });
   const [first, five, ten] = calls;
+  assert.deepEqual(calls.map((x) => x.on), ["push", "live", "live"]); // connections of its own
   assert.equal(five!.headers.authorization, first!.headers.authorization);
   assert.deepEqual([five!.headers["apns-topic"], five!.headers["apns-push-type"], five!.headers["apns-priority"], five!.headers["apns-expiration"]], ["in.heyorbit.launch.push-type.liveactivity", "liveactivity", "5", undefined]);
   assert.deepEqual([ten!.headers["apns-priority"], ten!.headers["apns-expiration"], ten!.body], ["10", "1800000000", '{"aps":{"event":"start"}}']);

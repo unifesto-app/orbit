@@ -84,8 +84,9 @@ const topicOf = (app: InboxApp) => (app === "orbit" ? "in.heyorbit.app" : `in.he
 const GONE_400 = ["BadDeviceToken", "DeviceTokenNotForTopic", "Unregistered"];
 const APNS_TOKEN = /^[0-9a-f]+$/i;
 
-/** Both of Apple's senders, on one provider token. */
-export function apnsSenders(c: { teamId: string; keyId: string; privateKey: string }, request: H2Request = h2Request, now = Date.now): { ios: Send; live: SendLive } {
+/** Both of Apple's senders, on one provider token. Live Activities have connections of their own: one timing out takes its
+ * connection down, and a normal push must never be on it. */
+export function apnsSenders(c: { teamId: string; keyId: string; privateKey: string }, request: H2Request = h2Request, now = Date.now, liveRequest: H2Request = h2Requester()): { ios: Send; live: SendLive } {
   const key = createPrivateKey(c.privateKey);
   // Apple refuses provider tokens older than 60 minutes and rate-limits renewing more often than every 20: renewed at 50.
   let token: { jwt: string; at: number } | null = null;
@@ -93,7 +94,7 @@ export function apnsSenders(c: { teamId: string; keyId: string; privateKey: stri
     if (!token || now() - token.at >= 50 * MIN) token = { jwt: jwt({ alg: "ES256", kid: c.keyId }, { iss: c.teamId, iat: Math.floor(now() / 1000) }, key), at: now() };
     return token.jwt;
   };
-  const post = async (d: Pick<Device, "app" | "env" | "token">, headers: Record<string, string>, payload: object) => {
+  const post = async (request: H2Request, d: Pick<Device, "app" | "env" | "token">, headers: Record<string, string>, payload: object) => {
     // An APNs token is hex; anything else never goes into the request's path, and can't be a real device.
     if (!APNS_TOKEN.test(d.token)) throw new NotSent("push", "gone", "not an APNs token");
     const host = d.env === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
@@ -130,6 +131,7 @@ export function apnsSenders(c: { teamId: string; keyId: string; privateKey: stri
   return {
     ios: (d, m) =>
       post(
+        request,
         d,
         { "apns-topic": topicOf(d.app), "apns-push-type": "alert", "apns-priority": "10", "apns-collapse-id": m.collapseId },
         // expo-notifications on iOS fills a remote push's content.data from userInfo["body"] only, so {id, opens} go there.
@@ -137,6 +139,7 @@ export function apnsSenders(c: { teamId: string; keyId: string; privateKey: stri
       ),
     live: (d, m) =>
       post(
+        liveRequest,
         d,
         {
           "apns-topic": `${topicOf(d.app)}.push-type.liveactivity`, "apns-push-type": "liveactivity", "apns-priority": String(m.priority),

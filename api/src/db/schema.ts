@@ -1359,8 +1359,8 @@ export const pushDevices = pgTable(
 
 // What Live Activities a sign-in's iPhone runs (live.ts, API44), as its app last told: `onId` a booking, a station claim,
 // an event (its door) or a venue's host (its next booking due). `start`: iOS's push-to-start token. `started`: no token,
-// the mark that this ticket's activity was started here, once. A signed-out session's go at once (sessions.ts) or on the
-// worker's next pass; the rest 12 hours after the app last sent them, longer than iOS keeps one.
+// the mark that this ticket's activity was started here, once. Once a session ends the
+// worker's next pass ends what it runs, then they go; the rest 12 hours after the app last sent them, longer than iOS keeps one.
 export const liveActivityTokens = pgTable(
   "live_activity_tokens",
   {
@@ -1373,7 +1373,7 @@ export const liveActivityTokens = pgTable(
     token: text("token").unique(), // never logged
     startsAt: at("starts_at"), // a ticket's start when the phone sent it, to say it moved; the start a `due` one is on
     sent: text("sent"), // the card as the phone has it, less its age; null: not known, so it's sent
-    sentAt: at("sent_at"), // the last push tried, and the claim two workers race for
+    sentAt: at("sent_at"), // the last push tried: the claim two workers race for. `sent` is written once Apple has it
     seenAt: at("seen_at").notNull(),
   },
   (t) => [

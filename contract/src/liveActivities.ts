@@ -115,7 +115,7 @@ export type DueNow = {
 export type DueBooking = { station: { name: string; unit: string }; count: number; start: number; end: number; in: number; checkedIn?: number };
 /**
  * The booking the counter waits for at `at`: from check-in opening, the soonest nobody has come for, all at that start
- * together; then a group partly in. `was`: the start the activity is on already, so once they're in it says so till the
+ * together, one 15 minutes late after the rest; then a group partly in. `was`: the start the activity is on already, so once they're in it says so till the
  * next is due. Null: nobody's due.
  */
 export function dueNow(bookings: readonly DueBooking[], at: number, was?: number): { start: number; end: number; stale: number; now: DueNow } | null {
@@ -123,9 +123,10 @@ export function dueNow(bookings: readonly DueBooking[], at: number, was?: number
   const here = on.filter((c) => c.checkedIn !== undefined);
   const out = on.filter((c) => c.checkedIn === undefined && at >= c.start - EARLY);
   const some = here.find((c) => c.in < c.count);
-  const c = out[0] ?? some ?? here.filter((x) => x.start === was).sort((a, b) => b.checkedIn! - a.checkedIn!)[0];
+  const due = out.find((c) => at < c.start + NO_SHOW) ?? out[0]; // one nobody released never hides the next
+  const c = due ?? some ?? here.filter((x) => x.start === was).sort((a, b) => b.checkedIn! - a.checkedIn!)[0];
   if (!c) return null;
-  const group = out[0] ? out.filter((x) => x.start === c.start) : [c];
+  const group = due ? out.filter((x) => x.start === c.start) : [c];
   const { start, station } = c;
   const end = Math.max(...group.map((x) => x.end));
   const hours = span(start, end);
@@ -133,11 +134,11 @@ export function dueNow(bookings: readonly DueBooking[], at: number, was?: number
   const base = { name: station.name, head: hours, hours, big: "", foot: "", aged: "", old: time(at), past: at >= start, share: 0, start, end, opens: start - EARLY };
   const is = (stale: number, now: Omit<DueNow, keyof typeof base> & Partial<DueNow>) => ({ start, end, stale, now: { ...base, ...now } });
 
-  if (!out[0] && c === some) {
+  if (!due && c === some) {
     const title = units(station, c.count);
     return is(at + LIVE_STALE, { title, line: hours, head: title, big: `${c.in} of ${c.count}`, small: "in", foot: `${c.count - c.in} still to come`, aged: "As of", laterTitle: title, laterSmall: "in", share: c.in / c.count });
   }
-  if (!out[0]) {
+  if (!due) {
     const title = `Checked in ${time(c.checkedIn!)}`;
     return is(end, { title, line: `${station.name}, ${units(station, c.count)}`, head: title, big: hm(end), small: "ends", ...ended });
   }
