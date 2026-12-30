@@ -165,6 +165,7 @@ export function dashboardSample(at: number): DashboardStats {
       support: SUPPORT.filter((t) => t.status === "open").length,
       reports: REPORTS.filter((r) => r.status === "open").length,
       refunds: REFUNDS.filter((r) => r.status === "failed").length,
+      refundAsks: refundAsksSample(at).length,
       payouts: 1, // payoutsSample's one asked
       payoutAccounts: ACCOUNTS.filter((a) => a.state === "checking").length,
       tickets: 0,

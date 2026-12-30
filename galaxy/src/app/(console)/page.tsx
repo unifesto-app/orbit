@@ -168,7 +168,7 @@ async function Body() {
           </h2>
           <ul className={d.waiting}>
             {waiting.map((w) => (
-              <li key={w.href}>
+              <li key={w.words}>
                 <Link href={w.href} prefetch={false} className={ui.btn}>
                   {n(w.count)} <span>{w.words}</span>
                 </Link>

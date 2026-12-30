@@ -231,7 +231,7 @@ test("8 each feature opens only its blocks and its waiting counts; tickets for a
   const w = async (f: string) => Object.keys((await only(f)).waiting).sort();
   assert.deepEqual(await w("hosts"), ["papers", "requests", "tickets"]);
   assert.deepEqual(await w("queues"), ["reports", "support", "tickets"]);
-  assert.deepEqual(await w("money"), ["payoutAccounts", "payouts", "refunds", "tickets"]);
+  assert.deepEqual(await w("money"), ["payoutAccounts", "payouts", "refundAsks", "refunds", "tickets"]);
   assert.deepEqual(await w("staff"), ["papers", "tickets"]);
   assert.deepEqual(await w("people"), ["tickets"]);
   const people = await only("people");
@@ -417,7 +417,7 @@ test("13 waiting counts equal their lists", async () => {
 
   const b = await sw();
   const d = delta(a, b);
-  assert.deepEqual(d, { requests: 2, support: 1, reports: 2, refunds: 2, payouts: 2, payoutAccounts: 2, tickets: 2, papers: 3 });
+  assert.deepEqual(d, { requests: 2, support: 1, reports: 2, refunds: 2, refundAsks: 0, payouts: 2, payoutAccounts: 2, tickets: 2, papers: 3 });
 
   // and each against its own list
   assert.equal(b.requests, (await list(v, "/galaxy/event-requests")).total);

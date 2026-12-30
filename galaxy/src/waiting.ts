@@ -7,6 +7,7 @@ const KINDS: [keyof NonNullable<DashboardStats["waiting"]>, one: string, many: s
   ["requests", "request to host", "requests to host", "/requests?status=open"],
   ["support", "support thread to answer", "support threads to answer", "/support?status=open"],
   ["reports", "open report", "open reports", "/reports?status=open"],
+  ["refundAsks", "refund ask to answer", "refund asks to answer", "/money/refunds"],
   ["refunds", "refund failed", "refunds failed", "/money/refunds"],
   ["payouts", "payout to pay", "payouts to pay", "/money/payouts"],
   ["payoutAccounts", "payout account to check", "payout accounts to check", "/money/payout-accounts"],

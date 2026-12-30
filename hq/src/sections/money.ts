@@ -10,6 +10,7 @@ export const FEES = '3%+2% · 5%'; // the two fee plans a host picks from (Fees 
 
 export function money(d: DashboardStats): SectionModel {
   const { revenue, bookings, waiting } = d;
+  const asks = waiting?.refundAsks;
   const refunds = waiting?.refunds;
   const payouts = waiting?.payouts;
   const accounts = waiting?.payoutAccounts;
@@ -29,6 +30,7 @@ export function money(d: DashboardStats): SectionModel {
       },
     }),
     blocks: factsBlock('To do', [
+      asks !== undefined && { value: whole(asks), key: 'Refund asks', words: 'to answer' },
       refunds !== undefined && { value: whole(refunds), key: 'Refunds', words: 'failed' },
       payouts !== undefined && { value: whole(payouts), key: 'Payouts', words: 'asked' },
       accounts !== undefined && { value: whole(accounts), key: 'Payout accounts', words: 'to check' },
@@ -36,7 +38,7 @@ export function money(d: DashboardStats): SectionModel {
     pages: {
       ...(revenue && { Payments: rupees(revenue.week) }),
       ...(bookings && { 'Bookings and tickets': whole(bookings.week) }),
-      ...(refunds !== undefined && { Refunds: `${whole(refunds)} failed` }),
+      ...(refunds !== undefined && { Refunds: `${asks ? `${whole(asks)} to answer · ` : ''}${whole(refunds)} failed` }),
       ...(payouts !== undefined && { Payouts: `${whole(payouts)} asked` }),
       ...(accounts !== undefined && { 'Payout accounts': `${whole(accounts)} to check` }),
       Fees: FEES,
