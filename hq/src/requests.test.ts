@@ -188,6 +188,7 @@ test('a change of owner: Approve and Undo need Hosts and never give the viewer t
   assert.deepEqual(decisions({ id: ME, staff: staff() }, landed()), []);
   assert.deepEqual(decisions({ id: kabir.id, staff: staff(true) }, landed()), []);
   assert.deepEqual(decisions(me, landed({ canUndo: false })), []);
+  assert.deepEqual(decisions(me, change({ host: { ...change().host, status: 'suspended' } })), ['decline']);
   for (const status of ['declined', 'withdrawn'] as const) assert.deepEqual(decisions(me, change({ status })), []);
   assert.equal(decisionWrite('abc', 'undo', 'Not theirs').path, '/galaxy/event-requests/abc/undo');
   assert.ok(outdated('ownerMoved'));
@@ -201,7 +202,6 @@ test('its bar: Approve says from when, and works once that has passed; Undo name
   assert.deepEqual(undoSheet(landed(), 'undo'), { confirm: 'Give it back to Kabir Nair', line: undefined });
   assert.match(undoSheet(landed({ undoesLater: true, owner: { ...isha, id: 'u-dev', name: 'Dev Rao' } }), 'undo')!.line!, /^Dev Rao has it now/);
   assert.equal(undoSheet(landed({ undoesLater: true }), 'undo')!.line, 'Every change of owner since this one is undone too.'); // it came back to them
-  assert.deepEqual(decisions(me, change({ host: { ...change().host, status: 'suspended' } })), ['decline']);
   assert.equal(undoSheet(change(), 'owner'), null);
   assert.equal(reasonHint(change(), 'decline'), 'Reason · Isha Menon sees this');
   assert.equal(reasonHint(landed(), 'undo'), 'Reason · Kabir Nair and Isha Menon read this');
