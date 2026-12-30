@@ -11,7 +11,10 @@ export type Device = { app: InboxApp; platform: "ios" | "android"; env: "sandbox
 // `collapseId`: the delivery's id, so a push retried after a timeout replaces the first on the phone, not a second banner.
 export type PushMessage = { title: string; body: string; data: { id: string | null; opens: unknown }; badge?: number; collapseId: string };
 type Send = (d: Device, m: PushMessage) => Promise<string | undefined>;
-export type Push = { ios?: Send; android?: Send };
+// A Live Activity's push (live.ts): `aps` whole, as ActivityKit reads it. `expires`: epoch ms, past which Apple drops it.
+export type LivePush = { priority: 5 | 10; expires?: number; aps: Record<string, unknown> };
+export type SendLive = (d: Pick<Device, "app" | "env" | "token">, m: LivePush) => Promise<string | undefined>;
+export type Push = { ios?: Send; android?: Send; live?: SendLive };
 
 const MIN = 60_000;
 const TIMEOUT_MS = 10_000;
@@ -81,7 +84,9 @@ const topicOf = (app: InboxApp) => (app === "orbit" ? "in.heyorbit.app" : `in.he
 const GONE_400 = ["BadDeviceToken", "DeviceTokenNotForTopic", "Unregistered"];
 const APNS_TOKEN = /^[0-9a-f]+$/i;
 
-export function apnsSender(c: { teamId: string; keyId: string; privateKey: string }, request: H2Request = h2Request, now = Date.now): Send {
+/** Both of Apple's senders, on one provider token. Live Activities have connections of their own: one timing out takes its
+ * connection down, and a normal push must never be on it. */
+export function apnsSenders(c: { teamId: string; keyId: string; privateKey: string }, request: H2Request = h2Request, now = Date.now, liveRequest: H2Request = h2Requester()): { ios: Send; live: SendLive } {
   const key = createPrivateKey(c.privateKey);
   // Apple refuses provider tokens older than 60 minutes and rate-limits renewing more often than every 20: renewed at 50.
   let token: { jwt: string; at: number } | null = null;
@@ -89,27 +94,13 @@ export function apnsSender(c: { teamId: string; keyId: string; privateKey: strin
     if (!token || now() - token.at >= 50 * MIN) token = { jwt: jwt({ alg: "ES256", kid: c.keyId }, { iss: c.teamId, iat: Math.floor(now() / 1000) }, key), at: now() };
     return token.jwt;
   };
-  return async (d, m) => {
+  const post = async (request: H2Request, d: Pick<Device, "app" | "env" | "token">, headers: Record<string, string>, payload: object) => {
     // An APNs token is hex; anything else never goes into the request's path, and can't be a real device.
     if (!APNS_TOKEN.test(d.token)) throw new NotSent("push", "gone", "not an APNs token");
     const host = d.env === "sandbox" ? "api.sandbox.push.apple.com" : "api.push.apple.com";
-    // expo-notifications on iOS fills a remote push's content.data from userInfo["body"] only, so {id, opens} go there.
-    const aps = { alert: { title: m.title, body: m.body }, sound: "default", ...(m.badge === undefined ? {} : { badge: m.badge }) };
-    const payload = { aps, body: m.data };
     let res: H2Answer;
     try {
-      res = await request(
-        host,
-        `/3/device/${d.token}`,
-        {
-          authorization: `bearer ${bearer()}`,
-          "apns-topic": topicOf(d.app),
-          "apns-push-type": "alert",
-          "apns-priority": "10",
-          "apns-collapse-id": m.collapseId,
-        },
-        JSON.stringify(payload),
-      );
+      res = await request(host, `/3/device/${d.token}`, { authorization: `bearer ${bearer()}`, ...headers }, JSON.stringify(payload));
     } catch (e) {
       throw new NotSent("push", "unknown", (e as Error).message === "timed out" ? "timed out" : "connection error");
     }
@@ -137,7 +128,28 @@ export function apnsSender(c: { teamId: string; keyId: string; privateKey: strin
               : "unknown";
     throw new NotSent("push", reason, `APNs ${s} ${why}`);
   };
+  return {
+    ios: (d, m) =>
+      post(
+        request,
+        d,
+        { "apns-topic": topicOf(d.app), "apns-push-type": "alert", "apns-priority": "10", "apns-collapse-id": m.collapseId },
+        // expo-notifications on iOS fills a remote push's content.data from userInfo["body"] only, so {id, opens} go there.
+        { aps: { alert: { title: m.title, body: m.body }, sound: "default", ...(m.badge === undefined ? {} : { badge: m.badge }) }, body: m.data },
+      ),
+    live: (d, m) =>
+      post(
+        liveRequest,
+        d,
+        {
+          "apns-topic": `${topicOf(d.app)}.push-type.liveactivity`, "apns-push-type": "liveactivity", "apns-priority": String(m.priority),
+          ...(m.expires && { "apns-expiration": String(Math.floor(m.expires / 1000)) }),
+        },
+        { aps: m.aps },
+      ),
+  };
 }
+export const apnsSender = (...a: Parameters<typeof apnsSenders>) => apnsSenders(...a).ios;
 
 // ---- FCM
 

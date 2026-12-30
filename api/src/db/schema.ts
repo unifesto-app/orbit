@@ -1357,6 +1357,32 @@ export const pushDevices = pgTable(
   (t) => [index().on(t.userId)],
 );
 
+// What Live Activities a sign-in's iPhone runs (live.ts, API44), as its app last told: `onId` a booking, a station claim,
+// an event (its door) or a venue's host (its next booking due). `start`: iOS's push-to-start token. `started`: no token,
+// the mark that this ticket's activity was started here, once. Once a session ends the
+// worker's next pass ends what it runs, then they go; the rest 12 hours after the app last sent them, longer than iOS keeps one.
+export const liveActivityTokens = pgTable(
+  "live_activity_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id").notNull().references(() => sessions.id, { onDelete: "cascade" }),
+    app: text("app", { enum: ["orbit", "launch", "station"] }).notNull(),
+    env: text("env", { enum: ["sandbox", "production"] }).notNull(),
+    kind: text("kind", { enum: ["start", "started", "ticket", "slot", "door", "due"] }).notNull(),
+    onId: uuid("on_id"),
+    token: text("token").unique(), // never logged
+    startsAt: at("starts_at"), // a ticket's start when the phone sent it, to say it moved; the start a `due` one is on
+    sent: text("sent"), // the card as the phone has it, less its age; null: not known, so it's sent
+    sentAt: at("sent_at"), // the last push tried: the claim two workers race for. `sent` is written once Apple has it
+    seenAt: at("seen_at").notNull(),
+  },
+  (t) => [
+    index().on(t.sessionId),
+    uniqueIndex("live_activity_tokens_started_once").on(t.sessionId, t.onId).where(sql`${t.kind} = 'started'`),
+    check("live_activity_tokens_whole", sql`(${t.kind} = 'started') = (${t.token} is null) and (${t.kind} = 'start') = (${t.onId} is null)`),
+  ],
+);
+
 // Event Requests (contract/src/requests.ts; Hosts flow H1.1–H1.7): asking to host, answered by staff. Approving makes
 // the host and its draft event and keeps their ids here. Rows stay, so a person's past requests stay known.
 // EVENT23: `kind` verify is a host's Admin asking Orbit to verify it: `hostId` is that host, `link` the page staff check, and

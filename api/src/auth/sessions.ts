@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import type { Device, Way } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { pushDevices, sessions, users } from "../db/schema.ts";
+import { liveActivityTokens, pushDevices, sessions, users } from "../db/schema.ts";
 import { ACCESS_SECONDS, issue, randomToken, sha256 } from "./tokens.ts";
 
 // One session per device (plan section 6). Refresh tokens rotate on every use and last 180 days, never past 365 days
@@ -91,6 +91,7 @@ export async function startSession(db: Db, secret: string, userId: string, devic
     // app sends the token again for the new session (app/src/push.tsx).
     const earlier = tx.select({ id: sessions.id }).from(sessions).where(and(eq(sessions.userId, userId), eq(sessions.deviceHash, deviceHash)));
     await tx.delete(pushDevices).where(inArray(pushDevices.sessionId, earlier));
+    await tx.delete(liveActivityTokens).where(inArray(liveActivityTokens.sessionId, earlier));
     await tx.insert(sessions).values({ userId, deviceHash, ...fields }).onConflictDoUpdate({ target: [sessions.userId, sessions.deviceHash], set: fields });
   });
   return {
@@ -164,7 +165,8 @@ export async function refresh(db: Db, secret: string, token: string, now: number
 export const ack = (db: Db, sid: string, refreshHash: string) =>
   db.update(sessions).set({ acked: true }).where(and(eq(sessions.id, sid), eq(sessions.refreshHash, refreshHash), eq(sessions.acked, false)));
 
-// An ended session's push token goes with it, so a signed-out phone gets no more pushes.
+// An ended session's push token goes with it, so a signed-out phone gets no more pushes. Its Live Activities are ended by
+// their worker's next pass (live.ts), however the session ended, and their tokens go then.
 export async function endSession(db: Db, sid: string, now: number) {
   await db.delete(pushDevices).where(eq(pushDevices.sessionId, sid));
   await db.update(sessions).set({ endedAt: new Date(now) }).where(and(eq(sessions.id, sid), isNull(sessions.endedAt)));
