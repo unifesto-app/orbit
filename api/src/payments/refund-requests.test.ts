@@ -1,14 +1,14 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { createHmac, randomUUID } from "node:crypto";
+import { and, asc, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { hostUntil, REFUND_CUTOFFS, type RefundAsk } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
 import { seatsTaken } from "../bookings.ts";
-import { auditLog, bookings, events, hosts, payments, refundRequests, refunds, staffGrants, teamRoles } from "../db/schema.ts";
+import { auditLog, bookings, events, hosts, payments, refundRequests, refunds, staffGrants, teamRoles, users } from "../db/schema.ts";
 import { earningsOf } from "./galaxy.ts";
-import { decides } from "./refund-requests.ts";
+import { decides, ORBITS } from "./refund-requests.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./razorpay.ts";
 
 // Refund asks (B9): who may ask, who decides when (the host's Admins, then Orbit), what an approve sends back and what
@@ -600,4 +600,78 @@ test("a copy takes the cut-off of an event that has sold, and can change it", as
   const c = (await as(a)("POST", `/events/${e.id}/copy`)).body;
   assert.equal(c.refundCutoffHours, 48);
   assert.equal((await setCutoff(a, c.id, 6)).status, 200);
+});
+
+// Asks straight in the tables: each its own buyer, booking and payment, all on one event.
+const bulkAsks = async (e: E, n: number, createdAt: Date) => {
+  const buyers = await t.db.insert(users).values(Array.from({ length: n }, () => ({ name: "Bulk Buyer" }))).returning({ id: users.id });
+  const made = await t.db
+    .insert(bookings)
+    .values(buyers.map((u) => ({ userId: u.id, eventId: e.id, ticketTypeId: e.tier, quantity: 1, qr: randomUUID(), code: randomUUID(), createdAt })))
+    .returning({ id: bookings.id, userId: bookings.userId });
+  const paid = await t.db
+    .insert(payments)
+    .values(
+      made.map((b) => ({
+        kind: "ticket" as const, userId: b.userId, hostId: e.hostId, eventId: e.id, ticketTypeId: e.tier, quantity: 1, unitPricePaise: 1000, plan: "3+2" as const, buyerFeeBps: 300, buyerFeePaise: 30,
+        commissionBps: 200, commissionPaise: 20, feeIncluded: false, amountPaise: 1030, razorpayOrderId: `order_${randomUUID()}`, status: "paid" as const, bookingId: b.id, createdAt, updatedAt: createdAt,
+      })),
+    )
+    .returning({ id: payments.id, bookingId: payments.bookingId });
+  return t.db
+    .insert(refundRequests)
+    .values(paid.map((p) => ({ bookingId: p.bookingId!, paymentId: p.id, eventId: e.id, reason: "Can't make it", amountPaise: 1000, createdAt, updatedAt: createdAt })))
+    .returning({ id: refundRequests.id });
+};
+
+test("the queue's SQL and decides agree: each cut-off at its exact moment, 3 days after the ask, and a host that can't answer", async () => {
+  const e = await publish(await join());
+  const createdAt = new Date(t.now());
+  const [ask] = await bulkAsks(e, 1, createdAt);
+  const inQueue = async (now: number) =>
+    (await t.db.select({ id: refundRequests.id }).from(refundRequests).innerJoin(events, eq(events.id, refundRequests.eventId)).innerJoin(hosts, eq(hosts.id, events.hostId)).where(and(eq(refundRequests.id, ask!.id), ORBITS(now)))).length === 1;
+  let orbit = 0, cases = 0;
+  for (const hours of REFUND_CUTOFFS)
+    // The cut-off well after 3 days, exactly at 3 days, a day after the ask, and before it.
+    for (const startIn of [hours * HOUR + 10 * DAY, hours * HOUR + 3 * DAY, hours * HOUR + DAY, hours * HOUR - MIN]) {
+      const startsAt = new Date(createdAt.getTime() + startIn);
+      await t.db.update(events).set({ startsAt, endsAt: new Date(startsAt.getTime() + HOUR), refundCutoffHours: hours }).where(eq(events.id, e.id));
+      const edge = hostUntil(createdAt, startsAt, hours).getTime();
+      for (const hostStatus of ["live", "paused", "suspended", "archived"] as const) {
+        await t.db.update(hosts).set({ status: hostStatus }).where(eq(hosts.id, e.hostId));
+        for (const now of [createdAt.getTime(), edge - 1, edge, edge + 1]) {
+          const want = decides({ createdAt, startsAt, hours, hostStatus }, now) === "orbit";
+          assert.equal(await inQueue(now), want, JSON.stringify({ hours, startIn, hostStatus, past: now - edge }));
+          cases++;
+          if (want) orbit++;
+        }
+      }
+    }
+  assert.ok(orbit > 0 && orbit < cases);
+  await t.db.delete(refundRequests).where(eq(refundRequests.id, ask!.id));
+});
+
+test("Galaxy's queue past 500 open asks the host still holds: Orbit's all show, paged with the total the Dashboard counts", async () => {
+  const a = await join(), b = await join(), s = await join();
+  await give(s);
+  const read = async (qs = "") => (await as(s)("GET", `/galaxy/money/refund-requests${qs}`)).body;
+  const before = (await read("?page=1")).total as number;
+  // 510 the host's to answer, older than the 60 that are Orbit's, asked inside the last day.
+  const held = await publish(a), late = await publish(a, { startIn: 20 * HOUR });
+  await bulkAsks(held, 510, new Date(t.now() - 2 * HOUR));
+  const mine = new Set((await bulkAsks(late, 60, new Date(t.now() - HOUR))).map((x) => x.id));
+  const total = before + 60;
+  const seen: RefundAsk[] = [];
+  for (let page = 1; page <= Math.ceil(total / 50); page++) {
+    const r = await read(`?page=${page}`);
+    assert.deepEqual([r.total, r.page, r.pageSize], [total, page, 50]);
+    seen.push(...r.asks);
+  }
+  assert.deepEqual([seen.length, new Set(seen.map((x) => x.id)).size], [total, total]);
+  assert.ok(seen.every((x) => x.decides === "orbit"));
+  assert.equal(seen.filter((x) => mine.has(x.id)).length, 60);
+  assert.deepEqual(seen.map((x) => x.createdAt), seen.map((x) => x.createdAt).sort()); // oldest first
+  assert.deepEqual(await read(), seen); // without page, the same as an array
+  assert.equal((await as(s)("GET", "/galaxy/dashboard")).body.waiting.refundAsks, total);
+  assert.equal((await as(b)("GET", "/galaxy/money/refund-requests?page=1")).status, 404);
 });

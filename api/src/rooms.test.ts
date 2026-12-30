@@ -649,3 +649,28 @@ test("card checks, and the ask cap counts across rooms", async () => {
   assert.equal((await as(a1)("POST", `${room(e1)}/asks`, { memberId: b1.member })).status, 201);
   assert.equal((await as(a2)("POST", `${room(e2)}/asks`, { memberId: b2.member })).status, 429);
 });
+
+test("Galaxy rooms pages: a true total past 200, no overlap, the viewer's own hosts left out; without page the newest 200; Queues only", async () => {
+  t.tick(DAY); // the sign-ins of the tests above are near the day's limit
+  const owner = await join(), plain = await join(), q = await withQueues(), ownerStaff = await withQueues(owner);
+  const e = await meetup(owner);
+  const read = async (u: P, qs = "") => (await t.call("GET", `/galaxy/rooms${qs}`, undefined, u.access)).body;
+  const before = (await read(q, "?page=1")).total as number, mine = (await read(ownerStaff, "?page=1")).total as number;
+  const startsAt = new Date(t.now() + DAY); // one moment: the id breaks the tie
+  await t.db.insert(events).values(
+    Array.from({ length: 230 }, (_, i) => ({ hostId: e.hostId, slug: `bulk-room-${i}`, title: `Bulk ${i}`, status: "published" as const, category: "meetups", inRoom: true, startsAt, endsAt: new Date(startsAt.getTime() + HOUR), createdBy: owner.me.id })),
+  );
+  const total = before + 230;
+  const seen: string[] = [];
+  for (let page = 1; page <= Math.ceil(total / 50); page++) {
+    const r = await read(q, `?page=${page}`);
+    assert.deepEqual([r.total, r.page, r.pageSize], [total, page, 50]);
+    seen.push(...r.rooms.map((x: { eventId: string }) => x.eventId));
+  }
+  assert.deepEqual([seen.length, new Set(seen).size], [total, total]);
+  const whole = await read(q);
+  assert.deepEqual([whole.total, whole.page, whole.pageSize], [total, 1, 200]);
+  assert.deepEqual(whole.rooms.map((x: { eventId: string }) => x.eventId), seen.slice(0, 200));
+  assert.equal((await read(ownerStaff, "?page=1")).total, mine);
+  assert.equal((await t.call("GET", "/galaxy/rooms?page=1", undefined, plain.access)).status, 404);
+});

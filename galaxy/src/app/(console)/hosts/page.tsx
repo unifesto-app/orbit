@@ -1,24 +1,28 @@
-import type { GalaxyHostRow } from "@orbit/contract";
+import type { GalaxyHosts } from "@orbit/contract";
 import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Badge, Container, ListTable, PageHeader, ui } from "../../ui";
+import { Alert, Badge, Container, ListTable, PageHeader, Pages, ui } from "../../ui";
 import { Icon } from "../../icons";
 import { LiveSearch } from "../../live-search";
 import { HostStatus } from "./status";
 
-// Hosts (Galaxy flow, Hosts; API: GET /galaxy/hosts), for holders of Hosts and events.
+// Hosts (Galaxy flow, Hosts; API: GET /galaxy/hosts), for holders of Hosts and events: every host, newest first, a page
+// at a time, or those a search finds, A to Z.
 export const metadata: Metadata = { title: "Hosts" };
-
-type Found = GalaxyHostRow;
 
 export default function Hosts({ searchParams }: PageProps<"/hosts">) {
   return (
     <div className={ui.page}>
       <PageHeader
         title="Hosts"
+        count={
+          <Suspense fallback={null}>
+            <Total searchParams={searchParams} />
+          </Suspense>
+        }
         right={
           <Suspense fallback={null}>
             <Search searchParams={searchParams} />
@@ -34,10 +38,18 @@ export default function Hosts({ searchParams }: PageProps<"/hosts">) {
 
 type Props = Pick<PageProps<"/hosts">, "searchParams">;
 
-const typed = async ({ searchParams }: Props) => {
-  const raw = (await searchParams).q;
-  return (Array.isArray(raw) ? raw[0] : raw)?.trim() ?? "";
-};
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+const typed = async ({ searchParams }: Props) => first((await searchParams).q)?.trim() ?? "";
+// Read once for the title's count and the list.
+const load = cache((q: string, page: string) => read<GalaxyHosts>(`/galaxy/hosts?${new URLSearchParams({ ...(q && { q }), page })}`));
+const found = async (props: Props) => load(await typed(props), first((await props.searchParams).page) ?? "1"); // the API answers page 1 for anything it can't read
+
+// Every host, beside the title; a search's count is with its results.
+async function Total(props: Props) {
+  if (await typed(props)) return null;
+  const r = await found(props);
+  return r.ok ? r.data.total.toLocaleString("en-IN") : null;
+}
 
 async function Search(props: Props) {
   return (
@@ -50,21 +62,20 @@ async function Search(props: Props) {
 
 async function List(props: Props) {
   const q = await typed(props);
-  const found = await read<Found[]>(q ? `/galaxy/hosts?q=${encodeURIComponent(q)}` : "/galaxy/hosts");
-  if (!found.ok)
+  const r = await found(props);
+  if (!r.ok)
     return (
       <div className={ui.listing}>
-        <Alert>{found.error.message}</Alert>
+        <Alert>{r.error.message}</Alert>
       </div>
     );
-  // No count: the API sends the newest 50, or the first 20 a search finds, and either would read as the total.
-  const title = q ? "Search results" : "Newest hosts";
-  return (
-    <Container title={title}>
-      {found.data.length === 0 ? (
-        <p className={ui.secondary}>{q ? "No host matches." : "No hosts yet."}</p>
+  const { hosts, total } = r.data;
+  const list = (
+    <>
+      {hosts.length === 0 ? (
+        <p className={ui.secondary}>{total > 0 ? "Nothing on this page." : q ? "No host matches." : "No hosts yet."}</p>
       ) : (
-        <ListTable label={title}>
+        <ListTable label={q ? "Search results" : "Hosts"}>
           <thead>
             <tr>
               <th>Name</th>
@@ -75,7 +86,7 @@ async function List(props: Props) {
             </tr>
           </thead>
           <tbody>
-            {found.data.map((h) => (
+            {hosts.map((h) => (
               <tr key={h.id}>
                 <td>
                   {/* No prefetch: opening a host's page is written to the audit log. */}
@@ -94,6 +105,14 @@ async function List(props: Props) {
           </tbody>
         </ListTable>
       )}
+      <Pages path={q ? `/hosts?${new URLSearchParams({ q })}` : "/hosts"} {...r.data} />
+    </>
+  );
+  return q ? (
+    <Container title="Search results" count={total}>
+      {list}
     </Container>
+  ) : (
+    <div className={ui.listing}>{list}</div>
   );
 }

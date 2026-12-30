@@ -47,7 +47,7 @@ export const DecideReport = z.object({ note: Text(0, REPORT_NOTE_MAX).optional()
 export type ReportedPerson = { userId: string; name: string | null; memberId: string | null; line: string | null };
 export type ReportSubject = { kind: "event" | "host"; id: string; slug: string; name: string } | { kind: "person"; id: string; slug: string; name: string; person: ReportedPerson };
 
-// GET /galaxy/reports: newest first.
+// GET /galaxy/reports?status=&page=: newest first.
 export type StaffReport = {
   id: string;
   status: ReportStatus;
@@ -60,4 +60,4 @@ export type StaffReport = {
 };
 // GET /galaxy/reports/:id
 export type StaffReportDetail = StaffReport & { staffNote: string | null; decidedBy: { id: string; name: string | null } | null; decidedAt: string | null };
-export type StaffReportList = { reports: StaffReport[] };
+export type StaffReportList = { reports: StaffReport[]; total: number; page: number; pageSize: number };

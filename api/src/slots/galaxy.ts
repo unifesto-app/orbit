@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gt, inArray } from "drizzle-orm";
 import { Hono } from "hono";
-import { StaffReason, type StaffSlotHolds, type StaffVenues } from "@orbit/contract";
+import { SLOT_HOLDS_MAX, StaffReason, type StaffSlotHolds, type StaffVenues } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
 import { auditLog, hosts, slotAlerts, stationClaims, stations, users, venues } from "../db/schema.ts";
 import { fail, invalid, isUuid, parse, signedIn } from "../http.ts";
@@ -13,8 +13,7 @@ import { lockHold } from "./hold.ts";
 // every staff action on a host is.
 
 const WEEK = 7 * 24 * 3600_000;
-// ponytail: no paging; a week of alerts and the live holds fit one page until venues are many.
-const MAX_ROWS = 300;
+// ponytail: no paging (SLOT_HOLDS_MAX); a week of alerts and the live holds fit one page until venues are many.
 
 export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) {
   const app = new Hono<StaffEnv>();
@@ -31,7 +30,7 @@ export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) 
       .leftJoin(users, eq(users.id, stationClaims.userId))
       .where(and(eq(stationClaims.kind, "booking"), eq(stationClaims.status, "held"), gt(stationClaims.holdEndsAt, at), realHost(stations.hostId)))
       .orderBy(asc(stationClaims.holdEndsAt))
-      .limit(MAX_ROWS);
+      .limit(SLOT_HOLDS_MAX);
     const alerts = await db
       .select({ a: slotAlerts, station: stations.name, venue: hosts.name, person: users.name })
       .from(slotAlerts)
@@ -40,7 +39,7 @@ export function galaxySlotsRoutes({ db, secret, notify, now = Date.now }: Deps) 
       .innerJoin(users, eq(users.id, slotAlerts.userId))
       .where(and(gt(slotAlerts.createdAt, new Date(now() - WEEK)), realHost(stations.hostId)))
       .orderBy(desc(slotAlerts.createdAt), desc(slotAlerts.id))
-      .limit(MAX_ROWS);
+      .limit(SLOT_HOLDS_MAX);
     const body: StaffSlotHolds = {
       holds: holds.map((h) => ({
         id: h.c.id, hostId: h.hostId, venue: h.venue, station: h.station, person: h.person, start: h.c.startsAt.toISOString(), count: h.c.count,

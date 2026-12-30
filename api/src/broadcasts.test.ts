@@ -409,3 +409,23 @@ test("segment counts: everyone, a city, a host's followers, an event's guests; a
   assert.deepEqual([(await get(r.body.id)).status, (await get(r.body.id)).sent], ["sent", 2]);
   for (const u of [a, b]) assert.equal((await inbox(u)).filter((i) => i.text.startsWith("From H")).length, 1);
 });
+
+test("Galaxy broadcasts pages: a true total past 100, no overlap; without page the latest 100; Notifications only", async () => {
+  const st = await staff(), plain = await join();
+  const createdAt = new Date(t.now() + DAY); // one moment: the id breaks the tie
+  await t.db.insert(broadcasts).values(
+    Array.from({ length: 130 }, (_, i) => ({ type: "news" as const, segment: { all: true as const }, channels: ["push" as const], content: { title: `Bulk ${i}`, text: "x" }, status: "cancelled" as const, createdBy: st.me.id, createdAt })),
+  );
+  const total = (await t.db.select({ id: broadcasts.id }).from(broadcasts)).length;
+  const seen: string[] = [];
+  for (let page = 1; page <= Math.ceil(total / 50); page++) {
+    const r = (await as(st)("GET", `${B}?page=${page}`)).body;
+    assert.deepEqual([r.total, r.page, r.pageSize], [total, page, 50]);
+    seen.push(...r.items.map((x: { id: string }) => x.id));
+  }
+  assert.deepEqual([seen.length, new Set(seen).size], [total, total]);
+  const whole = (await as(st)("GET", B)).body;
+  assert.deepEqual([whole.total, whole.page, whole.pageSize], [total, 1, 100]);
+  assert.deepEqual(whole.items.map((x: { id: string }) => x.id), seen.slice(0, 100));
+  assert.equal((await as(plain)("GET", `${B}?page=1`)).status, 404);
+});
