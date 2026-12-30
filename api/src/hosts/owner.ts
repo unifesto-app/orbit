@@ -300,11 +300,12 @@ export async function ownersForStaff(q: Db | Tx, rows: { r: Row; h: Host | null;
   const out: StaffOwnerRequest[] = [];
   for (const { r, h, followers } of rows) {
     const [from, owner] = [people.get(r.fromUserId!)!, people.get(h!.ownerId)!];
+    const back = undoes(landed.get(h!.id), r, h!.ownerId);
     out.push({
       id: r.id, kind: "owner", status: r.status as StaffOwnerRequest["status"], note: r.note, why: r.why, askedName: r.host.name, host: hostForStaff(h!, followers),
-      user: senderOf(people.get(r.userId)!), to: senderOf(people.get(r.toUserId!)!), from: senderOf(from), owner: { id: owner.id, name: owner.name },
+      user: senderOf(people.get(r.userId)!), to: senderOf(people.get(r.toUserId!)!), from: senderOf(from), owner: senderOf(owner),
       decideFrom: r.why ? later(r.createdAt, WAIT_DAYS).toISOString() : null,
-      canUndo: undoes(landed.get(h!.id), r, h!.ownerId).length > 0 && !cantOwn(from, now),
+      undoesLater: back.length > 1, canUndo: back.length > 0 && !cantOwn(from, now),
       createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), decidedAt: iso(r.decidedAt), decidedBy: r.decidedBy, undoneAt: iso(r.undoneAt),
       ...(full ? { evidence: { ...(await evidenceOf(q, r, from, now)), ownerSince: h!.ownerId === from.id ? iso(h!.ownerSince ?? h!.createdAt) : null } } : {}),
     });
@@ -317,6 +318,11 @@ export async function ownersForStaff(q: Db | Tx, rows: { r: Row; h: Host | null;
 export const involved = async (q: Db | Tx, u: User, rows: Row[], now: number) => {
   for (const id of named(rows)) if (await isOwn(q, u, id)) return "self" as const;
   return (await onHost(q, rows[0]!.hostId!, u, now)) ? ("ownHost" as const) : null;
+};
+/** Every change answering `r` is about: those an undo of it undoes, or itself. For `involved`. */
+export const answeredWith = async (q: Db | Tx, r: Row, h: Host) => {
+  const back = undoes((await landedOn(q, [h.id])).get(h.id), r, h.ownerId);
+  return back.length ? back : [r];
 };
 export const ownRequest = (c: Context) => fail(c, 403, "self", "Staff never answer a request about themselves. Ask another staff member with this access.");
 
