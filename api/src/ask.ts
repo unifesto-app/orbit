@@ -85,6 +85,7 @@ const WAITING = {
   support: "support threads open (Community › Support)",
   reports: "reports open (Community › Reports)",
   refunds: "refunds that failed (Money › Refunds)",
+  refundAsks: "buyers' refund asks for Orbit to answer (Money › Refunds)",
   payouts: "payouts asked for (Money › Payouts)",
   payoutAccounts: "payout accounts to check (Money › Payout accounts)",
   tickets: "tickets assigned to them (Company › Tickets)",

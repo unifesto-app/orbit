@@ -237,7 +237,7 @@ test("the Dashboard's sample is the one requirePage answers, keyed by the route 
   }
   assert.ok(sends.days.every((d: { count: number }, i: number) => sends.delivered.days[i].count <= d.count));
   assert.ok(r.body.waiting.tickets <= tickets.open);
-  assert.deepEqual(Object.keys(r.body.waiting).sort(), ["papers", "payoutAccounts", "payouts", "refunds", "reports", "requests", "support", "tickets"]);
+  assert.deepEqual(Object.keys(r.body.waiting).sort(), ["papers", "payoutAccounts", "payouts", "refundAsks", "refunds", "reports", "requests", "support", "tickets"]);
 
   // Another review account gets no sample, only the 404.
   t.tick(30_000);
@@ -427,6 +427,7 @@ test("HQ's samples parse with the contract's schemas, and each list's ids open t
   assert.equal(w.support, (await get("/galaxy/support?status=open")).threads.length);
   assert.equal(w.reports, (await get("/galaxy/reports?status=open")).reports.length);
   assert.equal(w.refunds, (await get("/galaxy/money/refunds")).failed.length);
+  assert.equal(w.refundAsks, (await get("/galaxy/money/refund-requests")).length);
   assert.equal(w.payouts, money.payouts.filter((x: { status: string }) => x.status === "requested").length);
   assert.equal(w.payoutAccounts, (await get("/galaxy/money/payout-accounts")).filter((a: { state: string }) => a.state === "checking").length);
   assert.equal(w.papers, (await get("/galaxy/documents")).documents.reduce((n: number, d: { waiting: number }) => n + d.waiting, 0));
