@@ -394,6 +394,7 @@ const SAMPLES: Partial<Record<NoticeKind, Record<string, unknown>>> = {
   hostStatus: { hostId: "h", hostName: "Hyderabad Runners", status: "paused" },
   hostVerified: { hostId: "h", hostName: "Hyderabad Runners" },
   hostUnverified: { hostId: "h", hostName: "Hyderabad Runners", reason: "Docs expired" },
+  hostVerifyDeclined: { hostId: "h", hostName: "Hyderabad Runners", reason: "Your page doesn’t show the Orbit link" },
   hostSuspended: { hostId: "h", hostName: "Hyderabad Runners", reason: "Reports" },
   hostLifted: { hostId: "h", hostName: "Hyderabad Runners" },
   hostParentSet: { hostId: "h", hostName: "Hyderabad Runners", parentId: "p", parentName: "Runners India" },
@@ -441,6 +442,7 @@ test("wording: every called kind builds a subject, text and html; data is escape
   }
   assert.deepEqual(inboxFor("teamRemoved", SAMPLES.teamRemoved), { text: "You no longer have access to this team.", fromName: "Hyderabad Runners", opens: null });
   assert.deepEqual(inboxFor("hostVerified", SAMPLES.hostVerified).text, "Hyderabad Runners is verified");
+  assert.equal(inboxFor("hostVerifyDeclined", { ...SAMPLES.hostVerifyDeclined, reason: "No link." }).text, "Orbit declined your ask to be verified. Reason: No link.");
   assert.equal(inboxFor("teamAccepted", { ...SAMPLES.teamAccepted, role: "desk" }).text, "Asha is on the counter now, as Desk.");
   assert.equal(inboxFor("teamAccepted", { role: "desk" }).text, "Someone is on the counter now, as Desk.");
   assert.equal(inboxFor("teamAccepted", { ...SAMPLES.teamAccepted, role: "admin" }).text, "Confirm them as Admin to start their role.");
@@ -549,6 +551,8 @@ test("staff queue kinds' lines: every branch, plain, no ids", () => {
     // Nothing the requester typed, even when a payload carries it.
     ["staffNewRequest", { name: "Riya Kapoor +919876543210", title: "Visit evil.example", again: false }, "A new event request is waiting."],
     ["staffNewRequest", { again: true }, "An event request came back with the changes."],
+    ["staffVerifyAsked", {}, "A host asked to be verified."],
+    ["staffVerifyAsked", { name: "Visit evil.example" }, "A host asked to be verified."],
     ["staffNewSupport", { app: "orbit" }, "A new message on Help from the Orbit app is waiting."],
     ["staffNewSupport", { app: "launch" }, "A new message on Help from Orbit Event Partner is waiting."],
     ["staffNewSupport", { app: "station" }, "A new message on Help from Orbit Play Partner is waiting."],
@@ -567,7 +571,7 @@ test("staff queue kinds' lines: every branch, plain, no ids", () => {
     assert.ok(e.text.includes(text) && e.text.includes("staff access on Orbit"), kind);
   }
   assert.equal(emailFor("staffNewRequest", lines[2]![1]).subject, "An event request came back");
-  assert.match(emailFor("staffRefundFailed", lines[11]![1]).text, /send it again from HQ, Money, Refunds/);
+  assert.match(emailFor("staffRefundFailed", lines[13]![1]).text, /send it again from HQ, Money, Refunds/);
 });
 
 test("tellQueue never throws: a notify that throws, a holders read that fails, a skip that fails for one holder", async () => {
@@ -638,7 +642,7 @@ const EP: Record<string, string> = {
   eventSummary: "event", eventTakenDown: "event", seriesDateKept: "event", seriesDatesAdded: "event", loveSummary: "event", loveRemoved: "event",
   venueAccepted: "event", venueDeclined: "event",
   payoutPaid: "money", payoutCancelled: "money", bankChecked: "money", bankChanged: "money", disputeHold: "money", feeChange: "money",
-  teamAccepted: "host", teamRoleStarted: "host", teamLeft: "host", hostStatus: "host", hostVerified: "host", hostUnverified: "host",
+  teamAccepted: "host", teamRoleStarted: "host", teamLeft: "host", hostStatus: "host", hostVerified: "host", hostUnverified: "host", hostVerifyDeclined: "host",
   hostSuspended: "host", hostLifted: "host", hostParentSet: "host", ownerChange: "host",
 };
 

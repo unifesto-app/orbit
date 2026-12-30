@@ -237,7 +237,7 @@ test("the Dashboard's sample is the one requirePage answers, keyed by the route 
   }
   assert.ok(sends.days.every((d: { count: number }, i: number) => sends.delivered.days[i].count <= d.count));
   assert.ok(r.body.waiting.tickets <= tickets.open);
-  assert.deepEqual(Object.keys(r.body.waiting).sort(), ["papers", "payoutAccounts", "payouts", "refundAsks", "refunds", "reports", "requests", "support", "tickets"]);
+  assert.deepEqual(Object.keys(r.body.waiting).sort(), ["papers", "payoutAccounts", "payouts", "refundAsks", "refunds", "reports", "requests", "support", "tickets", "verifyRequests"]);
 
   // Another review account gets no sample, only the 404.
   t.tick(30_000);
@@ -383,6 +383,7 @@ test("HQ's samples parse with the contract's schemas, and each list's ids open t
       RequestEvent.parse(r.event);
       assert.deepEqual(await get(`/galaxy/event-requests/${r.id}`), r);
     }
+  for (const r of (await get("/galaxy/event-requests?kind=verify")).requests) assert.deepEqual(await get(`/galaxy/event-requests/${r.id}`), r);
   for (const e of (await get("/galaxy/events")).events) {
     const page = await get(`/galaxy/events/${e.id}`);
     TeamEvent.omit({ onlineLink: true }).strict().parse(page.event);
@@ -424,6 +425,7 @@ test("HQ's samples parse with the contract's schemas, and each list's ids open t
   // Home's waiting counts are what the lists show.
   const w = dashboardSample(t.now()).waiting!;
   assert.equal(w.requests, (await get("/galaxy/event-requests?status=open")).total);
+  assert.equal(w.verifyRequests, (await get("/galaxy/event-requests?kind=verify")).total);
   assert.equal(w.support, (await get("/galaxy/support?status=open")).threads.length);
   assert.equal(w.reports, (await get("/galaxy/reports?status=open")).reports.length);
   assert.equal(w.refunds, (await get("/galaxy/money/refunds")).failed.length);

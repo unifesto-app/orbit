@@ -102,6 +102,7 @@ export const ACTIVITY_PHRASES: Record<string, (s: Said) => string> = {
   "hosts.lift": (s) => `lifted ${s.host}'s suspension`,
   "hosts.parent": (s) => `set ${s.host}'s parent host`,
   "hosts.feePlan": (s) => `changed ${s.host}'s fee plan`,
+  "hosts.verifyDecline": (s) => `declined ${s.host}'s ask to be verified`,
   "requests.approve": (s) => `approved ${s.host}'s request to host`,
   "requests.changes": (s) => `asked ${s.user} for changes to a request to host`,
   "requests.decline": (s) => `declined ${s.user}'s request to host`,

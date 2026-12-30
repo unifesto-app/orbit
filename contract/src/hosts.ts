@@ -1,8 +1,17 @@
 import { z } from "zod";
 import { Clip } from "./clip.ts";
 import { CityName, type GalaxyPerson, HostKind } from "./roles.ts";
+import { Text, UNSEEN } from "./text.ts";
 
 // Hosts without events (Orbit flows: Hosts, Galaxy and Discover): the profile, its edits, and what the app and web read.
+
+// A hostname out on the web: dotted, each label well formed, ending in a real-looking domain (never an IP address).
+// Lowercase ASCII, as DNS and URL have it.
+const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
+const realHostname = (d: string) => {
+  const labels = d.split(".");
+  return d.length <= 253 && labels.length >= 2 && labels.every((l) => LABEL.test(l)) && /^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(labels.at(-1)!);
+};
 
 // The host's link: heyorbit.in/h/<slug>.
 export const HostSlug = z
@@ -73,6 +82,46 @@ export type PublicHost = z.infer<typeof PublicHost>;
 export const HOST_STATUSES = ["live", "paused", "suspended", "archived"] as const;
 export type HostStatus = (typeof HOST_STATUSES)[number];
 
+// Asking Orbit to verify a host (EVENT23; api/src/hosts/requests.ts). POST /hosts/:id/verification { link }, DELETE withdraws.
+// The link is a page of the host's own that shows its Orbit link; staff open it, the API never does. `https://` is added
+// when there's no scheme. What staff read must be what opens, so the site is typed in plain letters (no lookalikes,
+// %-codes, port or username; a name in another script as its punycode) and the link kept is the one a browser makes of it.
+const SITE_WHY = "Type the site in plain letters, like https://myclub.com";
+export const VerifyLink = Text(1, 200).transform((typed, ctx) => {
+  const no = (message: string) => {
+    ctx.addIssue({ code: "custom", message });
+    return z.NEVER;
+  };
+  const s = /^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed : `https://${typed}`;
+  if (!/^https:\/\//i.test(s)) return no("Give a link that starts with https://");
+  if (!/^https:\/\/[a-z0-9.-]+(?=[/?#]|$)/i.test(s)) return no(SITE_WHY);
+  if (/[\s\\]/.test(s) || UNSEEN.test(s)) return no("Take the spaces and hidden characters out of the link");
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return no(SITE_WHY);
+  }
+  if (!realHostname(u.hostname)) return no(SITE_WHY);
+  // A host's own Orbit page has its Orbit link on it, and proves nothing.
+  if (u.hostname === "heyorbit.in" || u.hostname.endsWith(".heyorbit.in")) return no("Give your own website or profile, not your Orbit page");
+  return u.href.length > 200 ? no("That link is too long. Use a shorter one") : u.href;
+});
+export const AskVerify = z.object({ link: VerifyLink });
+// What a host needs before it can ask: a logo, an about, a public page, and to be live.
+export const VERIFY_NEEDS = ["logo", "about", "public", "live"] as const;
+export type VerifyNeed = (typeof VERIFY_NEEDS)[number];
+// Where a host stands. `at`: since when it's verified, when it asked, or when Orbit declined. `link`: the ask's, while it's
+// asked or declined. `reason`: Orbit's, declined only.
+export const HostVerification = z.object({
+  state: z.enum(["none", "asked", "verified", "declined"]),
+  at: z.string().nullable(),
+  link: z.string().nullable(),
+  reason: z.string().nullable(),
+  missing: z.array(z.enum(VERIFY_NEEDS)),
+});
+export type HostVerification = z.infer<typeof HostVerification>;
+
 // The team's view: GET /hosts/:id and what PATCH returns.
 export const HostPage = PublicHost.omit({ followers: true, following: true, loves: true }).extend({
   status: z.enum(HOST_STATUSES),
@@ -81,6 +130,7 @@ export const HostPage = PublicHost.omit({ followers: true, following: true, love
   followers: z.number(),
   owner: z.boolean(), // the person reading is the owner
   feePlan: FeePlan,
+  verification: HostVerification.optional(), // Admins only; older APIs don't send it
 });
 export type HostPage = z.infer<typeof HostPage>;
 
@@ -157,16 +207,12 @@ export type GalaxySeats = { seats: GalaxySeat[]; total: number; page: number; pa
 // A host's own domain (WEB28, api/src/hosts/domains.ts): www.myclub.com shows its page. A subdomain only: a bare domain
 // can't carry the CNAME, and nothing with Orbit's name in it. Lowercase ASCII, so a name in another script comes in as its
 // punycode, as DNS has it.
-const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 export const OwnDomain = z
   .string()
   .trim()
   .toLowerCase()
   .transform((d) => d.replace(/^https?:\/\//, "").replace(/\/$/, ""))
-  .refine((d) => {
-    const labels = d.split(".");
-    return d.length <= 253 && labels.length >= 3 && labels.every((l) => LABEL.test(l)) && /^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/.test(labels.at(-1)!) && !d.includes("heyorbit");
-  });
+  .refine((d) => realHostname(d) && d.split(".").length >= 3 && !d.includes("heyorbit"));
 export const SetDomain = z.object({ domain: OwnDomain });
 /** What to add at the domain's DNS: a TXT that shows it's this host's, and the CNAME to Orbit. */
 export type DomainRecord = { type: "CNAME" | "TXT"; name: string; value: string };

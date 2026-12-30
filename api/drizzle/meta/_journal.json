@@ -547,6 +547,13 @@
       "when": 1798615819636,
       "tag": "0078_crew_into_event_partner",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798631298201,
+      "tag": "0079_verify_asks",
+      "breakpoints": true
     }
   ]
 }

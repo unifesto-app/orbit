@@ -128,7 +128,7 @@ export const requirePage = (db: Db, now: () => number, ...ps: readonly StaffPage
 
 // The person's open seat on the host itself (Admin, Desk), if it has started. Never a seat on one of its events: that
 // gives nothing on the host (eventTeamOf below).
-const seatOf = async (db: Db, hostId: string, userId: string) =>
+const seatOf = async (db: Db | Tx, hostId: string, userId: string) =>
   (
     await db
       .select()
@@ -137,7 +137,7 @@ const seatOf = async (db: Db, hostId: string, userId: string) =>
   )[0] ?? null;
 
 // The host in the path and the person's started seat on it.
-export const teamOf = async (db: Db, hostId: string, userId: string) => {
+export const teamOf = async (db: Db | Tx, hostId: string, userId: string) => {
   if (!isUuid(hostId)) return null;
   const [host] = await db.select().from(hosts).where(eq(hosts.id, hostId));
   if (!host || (ownerOnly(host) && host.ownerId !== userId)) return null;

@@ -56,6 +56,8 @@ import {
   type StaffBooking,
   type StaffEvent,
   type StaffEventRequest,
+  type StaffRequest,
+  type StaffVerifyRequest,
   type StaffEvents,
   type StaffFeature,
   STAFF_FEATURES,
@@ -162,6 +164,7 @@ export function dashboardSample(at: number): DashboardStats {
     // As each list counts it (dashboard.ts): Tickets' is the viewer's own, and the reviewer is on no ticket.
     waiting: {
       requests: REQUESTS.filter((r) => r.status === "open").length,
+      verifyRequests: 1, // verifySample
       support: SUPPORT.filter((t) => t.status === "open").length,
       reports: REPORTS.filter((r) => r.status === "open").length,
       refunds: REFUNDS.filter((r) => r.status === "failed").length,
@@ -742,17 +745,35 @@ const requestOf = (at: number, r: (typeof REQUESTS)[number]): StaffEventRequest 
   const { userId, hours, decided, by, ...rest } = r;
   const u = personOf(userId);
   return {
-    ...rest, event: rest.event && { ...rest.event, startsAt: asked(at, r) }, createdAt: ago(at, hours), updatedAt: ago(at, decided ?? hours), decidedAt: decided === null ? null : ago(at, decided),
+    ...rest, kind: "host", event: rest.event && { ...rest.event, startsAt: asked(at, r) }, createdAt: ago(at, hours), updatedAt: ago(at, decided ?? hours), decidedAt: decided === null ? null : ago(at, decided),
     user: { id: u.id, name: u.name, phone: u.phone && mask(u.phone), email: u.email && mask(u.email) }, decidedBy: by,
   };
 };
-// GET /galaxy/event-requests?status=&page= (hosts/requests.ts): one status, open unless given, oldest first.
+// The one ask to be verified, open: Marigold Comedy House's.
+const verifySample = (at: number): StaffVerifyRequest => {
+  const h = hostSample(at, {}, { id: uuid(202) });
+  const { id, name, phone, email } = h.owner;
+  return {
+    id: uuid(1004), kind: "verify", status: "open", note: null, link: "https://marigoldcomedy.example.com", askedName: h.name,
+    host: {
+      id: h.id, slug: h.slug, name: h.name, kind: "comedy-group", city: h.city, about: h.about, logo: h.logo, website: h.website,
+      status: h.status, visibility: h.visibility, verified: false, followers: h.followers,
+    },
+    user: { id, name, phone, email }, createdAt: ago(at, 20), updatedAt: ago(at, 20), decidedAt: null, decidedBy: null,
+  };
+};
+// GET /galaxy/event-requests?kind=&status=&page= (hosts/requests.ts): one kind and status, open requests to host unless
+// given, oldest first.
 export function requestsSample(at: number, query: Query = {}) {
   const status = query.status ?? "open";
+  if (query.kind === "verify") {
+    const { rows, ...page } = paged(status === "open" ? [verifySample(at)] : [], query);
+    return { requests: rows, ...page };
+  }
   const { rows, ...page } = paged(REQUESTS.filter((r) => r.status === status).sort((a, b) => b.hours - a.hours), query);
   return { requests: rows.map((r) => requestOf(at, r)), ...page };
 }
-export const requestSample = (at: number, _q: Query = {}, p: Query = {}) => requestOf(at, pick(REQUESTS, p.id));
+export const requestSample = (at: number, _q: Query = {}, p: Query = {}): StaffRequest => (p.id === uuid(1004) ? verifySample(at) : requestOf(at, pick(REQUESTS, p.id)));
 
 const FOLLOWERS: Record<string, number> = { [uuid(201)]: 140, [uuid(202)]: 820, [uuid(203)]: 1_310, [uuid(204)]: 460 };
 const ABOUT: Record<string, string> = {
