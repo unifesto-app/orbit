@@ -6,12 +6,11 @@ import { fileURLToPath } from "node:url";
 import { figureParts } from "./app/(home)/figures-re.ts";
 
 // Every number, price, date and time is Inverter with tabular figures (.num), never Resolution (owner, 16 Dec 2026; plan
-// F54). Resolution stays for Home's words (hero lines, section heads, the kinds line, "laughs") and the monogram
-// initials. The detail pages and (flow) name neither its font nor a `res` class at all; the one exception is detail's
-// monogram (Mono), whose initials are Resolution (plan F52). The rest of (home) may use Resolution, on words only.
-const PLACES = ["./app/(home)/event", "./app/(home)/h", "./app/(home)/p", "./app/(home)/account", "./app/(flow)", "./app/(flow)/event", "./app/(home)/detail.tsx", "./app/(home)/detail-cards.tsx", "./app/(home)/detail.module.css"];
+// F54). Resolution stays for Home's words (hero lines, section heads, the kinds line, "laughs"). The detail pages and
+// (flow) name neither its font nor a `res` class at all; monograms (Mono) are Inverter since Take 3 (WEB62). The rest of
+// (home) may use Resolution, on words only.
+const PLACES = ["./app/(home)/event", "./app/(home)/h", "./app/(home)/p", "./app/(home)/account", "./app/(flow)", "./app/(flow)/event", "./app/(home)/detail.tsx", "./app/(home)/detail-cards.tsx", "./app/(home)/detail.module.css", "./app/(home)/poster.tsx", "./app/(home)/poster.module.css", "./app/(home)/stepper.tsx"];
 // --font-res; a module's res class (s.res, w["res"]) or the CSS rule (.res); "res" as a class name in markup.
-const MONO = /\.mono > span \{[^}]*--font-res[^}]*\}/;
 const RES = /--font-res|\.res\b|\[\s*["'`]res["'`]\s*\]|className=["'`{]*res\b/;
 
 const at = (place: string) => fileURLToPath(new URL(place, import.meta.url));
@@ -32,11 +31,7 @@ test("no amount or time on the detail pages is in Resolution", () => {
     const files = filesIn(place);
     assert.ok(files.length > 0, place);
     for (const file of files) {
-      let text = readFileSync(file, "utf8");
-      if (file.endsWith("detail.module.css")) {
-        assert.match(text, MONO, "the monogram's initials are in Resolution");
-        text = text.replace(MONO, "");
-      }
+      const text = readFileSync(file, "utf8");
       assert.doesNotMatch(text, RES, `${file} uses Resolution; use .num`);
     }
   }
@@ -106,8 +101,8 @@ test("Home sets only words in Resolution; its numbers and prices are .num", () =
     }
   }
   // A CSS rule may set Resolution only on a res class, or on these words: a venue's named tile, the kinds line's and the
-  // hero pictures' ⏸ ▶, the monogram's initials, and the bar's logo word (WEB61).
-  const WORDS = new Set([".res", ".named > span", ".pause.pause", ".show .pause", ".mono > span", ".mark"]);
+  // hero pictures' ⏸ ▶, and the bar's logo word (WEB61).
+  const WORDS = new Set([".res", ".named > span", ".pause.pause", ".show .pause", ".mark"]);
   for (const file of files.filter((f) => f.endsWith(".css"))) {
     for (const [, selector] of readFileSync(file, "utf8").matchAll(/([^{};/]+)\{[^}]*--font-res/g)) {
       assert.ok(WORDS.has(selector.replace(/\/\*[\s\S]*?\*\//g, "").trim()), `${file}: "${selector.trim()}" is in Resolution`);

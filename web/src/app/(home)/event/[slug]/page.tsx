@@ -9,7 +9,7 @@ import { OPEN_GRAPH, SITE, X_HANDLE } from "../../../site";
 import { eventShare, priceWords } from "../../../share/rules";
 import { from21 } from "../../age";
 import { Band } from "../../band";
-import { BuyBar, Disc, Down, Fact, Part } from "../../detail";
+import { BuyBar, Down, Fact, Mono, Part } from "../../detail";
 import r from "../../reading.module.css";
 import { Figures } from "../../figures";
 import { Card } from "../../week";
@@ -343,7 +343,7 @@ function Body({ e, status, over }: { e: PublicEvent; status: Status; over: boole
             // eslint-disable-next-line @next/next/no-img-element
             <img src={e.host.logo} alt="" width={72} height={72} className={s.logo} />
           ) : (
-            <Disc name={e.host.name} className={s.logo} />
+            <Mono name={e.host.name} className={s.logo} />
           )}
           <span className={s.tier}>
             <span className={s.hostName}>
@@ -501,7 +501,7 @@ const Facts = ({ children }: { children: React.ReactNode }) => <div className={s
 // A person links to their page, an act to its host page.
 const Person = ({ name, line, href }: { name: string; line?: string; href?: string }) => (
   <li className={s.person}>
-    <Disc name={name} size={48} />
+    <Mono name={name} round size={48} />
     <span className={s.tier}>
       <span className={s.name}>{href ? <Link href={href}>{name}</Link> : name}</span>
       {line && <span className={s.muted}>{line}</span>}

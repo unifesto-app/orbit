@@ -4,7 +4,7 @@ import { ADULT, ageOn, readContact, readPhone } from "@orbit/contract";
 import { unstable_rethrow, useRouter, useSearchParams } from "next/navigation";
 import { type FormEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { Band } from "../../(home)/band";
-import { Disc } from "../../(home)/detail";
+import { Mono } from "../../(home)/detail";
 import { useTurnstile } from "../../turnstile";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import styles from "./login.module.css";
@@ -171,7 +171,7 @@ function Steps({ take, scan }: { take: () => Promise<string | undefined>; scan: 
             onNo={() => run(() => confirm(step.ticket, false, next))}
           >
             <div className={styles.who}>
-              <Disc name={step.name.trim().charAt(0)} size={64} />
+              <Mono name={step.name.trim().charAt(0)} round size={64} />
               <p>
                 <strong>{step.name}</strong>
                 <span>On Orbit since {step.since}</span>

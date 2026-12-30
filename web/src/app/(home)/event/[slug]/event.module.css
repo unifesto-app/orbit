@@ -287,14 +287,13 @@
   gap: 20px;
 }
 
-/* The host's logo, or its Disc */
+/* The host's logo, or its Mono (a squircle; its initials size themselves) */
 .logo {
   flex: none;
   width: 72px;
   height: 72px;
   border-radius: 50%;
   object-fit: cover;
-  font-size: 26px;
 }
 
 .hostName {
@@ -415,7 +414,6 @@
   .logo {
     width: 64px;
     height: 64px;
-    font-size: 23px;
   }
 
   .hostName {

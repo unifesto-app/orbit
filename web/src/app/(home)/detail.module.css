@@ -1,19 +1,23 @@
-/* The detail pages' parts (detail.tsx; plan F51 W24, Event boards Take 1, 16 Dec 2026). Tokens only. One breakpoint,
-   768. */
+/* The detail and flow pages' parts (detail.tsx; plan F51 W24, reworked to Take 3 in WEB62: web_take3.py). Tokens only.
+   One breakpoint, 768. Muted words and hairlines are the Plane's --mute and --rule (band.module.css), Charcoal's when
+   on no Plane. */
 
+/* Fact: the thing itself big, its meaning under it, on a hairline */
 .fact {
   display: flex;
   flex-direction: column;
   gap: 4px;
   min-width: 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--rule, var(--orbit-line));
 }
 
 .value {
   /* Longhands, not the font shorthand: that would reset .num's tabular figures on a big fact */
   font-family: var(--display);
   font-weight: var(--orbit-weight-inverter);
-  font-size: 20px;
-  line-height: 1.3;
+  font-size: 28px;
+  line-height: 1.1;
 }
 
 .big {
@@ -31,7 +35,7 @@
 
 .label {
   font-size: 15px;
-  color: var(--orbit-text-2);
+  color: var(--mute, var(--orbit-text-2));
 }
 
 /* A section (Take 3 side_sec()): its title in a 400 column, 96 between sections; the first keeps the page's own room */
@@ -49,17 +53,8 @@
   font: var(--orbit-weight-inverter) 32px / 1.2 var(--display);
 }
 
-.disc {
-  display: grid;
-  place-items: center;
-  flex: none;
-  border-radius: 50%;
-  background: var(--orbit-ink);
-  font-family: var(--display);
-  font-weight: var(--orbit-weight-inverter);
-}
-
-/* Mono: a monogram, square in a box set by the page; the initials 30% of its width (container units) */
+/* Mono: a monogram, square in a box set by the page or its size; Pearl initials in Inverter, 36% of its width (container
+   units). Classes doubled to outrank a page's own corner on its logo. */
 .mono {
   display: flex;
   flex: none;
@@ -68,25 +63,246 @@
   aspect-ratio: 1;
   box-sizing: border-box;
   container-type: inline-size;
+  color: var(--orbit-pearl);
 }
 
 .mono > span {
-  font-family: var(--font-res);
-  font-weight: 400;
-  font-size: 30cqw;
+  font-family: var(--display);
+  font-weight: var(--orbit-weight-inverter);
+  font-size: 36cqw;
   line-height: 1;
 }
 
-.host {
-  border-radius: var(--orbit-radius);
-  background: var(--orbit-pearl);
-  color: var(--orbit-ground);
+.person.person {
+  border-radius: 50%;
 }
 
-.person {
-  border-radius: 50%;
+.host.host {
+  border-radius: 22%;
+  corner-shape: squircle;
+}
+
+.ink {
   background: var(--orbit-ink);
-  color: var(--orbit-text);
+}
+
+.indigo {
+  background: var(--orbit-indigo);
+}
+
+/* Rows: label at the left, value at the right, on hairlines */
+.rows {
+  margin: 0;
+}
+
+.rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--rule, var(--orbit-line));
+}
+
+.last {
+  border-bottom: 1px solid var(--rule, var(--orbit-line));
+}
+
+.rows dt {
+  color: var(--mute, var(--orbit-text-2));
+}
+
+.rows dd {
+  margin: 0;
+  text-align: right;
+}
+
+/* Statement: what, the maths, the amount; then Total under a firmer rule in the words' own colour (Stone, Ink on Pearl) */
+.money {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 16px;
+  align-items: baseline;
+  padding: 14px 0;
+  border-top: 1px solid var(--rule, var(--orbit-line));
+}
+
+.maths {
+  font-size: 15px;
+  color: var(--mute, var(--orbit-text-2));
+}
+
+.amount {
+  min-width: 88px;
+  text-align: right;
+}
+
+.total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1.5px solid currentColor;
+}
+
+.total > :first-child {
+  font: var(--orbit-weight-inverter) 18px var(--display);
+}
+
+.total > :last-child {
+  font-size: 32px;
+  line-height: 1;
+}
+
+/* Status: the Lilac dot with its glow, then the words */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--orbit-lilac);
+  box-shadow: 0 0 10px var(--orbit-lilac);
+}
+
+/* Said: a bold sentence, a quiet one */
+.said {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 0;
+}
+
+.said > :first-child {
+  font: var(--orbit-weight-inverter) 17px / 1.3 var(--display);
+}
+
+.said > :last-child:not(:first-child) {
+  line-height: 1.5;
+  color: var(--mute, var(--orbit-text-2));
+}
+
+/* Pills and tiles: a row that scrolls across with no scrollbar, or wraps */
+.pills {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pills::-webkit-scrollbar {
+  display: none;
+}
+
+.wrap {
+  flex-wrap: wrap;
+  overflow-x: visible;
+}
+
+.pill.pill {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  font-family: var(--num);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.tile.tile {
+  flex-direction: column;
+  gap: 4px;
+  width: 64px;
+  height: 76px;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.tile .num {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.word {
+  font: 500 12px var(--text);
+}
+
+/* Field: the label over a round glass box with the input in it */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.field > span:first-child {
+  font-size: 14px;
+  color: var(--mute, var(--orbit-text-2));
+}
+
+.box.box {
+  justify-content: flex-start;
+  height: 56px;
+  padding: 0 22px;
+  border-radius: var(--orbit-radius-pill);
+}
+
+.box input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: 16px;
+}
+
+/* The ring shows the input's focus, on the glass round it */
+.box:has(input:focus-visible) {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+.box input::placeholder {
+  color: var(--orbit-text-2);
+}
+
+/* RoundButton: a glass circle; Stepper: − count + and what it counts */
+.round.round {
+  flex: none;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.round:disabled {
+  cursor: default;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.stepper .round {
+  font-size: 20px;
+}
+
+.count {
+  min-width: 16px;
+  font-size: 18px;
+  text-align: center;
+}
+
+.counts {
+  font-size: 14px;
+  color: var(--mute, var(--orbit-text-2));
 }
 
 /* Out: the label and its arrow */
@@ -162,7 +378,7 @@
 
 @media (width < 768px) {
   .value {
-    font-size: 18px;
+    font-size: 24px;
   }
 
   .big {
@@ -173,8 +389,48 @@
     font-size: 36px;
   }
 
-  .label {
+  .label,
+  .status {
     font-size: 14px;
+  }
+
+  .rows > div {
+    padding: 12px 0;
+    font-size: 15px;
+  }
+
+  .money {
+    font-size: 15px;
+  }
+
+  .maths {
+    font-size: 14px;
+  }
+
+  .total > :first-child {
+    font-size: 17px;
+  }
+
+  .total > :last-child {
+    font-size: 31px;
+  }
+
+  .said {
+    font-size: 15px;
+  }
+
+  .said > :first-child {
+    font-size: 16px;
+  }
+
+  .tile.tile {
+    width: 58px;
+    height: 70px;
+    border-radius: 20px;
+  }
+
+  .tile .num {
+    font-size: 20px;
   }
 
   .part {
@@ -268,37 +524,64 @@
   }
 }
 
-/* Can't load and not found (W37; HostDown, HostGone at 1280 and 390), copied from the Event page's .down/.again */
-
+/* The message block (down(); not found, can't load): the h1, one line, one glass button 52 high (48 and the column's
+   width on a phone). On a page it sits under the header slot: its h1 188 from the page's top, 120 on a phone. */
 .down {
-  margin-bottom: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 48px 0;
+}
+
+.page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 92px var(--page-side) 48px;
 }
 
 .down h1 {
+  max-width: 760px;
+  font: var(--orbit-weight-inverter) 56px / 1.05 var(--display);
   text-wrap: balance;
 }
 
 .down p {
-  margin-top: 16px;
   max-width: 560px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: var(--mute, var(--orbit-text-2));
   text-wrap: pretty;
 }
 
-.again {
-  margin-top: 40px;
+.again.again {
+  margin-top: 12px;
+  min-height: 52px;
+  padding: 0 22px;
+  font-size: 16px;
 }
 
 @media (width < 768px) {
   .down {
-    margin-bottom: 120px;
+    gap: 12px;
+    padding: 24px 0;
+  }
+
+  .page {
+    padding: 40px var(--page-side) 24px;
+  }
+
+  .down h1 {
+    font-size: 32px;
   }
 
   .down p {
-    margin-top: 12px;
     font-size: 16px;
   }
 
-  .again {
-    margin-top: 32px;
+  .again.again {
+    align-self: stretch;
+    margin-top: 8px;
+    min-height: 48px;
   }
 }
