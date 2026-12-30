@@ -622,6 +622,7 @@ test("the previous owner stays 7 days, but may leave; the asker or the one offer
   assert.deepEqual(code(await remove(c, a)), [409, "wasOwner"]);
   assert.equal((await remove(b, c)).status, 204);
   assert.deepEqual(code(await as(b)("POST", `/hosts/${id}/leave`)), [403, "owner"]);
+  assert.match((await as(b)("POST", `/hosts/${id}/leave`)).body.message, /Hand the host to another Admin first/);
   await t.db.update(eventRequests).set({ decidedAt: ago(7) }).where(eq(eventRequests.id, r));
   assert.equal((await remove(b, a)).status, 204);
 
