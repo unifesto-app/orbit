@@ -7,7 +7,7 @@ import styles from "./pages-field.module.css";
 
 // A role's pages, ticked one by one under each section, with the section's own box ticking all of it (owner, 8 Dec 2026:
 // "need each section/page access"). Each ticked page is sent as a `permission`. The ticks are state, so the form's reset
-// (React's, after a save) puts them back to the role's own, else New role would start with the last role's pages.
+// (after a save) puts them back to the role's own, else New role would start with the last role's pages.
 export function PagesField({ held = [] }: { held?: readonly StaffPage[] }) {
   const [on, setOn] = useState(() => new Set<StaffPage>(held));
   const box = useRef<HTMLDivElement>(null);

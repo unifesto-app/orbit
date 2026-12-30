@@ -1,21 +1,20 @@
 "use client";
 
 import { SUPPORT_BODY_MAX } from "@orbit/contract";
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState } from "react";
+import { sendKeeping, useCleared } from "../../live-search";
 import { ui } from "../../ui";
 import type { Done } from "../actions";
 import { replySupport, setSupportStatus } from "../actions";
 import styles from "../act.module.css";
 
-// The reply box: sent, it clears and the page reads again with the reply in it. The API's message shows when it says no.
+// The reply box: sent, it clears and the page reads again with the reply in it. When the API says no, its message
+// shows and the reply stays.
 export function Reply({ id }: { id: string }) {
   const [state, submit, pending] = useActionState(replySupport, {} as Done);
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (state.ok) form.current?.reset();
-  }, [state.ok]);
+  const form = useCleared(state, (s) => s.ok);
   return (
-    <form ref={form} action={submit}>
+    <form ref={form} action={submit} onSubmit={sendKeeping(submit)}>
       <input type="hidden" name="id" value={id} />
       <label className={styles.label}>
         Reply
