@@ -169,6 +169,18 @@ export function timeline<T>(draw: (k: Known, now: number, fixed?: boolean) => T 
 export type MenuItem = { id: 'search' | 'tickets' | 'support' | 'requests' | 'login'; title: string; href: string };
 /** The icon's long-press menu: the pages they can open. `staff` undefined: signed out. Android shows at most 10
  * characters, so its Host requests is Requests. */
+/** What a tap that asks for `href` does. Signed out it's dropped, never kept for whoever signs in next; locked, it waits.
+ * From a page over the tabs, Home only brings the app forward, so nothing typed there is lost, and Search closes it. */
+export function moveFor(href: string, at: { signedIn: boolean; ready: boolean; staff: boolean; path: string }): 'drop' | 'wait' | 'page' | 'tab' | 'close' {
+  const tab = (p: string) => p === '/' || p === '/search';
+  if (!at.signedIn) return 'drop';
+  if (!at.ready) return 'wait';
+  if (!at.staff || href === at.path) return 'drop';
+  if (!tab(href)) return 'page';
+  if (tab(at.path)) return 'tab';
+  return href === '/' ? 'drop' : 'close';
+}
+
 export function menuFor(staff: Staff | null | undefined, android: boolean): MenuItem[] {
   if (staff === undefined) return [{ id: 'login', title: 'Sign in', href: '/' }];
   if (!staff) return [];

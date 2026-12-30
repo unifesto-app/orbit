@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { DashboardStats, MyPapers, PmBoard, PmTaskRow, Staff } from '@orbit/contract';
 
 import { target } from './routes.ts';
-import { type Card, type Known, linkedPage, linkTo, lockAt, menuFor, needsAt, OUT, papersOf, ticketsOf, timeline, todayAt, workAt } from './widgetPlan.ts';
+import { type Card, type Known, linkedPage, linkTo, lockAt, menuFor, moveFor, needsAt, OUT, papersOf, ticketsOf, timeline, todayAt, workAt } from './widgetPlan.ts';
 
 const ms = (iso: string) => Date.parse(`${iso}:00+05:30`);
 const NOW = ms('2027-01-09T18:40'); // the boards' Saturday
@@ -128,4 +128,17 @@ test('every link names a page of the app, and no other link is taken', () => {
   for (const l of [...links, ...menuFor(owner, false).map((i) => i.href)]) assert.ok(l === '/' || l === '/search' || (l && target(l)), String(l));
   assert.equal(linkedPage(linkTo('/requests?kind=verify')), '/requests?kind=verify');
   for (const other of ['orbithq://tickets', 'orbithq://', 'https://x.in/open?to=%2F', 'orbithq://open?to=%E0%A4%A']) assert.equal(linkedPage(other), null);
+});
+
+test('a tap from outside: dropped signed out, held while locked, and never closes what is being typed to show Home', () => {
+  const at = { signedIn: true, ready: true, staff: true, path: '/' };
+  assert.equal(moveFor('/tickets', { ...at, signedIn: false, ready: false }), 'drop'); // never the next account's
+  assert.equal(moveFor('/tickets', { ...at, ready: false }), 'wait');
+  assert.equal(moveFor('/tickets', { ...at, staff: false }), 'drop');
+  assert.equal(moveFor('/tickets', at), 'page');
+  assert.equal(moveFor('/', at), 'drop'); // already there
+  assert.equal(moveFor('/search', at), 'tab');
+  assert.equal(moveFor('/', { ...at, path: '/search' }), 'tab');
+  assert.equal(moveFor('/', { ...at, path: '/broadcasts/new' }), 'drop');
+  assert.equal(moveFor('/search', { ...at, path: '/broadcasts/new' }), 'close');
 });

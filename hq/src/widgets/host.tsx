@@ -4,25 +4,28 @@
 import type { MyPapers, PmBoard } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import * as QuickActions from 'expo-quick-actions'; // does nothing on a build without its module
-import { router, usePathname } from 'expo-router';
+import { type Href, router, usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 
 import { openPage } from '../page';
 import { api, useSession } from '../session';
 import { board } from '../tickets';
-import { menuFor, papersOf } from '../widgetPlan';
+import { menuFor, moveFor, papersOf } from '../widgetPlan';
 import { hasWidgets, warn, widgetsSee } from './widgets';
 
 let held: string | null = null;
-let can = { ready: false, staff: false, path: '/', relocks: () => false };
+let can = { signedIn: true, ready: false, staff: false, path: '/', relocks: () => false }; // signed in till known: a tap that starts the app comes first
 function go() {
-  if (!held || !can.ready || can.relocks()) return;
+  if (!held) return;
   const href = held;
+  const move = moveFor(href, { ...can, ready: can.ready && !can.relocks() });
+  if (move === 'wait') return;
   held = null;
-  if (!can.staff || href === can.path) return;
-  if (href === '/' || href === '/search') router.dismissTo(href); // the tabs already there, never a second Home
-  else openPage(href);
+  if (move === 'page') openPage(href);
+  // The tabs already there, never a second Home. Between tabs dismissTo does nothing: a tab bar doesn't take it.
+  if (move === 'tab') router.navigate(href as Href);
+  if (move === 'close') router.dismissTo(href as Href);
 }
 export function openOutside(href: string) {
   held = href;
@@ -41,8 +44,7 @@ export function WidgetHost({ ready, relocks }: { ready: boolean; relocks: () => 
   const signedIn = !!session;
   const staff = session?.me.staff ?? null;
   useEffect(() => {
-    if (!signedIn) held = null; // never the next account's
-    can = { ready: ready && path !== '/delete', staff: !!staff, path, relocks };
+    can = { signedIn, ready: ready && path !== '/delete', staff: !!staff, path, relocks };
     go();
   }, [signedIn, ready, staff, path, relocks]);
   const menu = JSON.stringify(menuFor(signedIn ? staff : undefined, android));
