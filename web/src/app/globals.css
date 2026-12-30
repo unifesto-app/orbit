@@ -33,6 +33,15 @@ html {
   color: var(--orbit-text);
   -webkit-text-size-adjust: 100%;
   scrollbar-width: none;
+  /* The bar is fixed (WEB61), so an anchor jump, scrollIntoView or a focused control stops under it, not behind it:
+     20 + 56 + 20, as the shell's --home-head */
+  scroll-padding-top: 96px;
+}
+
+@media (width < 768px) {
+  html {
+    scroll-padding-top: 80px; /* 16 + 48 + 16 */
+  }
 }
 
 html::-webkit-scrollbar,

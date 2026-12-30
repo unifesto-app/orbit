@@ -92,7 +92,7 @@ export const glassTint = {
   ink: alpha(palette.ink, 0.92),
   pearl: alpha(palette.ink, 0.05), // glass on a Pearl band (an Ink film; Ink words)
   // The navbar over dark ground; denser than clear so its Stone labels clear 4.5:1 over a white picture (WEB61; 50% gave
-  // 2.34:1). Over Charcoal it looks the same. Nothing else uses dark.
+  // 2.34:1). Over Charcoal it looks the same. The flow bar and the phone's bottom bar use it too.
   dark: alpha('#1e1e22', 0.72),
   light: alpha(palette.pearl, 0.72), // the navbar over Pearl (Ink words)
 } as const;

@@ -357,7 +357,7 @@
     animation-play-state: paused;
   }
 
-  /* The glass ⏸ / ▶ circle (the menu's size) under the line's right end, on the 1152 column, drawn in Resolution */
+  /* The glass ⏸ / ▶ circle (44px) under the line's right end, on the 1152 column, drawn in Resolution */
   .pause.pause {
     display: flex;
     flex: none;
