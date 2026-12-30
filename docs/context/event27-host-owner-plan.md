@@ -86,6 +86,8 @@ stopped or declined the same person can't ask again for 30 days.
 - **Undo** on the request's page in HQ, with a reason. It gives the host back to the previous owner at once, and puts their Admin
   seat back if they left. It's there until the host's owner changes again. The same people answer, with the same refusals.
 - The previous owner is told how in the message about the change: "Not you? Tell Orbit." opens support.
+- After an undo, the seat protection is off: whoever wrongly became owner can be removed at once. The bank stays locked for 7
+  days from the undo.
 - For the first 7 days the bank account can't have changed and the previous owner can't have been removed, so nothing is lost
   if they speak up in that time. After that, Undo still works but money already paid out doesn't come back.
 
@@ -131,7 +133,8 @@ One; its number is taken at merge.
 - `hosts.owner_since`, null until the first change. The 7-day locks count from it.
 - One open `owner` row per host.
 
-HQ's list shows only the rows that are for Orbit to answer.
+HQ's Open list shows only the requests that are for Orbit to answer. Its Approved list also shows hand overs that landed, so
+that Undo reaches them.
 
 ## Older API and app builds
 
