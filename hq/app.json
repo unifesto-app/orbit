@@ -7,6 +7,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
+    "backgroundColor": "#121215",
     "scheme": "orbithq",
     "ios": {
       "supportsTablet": false,
@@ -30,10 +31,7 @@
       "expo-secure-store",
       ["expo-notifications", { "color": "#8e7ecf", "defaultChannel": "default" }],
       ["expo-local-authentication", { "faceIDPermission": "Orbit HQ uses Face ID to unlock." }],
-      [
-        "expo-splash-screen",
-        { "backgroundColor": "#121215", "image": "./assets/splash/lockup@3x.png", "imageWidth": 300, "android": { "imageWidth": 180 } }
-      ]
+      ["expo-splash-screen", { "backgroundColor": "#121215" }]
     ],
     "owner": "unifesto-app",
     "extra": { "eas": { "projectId": "59580e95-85d7-4bdc-ab46-e92f1c53f3a9" } }
