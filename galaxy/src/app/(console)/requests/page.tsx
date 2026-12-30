@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Container, PageHeader, Pages, phone, ui } from "../../ui";
+import { Alert, ListTable, PageHeader, Pages, phone, StatusTabs, ui } from "../../ui";
 import { STATUS_LABELS, time } from "./status";
 
 // Event Requests (Hosts flow, H1.5; API: GET /galaxy/event-requests), for holders of Hosts: people asking to
@@ -33,22 +33,20 @@ async function Body({ searchParams }: Pick<PageProps<"/requests">, "searchParams
   const r = await read<List>(`/galaxy/event-requests?status=${status}&page=${encodeURIComponent(page)}`);
 
   return (
-    <>
-      <nav aria-label="Request status" className={ui.tabs}>
-        {REQUEST_STATUSES.map((s) => (
-          <Link key={s} href={`/requests?status=${s}`} prefetch={false} className={ui.tab} aria-current={s === status ? "page" : undefined}>
-            {STATUS_LABELS[s]}
-          </Link>
-        ))}
-      </nav>
+    <div className={ui.listing}>
+      <StatusTabs
+        label="Request status"
+        tabs={REQUEST_STATUSES.map((s) => ({ href: `/requests?status=${s}`, label: STATUS_LABELS[s], on: s === status }))}
+        count={r.ok ? r.data.total : undefined}
+      />
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (
-        <Container title={STATUS_LABELS[status]} count={r.data.total}>
+        <>
           {r.data.requests.length === 0 ? (
             <p className={ui.secondary}>No requests here.</p>
           ) : (
-            <table className={ui.table}>
+            <ListTable label="Requests">
               <thead>
                 <tr>
                   <th>Host</th>
@@ -75,11 +73,11 @@ async function Body({ searchParams }: Pick<PageProps<"/requests">, "searchParams
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ListTable>
           )}
           <Pages path={`/requests?status=${status}`} {...r.data} />
-        </Container>
+        </>
       )}
-    </>
+    </div>
   );
 }

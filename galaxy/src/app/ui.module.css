@@ -67,6 +67,28 @@
   color: var(--color-text-button-normal-default);
 }
 
+/* A search in the title row: a field with a lens, growing with the title; under it where both don't fit. */
+.search {
+  position: relative;
+  flex: 1 1 320px;
+}
+
+.search svg {
+  position: absolute;
+  top: 15px;
+  left: 21px;
+  z-index: 1; /* over the field, whose glass would blur it */
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.33;
+  pointer-events: none;
+}
+
+.search .input {
+  width: 100%;
+  padding-left: 51px;
+}
+
 .secondary {
   color: var(--color-text-body-secondary);
 }
@@ -386,6 +408,34 @@ select.input:disabled {
   text-align: right;
 }
 
+/* A list page under its title: status tabs, the table, its pages. */
+.listing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-width: 0;
+}
+
+.listing > .pager {
+  margin-top: 0;
+}
+
+/* The table's own box: what's too wide scrolls here, and the pages under it stay put. 4px for focus rings, as
+   .containerBody has. */
+.scroll {
+  margin: -4px;
+  padding: 4px;
+  overflow-x: auto;
+}
+
+.scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.scroll > .table {
+  min-width: 720px;
+}
+
 /* Column lists, like the console home's "Recently visited" */
 .columns {
   display: grid;
@@ -419,8 +469,9 @@ select.input:disabled {
   color: var(--color-text-status-error);
 }
 
-/* In a container, an error is red words, not a box (owner, 4 Dec 2026: "never use card inside card/container"). */
-.container .alert {
+/* In a container or a list, an error is red words, not a box (owner, 4 Dec 2026: "never use card inside card/container"). */
+.container .alert,
+.listing > .alert {
   padding: 0;
   border: 0;
   background: none;

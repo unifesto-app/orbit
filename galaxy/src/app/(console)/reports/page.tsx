@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Container, PageHeader, phone, ui } from "../../ui";
+import { Alert, ListTable, PageHeader, phone, StatusTabs, ui } from "../../ui";
 import { time } from "../requests/status";
 import { KINDS, STATUS_LABELS } from "./status";
 
@@ -30,22 +30,20 @@ async function Body({ searchParams }: Pick<PageProps<"/reports">, "searchParams"
   const r = await read<StaffReportList>(`/galaxy/reports?status=${status}`);
 
   return (
-    <>
-      <nav aria-label="Report status" className={ui.tabs}>
-        {REPORT_STATUSES.map((s) => (
-          <Link key={s} href={`/reports?status=${s}`} prefetch={false} className={ui.tab} aria-current={s === status ? "page" : undefined}>
-            {STATUS_LABELS[s]}
-          </Link>
-        ))}
-      </nav>
+    <div className={ui.listing}>
+      <StatusTabs
+        label="Report status"
+        tabs={REPORT_STATUSES.map((s) => ({ href: `/reports?status=${s}`, label: STATUS_LABELS[s], on: s === status }))}
+        count={r.ok ? r.data.reports.length : undefined}
+      />
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (
-        <Container title={STATUS_LABELS[status]} count={r.data.reports.length}>
+        <>
           {r.data.reports.length === 0 ? (
             <p className={ui.secondary}>No reports here.</p>
           ) : (
-            <table className={ui.table}>
+            <ListTable label="Reports">
               <thead>
                 <tr>
                   <th>About</th>
@@ -66,16 +64,16 @@ async function Body({ searchParams }: Pick<PageProps<"/reports">, "searchParams"
                     </td>
                     <td>{KINDS[q.subject.kind]}</td>
                     <td>{REPORT_REASON_LABELS[q.reason]}</td>
-                    <td className="num">{q.openOnSubject}</td>
+                    <td className="num">{q.openOnSubject.toLocaleString("en-IN")}</td>
                     <td>{q.reporter.name ?? (q.reporter.phone ? phone(q.reporter.phone) : q.reporter.email) ?? "No name yet"}</td>
                     <td className="num">{time(q.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ListTable>
           )}
-        </Container>
+        </>
       )}
-    </>
+    </div>
   );
 }

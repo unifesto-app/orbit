@@ -33,7 +33,7 @@ export function PageHeader({
         <div>
           <h1 className={ui.h1}>
             {title}
-            {count !== undefined && <span className={ui.counter}> {count}</span>}
+            {count !== undefined && <span className={ui.counter}> {count.toLocaleString("en-IN")}</span>}
           </h1>
           {sub && <p className={ui.sub}>{sub}</p>}
         </div>
@@ -53,6 +53,32 @@ export function Container({ title, count, side, children }: { title: string; cou
       </h2>
       <div className={ui.containerBody}>{children}</div>
     </section>
+  );
+}
+
+// A list by status: the open tab carries the list's total, once it's read. No prefetch: some lists are written to the
+// audit log. A page puts these, its ListTable and its Pages in ui.listing, which spaces them as the Events board does.
+export function StatusTabs({ label, tabs, count }: { label: string; tabs: { href: string; label: string; on: boolean }[]; count?: number }) {
+  return (
+    <nav aria-label={label} className={ui.tabs}>
+      {tabs.map((t) => (
+        <Link key={t.href} href={t.href} prefetch={false} className={ui.tab} aria-current={t.on ? "page" : undefined}>
+          {t.label} {t.on && count !== undefined && <span className="num">{count.toLocaleString("en-IN")}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+// A list page's table, open on the page in its own sideways scroll box. `label` names it, as it has no heading. The box
+// takes the focus, so the keyboard can scroll a table with no link in it (Safari doesn't do that by itself).
+export function ListTable({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="region" aria-label={label} tabIndex={0} className={ui.scroll}>
+      <table className={ui.table} aria-label={label}>
+        {children}
+      </table>
+    </div>
   );
 }
 
