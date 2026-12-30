@@ -9,7 +9,7 @@ import { figureParts } from "./app/(home)/figures-re.ts";
 // F54). Resolution stays for Home's words (hero lines, section heads, the kinds line, "laughs"). The detail pages and
 // (flow) name neither its font nor a `res` class at all; monograms (Mono) are Inverter since Take 3 (WEB62). The rest of
 // (home) may use Resolution, on words only.
-const PLACES = ["./app/(home)/event", "./app/(home)/h", "./app/(home)/p", "./app/(home)/account", "./app/(flow)", "./app/(flow)/event", "./app/(home)/detail.tsx", "./app/(home)/detail-cards.tsx", "./app/(home)/detail.module.css", "./app/(home)/poster.tsx", "./app/(home)/poster.module.css", "./app/(home)/stepper.tsx"];
+const PLACES = ["./app/(home)/event", "./app/(home)/h", "./app/(home)/p", "./app/(home)/account", "./app/(flow)", "./app/(flow)/event", "./app/(home)/detail.tsx", "./app/(home)/detail-cards.tsx", "./app/(home)/detail.module.css", "./app/(home)/poster.tsx", "./app/(home)/poster.module.css", "./app/(home)/stepper.tsx", "./app/(home)/demo"];
 // --font-res; a module's res class (s.res, w["res"]) or the CSS rule (.res); "res" as a class name in markup.
 const RES = /--font-res|\.res\b|\[\s*["'`]res["'`]\s*\]|className=["'`{]*res\b/;
 
