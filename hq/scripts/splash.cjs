@@ -1,9 +1,9 @@
 // Orbit HQ's splash lockup (docs/context/artifacts/hq-canvas/Main.dc.html, Take 1): ORBIT at 30% with "hq" in Sacramento
 // 76 written over the middle of the word, centred by its ink, in the wordmark's 3D (its ramp, the specular light from
-// @orbit/tokens, a Shade shadow; a stroke thickens the thin script so the 3D reads). The native splash (app.json),
-// src/splash.tsx and Sign in all show this one image. "hq" is drawn from Sacramento's own outlines (the TTF that
+// @orbit/tokens, a Shade shadow; a stroke thickens the thin script so the 3D reads). Sign in's since 30 Dec 2026, when the
+// launch splash took the brand set's "hq" (src/splash.tsx). "hq" is drawn from Sacramento's own outlines (the TTF that
 // @expo-google-fonts/sacramento ships to app/), so no font is needed to render it.
-// Run from the repo root: node hq/scripts/splash.cjs, then prebuild and rebuild for the native splash.
+// Run from the repo root: node hq/scripts/splash.cjs.
 // Writes hq/assets/splash/lockup.png, @2x and @3x, 300 by 120 points.
 /* global __dirname, Buffer */
 const fs = require('fs');

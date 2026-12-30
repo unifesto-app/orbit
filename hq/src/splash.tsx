@@ -1,50 +1,23 @@
-// The splash (hq-canvas Main.dc.html, Take 1): the lockup (scripts/splash.cjs) on Charcoal, the native splash's own
-// picture at its own size, so taking over from it shows no seam. It holds while the first screen lays out under it,
-// then fades to Home or Sign in. With Reduce Motion on it just goes. The O zoom is cut for now (hq-app-build-plan.md).
-import { useAccessibility } from '@orbit/mobile/glass';
-import { color } from '@orbit/mobile/theme';
-import { useEffect, useRef, useState } from 'react';
-import { Animated, Image, Platform, StyleSheet, View } from 'react-native';
+// Orbit HQ's launch splash (approved 30 Dec 2026), played by @orbit/mobile/splash: "hq" on Charcoal, a dark indigo glow
+// spreading behind it. The native launch screen is plain Charcoal (app.json), so taking over from it shows no seam.
+import { type SplashArt, SplashStill } from '@orbit/mobile/splash';
+import { palette } from '@orbit/tokens';
 
-export const LOCKUP = require('../assets/splash/lockup.png'); // 300 by 120 points
-// app.json's imageWidth: Android's splash keeps only a 192 circle in the middle, so the lockup is smaller there.
-const WIDTH = Platform.OS === 'android' ? 180 : 300;
-const SIZE = { width: WIDTH, height: (WIDTH * 120) / 300 };
-const HOLD = 300;
-const FADE = 300;
+export const LOCKUP = require('../assets/splash/lockup.png'); // Sign in's, 300 by 120 points (scripts/splash.cjs)
 
-export function Splash() {
-  const still = useAccessibility('reduceMotionChanged');
-  const reduce = useRef(still); // read when the hold ends: the setting comes in a moment after the first render
-  useEffect(() => {
-    reduce.current = still;
-  }, [still]);
-  const [opacity] = useState(() => new Animated.Value(1));
-  const [shown, setShown] = useState(true);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      if (reduce.current) return setShown(false);
-      Animated.timing(opacity, { toValue: 0, duration: FADE, useNativeDriver: true }).start(() => setShown(false));
-    }, HOLD);
-    return () => clearTimeout(t);
-  }, [opacity]);
-  if (!shown) return null;
-  return (
-    <Animated.View style={[styles.page, { opacity }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Image source={LOCKUP} style={SIZE} />
-    </Animated.View>
-  );
-}
+export const splashArt: SplashArt = {
+  name: 'Orbit HQ',
+  width: (200 * 1560) / 1538, // the board's 200 points, and the art's margin
+  height: (200 * 728) / 1538,
+  logo: require('../assets/splash/logo.png'),
+  lit: require('../assets/splash/logo-lit.png'),
+  end: require('../assets/splash/logo-end.png'),
+  near: require('../assets/splash/bloom-near.png'),
+  far: require('../assets/splash/bloom-far.png'),
+  room: `radial-gradient(ellipse 92% 50% at 50% 48.58%, #655996 0%, ${palette.indigo} 26%, ${palette.ink} 58%, ${palette.charcoal} 100%)`,
+};
 
 // The splash, still, over everything while the app isn't in front (app/_layout.tsx): the app switcher's picture of it.
 export function Cover() {
-  return (
-    <View style={styles.page} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Image source={LOCKUP} style={SIZE} />
-    </View>
-  );
+  return <SplashStill art={splashArt} />;
 }
-
-const styles = StyleSheet.create({
-  page: { ...StyleSheet.absoluteFill, pointerEvents: 'none', alignItems: 'center', justifyContent: 'center', backgroundColor: color.ground },
-});

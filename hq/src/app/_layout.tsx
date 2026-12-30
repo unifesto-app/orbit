@@ -1,5 +1,6 @@
 import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold } from '@expo-google-fonts/dm-sans';
 import { Pill } from '@orbit/mobile/parts';
+import { Splash } from '@orbit/mobile/splash';
 import { color, font, space } from '@orbit/mobile/theme';
 import { requireOptionalNativeModule } from 'expo';
 import { useFonts } from 'expo-font';
@@ -14,7 +15,7 @@ import { mustUnlock, shut } from '../lock';
 import { SheetsHidden } from '../sheet';
 import { PushHost } from '../push';
 import { refreshMe, signOut, useSession } from '../session';
-import { Cover, Splash } from '../splash';
+import { Cover, splashArt } from '../splash';
 
 let auth: typeof import('expo-local-authentication') | null = null;
 if (requireOptionalNativeModule('ExpoLocalAuthentication')) {
@@ -25,8 +26,8 @@ if (requireOptionalNativeModule('ExpoLocalAuthentication')) {
     auth = null;
   }
 }
-// The native splash stays up until the fonts load, then src/splash.tsx takes over and fades out. expo-splash-screen
-// checks for its own native module, so a build without it skips both calls instead of crashing.
+// The native launch screen stays up until the fonts load, then the splash (src/splash.tsx) takes over, plays and fades
+// out. expo-splash-screen checks for its own native module, so a build without it skips both calls, not crashes.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 const NO_PASSCODE = 'Set a passcode on this phone to use Orbit HQ.';
@@ -39,6 +40,7 @@ export default function Layout() {
   const signedIn = !!session;
   const [locked, setLocked] = useState(mustUnlock(null));
   const [opened, setOpened] = useState(false); // unlocked since sign-in: until then nothing of (in) mounts or loads
+  const [splashDone, setSplashDone] = useState(false);
   const [covered, setCovered] = useState(false); // not in front: the app switcher's picture shows the splash, not staff data
   const away = useRef<{ wall: number; mono: number } | null>(null);
   const nav = useNavigationContainerRef();
@@ -92,6 +94,9 @@ export default function Layout() {
     // Sheets are Modals, native windows above everything here: locked or out of front, they hide (sheet.tsx).
     <SheetsHidden.Provider value={locked || covered}>
       <StatusBar style="light" />
+      {/* Out of a screen reader's reach while the splash covers it, which takes the touches. Never collapsed: coming and
+          going, it would take every screen off and put it back. */}
+      <View collapsable={false} style={s.fill} accessibilityElementsHidden={!splashDone} importantForAccessibility={splashDone ? 'auto' : 'no-hide-descendants'}>
       <Stack
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}
         // The lock covers (in) and stays out of its way: relocked, (in) stays where it was under it, hidden from touch,
@@ -128,8 +133,10 @@ export default function Layout() {
           <Stack.Screen name="delete" />
         </Stack.Protected>
       </Stack>
+      </View>
       <PushHost ready={signedIn && !locked} relocks={relocks} />
-      <Splash />
+      {!splashDone && <Splash art={splashArt} ready onDone={() => setSplashDone(true)} />}
+      {/* Last, so it covers the splash too. */}
       {covered && <Cover />}
     </SheetsHidden.Provider>
   );
