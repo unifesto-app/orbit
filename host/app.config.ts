@@ -1,7 +1,8 @@
 import type { ExpoConfig } from 'expo/config';
-import { withDangerousMod } from 'expo/config-plugins';
+import { withDangerousMod, withXcodeProject } from 'expo/config-plugins';
 import fs from 'node:fs';
 import path from 'node:path';
+import withWidgetFonts from '../mobile/plugins/withWidgetFonts.js';
 import { variants } from './variants.ts';
 
 // Without APP_VARIANT (Xcode's fingerprint step, expo-doctor, a bare `expo config`), the variant ios/ was prebuilt for.
@@ -16,6 +17,39 @@ const v = variants[key as keyof typeof variants];
 // matched by package name. Prebuild fails when googleServicesFile names a missing file, so it's set only when the file
 // is there. Never committed (.gitignore).
 const firebase = process.env.GOOGLE_SERVICES_JSON ?? path.join(import.meta.dirname, 'google-services.json');
+
+// The home and lock screen widgets (src/widgets.ts): Events and Door in Event Partner, Today in Play Partner. The app's id
+// and the extension's (`<id>.ExpoWidgetsTarget`) both need the App Group `group.<id>` in Apple's portal.
+// - iPhone: one widget, every size. Edit Widget picks the host or venue; its list comes from the app (iOS 17).
+// - Android: a widget a size, as its layouts aren't told theirs; no lock screen ones there.
+const LOCK = ['accessoryInline', 'accessoryRectangular', 'accessoryCircular'];
+const sized = (name: string, displayName: string, description: string, what: string, families: string[], short: boolean): object[] => {
+  const cells = (w: number, h: number) => ({ minWidth: w * 70 - 30, minHeight: h * 70 - 30, targetCellWidth: w, targetCellHeight: h, resizeMode: 'none' });
+  const parameters = { host: { title: what, type: 'enum', dynamic: true, values: [{ name: 'As in the app', value: 'App' }], default: 'App' } };
+  return [
+    { name, displayName, description, ios: { supportedFamilies: [...families, ...LOCK], configuration: { title: displayName, parameters } }, android: cells(2, 2) },
+    { name: `${name}Wide`, displayName: `${displayName}, wide`, description, ios: null, android: cells(4, 2) },
+    ...(short ? [{ name: `${name}Short`, displayName: `${displayName}, short`, description, ios: null, android: cells(2, 1) }] : []),
+  ];
+};
+const widgets: [string, object] = [
+  'expo-widgets',
+  {
+    groupIdentifier: `group.${v.id}`,
+    enableAndroid: true,
+    enablePushNotifications: true, // a push token for each Live Activity (src/liveActivity.ts)
+    widgets:
+      key === 'launch'
+        ? [
+            ...sized('Events', 'Events', 'What’s sold, and who’s in once the door is open.', 'Host', ['systemSmall', 'systemMedium', 'systemLarge'], false),
+            ...sized('Door', 'Door', 'How many are in, and a tap to scan.', 'Host', ['systemSmall', 'systemMedium'], true),
+          ]
+        : sized('Today', 'Today', 'What’s free now, and who’s next.', 'Venue', ['systemSmall', 'systemMedium', 'systemLarge'], true),
+  },
+];
+// The long-press menu's pictures on Android (src/widgets.ts sets its lines); iPhone uses its own symbols.
+const MENU = key === 'launch' ? ['scan', 'find', 'plus', 'inbox', 'money', 'day', 'chat'] : ['scan', 'walkin', 'block', 'day'];
+const menuIcons = Object.fromEntries(MENU.map((k) => [`menu_${k}`, { foregroundImage: `./assets/menu/${k}.png`, backgroundColor: '#DFDAD7' }]));
 
 const config: ExpoConfig = {
   name: v.label, // the home-screen name; the stores' full name is set in App Store Connect and Play Console
@@ -61,6 +95,8 @@ const config: ExpoConfig = {
     // Event posters and 4:3s in Event Partner's editor (src/app/edit.tsx), a venue's logo in Play Partner (src/app/host.tsx):
     // the photo library only, no camera or microphone.
     ['expo-image-picker', { photosPermission: `${v.name} uses your photos for ${key === 'station' ? 'your venue’s logo' : 'event posters'}.`, microphonePermission: false }],
+    widgets,
+    ['expo-quick-actions', { androidIcons: menuIcons }],
   ],
   owner: 'unifesto-app',
   // One EAS project for every variant; its remote build numbers are kept per bundle id (eas.json autoIncrement).
@@ -70,7 +106,7 @@ const config: ExpoConfig = {
 // Xcode's build phases re-read this config (expo-constants, the Release bundle) and source ios/.xcode.env first, so
 // the prebuilt variant goes there: a Run or Archive from Xcode then builds that app without APP_VARIANT in its env.
 // ponytail: iOS only; Gradle needs the same when Android builds start.
-export default withDangerousMod(config, [
+export default withDangerousMod(withWidgetFonts(config, { withDangerousMod, withXcodeProject }), [
   'ios',
   (cfg) => {
     const file = path.join(cfg.modRequest.platformProjectRoot, '.xcode.env');
