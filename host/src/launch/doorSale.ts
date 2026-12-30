@@ -65,6 +65,10 @@ export const totalOf = (s: DoorSale) => (s.breakdown ? rupees(s.breakdown.amount
 export const EVERY_MS = 2000;
 export const SLOW_MS = 60_000;
 export type Over = Extract<DoorSale, { state: 'paid' | 'refunded' }>;
+/** A 404 is a sale nobody can pay or read here any more: its ticket type was deleted, or this door has closed. It's shown
+ * as run out, so the reads stop and the QR goes. */
+export const readAs = (r: Result<DoorSale>, { id, link, ticketType, quantity, breakdown }: DoorSale): Result<DoorSale> =>
+  !r.ok && r.status === 404 ? { ok: true, data: { id, link, ticketType, quantity, breakdown, state: 'ended' } } : r;
 const done = (s: DoorSale) => s.state === 'paid' || s.state === 'refunded' || s.state === 'ended';
 
 /** Reads a sale EVERY_MS after each answer, one read at a time, between `start` and `stop`, till it's done. After `drop`,
@@ -80,7 +84,7 @@ export function follower(first: DoorSale, read: () => Promise<Result<DoorSale>>,
   const later = () => void (timer = setTimeout(ask, EVERY_MS));
   const ask = async () => {
     out = true;
-    const r = await read();
+    const r = readAs(await read(), last);
     out = false;
     if (!on || over()) return;
     const was = last;

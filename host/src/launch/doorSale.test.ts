@@ -6,7 +6,7 @@ import { type DoorSale, feeTerms, qr } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 
 import { cardText, toneOf } from './door.ts';
-import { buzzes, closes, doorQr, doorUrl, EVERY_MS, fewest, follower, most, NO_SIGNAL, paidSays, pickNow, refusedSale, saysOf, seenSale, setPick, SLOW_MS, sold, sumOf, type Ticket, totalOf, typeLine, wentBack } from './doorSale.ts';
+import { buzzes, closes, doorQr, doorUrl, EVERY_MS, fewest, follower, most, NO_SIGNAL, paidSays, pickNow, readAs, refusedSale, saysOf, seenSale, setPick, SLOW_MS, sold, sumOf, type Ticket, totalOf, typeLine, wentBack } from './doorSale.ts';
 
 const type = (o: Partial<Ticket> = {}): Ticket => ({ id: 'a', name: 'General', pricePaise: 29_900, max: 10, left: 9, ...o });
 const LINK = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345';
@@ -189,7 +189,7 @@ test('reads 2 seconds after each answer, never two at once, and goes on after on
   assert.deepEqual(x.told, ['off', 'failed']);
 });
 
-test('paid is told once, whatever stops and starts come after, so they’re let in once', async (t) => {
+test('paid is told once, whatever stops and starts come after', async (t) => {
   const x = follow(t);
   x.f.start();
   await x.tick();
@@ -213,6 +213,22 @@ test('refunded and ended stop the reads too', async (t) => {
     assert.equal(x.reads(), 1);
     t.mock.timers.reset();
   }
+});
+
+test('a sale that’s gone, or a door that’s closed, reads as run out and stops; other refusals go on', async (t) => {
+  const no = (status: number): Result<DoorSale> => ({ ok: false, status, error: { error: 'x', message: 'x' } });
+  assert.deepEqual(readAs(no(404), paying()), ok(ended)); // no payer left on it
+  assert.equal(says(ended).word, 'This QR has run out');
+  for (const r of [no(500), no(409), OFF, ok(paid)]) assert.equal(readAs(r, waiting), r);
+  const x = follow(t);
+  x.f.start();
+  await x.tick();
+  await x.answer(no(500));
+  await x.tick();
+  await x.answer(no(404));
+  await x.tick();
+  assert.deepEqual(x.told, ['off', 'ended']);
+  assert.equal(x.reads(), 2);
 });
 
 test('put aside, a late paid answer lets nobody in; stopped, it’s read again once back', async (t) => {

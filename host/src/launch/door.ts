@@ -12,7 +12,7 @@ import type { DoorGuest, ScanRefusal, ScanResult } from '@orbit/contract';
 
 export type Shown =
   | { kind: 'in'; guest: DoorGuest; before: number; paid?: string } // `before`: the count Undo goes back to; `paid`: a walk-in's (doorSale.ts)
-  | { kind: 'ask'; guest: DoorGuest; again?: boolean } // `again`: after another door changed it
+  | { kind: 'ask'; guest: DoorGuest; again?: boolean; paid?: string } // `again`: after another door changed it; `paid`: kept for the retry
   | { kind: 'already'; guest: DoorGuest; by: string | null }
   | { kind: 'no'; word: string; message: string; amber: boolean; find: boolean; retry?: boolean }; // `retry`: not a refusal, scan it again
 

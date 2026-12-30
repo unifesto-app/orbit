@@ -119,14 +119,15 @@ export default function Scanner() {
     setShown({ ...s, text, seq: ++seq.current });
   };
   // A failed admit or undo (door.ts afterFail): a new card, or this one kept, same from and total, with a line to retry.
-  const failed = (e: Failure, action: 'admit' | 'undo', g: DoorGuest) => {
+  const failed = (e: Failure, action: 'admit' | 'undo', g: DoorGuest, paid?: string) => {
     const next = afterFail(e, action);
     if ('show' in next) {
       load.reload();
       return present(next.show, shown?.text);
     }
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-    if (!shown) present(fresh(g)); // from Find: the card to retry on
+    const card = fresh(g);
+    if (!shown) present(card.kind === 'ask' ? { ...card, paid } : card); // from Find or a walk-in: the card to retry on
     if (action === 'undo') setUndo(UNDO_S);
     setError(next.retry);
   };
@@ -151,7 +152,7 @@ export default function Scanner() {
   const admit = async (g: DoorGuest, count: number, paid?: string) => {
     const r = await once(() => api.authed<DoorGuest>('POST', `${base}/check-in/${g.id}/admit`, admitBody(g, count)));
     if (!r) return;
-    if (!r.ok) return failed(r.error, 'admit', g);
+    if (!r.ok) return failed(r.error, 'admit', g, paid);
     moved(g.admitted, r.data.admitted);
     load.reload();
     present({ kind: 'in', guest: r.data, before: g.admitted, paid }, shown?.text);
@@ -229,7 +230,7 @@ export default function Scanner() {
             <Image source={ICON.close} style={styles.close} />
           </Circle>
         ) : crew && me ? (
-          <Circle label={`${me.name ? `${me.name}, ` : ''}Crew. Account`} onPress={() => router.push('/account')}>
+          <Circle label={`${me.name ? `${me.name}, ` : ''}Crew. Account`} onPress={() => walk.justClosed() || router.push('/account')}>
             <Text style={styles.initials}>{markOf({ id: me.id, name: me.name ?? '' }).initials}</Text>
           </Circle>
         ) : (
@@ -308,7 +309,7 @@ export default function Scanner() {
             undo={undo ?? undefined}
             error={error}
             onUndo={() => shown.kind === 'in' && void undoIn(shown)}
-            onLetIn={() => shown.kind === 'ask' && void admit(shown.guest, n)}
+            onLetIn={() => shown.kind === 'ask' && void admit(shown.guest, n, shown.paid)}
             onNext={next}
             onFind={find}
           />
