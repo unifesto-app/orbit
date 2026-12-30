@@ -4,7 +4,9 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { AFTER_DAYS, type EventAfter, type EventCategory, type HostPhoto, PHOTOS_MAX, type PublicEvent, type StaffReportDetail } from "@orbit/contract";
 import { createApp } from "../app.ts";
+import type { Tx } from "../http.ts";
 import { testApp } from "../testkit.ts";
+import { sweepPhotos } from "./after.ts";
 import { auditLog, deliveries, eventPhotos, events, eventSeries, eventSlugs, hosts, inboxItems, reports, staffGrants, teamRoles } from "../db/schema.ts";
 
 // After the show (EVENT26): photos, setlist, winners and the next date on an ended event's page, reports on its photos, and
@@ -79,6 +81,26 @@ const seat = async (e: { id: string; hostId: string }, by: P, role: "lead" | "cr
   const u = await join();
   await t.db.insert(teamRoles).values({ hostId: e.hostId, role, eventId: e.id, contact: `+91${++n}`, userId: u.me.id, addedBy: by.me.id, addedAt: new Date(t.now()), acceptedAt: new Date(t.now()), startedAt: new Date(t.now()) });
   return u;
+};
+const decide = (u: P, id: string, action: "resolve" | "dismiss") => as(u)("POST", `/galaxy/reports/${id}/${action}`, { photo: action === "resolve" ? "remove" : "keep" });
+// Until this many queries wait on a lock.
+const waiting = async (want: number) => {
+  for (let i = 0; i < 200; i++) {
+    const [r] = (await t.db.execute(sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`)) as unknown as { n: number }[];
+    if (r!.n >= want) return;
+    await new Promise((ok) => setTimeout(ok, 20));
+  }
+  assert.fail(`${want} never waited`);
+};
+// Every run is let go at the same moment: all of them got as far as the row `hold` locks.
+const overlap = async <T,>(hold: (tx: Tx) => Promise<unknown>, runs: (() => Promise<T>)[]) => {
+  let all!: Promise<T[]>;
+  await t.db.transaction(async (tx) => {
+    await hold(tx);
+    all = Promise.all(runs.map((run) => run()));
+    await waiting(runs.length);
+  });
+  return all;
 };
 const code = (r: { status: number; body: { error?: string } | null }) => [r.status, r.body?.error];
 
@@ -165,7 +187,8 @@ test("12 photos: the 13th is refused, two racing for the 12th leave 12; removed 
   const seed = (i: number) => ({ eventId: e.id, link: `https://api.test/media/x${i}`, ratio: "4:3" as const, tone: "#000000", addedBy: host.me.id, addedAt: new Date(t.now()) });
   await t.db.insert(eventPhotos).values([...Array(PHOTOS_MAX - 1).keys()].map(seed));
   await t.db.insert(eventPhotos).values({ ...seed(99), removedAt: new Date(t.now()) });
-  const race = await Promise.all([send(host, e.id), send(host, e.id)]);
+  const send1 = () => send(host, e.id);
+  const race = await overlap((tx) => tx.select().from(events).where(eq(events.id, e.id)).for("update"), [send1, send1]);
   assert.deepEqual(race.map((r) => r.status).sort(), [201, 409]);
   assert.equal(filesOf(e.id).length, 1); // the refused one's file is gone
   assert.deepEqual(code(await send(host, e.id)), [409, "tooManyPhotos"]);
@@ -279,7 +302,7 @@ test("reporting: only a photo the page shows, by its own reasons; 'I'm in this p
   const mine = (await view(host, e.id)).photos[0]!;
   assert.deepEqual([mine.id, mine.state, (await get(mine.url)).status], [p.id, "reported", 200]);
   const seen = (await as(q)("GET", `/galaxy/reports/${one.body.id}`)).body as StaffReportDetail;
-  assert.deepEqual([seen.subject.kind, seen.subject.id, seen.photo, seen.openOnSubject], ["event", e.id, { id: p.id, url: mine.url, ratio: "4:3", state: "hidden" }, 1]);
+  assert.deepEqual([seen.subject.kind, seen.subject.id, seen.photo, seen.openOnSubject], ["event", e.id, { id: p.id, url: mine.url, ratio: "4:3", state: "hidden", reasons: ["under18"] }, 1]);
   assert.equal((await report(await join(), e, p.id)).status, 404); // hidden, it can't be reported
   assert.equal(filesOf(e.id).length, 1);
 });
@@ -291,10 +314,10 @@ test("two people at once: both reports kept, one new link; keep closes both, and
   assert.deepEqual(both.map((r) => r.status), [201, 201]);
   assert.equal(filesOf(e.id).length, 1);
   assert.equal((await get((await row(p.id)).link)).status, 200);
-  const kept = await as(q)("POST", `/galaxy/reports/${both[0]!.body.id}/dismiss`, { note: "Nobody clear" });
+  const kept = await as(q)("POST", `/galaxy/reports/${both[0]!.body.id}/dismiss`, { note: "Nobody clear", photo: "keep" });
   assert.deepEqual([kept.status, kept.body.status, kept.body.photo.state], [200, "dismissed", "shown"]);
   assert.deepEqual([(await reportRow(both[1]!.body.id)).status, (await reportRow(both[1]!.body.id)).decidedBy], ["dismissed", q.me.id]);
-  assert.deepEqual(code(await as(q)("POST", `/galaxy/reports/${both[1]!.body.id}/resolve`, {})), [409, "decided"]);
+  assert.deepEqual(code(await as(q)("POST", `/galaxy/reports/${both[1]!.body.id}/resolve`, { photo: "remove" })), [409, "decided"]);
   assert.equal((await page(e.slug)).photos!.length, 1);
   const again = await report(d, e, p.id);
   assert.equal(again.status, 201); // reaches staff
@@ -325,18 +348,21 @@ test("hiding that fails: the report is kept, the answer says to send it again, a
   assert.deepEqual([(await page(e.slug)).photos, (await row(p2.id)).link], [undefined, p2.url]);
 });
 
-test("the host removes it while a report is hiding it: it's gone, with no file left behind", async () => {
+test("the host removes it while a report is moving its file, before or after the copy lands: no file is left", async () => {
   const { host, e } = await ended();
-  const a = await join(), p = await add(host, e.id), was = t.media.files.get;
-  t.media.files.get = async (key) => {
-    const file = await was(key);
-    t.media.files.get = was;
-    assert.equal((await as(host)("DELETE", `/events/${e.id}/photos/${p.id}`)).status, 204);
-    return file;
-  };
-  assert.equal((await report(a, e, p.id)).status, 201);
-  const r = await row(p.id);
-  assert.deepEqual([!!r.removedAt, r.hiddenAt, filesOf(e.id)], [true, null, []]);
+  const a = await join(), files = t.media.files, { get: read, put: write } = files;
+  for (const when of ["get", "put"] as const) {
+    const p = await add(host, e.id);
+    const remove = async () => {
+      Object.assign(files, { get: read, put: write });
+      assert.equal((await as(host)("DELETE", `/events/${e.id}/photos/${p.id}`)).status, 204);
+    };
+    if (when === "get") files.get = async (key) => { const file = await read(key); await remove(); return file; };
+    else files.put = async (...x) => { await write(...x); await remove(); };
+    assert.equal((await report(a, e, p.id)).status, 201);
+    const r = await row(p.id);
+    assert.deepEqual([!!r.removedAt, r.moveTo, r.trash, filesOf(e.id)], [true, null, [], []], when);
+  }
 });
 
 test("a photo's report and its event's are apart; the host removing the photo leaves both for staff", async () => {
@@ -353,8 +379,8 @@ test("a photo's report and its event's are apart; the host removing the photo le
 
   assert.equal((await as(host)("DELETE", `/events/${e.id}/photos/${p.id}`)).status, 204);
   assert.equal((await get(p.url)).status, 404);
-  const done = await as(q)("POST", `/galaxy/reports/${onPhoto.body.id}/dismiss`, {}); // nothing to keep any more: it only closes
-  assert.deepEqual([done.status, done.body.photo], [200, { id: p.id, url: null, ratio: "4:3", state: "removed" }]);
+  const done = await as(q)("POST", `/galaxy/reports/${onPhoto.body.id}/dismiss`, { photo: "keep" }); // nothing to keep any more: it only closes
+  assert.deepEqual([done.status, done.body.photo], [200, { id: p.id, url: null, ratio: "4:3", state: "removed", reasons: [] }]);
   assert.deepEqual([(await reportRow(onEvent.body.id)).status, (await reportRow(onSecond.body.id)).status], ["open", "open"]);
   assert.deepEqual((await page(e.slug)).photos!.map((x) => x.id), [p2.id]);
   const byEvent = await as(q)("POST", `/galaxy/reports/${onEvent.body.id}/resolve`, {});
@@ -367,7 +393,7 @@ test("staff: resolving a photo's report removes it for everyone; photos and winn
   const lead = await seat(e, host, "lead"), a = await join(), b = await join(), q = await staff("queues"), s = await staff("hosts");
   const p = await add(host, e.id), p2 = await add(host, e.id);
   const r1 = (await report(a, e, p.id, "spam")).body.id, r2 = (await report(b, e, p.id)).body.id;
-  const done = await as(q)("POST", `/galaxy/reports/${r2}/resolve`, { note: "Riya says it's her" });
+  const done = await as(q)("POST", `/galaxy/reports/${r2}/resolve`, { note: "Riya says it's her", photo: "remove" });
   assert.deepEqual([done.status, done.body.status, done.body.photo.state, (await reportRow(r1)).status], [200, "resolved", "removed", "resolved"]);
   assert.equal(filesOf(e.id).length, 1);
 
@@ -398,15 +424,178 @@ test("staff: resolving a photo's report removes it for everyone; photos and winn
   }
 });
 
-test("staff remove and a second staff member keeps at once: one decision stands, and the photo agrees with it", async () => {
+test("resolve against dismiss, both waiting on the photo: one decision stands, and the photo agrees with it", async () => {
   const { host, e } = await ended();
   const a = await join(), b = await join(), q1 = await staff("queues"), q2 = await staff("queues"), p = await add(host, e.id);
   const [r1, r2] = await Promise.all([report(a, e, p.id), report(b, e, p.id)]);
-  const both = await Promise.all([as(q1)("POST", `/galaxy/reports/${r1!.body.id}/resolve`, {}), as(q2)("POST", `/galaxy/reports/${r2!.body.id}/dismiss`, {}), as(host)("PUT", `/events/${e.id}/after`, { setlist: ["One"] })]);
-  assert.deepEqual(both.map((r) => r.status).sort(), [200, 200, 409]);
-  const states = [(await reportRow(r1!.body.id)).status, (await reportRow(r2!.body.id)).status];
-  assert.deepEqual(states, both[0]!.status === 200 ? ["resolved", "resolved"] : ["dismissed", "dismissed"]);
-  assert.equal(!!(await row(p.id)).removedAt, both[0]!.status === 200);
+  const both = await overlap((tx) => tx.select().from(eventPhotos).where(eq(eventPhotos.id, p.id)).for("update"), [
+    () => decide(q1, r1!.body.id, "resolve"), () => decide(q2, r2!.body.id, "dismiss"),
+  ]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  const won = both[0]!.status === 200;
+  assert.deepEqual([(await reportRow(r1!.body.id)).status, (await reportRow(r2!.body.id)).status], Array(2).fill(won ? "resolved" : "dismissed"));
+  assert.deepEqual([!!(await row(p.id)).removedAt, (await row(p.id)).hiddenAt, filesOf(e.id).length], [won, won ? (await row(p.id)).hiddenAt : null, won ? 0 : 1]);
+});
+
+test("a report waiting on a keep for the same reason doesn't hide the photo again", async () => {
+  const { host, e } = await ended();
+  const a = await join(), b = await join(), q = await staff("queues"), p = await add(host, e.id);
+  const first = (await report(a, e, p.id, "spam")).body.id;
+  let hiding!: Promise<unknown>;
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(eventPhotos).where(eq(eventPhotos.id, p.id)).for("no key update"); // a decision under way: the report still files
+    hiding = report(b, e, p.id);
+    await waiting(1);
+    await tx.update(reports).set({ status: "dismissed", decidedBy: q.me.id, decidedAt: new Date(t.now()) }).where(eq(reports.photoId, p.id)); // both closed
+    await tx.update(eventPhotos).set({ hiddenAt: null }).where(eq(eventPhotos.id, p.id));
+  });
+  await hiding;
+  assert.equal((await reportRow(first)).status, "dismissed");
+  assert.equal((await page(e.slug)).photos!.length, 1);
+});
+
+test("keep is by reason: spam dismissed, under18 still hides; one dismissed can't hide it again, the other still does", async () => {
+  const { host, e } = await ended();
+  const q = await staff("queues"), p = await add(host, e.id), up = async () => (await page(e.slug)).photos?.length ?? 0;
+  const says = async (reason: string, u?: P) => (await report(u ?? (await join()), e, p.id, reason)).body.id as string;
+  await decide(q, await says("spam"), "dismiss");
+  const child = await says("under18");
+  assert.equal(await up(), 0);
+  await decide(q, child, "dismiss");
+  assert.equal(await up(), 1);
+  const d = await join(), again = await says("under18", d);
+  assert.equal(await up(), 1);
+  // The one whose open report couldn't hide it says another reason: that one does, and staff read it.
+  assert.equal(await says("inPhoto", d), again);
+  assert.deepEqual([await up(), (await reportRow(again)).reason], [0, "inPhoto"]);
+  await decide(q, again, "dismiss");
+  await says("inPhoto");
+  assert.equal(await up(), 1);
+
+  const p2 = await add(host, e.id), on = async (reason: string) => (await report(await join(), e, p2.id, reason)).body.id as string;
+  await decide(q, await on("inPhoto"), "dismiss");
+  await on("inPhoto");
+  assert.equal(await up(), 2);
+  await on("under18");
+  assert.equal(await up(), 1);
+});
+
+test("a decision on a photo's report must say so: an older HQ's changes nothing, and `photo` is refused on any other", async () => {
+  const { host, e } = await ended();
+  const a = await join(), b = await join(), q = await staff("queues"), p = await add(host, e.id);
+  await report(b, e, p.id, "spam");
+  const id = (await report(a, e, p.id)).body.id;
+  for (const [action, body] of [["resolve", {}], ["dismiss", {}], ["resolve", { photo: "keep" }], ["dismiss", { photo: "remove" }]] as const)
+    assert.deepEqual(code(await as(q)("POST", `/galaxy/reports/${id}/${action}`, body)), [409, "choosePhoto"]);
+  const seen = (await as(q)("GET", `/galaxy/reports/${id}`)).body as StaffReportDetail;
+  assert.deepEqual([seen.status, seen.photo?.state, seen.photo?.reasons], ["open", "hidden", ["inPhoto", "spam"]]);
+  const other = (await as(a)("POST", "/reports", { eventId: e.id, reason: "spam" })).body.id;
+  assert.deepEqual(code(await as(q)("POST", `/galaxy/reports/${other}/resolve`, { photo: "remove" })), [409, "notPhoto"]);
+  assert.equal((await reportRow(other)).status, "open");
+  assert.equal((await as(q)("POST", `/galaxy/reports/${other}/resolve`, {})).status, 200);
+});
+
+test("a file that couldn't be deleted goes with the sweep: the host's removal, staff's, a resolve and a hide", async () => {
+  const { host, e } = await ended();
+  const a = await join(), q = await staff("queues"), s = await staff("hosts");
+  const ps = [await add(host, e.id), await add(host, e.id), await add(host, e.id), await add(host, e.id)] as const;
+  const was = t.media.files.remove;
+  t.media.files.remove = async () => { throw new Error("S3 is down"); };
+  try {
+    assert.equal((await as(host)("DELETE", `/events/${e.id}/photos/${ps[0].id}`)).status, 204);
+    assert.equal((await as(s)("POST", `/galaxy/events/${e.id}/photos/${ps[1].id}/remove`, { reason: "Not theirs to post" })).status, 200);
+    assert.equal((await decide(q, (await report(a, e, ps[2].id, "spam")).body.id, "resolve")).status, 200);
+    assert.equal((await report(a, e, ps[3].id)).status, 201);
+    await sweepPhotos(t.db, t.media); // still down
+  } finally {
+    t.media.files.remove = was;
+  }
+  for (const p of ps) assert.deepEqual([(await row(p.id)).trash, (await get(p.url)).status], [[p.url], 200]);
+  await Promise.all([sweepPhotos(t.db, t.media), sweepPhotos(t.db, t.media)]); // two boxes
+  for (const p of ps) assert.deepEqual([(await row(p.id)).trash, (await get(p.url)).status], [[], 404]);
+  assert.deepEqual(filesOf(e.id).map((k) => `https://api.test/media/${k}`), [(await row(ps[3].id)).link]); // the hidden one, where staff see it
+});
+
+test("a file that couldn't move is hidden at once and moved by the sweep; kept or removed first, it isn't", async () => {
+  const { host, e } = await ended();
+  const a = await join(), b = await join(), q = await staff("queues"), p = await add(host, e.id), kept = await add(host, e.id), gone = await add(host, e.id);
+  const was = t.media.files.put;
+  t.media.files.put = async () => { throw new Error("S3 is down"); };
+  const ids: string[] = [];
+  try {
+    for (const x of [p, kept, gone]) ids.push((await report(a, e, x.id)).body.id);
+  } finally {
+    t.media.files.put = was;
+  }
+  assert.equal((await page(e.slug)).photos, undefined);
+  assert.deepEqual([(await row(p.id)).link, !!(await row(p.id)).moveTo], [p.url, true]);
+  await decide(q, ids[1]!, "dismiss");
+  await as(host)("DELETE", `/events/${e.id}/photos/${gone.id}`);
+  await Promise.all([sweepPhotos(t.db, t.media), sweepPhotos(t.db, t.media)]);
+  const r = await row(p.id);
+  assert.deepEqual([(await get(p.url)).status, (await get(r.link)).status, r.moveTo, r.trash], [404, 200, null, []]);
+  assert.deepEqual([(await row(kept.id)).link, (await get(kept.url)).status, (await get(gone.url)).status, filesOf(e.id).length], [kept.url, 200, 404, 2]);
+  assert.equal((await report(b, e, kept.id, "under18")).status, 201); // hidden again for another reason, it moves
+  assert.equal((await get(kept.url)).status, 404);
+});
+
+test("the same person's report again, once it's hidden: the same answer, uncounted; anyone else 404", async () => {
+  const { host, e } = await ended();
+  const a = await join(), b = await join(), p = await add(host, e.id);
+  const one = await report(a, e, p.id);
+  for (let i = 0; i < 12; i++) assert.deepEqual(await report(a, e, p.id), { status: 200, body: one.body });
+  assert.equal(await t.store.get(`report:${a.me.id}`), "1");
+  assert.equal((await report(b, e, p.id)).status, 404);
+  await as(host)("DELETE", `/events/${e.id}/photos/${p.id}`);
+  assert.equal((await report(a, e, p.id)).status, 404);
+});
+
+test("the host can remove a photo whatever becomes of the event", async () => {
+  const { host, hostId } = await ended();
+  for (const o of [at(DAY), { status: "draft" as const }, { status: "cancelled" as const }]) {
+    const e = await event(host, hostId), p = await add(host, e.id);
+    await t.db.update(events).set(o).where(eq(events.id, e.id));
+    assert.equal((await as(host)("DELETE", `/events/${e.id}/photos/${p.id}`)).status, 204);
+    assert.equal((await get(p.url)).status, 404);
+  }
+  const e = await event(host, hostId), p = await add(host, e.id);
+  await t.db.update(hosts).set({ status: "suspended" }).where(eq(hosts.id, hostId));
+  assert.deepEqual(code(await as(host)("DELETE", `/events/${e.id}/photos/${p.id}`)), [409, "hostClosed"]);
+});
+
+test("an Event lead picks public events alone; an Admin link-only ones too, from a link-only page", async () => {
+  const { host, hostId, e } = await ended({ visibility: "link" });
+  const lead = await seat(e, host, "lead"), open = await event(host, hostId, at(DAY)), secret = await event(host, hostId, { ...at(2 * DAY), visibility: "link" });
+  const picks = async (u: P) => (await view(u, e.id)).picks.map((x) => x.id);
+  assert.deepEqual([await picks(host), await picks(lead)], [[open.id, secret.id], [open.id]]);
+  assert.deepEqual(code(await put(lead, e.id, { nextEventId: secret.id })), [409, "cantFollow"]);
+  const set = (await put(lead, e.id, { nextEventId: open.id })).body as EventAfter;
+  assert.deepEqual([set.next?.id, set.picks.map((x) => x.id)], [open.id, [open.id]]);
+  assert.equal((await put(host, e.id, { nextEventId: secret.id })).status, 200);
+  await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, hostId)); // every event of it is link-only now
+  assert.deepEqual([await picks(host), await picks(lead)], [[open.id, secret.id], []]);
+  assert.deepEqual(code(await put(lead, e.id, { nextEventId: open.id })), [409, "cantFollow"]);
+});
+
+test("staff's removal stands, file gone and answered, when its Admins can't be told", async () => {
+  const { host, e } = await ended();
+  const a = await join(), q = await staff("queues"), s = await staff("hosts"), p = await add(host, e.id), p2 = await add(host, e.id);
+  const id = (await report(a, e, p.id)).body.id, on = t.app;
+  let left = 0;
+  const notify = async () => {
+    left = filesOf(e.id).length;
+    throw new Error("no notices");
+  };
+  t.app = createApp({ db: t.db, store: t.store, secret: t.secret, now: t.now, send: async () => {}, notify, media: t.media, photos: true });
+  const post = (u: P, path: string, body: object) => t.app.request(path, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7", authorization: `Bearer ${u.access}` }, body: JSON.stringify(body) });
+  try {
+    assert.equal((await post(q, `/galaxy/reports/${id}/resolve`, { photo: "remove" })).status, 200);
+    assert.equal(left, 1); // its file went before the telling
+    assert.equal((await post(s, `/galaxy/events/${e.id}/photos/${p2.id}/remove`, { reason: "Not theirs to post" })).status, 200);
+    assert.equal(left, 0);
+  } finally {
+    t.app = on;
+  }
 });
 
 test("PHOTOS off: none added, shown or reported; removing, the setlist and staff still work", async () => {

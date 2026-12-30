@@ -30,7 +30,7 @@ import { HOUR } from "../slots/rules.ts";
 import { ASKS_PER_HOUR, askOut, asksOf, endAsk, fullOf, type Asked, latestAsk, LIVE, takenLine, tellAdmins, unitsOn } from "../slots/asks.ts";
 import { slugFor } from "../slugs.ts";
 import { notAllowed, objectionable } from "../words.ts";
-import { dropPhoto, hostAfter, isOver, mayFollow, openUntil, photosOf, removePhoto, takesOf, toHostPhoto } from "./after.ts";
+import { hostAfter, isOver, mayFollow, openUntil, photosOf, removePhoto, takesOf, tidyPhoto, toHostPhoto } from "./after.ts";
 import { addDates, anchorOf, copyInto, copyPictures, hasOthers, morePlan, pageOf, pictureColumns, publishPlan, restOf, restWhere, samePlan, sameTickets, seriesOf, seriesOne, Stale, toSeries } from "./series.ts";
 import { CHANGE_REFUND_FOR, changeOf, editRule, effectiveVisibility, kindColumns, placeColumns, stageOf, stillAt, timesRule, visibilityRule } from "./rules.ts";
 
@@ -765,7 +765,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
   // seat (who they are on the event, one of `who`), then the event. `step` runs on what was read under them; a seat or
   // host that changed since the first read answers like the first read would have.
   const locked = async <T>(
-    c: Context<Env>, got: { event: Event }, who: readonly EventRole[], step: (tx: Tx, host: typeof hosts.$inferSelect, cur: Event) => Promise<T>,
+    c: Context<Env>, got: { event: Event }, who: readonly EventRole[], step: (tx: Tx, host: typeof hosts.$inferSelect, cur: Event, role: EventRole) => Promise<T>,
   ): Promise<Response | T> => {
     const hostId = got.event.hostId;
     const out = await db.transaction(async (tx) => {
@@ -773,7 +773,8 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
       // booking or pay holds them (mine) as it waits for the event.
       await tx.select({ id: users.id }).from(users).where(eq(users.id, c.var.user.id)).for("key share");
       const [host] = await tx.select().from(hosts).where(eq(hosts.id, hostId)).for("share");
-      if (!(await eventAs(tx, got.event.id, c.var.user.id, now(), who))) return "gone" as const;
+      const seat = await eventAs(tx, got.event.id, c.var.user.id, now(), who);
+      if (!seat) return "gone" as const;
       if (!changeable(host!)) return "closed" as const;
       // EVENT16: an event's series row before the event, as restOf and "Add dates" take them, so publish and PUT or
       // DELETE repeat (which write the row under the event's lock) don't cross an edit of the rest.
@@ -781,7 +782,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
       const [peek] = await tx.select({ seriesId: events.seriesId }).from(events).where(eq(events.id, got.event.id));
       if (peek?.seriesId) await tx.select({ id: eventSeries.id }).from(eventSeries).where(eq(eventSeries.id, peek.seriesId)).for("no key update");
       const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)).for("update");
-      return step(tx, host!, cur!);
+      return step(tx, host!, cur!, seat.role);
     });
     return out === "gone" ? nothing(c) : out === "closed" ? closed(c) : (out as Response | T);
   };
@@ -1573,7 +1574,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
   app.get("/events/:id/after", auth, async (c) => {
     const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
-    return afterClosed(c, got.event, false) ?? c.json(await hostAfter(db, got.event, got.host.visibility, now(), photosOn));
+    return afterClosed(c, got.event, false) ?? c.json(await hostAfter(db, got.event, got.host.visibility, now(), got.role === "lead", photosOn));
   });
 
   // PUT /events/:id/after {setlist?, winners?, nextEventId?}: answers EventAfter.
@@ -1583,17 +1584,18 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, LEAD_TOO, async (tx, host, cur) => {
+    const done = await locked(c, got, LEAD_TOO, async (tx, host, cur, role) => {
+      const lead = role === "lead";
       const no = afterClosed(c, cur, !!(b.setlist?.length || b.winners?.length || b.nextEventId));
       if (no) return no;
       for (const k of ["setlist", "winners"] as const)
         if (b[k] && !takesOf(cur.category).includes(k)) return fail(c, 409, "notThisKind", `This kind of event doesn't have ${k === "setlist" ? "a setlist" : "winners"} to add.`);
-      if (b.nextEventId && !(await mayFollow(tx, cur, host.visibility, b.nextEventId, now()))) return fail(c, 409, "cantFollow", "Pick one of this host's published events that hasn't started and that this page's visitors can open.");
+      if (b.nextEventId && !(await mayFollow(tx, cur, host.visibility, b.nextEventId, now(), lead))) return fail(c, 409, "cantFollow", "Pick one of this host's published events that hasn't started and that this page's visitors can open.");
       const { nextEventId, ...typed } = b;
       const [row] = await tx.update(events).set({ after: { ...cur.after, ...typed }, ...(nextEventId !== undefined && { nextEventId }), updatedAt: at() }).where(eq(events.id, cur.id)).returning();
-      return { row: row!, host: host.visibility };
+      return { row: row!, host: host.visibility, lead };
     });
-    return done instanceof Response ? done : c.json(await hostAfter(db, done.row, done.host, now(), photosOn));
+    return done instanceof Response ? done : c.json(await hostAfter(db, done.row, done.host, now(), done.lead, photosOn));
   });
 
   // POST /events/:id/photos: the form's `image`, 4:3 or 3:4, and `agreed` "true", the host's word that everyone clearly shown
@@ -1617,7 +1619,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     const key = newKey("photos", got.event.id);
     await media.files.put(key, image.bytes, "image/webp");
     const link = linkOf(media, key);
-    const unused = () => dropPhoto(media, got.event.id, link);
+    const unused = () => drop(media, link, "photos", got.event.id);
     const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => {
       const no = afterClosed(c, cur, true);
       if (no) return no;
@@ -1635,16 +1637,16 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     return c.json(toHostPhoto(done), 201);
   });
 
-  // DELETE /events/:id/photos/:photoId: any time after the end, a reported one too; its reports stay for staff. Again is
-  // the same answer.
+  // DELETE /events/:id/photos/:photoId: whenever, and whatever has become of the event; a reported one too, whose reports
+  // stay for staff. Again is the same answer.
   app.delete("/events/:id/photos/:photoId", auth, async (c) => {
     const got = await seatOn(c.req.param("id"), c.var.user.id, LEAD_TOO);
     const pid = c.req.param("photoId");
     if (!got || !isUuid(pid)) return nothing(c);
     if (!changeable(got.host)) return closed(c);
-    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => afterClosed(c, cur, false) ?? (await removePhoto(tx, cur.id, pid, c.var.user.id, at())) ?? nothing(c));
+    const done = await locked(c, got, LEAD_TOO, async (tx, _host, cur) => (await removePhoto(tx, cur.id, pid, c.var.user.id, at())) ?? nothing(c));
     if (done instanceof Response) return done;
-    await dropPhoto(media, got.event.id, done.link);
+    await tidyPhoto(db, media, pid);
     return c.body(null, 204);
   });
 

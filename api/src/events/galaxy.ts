@@ -7,14 +7,14 @@ import { seatsTaken } from "../bookings.ts";
 import { fail, invalid, isUuid, listPage, type Notify, parse, pgCode, signedIn } from "../http.ts";
 import { realHost } from "../auth/review.ts";
 import type { Media } from "../media.ts";
-import { adminsOf, onHost, ownBooking, ownBy, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
+import { onHost, ownBooking, ownBy, ownHost, requirePage, type StaffEnv } from "../roles/access.ts";
 import { sayStaff } from "../hosts/routes.ts";
 import { dropQuestion } from "../questions.ts";
 import type { Razorpay } from "../payments/razorpay.ts";
 import { startNoticeJobs } from "../notifications.ts";
 import { tellShows } from "../shows.ts";
 import { latestAsk } from "../slots/asks.ts";
-import { dropPhoto, photosOf, removePhoto, toStaffPhoto } from "./after.ts";
+import { photosOf, removePhoto, tellTakenOff, tidyPhoto, toStaffPhoto } from "./after.ts";
 import { cancelling, cancelRefused, sawOther, sendBack, tellHolders, toTeamEvent, toTicket } from "./routes.ts";
 import { kindColumns, UNPUBLISHED } from "./rules.ts";
 import { seriesOne } from "./series.ts";
@@ -183,7 +183,8 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, media, no
 
   // EVENT26: a photo or the winners off an event's page, with a reason and no report. Logged, and told to the host's Admins in
   // their inbox alone. `step` answers what the event has left, null when there's nothing to remove, and whether this did it.
-  const takeOff = async <T extends object>(c: Context<StaffEnv>, what: "photo" | "winners", step: (tx: Tx, id: string) => Promise<{ left: T; fresh: boolean; data?: object } | null>) => {
+  // `photoId`: its files go before anyone is told.
+  const takeOff = async <T extends object>(c: Context<StaffEnv>, what: "photo" | "winners", step: (tx: Tx, id: string) => Promise<{ left: T; fresh: boolean; data?: object } | null>, photoId?: string) => {
     const b = await parse(c, StaffReason);
     if (!b) return invalid(c);
     const id = c.req.param("id") ?? "";
@@ -196,7 +197,8 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, media, no
       return r;
     });
     if (!done) return nothing(c);
-    if (done.fresh) await tell(notify, await adminsOf(db, found.hostId), "takenOff", { ...found, eventId: id, what, reason: b.reason });
+    if (photoId) await tidyPhoto(db, media, photoId);
+    if (done.fresh) await tellTakenOff(db, notify, found.hostId, { eventId: id, title: found.title, what, reason: b.reason });
     return c.json(done.left);
   };
 
@@ -205,14 +207,10 @@ export function galaxyEventsRoutes({ db, notify, secret, razorpay: rz, media, no
   app.post("/galaxy/events/:id/photos/:photoId/remove", auth, eventsOnly, async (c) => {
     const pid = c.req.param("photoId");
     if (!isUuid(pid)) return nothing(c);
-    let link = "";
-    const res = await takeOff(c, "photo", async (tx, id) => {
+    return takeOff(c, "photo", async (tx, id) => {
       const r = await removePhoto(tx, id, pid, c.var.actor.id, at());
-      if (r) link = r.link;
       return r && { left: { photos: (await photosOf(tx, id)).map(toStaffPhoto) }, fresh: r.fresh, data: { photoId: pid } };
-    });
-    if (res.status === 200) await dropPhoto(media, c.req.param("id"), link);
-    return res;
+    }, pid);
   });
 
   // POST /galaxy/events/:id/winners/remove {reason}: the audit row keeps who they were.

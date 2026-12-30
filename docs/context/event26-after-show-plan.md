@@ -148,7 +148,8 @@ An older HQ app shows a photo report as a report on the event, without the new r
 
 **One migration**, additive; its number is taken at merge.
 
-- `event_photos`: id, event, link, shape, tone, added by, added at, hidden at, kept at, removed at, removed by. At most 12 an event
+- `event_photos`: id, event, link, shape, tone, added by, added at, hidden at, removed at, removed by,
+  the new link its file still has to move to, and the links whose files still have to be deleted (`trash`). At most 12 an event
   that aren't removed, checked under the event's lock. Removing deletes the file and keeps the row: clearing a report's photo
   could break the one-open-report rule, and the row records who ticked and when.
 - `events.after` (jsonb, default `{}`): `setlist`, `winners`. `events.next_event_id`: null, or an event on the same host; cleared if
@@ -159,14 +160,25 @@ An older HQ app shows a photo report as a report on the event, without the new r
 |---|---|
 | `GET /events/:id/after` | The host's own view: photos with their state, setlist, winners, next date, what can be picked, until when |
 | `POST /events/:id/photos` | One image and `agreed`. The clients send several one by one |
-| `DELETE /events/:id/photos/:photoId` | Any time after the end |
+| `DELETE /events/:id/photos/:photoId` | Any time, whatever becomes of the event |
 | `PUT /events/:id/after` | Setlist, winners and next date; only what's sent changes |
 | `GET /public/events/:slug` | Adds `photos`, `setlist`, `winners`, `next`, all optional, only once it has ended |
 | `POST /reports` | Takes `photoId` with `eventId` |
 | `POST /galaxy/events/:id/photos/:photoId/remove`, `/winners/remove` | Staff, with a reason, in the audit log |
 
-Resolving a photo report says whether to remove or keep. Every write reads the seat, the status and the clock again under the
-event's lock. The file goes only after the commit.
+Resolving a photo report says whether to remove or keep: the body carries `photo: "remove"` with resolve and `photo: "keep"` with
+dismiss. Without it, or with the other one, it's a 409 and nothing changes, so an HQ build from before photos can't act on one by
+mistake. Either closes every open report on the photo. The report's detail lists the reasons of all of them, to show beside the
+buttons. **Keep is by reason:** a dismissed report stops only its own reason from hiding that photo again; nothing is stored on the
+photo for it.
+
+**Files.** The change that hides or removes a photo writes what must happen to its files in the same transaction. It's done
+right after the commit, and what fails is tried again every minute until it works: a hidden photo is off the page at once even if its
+file can't move yet.
+
+An Event lead picks the next date from public events only; an Admin may also pick a link-only one, from a link-only page.
+
+Every write reads the seat again, and all but a removal the status and the clock, under the event's lock.
 
 Tests that must be there: 1 minute before the end and 30 days after; the 13th photo, and two uploads racing for the 12th; a lead
 after the door closes; GPS gone; no `agreed`; a hidden photo's link; keep, then the same reason again; a series whose next date is

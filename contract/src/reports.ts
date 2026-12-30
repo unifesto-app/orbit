@@ -50,8 +50,9 @@ export const NewReport = z
 export type NewReport = z.infer<typeof NewReport>;
 
 // POST /galaxy/reports/:id/resolve | dismiss. On a photo's report resolve removes the photo and dismiss keeps it, and
-// either closes every open report on it.
-export const DecideReport = z.object({ note: Text(0, REPORT_NOTE_MAX).optional() });
+// either closes every open report on it; `photo` must say the same as the route, or it's a 409 choosePhoto and nothing
+// changes. On any other report `photo` is refused.
+export const DecideReport = z.object({ note: Text(0, REPORT_NOTE_MAX).optional(), photo: z.enum(["remove", "keep"]).optional() });
 
 // A person report's subject is the room's event (id, slug, name: its title) with the person in it. Their card is gone
 // (memberId and line null) once their account is deleted.

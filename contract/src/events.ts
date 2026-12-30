@@ -7,6 +7,7 @@ import type { LoveTag } from "./interests.ts";
 import { type EventFees, RefundCutoff } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
 import { EditQuestions, type Question, TeamQuestion } from "./questions.ts";
+import type { ReportReason } from "./reports.ts";
 import { Line, Text } from "./text.ts";
 
 // Events and their ticket types (Orbit flows: Hosts, Discover): what a draft holds and what Admins edit.
@@ -157,13 +158,13 @@ export type EventAfter = {
   winners: EventWinner[];
   next: NextDate | null; // as the page shows it now
   nextAuto: boolean; // `next` is the series' own next date, which goes before a picked one
-  picks: NextDate[]; // what nextEventId may be, soonest first
+  picks: NextDate[]; // what nextEventId may be, soonest first; an Event lead's are public events only
   openUntil: string; // when adding and changing closes
   photosOn: boolean; // false: photos can't be added yet; ones there can still be removed
   takes: readonly AfterKey[];
 };
 // A photo as staff see it, on a report and on the event; url null once it's removed.
-export type StaffPhoto = { id: string; url: string | null; ratio: "4:3" | "3:4"; state: "shown" | "hidden" | "removed" };
+export type StaffPhoto = { id: string; url: string | null; ratio: "4:3" | "3:4"; state: "shown" | "hidden" | "removed"; reasons?: ReportReason[] }; // `reasons`: every open report's on it, each once; on a report's detail only
 
 /** "Name | brief" lines as pairs, split at the first bar; blank lines dropped, a line with no bar has an empty second. */
 export const parseLines = (text: string): [string, string][] =>

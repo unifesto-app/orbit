@@ -43,6 +43,19 @@ export const copyFile = async (m: Media, link: string | null, kind: Kind, from: 
   return linkOf(m, made);
 };
 
+// For files that must go or move (an event's photos, EVENT26): these throw when it fails, for the caller to try again.
+export const erase = async (m: Media, link: string, kind: Kind, ownerId: string) => {
+  const key = keyOf(m, link, kind, ownerId);
+  if (key) await m.files.remove(key);
+};
+// Copies an owner's file to another of its links; false when there's no file to copy.
+export const copyTo = async (m: Media, from: string, to: string, kind: Kind, ownerId: string) => {
+  const [a, b] = [keyOf(m, from, kind, ownerId), keyOf(m, to, kind, ownerId)];
+  const file = a && b ? await m.files.get(a) : null;
+  if (file) await m.files.put(b!, file.bytes, file.type);
+  return !!file;
+};
+
 // An App content image (owner, 19 Nov 2026: "Ad strips image uplaod also instead of text", "also add custom ads in
 // carousel"): any staff may replace another's, so the owner segment is the uploader and any uploader's file may go.
 export const dropContent = async (m: Media, link: string | null) => {

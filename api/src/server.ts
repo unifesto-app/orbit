@@ -16,6 +16,7 @@ import { countCoBookings, prunePicks } from "./picks/routes.ts";
 import { pruneVisits } from "./visits.ts";
 import { defaultWays, ways, type WaysConfig } from "./auth/ways.ts";
 import { connect, migrateDb } from "./db/index.ts";
+import { sweepPhotos } from "./events/after.ts";
 import { checkProviders, createNotifier, pruneNotifications, runDeliveries, runNoticeJobs } from "./notifications.ts";
 import { sendReminders } from "./announcements.ts";
 import { sendNearYou, sendSavedOpens } from "./event-pushes.ts";
@@ -368,6 +369,17 @@ console.log(`[coupons] hosts make them ${coupons ? "on" : "off"}`);
 // reported; ones already there can still be removed, by the host or staff.
 const photos = env.PHOTOS?.trim() === "on";
 console.log(`[photos] after an event ${photos ? "on" : "off"}`);
+
+// Files of hidden and removed photos that a request couldn't move or delete, every minute, never two at once here; another
+// box's overlap is safe (events/after.ts). Whether photos are on or off.
+let tidying = false;
+setInterval(() => {
+  if (tidying) return;
+  tidying = true;
+  sweepPhotos(db, media)
+    .catch((e) => console.error(`[photos] sweep (${pgCode(e) ?? "error"})`))
+    .finally(() => (tidying = false));
+}, 60_000).unref();
 
 // For you this week in each person's own order (APP20; picks/routes.ts) once PICKS is "on". Off until the lawyer has
 // confirmed personal picks (orbit-pm NB7): the app then lists soonest first, and nobody's bookings are counted together.
