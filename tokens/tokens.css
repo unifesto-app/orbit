@@ -62,4 +62,11 @@
   --orbit-glass-tint-pearl: rgba(42, 35, 66, 0.05);
   --orbit-glass-tint-dark: rgba(30, 30, 34, 0.5);
   --orbit-glass-tint-light: rgba(245, 238, 224, 0.72);
+  /* Glass rim: the ring and glow of the liquid glass */
+  --orbit-glass-rim-lit: rgba(255, 255, 255, 0.36);
+  --orbit-glass-rim-side: rgba(0, 0, 0, 0.6);
+  --orbit-glass-rim-glow: inset 0 10px 12px -8px rgba(255, 255, 255, 0.12), inset 0 -10px 12px -8px rgba(255, 255, 255, 0.12);
+  --orbit-glass-rim-lit-light: rgba(255, 255, 255, 0.95);
+  --orbit-glass-rim-side-light: rgba(42, 35, 66, 0.26);
+  --orbit-glass-rim-glow-light: inset 0 10px 12px -8px rgba(255, 255, 255, 0.7), inset 0 -10px 12px -8px rgba(255, 255, 255, 0.7);
 }

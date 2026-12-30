@@ -95,6 +95,19 @@ export const glassTint = {
   light: alpha(palette.pearl, 0.72), // the navbar over Pearl (Ink words)
 } as const;
 
+// The liquid glass rim (WEB60), from the owner's two reference buttons (29 Dec 2026) as home_take3.py draws it: a 1px
+// ring lit at the top and bottom edge and dark at the sides, and a glow about 10px in from both edges; no drop shadow.
+// White and black are the light itself, not palette colours. Light glass (the pearl and light tints) has Ink sides.
+const glow = (a: number) => `inset 0 10px 12px -8px ${alpha('#ffffff', a)}, inset 0 -10px 12px -8px ${alpha('#ffffff', a)}`;
+export const glassRim = {
+  lit: alpha('#ffffff', 0.36),
+  side: alpha('#000000', 0.6),
+  glow: glow(0.12),
+  litLight: alpha('#ffffff', 0.95),
+  sideLight: alpha(palette.ink, 0.26),
+  glowLight: glow(0.7),
+} as const;
+
 // The 3D look shared by the wordmark, the symbols (heart, star, spark, pearl) and one line of type per piece:
 // a body shaded from the top-left, a raw gloss (never smoothed) and a soft shadow (role.shadow).
 export const depth = {

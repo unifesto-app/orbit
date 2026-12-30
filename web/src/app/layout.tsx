@@ -5,6 +5,7 @@ import { palette } from "@orbit/tokens";
 import "@orbit/tokens/tokens.css";
 import { Suspense } from "react";
 import "./globals.css";
+import { Lenses } from "./lenses";
 import { DESCRIPTION, OPEN_GRAPH, SITE, X_HANDLE } from "./site";
 import { Visit } from "./visit";
 
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Visit />
         </Suspense>
         {children}
+        <Lenses />
       </body>
     </html>
   );
