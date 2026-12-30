@@ -263,6 +263,9 @@ test('a payment’s details: Event and Host open only for their holders', () => 
   assert.equal(f.details[1]!.open, undefined);
   assert.equal(paymentFile(pay(), { events: false, hosts: true }).details[0]!.open, undefined);
   assert.deepEqual(paymentFile(pay({ razorpayPaymentId: null, bookingId: null }), { events: false, hosts: false }).details.map((l) => l.label), ['Event', 'Host', 'Fee plan', 'Order']);
+  // On a Door's QR (EVENT15): who made it, or only where once their account is deleted.
+  const where = (doorBy: string | null) => paymentFile(pay({ doorBy }), { events: false, hosts: false }).details[3];
+  assert.deepEqual([where('Meera Iyer'), where(null)], [{ label: 'Where', value: 'At the door, by Meera Iyer' }, { label: 'Where', value: 'At the door' }]);
   const lines = refundLines(detail(pay(), [refund(29900, { status: 'failed' })]));
   assert.deepEqual({ ...lines[0], sub: undefined }, { id: lines[0]!.id, label: '₹299.00', status: 'Failed', tone: 'bad', sub: undefined });
   assert.match(lines[0]!.sub, /^Asked by the buyer · Staff · Asha · /);

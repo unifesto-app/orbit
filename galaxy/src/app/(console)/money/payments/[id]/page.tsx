@@ -1,4 +1,4 @@
-import { captured, PAYMENT_STATUS_WORDS, type PaymentDetail } from "@orbit/contract";
+import { captured, doorWords, PAYMENT_STATUS_WORDS, type PaymentDetail } from "@orbit/contract";
 import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
 import { read } from "../../../../../api";
@@ -40,6 +40,7 @@ async function Payment({ params }: Pick<PageProps<"/money/payments/[id]">, "para
           ["Status", <Badge key="s" tone={STATUS_TONES[p.status]}>{PAYMENT_STATUS_WORDS[p.status]}</Badge>],
           ["Host", <PageLink key="h" page="hosts" href={`/hosts/${p.hostId}`}>{p.hostName}</PageLink>],
           ["Fee plan", `${p.plan}, fee ${p.feeIncluded ? "in the price" : "on top"}`],
+          ["Where", doorWords(p)],
           ["Created", when(p.createdAt)],
         ]}
       />
