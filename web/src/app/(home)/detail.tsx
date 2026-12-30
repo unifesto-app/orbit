@@ -210,7 +210,8 @@ export const Field = ({ label, className, ...input }: { label?: React.ReactNode;
   </label>
 );
 
-/** A glass circle, `size` px across (48 by default), holding an icon; `label` names it. A link with `href`, else a button. */
+/** A glass circle, `size` px across (48 by default), holding an icon; `label` names it. A link with `href`, else a button.
+ * `disabled` dims it and ignores presses but keeps it focusable (aria-disabled), so focus stays when a stepper reaches its end. */
 export const RoundButton = ({
   label,
   children,
@@ -226,7 +227,7 @@ export const RoundButton = ({
       {children}
     </Link>
   ) : (
-    <button type="button" onClick={onClick} disabled={disabled} {...props}>
+    <button type="button" onClick={disabled ? undefined : onClick} aria-disabled={disabled || undefined} {...props}>
       {children}
     </button>
   );

@@ -280,8 +280,9 @@
   border-radius: 50%;
 }
 
-.round:disabled {
+.round[aria-disabled="true"] {
   cursor: default;
+  opacity: 0.6; /* as a disabled .button */
 }
 
 .stepper {
