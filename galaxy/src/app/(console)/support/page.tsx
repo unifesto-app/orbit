@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, ListTable, PageHeader, StatusTabs, ui } from "../../ui";
+import { Alert, ListTable, PageHeader, Pages, StatusTabs, ui } from "../../ui";
 import { time } from "../requests/status";
 import { appLabel, STATUS_LABELS, who } from "./status";
 
@@ -25,23 +25,25 @@ export default function Support({ searchParams }: PageProps<"/support">) {
 }
 
 async function Body({ searchParams }: Pick<PageProps<"/support">, "searchParams">) {
-  const raw = first((await searchParams).status);
+  const sp = await searchParams;
+  const raw = first(sp.status);
   const status: SupportStatus = SUPPORT_STATUSES.includes(raw as SupportStatus) ? (raw as SupportStatus) : "open";
-  const r = await read<StaffSupportList>(`/galaxy/support?status=${status}`);
+  const page = first(sp.page) ?? "1"; // the API answers page 1 for anything it can't read
+  const r = await read<StaffSupportList>(`/galaxy/support?status=${status}&page=${encodeURIComponent(page)}`);
 
   return (
     <div className={ui.listing}>
       <StatusTabs
         label="Thread status"
         tabs={SUPPORT_STATUSES.map((s) => ({ href: `/support?status=${s}`, label: STATUS_LABELS[s], on: s === status }))}
-        count={r.ok ? r.data.threads.length : undefined}
+        count={r.ok ? r.data.total : undefined}
       />
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (
         <>
           {r.data.threads.length === 0 ? (
-            <p className={ui.secondary}>Nothing here.</p>
+            <p className={ui.secondary}>{r.data.total === 0 ? "Nothing here." : "Nothing on this page."}</p>
           ) : (
             <ListTable label="Support">
               <thead>
@@ -68,6 +70,7 @@ async function Body({ searchParams }: Pick<PageProps<"/support">, "searchParams"
               </tbody>
             </ListTable>
           )}
+          <Pages path={`/support?status=${status}`} {...r.data} />
         </>
       )}
     </div>

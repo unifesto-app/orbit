@@ -1,31 +1,32 @@
 "use client";
 
-import { BOOKING_STATUS_WORDS, BOOKINGS_MAX, type BookingStatus, PAYMENT_STATUS_WORDS } from "@orbit/contract";
+import { BOOKING_STATUS_WORDS, type BookingStatus, PAYMENT_STATUS_WORDS } from "@orbit/contract";
 import Link from "next/link";
 import { startTransition, useActionState } from "react";
 import { Icon } from "../../../icons";
-import { Alert, Badge, Container, ListTable, ui } from "../../../ui";
+import { Alert, Badge, Container, ListTable, Pages, ui } from "../../../ui";
 import { LiveSearch, sendKeeping } from "../../../live-search";
 import { Act } from "../../act";
 import { cancelBooking, type FoundBookings, searchBookings } from "../actions";
 import { boughtLine, ticketPrice } from "../paid";
 import styles from "../money.module.css";
-import { capped, inr, MoneyHeader, when } from "../tabs";
+import { inr, MoneyHeader, when } from "../tabs";
 
 const BOOKED: Record<BookingStatus, "success" | "neutral" | "error"> = { confirmed: "success", cancelled: "neutral", cancelledByHost: "error" };
 
-// The title row with its search, then the newest bookings, or those found by person (with People) or event, each one
-// cancellable. After a cancel the same search runs again so the row shows it. `first`: the newest, read with the page.
+// The title row with its search, then every booking, newest first, or those found by person (with People), event or
+// booking id, each one cancellable, a page at a time through the same action. After a cancel the same page runs again so
+// the row shows it. `first`: the newest page, read with this one.
 export function BookingSearch({ people, payments, first }: { people: boolean; payments: boolean; first: FoundBookings }) {
-  const [found, search] = useActionState(searchBookings, first);
-  const again = () => {
+  const [{ person, event, found, error }, search] = useActionState(searchBookings, first);
+  const run = (page: number) => {
     const f = new FormData();
-    f.set("person", found.person);
-    f.set("event", found.event);
+    f.set("person", person);
+    f.set("event", event);
+    f.set("page", String(page));
     startTransition(() => search(f));
   };
-  const list = found.bookings && capped(found.bookings.length, BOOKINGS_MAX); // searched or not
-  const title = found.person || found.event ? "Search results" : "Newest bookings";
+  const title = person || event ? "Search results" : "All bookings";
   return (
     <>
       <MoneyHeader
@@ -35,23 +36,22 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
             {people && (
               <div className={ui.search}>
                 <Icon name="search" />
-                <LiveSearch className={ui.input} name="person" defaultValue={found.person} placeholder="Name, phone or email" aria-label="Person" minLength={3} />
+                <LiveSearch className={ui.input} name="person" defaultValue={person} placeholder="Name, phone or email" aria-label="Person" minLength={3} />
               </div>
             )}
             <div className={ui.search}>
               <Icon name="search" />
-              <LiveSearch className={ui.input} name="event" defaultValue={found.event} placeholder="Event title or id" aria-label="Event" minLength={3} />
+              <LiveSearch className={ui.input} name="event" defaultValue={event} placeholder="Event or booking id" aria-label="Event or booking id" minLength={3} />
             </div>
           </form>
         }
       />
       <div className={ui.listing}>
-        <Alert>{found.error}</Alert>
-        {found.bookings && (
-          <Container title={title} count={list?.count}>
-            {list?.line}
+        <Alert>{error}</Alert>
+        {found && (
+          <Container title={title} count={found.total}>
             {found.bookings.length === 0 ? (
-              <p className={ui.secondary}>{found.person || found.event ? "No bookings match." : "No bookings yet."}</p>
+              <p className={ui.secondary}>{found.total > 0 ? "Nothing on this page." : person || event ? "No bookings match." : "No bookings yet."}</p>
             ) : (
               <ListTable label={title}>
                 <thead>
@@ -103,7 +103,7 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
                             action={cancelBooking}
                             hidden={{ id: b.id }}
                             who={b.payment ? "Refunded in full. Everyone with Bookings sees this" : "Everyone with Bookings sees this"}
-                            onDone={again}
+                            onDone={() => run(found.page)}
                           />
                         )}
                       </td>
@@ -112,6 +112,7 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
                 </tbody>
               </ListTable>
             )}
+            <Pages onPage={run} {...found} />
           </Container>
         )}
       </div>

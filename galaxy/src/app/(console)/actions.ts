@@ -1,7 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { CLIP_WHY, type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPerson, saveRoles, typedClip } from "@orbit/contract";
+import { CLIP_WHY, type ContentAdmin, detailsOf, type GalaxyHostRow, type GalaxyPeople, type GalaxyPerson, saveRoles, typedClip } from "@orbit/contract";
 import { galaxy } from "../../api";
 import { languagesBody } from "./events/languages";
 
@@ -23,16 +23,17 @@ async function run(method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, bod
 
 // ─── People ───
 export type Person = GalaxyPerson;
-export type Found = { q: string; people?: Person[]; error?: string };
+export type Found = { q: string; found?: GalaxyPeople; error?: string };
 
 // A Server Action (a POST), never a link: what's typed is often a phone number or an email, and a page address would
 // carry it into Caddy's access log (kept 180 days), Cloudflare's and the browser's history. Galaxy's server reaches the
-// API directly, past Caddy's log, and the API logs who searched, never what was typed.
+// API directly, past Caddy's log, and the API logs who searched, never what was typed. `page`: 1 unless the form says,
+// so a new search starts at its first.
 export async function searchPeople(_: Found, f: FormData): Promise<Found> {
   const q = text(f, "q");
   if (!q) return { q }; // Clear: back to the list
-  const r = await galaxy<Person[]>("GET", `/galaxy/people?q=${encodeURIComponent(q)}`);
-  return r.ok ? { q, people: r.data } : { q, error: r.error.message };
+  const r = await galaxy<GalaxyPeople>("GET", `/galaxy/people?${new URLSearchParams({ q, page: text(f, "page") || "1" })}`);
+  return r.ok ? { q, found: r.data } : { q, error: r.error.message };
 }
 
 // "Until" is a day, in India's time: suspended to the end of it. Empty closes the account for good.
