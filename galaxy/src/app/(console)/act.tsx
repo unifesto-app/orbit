@@ -53,7 +53,8 @@ export function Actions({ children }: { children: ReactNode }) {
 // instead of doing it twice. A thrown action (the network dropped, a deploy) is an error like the API's: the key stays.
 // A repeat (done earlier, API33) stays open saying so (REPEAT): nothing new was made.
 // A refusal keeps what was typed. What spends the key empties the form, and so does a keyed one's `left` changing (the
-// page read again): the next press would be a new refund or payout, so its amount is typed anew.
+// page read again): the next press would be a new refund or payout, so its amount is typed anew. Autofill is off for
+// the same reason: a browser may put a lost press's amount back on a reload, beside a new key.
 export function Act({
   label,
   action,
@@ -111,7 +112,7 @@ export function Act({
   return (
     <details ref={box} className={styles.act} name={useContext(Group)}>
       <summary className={ui.btn} aria-label={title}>{label}</summary>
-      <form key={keyed && hidden.left} ref={form} action={send} onSubmit={sendKeeping(send)} className={styles.form}>
+      <form key={keyed && hidden.left} autoComplete={keyed && "off"} ref={form} action={send} onSubmit={sendKeeping(send)} className={styles.form}>
         {title && <p className={styles.title}>{title}</p>}
         {Object.entries(hidden).map(([k, v]) => (
           <input key={k} type="hidden" name={k} value={v} />
