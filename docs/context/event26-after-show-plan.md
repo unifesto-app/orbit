@@ -1,7 +1,7 @@
 # EVENT26: after the show, the host adds photos, a setlist or winners, and the next date
 
 Covers P15.5. Status: this plan and Take 32 (Event Partner canvas, https://claude.ai/artifact/2TvNLdikrfTNuGJ9Si8smR)
-wait for the owner, 30 Dec 2026. No feature code is written.
+were approved with every default, 30 Dec 2026 ("Approve all"). Build not started.
 
 ## Today
 
