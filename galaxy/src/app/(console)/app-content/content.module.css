@@ -1,41 +1,131 @@
+/* "Knowledge for Ask Orbit" takes two lines in its column: its count follows the last word. */
+.page h2 {
+  display: block;
+}
+
 .list {
   display: flex;
   flex-direction: column;
   gap: var(--space-m);
 }
 
-/* One row of a list, its number over it; rows are split by a hairline, never boxed in the container (owner, 4 Dec
-   2026: "never use card inside card/container"). */
+/* "Last saved …", over what a block holds. */
+.saved {
+  color: var(--color-text-body-secondary);
+  font-size: 14px;
+}
+
+/* A list's rows, split by a hairline, never boxed (owner, 4 Dec 2026: "never use card inside card/container"). */
+.rows {
+  list-style: none;
+}
+
+.rows:empty {
+  display: none;
+}
+
+.rows > li {
+  padding: var(--space-m) 0;
+  border-bottom: var(--border-divider-section-width) solid var(--color-border-divider-secondary);
+}
+
+/* A row: its title and line, its Move up, Move down and Remove on the right, and its fields under both. */
 .item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-xl);
+}
+
+.item > :last-child {
+  grid-area: 1 / 2;
+}
+
+.item > label + :last-child {
+  align-self: end;
+  padding-bottom: 6px; /* level with the field */
+}
+
+.item summary {
+  display: block;
+  list-style: none;
+  cursor: pointer;
+}
+
+.item summary::-webkit-details-marker {
+  display: none;
+}
+
+.name {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-s);
+  align-items: center;
+  gap: var(--space-xs);
+  font-weight: var(--font-weight-bold);
+}
+
+.name > span,
+.about > span:last-child {
   min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.item + .item {
-  padding-top: var(--space-m);
-  border-top: var(--border-divider-section-width) solid var(--color-border-divider-secondary);
+.name > svg {
+  flex: none;
+  color: var(--color-text-body-secondary);
 }
 
-/* Floated, a legend is an ordinary first row of the fieldset rather than drawn in its border, so the hairline above
-   doesn't run through it and the fieldset's gap spaces it. */
-.legend {
-  float: left;
-  width: 100%;
-  padding: 0;
+.item details[open] .name > svg {
+  rotate: 180deg;
+}
+
+.item summary:hover .name > svg {
   color: var(--color-text-heading-default);
-  font-family: var(--font-family-heading);
-  font-weight: var(--font-weight-heading);
+}
+
+.about {
+  display: flex;
+  gap: var(--space-xs);
+  color: var(--color-text-body-secondary);
+  font-size: 15px;
+}
+
+.about > span:first-child {
+  flex: none;
+}
+
+.body {
+  grid-area: 2 / 1 / auto / -1;
+  padding-top: var(--space-m);
+}
+
+/* The <details> draws no box, so its fields run under the buttons too. A browser without ::details-content keeps them in
+   the title's column. */
+@supports selector(::details-content) {
+  .item > details {
+    display: contents;
+  }
+
+  .item > details::details-content {
+    grid-area: 2 / 1 / auto / -1;
+    min-width: 0;
+  }
+
+  .item > details:not([open])::details-content {
+    display: none;
+  }
 }
 
 .fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: var(--space-s) var(--space-l);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end; /* a label of two lines keeps the fields level */
+  gap: var(--space-l);
+}
+
+.across {
+  grid-column: 1 / -1;
 }
 
 .wide {
@@ -45,7 +135,7 @@
 .ad {
   display: flex;
   flex-direction: column;
-  gap: var(--space-s);
+  gap: var(--space-l);
 }
 
 .places {
@@ -139,4 +229,116 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
+}
+
+/* Ask Orbit's state, its key and its switch. */
+.switch {
+  column-gap: var(--space-xl);
+}
+
+/* A part of a block under its own small heading. */
+.part {
+  margin-top: var(--space-m);
+}
+
+/* The latest questions, 50 at most, behind their button so the blocks under them aren't pushed far down. */
+.asked {
+  margin-top: var(--space-m);
+}
+
+.asked[open] > summary {
+  margin-bottom: var(--space-m);
+}
+
+/* Interests: a shown one is glass; a hidden one dashed and Mute. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: var(--border-width-button) solid var(--color-border-button-normal-default);
+  border-radius: var(--border-radius-button);
+  corner-shape: round;
+  background: var(--color-background-button-normal-default);
+  box-shadow: var(--orbit-glass-highlight);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.chip span {
+  font-size: 13px;
+}
+
+.hidden {
+  border: 1px dashed rgb(var(--orbit-stone-rgb) / 0.24);
+  background: none;
+  box-shadow: none;
+  color: var(--color-text-body-secondary);
+}
+
+.order > summary,
+.asked > summary {
+  width: fit-content;
+  list-style: none;
+}
+
+.order > summary::-webkit-details-marker,
+.asked > summary::-webkit-details-marker {
+  display: none;
+}
+
+.order > .rows {
+  max-width: 560px;
+  margin-top: var(--space-xs);
+}
+
+.order .rows > li {
+  padding: var(--space-xs) 0;
+}
+
+.order .item > :last-child {
+  min-width: 0;
+}
+
+/* Not only a phone: beside its title and the menu, a block's column is narrow on a small laptop window too. */
+@media (max-width: 1100px) {
+  .item {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .item > :last-child {
+    grid-area: 2 / 1;
+  }
+
+  .item > label + :last-child {
+    padding: 0;
+  }
+
+  .body {
+    grid-area: 3 / 1;
+  }
+
+  .item > details::details-content {
+    grid-area: 3 / 1;
+  }
+
+  /* An interest's two fit beside it. */
+  .order .item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .order .item > :last-child {
+    grid-area: 1 / 2;
+  }
+
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

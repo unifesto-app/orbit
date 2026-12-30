@@ -1,25 +1,21 @@
 import type { GalaxyWording } from "@orbit/contract";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { me, read } from "../../../../../api";
-import { Alert, Container, ui } from "../../../../ui";
-import { CHANNEL_NAMES, kindName, NotificationsHeader } from "../../tabs";
+import { Container, PageHeader, Refused, ui } from "../../../../ui";
+import { CHANNEL_NAMES, kindName } from "../../tabs";
 import { CodeOnly, WordingEditor } from "../editor";
 
-// One kind's wording (API: GET /galaxy/notifications/templates/:kind), for holders of Platform: a card per channel with
+// One kind's wording (API: GET /galaxy/notifications/templates/:kind), for holders of Platform: a side block per channel with
 // the wording in code, Galaxy's editor, a preview filled with samples, a test send and the way back to the code's.
 export const metadata: Metadata = { title: "Wording" };
 
 export default function KindWordingPage({ params }: PageProps<"/notifications/wording/[kind]">) {
   return (
-    <div className={ui.page}>
-      <NotificationsHeader current="wording" />
-      <Suspense fallback={null}>
-        <Body params={params} />
-      </Suspense>
-    </div>
+    <Suspense fallback={null}>
+      <Body params={params} />
+    </Suspense>
   );
 }
 
@@ -32,18 +28,13 @@ async function Body({ params }: Pick<PageProps<"/notifications/wording/[kind]">,
   const who = await me();
   if (!(who.ok && who.data.staff?.pages.includes("notifications"))) notFound();
   const r = await read<GalaxyWording>(`/galaxy/notifications/templates/${encodeURIComponent(kind)}`);
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok) return <Refused title="Wording" back="/notifications/wording">{r.error.message}</Refused>;
   const { vars, subjectOff, channels } = r.data;
   return (
-    <>
-      <p>
-        <Link href="/notifications/wording" prefetch={false}>
-          Wording
-        </Link>{" "}
-        › {kindName(kind)}
-      </p>
+    <div className={ui.page}>
+      <PageHeader title={kindName(kind)} back="/notifications/wording" />
       {channels.map((c) => (
-        <Container key={c.channel} title={CHANNEL_NAMES[c.channel]}>
+        <Container key={c.channel} side title={CHANNEL_NAMES[c.channel]}>
           {c.editable ? (
             <>
               <p className={ui.secondary}>
@@ -63,6 +54,6 @@ async function Body({ params }: Pick<PageProps<"/notifications/wording/[kind]">,
           )}
         </Container>
       ))}
-    </>
+    </div>
   );
 }

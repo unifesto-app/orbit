@@ -31,7 +31,7 @@ async function Body() {
     const kinds = r.data.kinds.filter((k) => k.group === group);
     return (
       <Container key={group} title={title} count={kinds.length}>
-        <table className={ui.table}>
+        <table className={ui.table} aria-label={title}>
           <thead>
             <tr>
               <th>Kind</th>

@@ -3,12 +3,14 @@
 import { type CategorySlug, categories } from "@orbit/contract";
 import { startTransition, useActionState, useMemo, useState } from "react";
 import { ui } from "../../ui";
+import act from "../act.module.css";
 import { saveList } from "./actions";
 import styles from "./content.module.css";
 
 // The kinds of event offered on Account › Interests and Home's one ask (orbit-pm X13): every category, shown ones first
 // in the app's order, each moved up or down or hidden. Staff never add one: each one's drawing ships in the app. Saved
-// whole through the same PUT as the other lists, with `at`, so a save over someone else's since is refused.
+// whole through the same PUT as the other lists, with `at`, so a save over someone else's since is refused. The chips hide
+// and show; Change order, under them, moves.
 export function InterestsEditor({ initial, at }: { initial: CategorySlug[]; at: string | null }) {
   const [rows, setRows] = useState(() => [
     ...initial.map((slug) => ({ slug, shown: true })),
@@ -38,25 +40,39 @@ export function InterestsEditor({ initial, at }: { initial: CategorySlug[]; at: 
     >
       <input type="hidden" name="value" value={value} />
       <input type="hidden" name="at" value={state.at ?? read ?? ""} />
-      {rows.map((r, i) => (
-        <div key={r.slug} className={ui.row}>
-          <label className={styles.check}>
+      <div className={styles.chips}>
+        {rows.map((r) => (
+          <label key={r.slug} className={r.shown ? styles.chip : `${styles.chip} ${styles.hidden}`}>
             <input
               type="checkbox"
               checked={r.shown}
               onChange={(e) => setRows((rs) => rs.map((x) => (x.slug === r.slug ? { ...x, shown: e.target.checked } : x)))}
             />
-            {label(r.slug)}
+            {label(r.slug)} <span className={ui.secondary}>{r.shown ? "Shown" : "Hidden"}</span>
           </label>
-          <span className={ui.secondary}>{r.shown ? "Shown" : "Hidden"}</span>
-          <button type="button" className={ui.btnLink} disabled={i === 0} onClick={() => move(i, -1)}>
-            Move up
-          </button>
-          <button type="button" className={ui.btnLink} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>
-            Move down
-          </button>
-        </div>
-      ))}
+        ))}
+      </div>
+      <details className={styles.order}>
+        <summary className={ui.btn}>Change order</summary>
+        <ol role="list" className={styles.rows}>
+          {rows.map((r, i) => (
+            <li key={r.slug} className={styles.item}>
+              <span className={r.shown ? undefined : ui.secondary}>
+                {label(r.slug)}
+                {!r.shown && " · Hidden"}
+              </span>
+              <div className={`${act.actions} ${act.moves}`}>
+                <button type="button" aria-label={`Move up ${label(r.slug)}`} disabled={i === 0} onClick={() => move(i, -1)}>
+                  Move up
+                </button>
+                <button type="button" aria-label={`Move down ${label(r.slug)}`} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>
+                  Move down
+                </button>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </details>
       {state.error && (
         <p role="alert" className={ui.alert}>
           {state.error}

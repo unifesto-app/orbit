@@ -83,6 +83,7 @@ details > .form {
   min-width: 210px; /* on one line: a phone scrolls the table instead */
 }
 
+.moves > button,
 .moves > form > button,
 .moves > details > summary {
   min-height: 36px;
@@ -99,11 +100,13 @@ details > .form {
   display: none;
 }
 
+.moves > button:disabled,
 .moves > form > button:disabled {
   color: var(--color-text-interactive-disabled);
   cursor: default;
 }
 
+.moves > button:not(:disabled):hover,
 .moves > form > button:not(:disabled):hover,
 .moves > details[open] > summary,
 .moves > details > summary:hover {
