@@ -27,7 +27,7 @@ import { Amount, Figures, GraphCard, Header, layout, PagePill, Section, Segments
 import { Failed, Loading, NoSignal, Skeleton } from '@orbit/mobile/states';
 import { color, figures, font, space, stoneAt } from '@orbit/mobile/theme';
 import { Redirect, router, useFocusEffect, useLocalSearchParams, useNavigation, useRoute } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Image, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle } from 'react-native-svg';
@@ -39,6 +39,7 @@ import { canCancel, capacityOf, factsLine, hostRefunds, soldLine, soldOf, ticket
 import { adminHosts, eventSeats, toEditor } from '../../launch/hosts';
 import { lovedView } from '../../launch/loved';
 import { answersLine } from '../../launch/questions';
+import { sawEvent } from '../../launch/widgets';
 import { api, useSession } from '../../session';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
@@ -76,6 +77,12 @@ export default function EventPage() {
     return r.ok ? { ok: true, data: answersLine(r.data) } : r;
   });
   const [menu, setMenu] = useState(false);
+  // The widgets on the home and lock screens show the same (src/widgets.ts).
+  const at = stats.asOf;
+  const led = !!lead;
+  useEffect(() => {
+    if (e && stats.data && at) sawEvent(e, stats.data, at, led);
+  }, [e, stats.data, at, led]);
 
   const all = [event, stats, tickets, notes, asks, own];
   const reloadAll = () => {

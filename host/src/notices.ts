@@ -54,12 +54,12 @@ export function pushHref(app: Variant, opens: unknown, hosts: readonly string[] 
 // What a tap on a push or an inbox row does (push.tsx and app/inbox.tsx both): where it goes, and in Event Partner the
 // host to pick first (pickHost) so the tabs, Money and Host show the push's host, not the one last picked. `host` is
 // null when nothing is to be picked: Play Partner, the Inbox, or a target with no host. `dismiss`: a tab or
-// Welcome, reached with router.dismissTo (as cancel.tsx and event/[id].tsx do), never a second tab navigator pushed on
+// Welcome, reached with toTab (as cancel.tsx and event/[id].tsx use dismissTo), never a second tab navigator pushed on
 // the root stack; the rest are pushed, an event its lead opens too, so what was under it stays.
-const DISMISS = new Set(['/events', '/earnings', '/team', '/welcome']);
+const DISMISS = new Set(['/events', '/earnings', '/team', '/welcome', '/today']);
 export function tapTarget(app: Variant, opens: unknown, hosts: readonly string[] = [], led: readonly string[] = []): { href: string; host: string | null; dismiss: boolean } {
   const href = pushHref(app, opens, hosts, led);
   const { to, host } = opensOf(opens);
   const onHost = app === 'launch' && href !== '/inbox' && ['refund', 'event', 'money', 'host', 'shows'].includes(to as string);
-  return { href, host: onHost && typeof host === 'string' && hosts.includes(host) ? host : null, dismiss: DISMISS.has(href) };
+  return { href, host: onHost && typeof host === 'string' && hosts.includes(host) ? host : null, dismiss: DISMISS.has(href.split('?')[0]!) };
 }

@@ -1,11 +1,12 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
-import { withMainActivity } from 'expo/config-plugins';
+import { withDangerousMod, withMainActivity, withXcodeProject } from 'expo/config-plugins';
 import fs from 'node:fs';
 import path from 'node:path';
+import withWidgetFonts from '../mobile/plugins/withWidgetFonts.js';
 
-// app.json holds the config; this only adds Android's Firebase file (FCM push, src/push.tsx): hq/google-services.json on
-// the owner's Mac, or on EAS's servers, where that gitignored file isn't uploaded, the EAS file variable
-// GOOGLE_SERVICES_JSON (its path). Expo's prebuild fails when android.googleServicesFile names a missing file, so it's
+// app.json holds the config, the widgets' too (src/widgets); this adds their font on iPhone, and Android's Firebase file
+// (FCM push, src/push.tsx): hq/google-services.json on the owner's Mac, or on EAS's servers, where that gitignored file
+// isn't uploaded, the EAS file variable GOOGLE_SERVICES_JSON (its path). Expo's prebuild fails when android.googleServicesFile names a missing file, so it's
 // set only when the file is there. The file is never committed (.gitignore).
 const firebase = process.env.GOOGLE_SERVICES_JSON ?? path.join(import.meta.dirname, 'google-services.json');
 
@@ -32,22 +33,25 @@ const BLOCKED = [
 
 export default ({ config }: ConfigContext): ExpoConfig =>
   withMainActivity(
-    {
-      ...(config as ExpoConfig),
-      android: {
-        ...config.android,
-        ...(fs.existsSync(firebase) && { googleServicesFile: firebase }),
-        blockedPermissions: [...(config.android?.blockedPermissions ?? []), ...BLOCKED],
-      },
-      plugins: [
-        ...(config.plugins ?? []),
-        // The photo library only: no camera or microphone on either platform.
-        [
-          'expo-image-picker',
-          { photosPermission: 'Orbit HQ uses your photos for posters and App content images.', cameraPermission: false, microphonePermission: false },
+    withWidgetFonts(
+      {
+        ...(config as ExpoConfig),
+        android: {
+          ...config.android,
+          ...(fs.existsSync(firebase) && { googleServicesFile: firebase }),
+          blockedPermissions: [...(config.android?.blockedPermissions ?? []), ...BLOCKED],
+        },
+        plugins: [
+          ...(config.plugins ?? []),
+          // The photo library only: no camera or microphone on either platform.
+          [
+            'expo-image-picker',
+            { photosPermission: 'Orbit HQ uses your photos for posters and App content images.', cameraPermission: false, microphonePermission: false },
+          ],
         ],
-      ],
-    },
+      },
+      { withDangerousMod, withXcodeProject },
+    ),
     (c) => {
       if (c.modResults.language !== 'kt') throw new Error('hq/app.config.ts: MainActivity is not Kotlin; FLAG_SECURE line not added');
       c.modResults.contents = secureWindow(c.modResults.contents);

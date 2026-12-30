@@ -24,6 +24,7 @@ export * from "./staffRoles.ts";
 export * from "./audit.ts";
 export * from "./slots.ts";
 export * from "./week.ts";
+export * from "./liveActivities.ts";
 export * from "./venueAsk.ts";
 export * from "./soldTotal.ts";
 export * from "./user.ts";

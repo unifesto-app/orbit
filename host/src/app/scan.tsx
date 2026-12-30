@@ -28,7 +28,7 @@
 // anyone but this host's Admins, a door that refuses its guests read (API1 not deployed, or the seat ended) shows "Couldn't
 // open this door" with no camera; Try again reads it again, or lands them anew once it's no longer one of their seats.
 // A door no longer theirs (its seat gone from /me) lands them anew too.
-import type { DoorGuest, DoorGuests, ScanResult } from '@orbit/contract';
+import type { DoorGuest, DoorGuests, ScanResult, TeamEvent } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
 import { markOf } from '@orbit/mobile/mark';
@@ -46,6 +46,7 @@ import { DoorSheet, useWalkIn, WalkIn } from '../doorWalkIn';
 import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, idLine, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, toneOf, tooLong, withLine } from '../launch/door';
 import { type Over, paidSays, sold, wentBack } from '../launch/doorSale';
 import { adminHosts, crewOnly, eventSeats } from '../launch/hosts';
+import { clearDoor, showDoor } from '../launch/widgets';
 import { PushAsk } from '../push';
 import { Btn, Circle, feel, Finder, Glow, HowMany, ICON, ResultCard, SAME_MS, styles as parts, useCamera, Word } from '../scanner';
 import { api, useSession } from '../session';
@@ -53,13 +54,19 @@ import { seenRecently, timeLabel } from '../station/day';
 import { figs, Pill } from '../station/ui';
 
 const UNDO_S = 5;
-type Counts = Pick<DoorGuests, 'booked' | 'in' | 'minAge'>;
-const countsOf = ({ booked, in: inside, minAge }: DoorGuests): Counts => ({ booked, in: inside, minAge });
+type Counts = Pick<DoorGuests, 'booked' | 'in' | 'minAge'> & { at?: number }; // `at`: when the API gave them; none once moved here
+const countsOf = ({ booked, in: inside, minAge }: DoorGuests): Counts => ({ booked, in: inside, minAge, at: Date.now() });
 const at = (iso: string) => timeLabel(Date.parse(iso));
 
 const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
-export default function Scanner() {
+/** Keyed by event: a link to another door (src/links.ts) starts afresh, never on the last one's counts and card. */
+export default function Scan() {
+  const { eventId } = useLocalSearchParams<{ eventId: string }>();
+  return <Scanner key={eventId} />;
+}
+
+function Scanner() {
   const p = useLocalSearchParams<{ hostId: string; eventId: string; title?: string; find?: string }>();
   const base = `/hosts/${p.hostId}`;
   const me = useSession()?.me;
@@ -71,7 +78,7 @@ export default function Scanner() {
   const [shown, setShown] = useState<(Shown & { text?: string; seq: number }) | null>(null);
   const [n, setN] = useState(1);
   const [undo, setUndo] = useState<number | null>(null);
-  const [finding, setFinding] = useState(p.find === '1');
+  const [finding, setFinding] = useState(!!p.find);
   const [sound, setSound] = useState(true);
   const [error, setError] = useState<string | null>(null); // an admit or undo to try again
   const [offline, setOffline] = useState(false); // the last request got no answer
@@ -88,7 +95,18 @@ export default function Scanner() {
   useEffect(() => {
     if (load.data) setCounts(countsOf(load.data));
   }, [load.data]);
-  const moved = (from: number, to: number) => setCounts((c) => c && bump(c, from, to));
+  const moved = (from: number, to: number) => setCounts((c) => c && { ...bump(c, from, to), at: undefined });
+  // The same count on the Door widget and Live Activity (launch/widgets.ts).
+  const title = p.title || load.data?.title;
+  const inside = counts?.in;
+  const booked = counts?.booked;
+  const countedAt = counts?.at;
+  useEffect(() => {
+    if (!title || inside === undefined || booked === undefined) return;
+    void showDoor({ hostId: p.hostId, eventId: p.eventId, title }, { in: inside, booked, at: countedAt }, () =>
+      api.authed<TeamEvent>('GET', `/events/${p.eventId}`),
+    );
+  }, [p.hostId, p.eventId, title, inside, booked, countedAt]);
 
   useEffect(() => {
     if (undo === null) return;
@@ -141,6 +159,7 @@ export default function Scanner() {
     const r = await once(() => api.authed<ScanResult>('POST', `${base}/check-in/scan`, { eventId: p.eventId, text: data }));
     if (!r) return;
     if (!r.ok) return present(scanFailed(r.error), data);
+    if (r.data.result === 'ended') clearDoor();
     const s = fromScan(r.data);
     if (s.kind === 'in') {
       moved(s.before, s.guest.admitted);
@@ -175,7 +194,7 @@ export default function Scanner() {
     onHeard: heard,
     onOver: async (s: Over) => {
       if (s.state === 'refunded') return present(wentBack(s.reason));
-      setCounts((c) => c && sold(c, s.guest));
+      setCounts((c) => c && { ...sold(c, s.guest), at: undefined });
       if (left(s.guest) > 0) return admit(s.guest, left(s.guest), paidSays(s));
       load.reload();
       present(fresh(s.guest)); // in already, at another door
@@ -198,6 +217,19 @@ export default function Scanner() {
     open();
   };
   const find = from(() => setFinding(true));
+  // Find asked for by a link while the scanner is up, each ask its own value (src/linkHost.tsx): opened once the card
+  // settles. A walk-in's sheet makes way; one at their QR doesn't, and the ask is dropped.
+  const askedFind = useRef(p.find);
+  useEffect(() => {
+    if (p.find === askedFind.current) return;
+    const paying = walk.at?.on === 'sale';
+    if (p.find && !paying && (busy.current || !settled)) return; // looked at again on the next render
+    askedFind.current = p.find;
+    if (!p.find || paying) return;
+    walk.close();
+    next();
+    setFinding(true);
+  });
 
   const listening = !finding && !walk.at && shown?.kind !== 'ask' && undo === null;
   // A lead's or Crew's door that answered with a refusal (not just no signal): nothing to scan against.
@@ -240,7 +272,7 @@ export default function Scanner() {
         )}
         <View style={styles.mid}>
           <Text style={styles.title} numberOfLines={1}>
-            {p.title || load.data?.title || 'Scan a ticket'}
+            {title || 'Scan a ticket'}
           </Text>
           {!!head && (
             <Text style={styles.sub} accessibilityLiveRegion="polite">

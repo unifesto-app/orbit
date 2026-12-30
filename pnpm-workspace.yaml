@@ -12,6 +12,7 @@ packages:
 
 patchedDependencies:
   expo-modules-autolinking@58.1.0: patches/expo-modules-autolinking@58.1.0.patch
+  expo-quick-actions@6.0.2: patches/expo-quick-actions@6.0.2.patch
   react-native-customui@2.3.1: patches/react-native-customui@2.3.1.patch
   react-native-razorpay@3.0.0: patches/react-native-razorpay@3.0.0.patch
   react-native-reanimated@4.7.1: patches/react-native-reanimated@4.7.1.patch
@@ -20,6 +21,12 @@ patchedDependencies:
 # expo-router copy that @expo/cli pulls in resolves its own 0.13.1, and two Worklets copies break at runtime.
 overrides:
   react-native-worklets: 0.13.0
+  # The host apps' widgets trial: @expo/ui 58.2.1 (expo-widgets) overrides a Kotlin method that expo-modules-core has from
+  # 58.2.1, and host's Expo 58.0.26 brings 58.1.0, so Android wouldn't compile. Goes when host moves to Expo 58.1.5.
+  expo@58.0.26>expo-modules-core: 58.2.4
+  # The same for the Orbit app's widgets, whose Expo 58.1.0 brings 58.2.0. hq is on that Expo too, so it moves along with
+  # it: patch releases only. Goes when both move to Expo 58.1.5.
+  expo@58.1.0>expo-modules-core: 58.2.4
   # drizzle-orm lists expo-sqlite as an optional peer, and pnpm wires it to the app's copy, so the API's install pulled
   # in React Native and Expo (about 500 MB in the API image). The API never uses it.
   drizzle-orm>expo-sqlite: "-"

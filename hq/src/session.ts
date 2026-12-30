@@ -20,6 +20,7 @@ import { Alert, Platform, Settings } from 'react-native';
 
 import { careers } from './careers';
 import { DOWNLOADS } from './download';
+import { sessionIs } from './widgets/widgets';
 
 let secure: typeof import('expo-secure-store') | null = null;
 try {
@@ -72,8 +73,11 @@ function set(next: Session) {
     clearDownloads();
     careers.reset();
   }
+  tellWidgets();
   for (const on of listeners) on();
 }
+// The home and lock screens' widgets: cleared when signed out or without staff access. It never throws.
+const tellWidgets = () => sessionIs(current && { id: current.me.id, staff: current.me.staff });
 function readKept(): Session {
   const me = kept.get(ME);
   if (!me || !kept.get(REFRESH)) return null;
@@ -106,6 +110,7 @@ if (Platform.OS === 'ios' && Settings.get(INSTALLED) !== 1) {
   Settings.set({ [INSTALLED]: 1 });
 }
 current = readKept();
+tellWidgets();
 if (!current) clearDownloads(); // signed out at launch without a sign-out here (the account no longer reads): its PDFs go
 
 export function useSession(): Session {

@@ -12,16 +12,20 @@
 //   Welcome for the Event Request, or the refund sheet, event, Money or Host on one of the account's Admin hosts, picked first), else the
 //   Inbox; the app icon's number is the inbox's unread count. Android also needs google-services.json (app.config.ts).
 import { OrbitSays } from '@orbit/mobile/orbitSays';
-import { type Href, router } from 'expo-router';
+import { type Href, router, usePathname } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 
 import { refreshInbox, markRead, useInbox } from './launch/inboxStore';
 import { adminHosts, pickHost } from './launch/host';
-import { ledEvents } from './launch/hosts';
+import { chosen, ledEvents } from './launch/hosts';
+import { tapHref } from './links';
+import { liveTeller } from './liveTell';
 import { tapTarget } from './notices';
-import { api, kept, PUSH_ASKED, useSession } from './session';
+import { api, kept, PICKED_HOST, PUSH_ASKED, signedInAs, signedInId, useSession } from './session';
+import { toTab } from './toTab';
 import { thisApp } from './variant';
+import { activity } from './widgets';
 
 type Notifications = typeof import('expo-notifications');
 let N: Notifications | null = null;
@@ -49,10 +53,14 @@ async function pushStatus(): Promise<'on' | 'ask' | 'off'> {
 let me: string | null = null; // the account signed in, as PushHost last saw it
 let hosts: string[] = []; // its Admin hosts, as PushHost last saw them: a push opens only on one of these
 let led: string[] = []; // or on an event it leads
+let path = '/'; // the screen they're on, as PushHost last saw it
 let token: string | null = null; // this install's APNs or FCM token
 let sent: { me: string; token: string } | null = null; // as the API last took it
 // ponytail: __DEV__ picks the APNs environment, as the people app does; a dev-client build is on sandbox.
 const ENV = __DEV__ ? 'sandbox' : 'production';
+// Which Live Activity this phone runs, for the API to move and end while the app is closed. Quiet, whatever comes back.
+const live = liveTeller(signedInId, (running) => api.authed('PUT', '/me/live-activities', { app, env: ENV, running }));
+activity.watch((running) => (signedInId() ? live.tell(running) : live.signedOut()));
 function sendToken() {
   if (!me || !token || (sent?.me === me && sent.token === token) || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return;
   const mine = { me, token };
@@ -119,8 +127,14 @@ function openPush(n: import('expo-notifications').Notification) {
   const { id, opens } = (n.request.content.data ?? {}) as { id?: unknown; opens?: unknown };
   if (typeof id === 'string' && id) markRead([id]);
   const to = tapTarget(app, opens, hosts, led);
-  if (to.host) pickHost(to.host); // Event Partner: the push's host, not the one last picked
-  if (to.dismiss) router.dismissTo(to.href as Href);
+  // The push's host, not the one last picked. What's open was for that one: closed first, so nothing typed there can be
+  // saved to this one, as a widget's tap does (linkHost.tsx). `dismiss` closes it all anyway, Play Partner's Today too,
+  // which then moves to the venue in its link.
+  const at = signedInAs();
+  const now = at && chosen(adminHosts(at), kept.get(PICKED_HOST))?.id;
+  if (to.host && to.host !== now && !to.dismiss && router.canDismiss()) router.dismissAll();
+  if (to.host) pickHost(to.host);
+  if (to.dismiss) toTab(tapHref(to.href, Date.now()) as Href, path);
   else router.push(to.href as Href);
 }
 
@@ -131,6 +145,7 @@ export function PushHost() {
   const id = session?.me.id ?? null;
   hosts = session ? adminHosts(session.me).map((h) => h.id) : []; // set while rendering, so a launching push sees it
   led = session ? ledEvents(session.me) : [];
+  path = usePathname();
   const { unread } = useInbox();
   // First, so a push that launched the app knows who's signed in. Signed in: the token goes to the API for this
   // account, and the inbox is read, and again whenever the app comes back to the front. Signed out, nothing is sent and
@@ -143,7 +158,11 @@ export function PushHost() {
     }
     sendToken();
     void refreshInbox(id);
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void refreshInbox(id));
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      void refreshInbox(id);
+      live.again();
+    });
     return () => sub.remove();
   }, [id]);
   useEffect(() => {

@@ -10,6 +10,7 @@ import { AppState, View } from 'react-native';
 
 import { adminHosts } from '../launch/host';
 import { eventSeats } from '../launch/hosts';
+import { LinkHost } from '../linkHost';
 import { PushHost } from '../push';
 import { refreshMe, useSession } from '../session';
 import { splashArt } from '../splash';
@@ -58,8 +59,9 @@ export default function Layout() {
   const [splashDone, setSplashDone] = useState(false);
   const stack = (
     <>
-      {/* Once the splash is gone: a launching push can open a sheet, which iOS would show over it. */}
+      {/* Once the splash is gone: a launching push can open a sheet, which iOS would show over it. So can a widget's or the long-press menu's. */}
       {splashDone && <PushHost />}
+      {splashDone && <LinkHost />}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.ground } }}>
         {/* Station's own: in Launch a link to them goes nowhere, since they read Station's state. */}
         <Stack.Protected guard={onStation}>

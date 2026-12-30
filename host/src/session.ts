@@ -19,6 +19,7 @@ import { useSyncExternalStore } from 'react';
 import { Alert, Platform, Settings } from 'react-native';
 
 import { thisApp } from './variant';
+import { widgetsFor } from './widgets';
 
 let secure: typeof import('expo-secure-store') | null = null;
 try {
@@ -32,7 +33,7 @@ const REFRESH = 'orbit.refresh';
 const DEVICE = 'orbit.device';
 const ME = 'orbit.me';
 const INSTALLED = 'orbit.installed'; // in iOS's settings, which go with the app
-export const PICKED_HOST = 'orbit.launch.host'; // Event Partner's last picked host (src/launch/host.ts), gone on sign-out
+export const PICKED_HOST = 'orbit.launch.host'; // the last picked host (src/launch/host.ts), or in Play Partner the venue (src/station/state.tsx); gone on sign-out
 export const REQUEST_DRAFT = 'orbit.launch.request'; // the Event Request not yet sent (src/app/request.tsx), gone on sign-out
 const HIDE_AMOUNTS = 'orbit.hideAmounts'; // Money's Hide amounts (@orbit/mobile/amounts); kept across sign-outs
 export const PUSH_ASKED = 'orbit.pushAsked'; // this install had its one push ask (src/push.tsx); kept across sign-outs
@@ -77,6 +78,7 @@ function set(next: Session) {
     kept.set(PICKED_HOST, null);
     kept.set(REQUEST_DRAFT, null);
   }
+  widgetsFor(next?.me ?? null, kept.get(PICKED_HOST)); // the widgets, menu and Live Activity, gone with a sign-out; it never throws
   for (const on of listeners) on();
 }
 function readKept(): Session {
@@ -113,11 +115,13 @@ if (Platform.OS === 'ios' && Settings.get(INSTALLED) !== 1) {
   Settings.set({ [INSTALLED]: 1 });
 }
 current = readKept();
+widgetsFor(current?.me ?? null, kept.get(PICKED_HOST)); // signed out some other way: nothing of that account's stays on the home screen
 // Read here, before any screen draws an amount.
 keepAmounts({ get: () => kept.get(HIDE_AMOUNTS) === '1', set: (on) => kept.set(HIDE_AMOUNTS, on ? '1' : null) });
 
 // The account signed in now, outside React (the inbox store drops what's for someone else).
 export const signedInId = () => current?.me.id;
+export const signedInAs = () => current?.me ?? null;
 
 export function useSession(): Session {
   return useSyncExternalStore(

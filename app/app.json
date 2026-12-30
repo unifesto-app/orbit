@@ -231,6 +231,127 @@
           "organization": "heyorbit",
           "project": "orbit-app"
         }
+      ],
+      [
+        "expo-widgets",
+        {
+          "groupIdentifier": "group.in.heyorbit.app",
+          "enableAndroid": true,
+          "enablePushNotifications": true,
+          "widgets": [
+            {
+              "name": "NextTicket",
+              "displayName": "Next ticket",
+              "description": "What you’re going to next, and when.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "systemLarge"
+                ],
+                "contentMarginsDisabled": true,
+                "initialLayout": "./src/widgets/made.ts"
+              },
+              "android": {
+                "minWidth": 110,
+                "minHeight": 110,
+                "targetCellWidth": 2,
+                "targetCellHeight": 2,
+                "resizeMode": "none",
+                "initialLayout": "./src/widgets/made.android.ts"
+              }
+            },
+            {
+              "name": "NextTicketLock",
+              "displayName": "Next ticket",
+              "description": "What you’re going to next, and when.",
+              "ios": {
+                "supportedFamilies": [
+                  "accessoryCircular",
+                  "accessoryRectangular",
+                  "accessoryInline"
+                ],
+                "initialLayout": "./src/widgets/made.ts"
+              },
+              "android": null
+            },
+            {
+              "name": "NextTicketWide",
+              "displayName": "Next ticket, wide",
+              "description": "What you’re going to next, when and where.",
+              "ios": null,
+              "android": {
+                "minWidth": 250,
+                "minHeight": 110,
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "resizeMode": "none",
+                "initialLayout": "./src/widgets/made.android.ts"
+              }
+            },
+            {
+              "name": "NextTicketShort",
+              "displayName": "Next ticket, short",
+              "description": "When your next one is.",
+              "ios": null,
+              "android": {
+                "minWidth": 110,
+                "minHeight": 40,
+                "targetCellWidth": 2,
+                "targetCellHeight": 1,
+                "resizeMode": "none",
+                "initialLayout": "./src/widgets/made.android.ts"
+              }
+            },
+            {
+              "name": "NearWeek",
+              "displayName": "Near you this week",
+              "description": "Three events near you. Each opens its own.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemMedium"
+                ],
+                "contentMarginsDisabled": true,
+                "initialLayout": "./src/widgets/made.ts"
+              },
+              "android": {
+                "minWidth": 250,
+                "minHeight": 110,
+                "targetCellWidth": 4,
+                "targetCellHeight": 2,
+                "resizeMode": "none",
+                "initialLayout": "./src/widgets/made.android.ts"
+              }
+            }
+          ]
+        }
+      ],
+      [
+        "expo-quick-actions",
+        {
+          "androidIcons": {
+            "shortcut_ticket": {
+              "foregroundImage": "./assets/shortcuts/ticket.png",
+              "backgroundColor": "#dfdad7"
+            },
+            "shortcut_search": {
+              "foregroundImage": "./assets/shortcuts/search.png",
+              "backgroundColor": "#dfdad7"
+            },
+            "shortcut_saved": {
+              "foregroundImage": "./assets/shortcuts/saved.png",
+              "backgroundColor": "#dfdad7"
+            },
+            "shortcut_chat": {
+              "foregroundImage": "./assets/shortcuts/chat.png",
+              "backgroundColor": "#dfdad7"
+            },
+            "shortcut_login": {
+              "foregroundImage": "./assets/shortcuts/login.png",
+              "backgroundColor": "#dfdad7"
+            }
+          }
+        }
       ]
     ],
     "extra": {

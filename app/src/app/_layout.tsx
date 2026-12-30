@@ -16,6 +16,7 @@ import { scrubBreadcrumb, scrubEvent, scrubSpan, scrubTransaction } from '../scr
 import { Splash } from '../splash/Splash';
 import { color } from '../theme';
 import { useNewVersion } from '../versions';
+import { WidgetHost } from '../widgets/host';
 import { layoutOf } from '../window';
 
 // Sentry (owner, 23 Nov 2026: "add sentry to orbit"): crashes, errors and a fifth of app starts and screens as traces.
@@ -168,6 +169,8 @@ function RootLayout() {
         </Stack>
         </View>
       )}
+      {/* The widgets and the icon's long-press menu, whose taps open a screen too (src/widgets/host.tsx). */}
+      {(ready || splashLeaving) && <WidgetHost />}
       {/* What stands in front of the app, if anything: an update, a suspension, a deletion or new terms (src/gates.tsx).
           Once the splash is gone, as on iOS it's drawn over it. Keyed, so one gate's error never shows on the next. */}
       {splashDone && gate && <GateScreen key={gate.is} gate={gate} />}

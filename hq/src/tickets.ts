@@ -229,9 +229,15 @@ export const threadOf = (activity: readonly PmActivity[]) => [...activity].rever
 // ---------- The board, held ----------
 
 let held: PmBoard | null = null;
+let readAt = 0; // when the whole board was last read: a ticket changed in it since doesn't move this
 const heard = new Set<() => void>();
 export const board = {
   get: () => held,
+  readAt: () => readAt,
+  read(b: PmBoard) {
+    readAt = Date.now();
+    board.set(b);
+  },
   set(b: PmBoard) {
     held = b;
     for (const f of heard) f();
