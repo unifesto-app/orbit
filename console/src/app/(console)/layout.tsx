@@ -1,6 +1,7 @@
 import type { Team } from "@orbit/contract";
 import { me, showsOf } from "../../api";
 import { eventSeats, seatOnly, venueAdmin } from "../../nav";
+import { within } from "../../session";
 import { type Account, Shell } from "../shell";
 import { eventOf, guestsOf } from "./[host]/events/[id]/load";
 
@@ -20,14 +21,14 @@ export default function ConsoleLayout({ children }: LayoutProps<"/">) {
   return <Shell account={account}>{children}</Shell>;
 }
 
-// The venues they run that are on someone else's event, for Events in the nav; a failed read leaves it out.
+// The venues they run that are on someone else's event, for Events in the nav; a failed read leaves it out, and so does a
+// slow one: the switcher and the nav wait for this.
 // ponytail: one read per venue, the first 5; a count in /me drops these.
 async function onShowsOf(teams: Team[]) {
   const got = await Promise.all(
-    teams.filter(venueAdmin).slice(0, TITLED).map(async (t) => {
-      const r = await showsOf(t.hostId);
-      return r.ok && r.data.upcoming.length + r.data.past.length > 0 ? [t.hostId] : [];
-    }),
+    teams.filter(venueAdmin).slice(0, TITLED).map((t) =>
+      within(SHOWS_WAIT, showsOf(t.hostId).then((r) => (r.ok && r.data.upcoming.length + r.data.past.length > 0 ? [t.hostId] : [])), []),
+    ),
   );
   return got.flat();
 }
@@ -36,6 +37,7 @@ async function onShowsOf(teams: Team[]) {
 // from the event, Crew's from the door's guest read (both cached for the page to share). A failed read leaves it out.
 // ponytail: one read per seat, the first 5; a title in /me drops these.
 const TITLED = 5;
+const SHOWS_WAIT = 3000; // ms
 async function titlesOf(teams: Team[]) {
   const seats = teams.filter(seatOnly).flatMap((t) => eventSeats(t).map((s) => ({ host: t.hostId, ...s }))).slice(0, TITLED);
   const got = await Promise.all(

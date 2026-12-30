@@ -6,7 +6,7 @@ import { useRef, useState, useTransition } from "react";
 import { type Dot, type EventsView, type Row, settle, shown, type Tab, TABS } from "../../../../events";
 import { type Answer, count, rupees } from "../../../../home";
 import { askTarget, dropKey, dropsKey, keyFor } from "../../../../key";
-import type { ShowsView } from "../../../../shows";
+import { type AnyTab, type MaybeShows, tabOf } from "../../../../shows";
 import ui from "../../../ui.module.css";
 import { askPayout } from "../actions";
 import { Figs } from "../figs";
@@ -51,15 +51,16 @@ export function Header({ host, q, onSearch, venue = false }: { host: string; q?:
   );
 }
 
-type AnyTab = Tab | "shows";
-type MaybeShows = ShowsView | "failed" | null; // null: on none
+// "You left …", read out: here, not beside the rows, as the last show takes its tab with it.
+const Left = ({ said }: { said: string }) => (
+  <p role="status" className="said">
+    {said}
+  </p>
+);
 
-// Until a tab is picked: Upcoming, or the shows it's on for a host with nothing of its own.
 export function List({ host, view, shows = null }: { host: string; view: EventsView | null; shows?: MaybeShows }) {
   const [picked, setTab] = useState<AnyTab | null>(null);
-  const on = shows !== "failed" && shows;
-  const own = !!view && TABS.some(([id]) => view.rows[id].length > 0);
-  const tab = picked === "shows" && !on ? "upcoming" : (picked ?? (on && view && !own ? "shows" : "upcoming"));
+  const [said, setSaid] = useState("");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
@@ -67,43 +68,57 @@ export function List({ host, view, shows = null }: { host: string; view: EventsV
   return (
     <>
       <Header host={host} q={q} onSearch={setQ} />
+      <Left said={said} />
       {view ? (
         <Tabs
-          host={host} view={view} shows={shows} tab={tab} setTab={setTab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={onAnswer}
+          host={host} view={view} shows={shows} tab={tabOf(picked, view, shows)} setTab={setTab} say={setSaid} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={onAnswer}
         />
       ) : (
-        <Failed />
+        <>
+          <Failed />
+          {shows && shows !== "failed" && <ShowsAlone host={host} shows={shows} q={q} say={setSaid} />}
+        </>
       )}
     </>
+  );
+}
+
+// The shows with no tabs over them: a venue's, and under Take 19's line when the host's own events didn't load.
+function ShowsAlone({ host, shows, q, say }: { host: string; shows: MaybeShows; q: string; say: (line: string) => void }) {
+  const view = shows && shows !== "failed" ? shows : null;
+  return (
+    <div className={styles.body}>
+      {view && (
+        <h2 className={home.h2}>
+          Shows you’re on <span className={`num ${home.count}`}>{count(view.upcoming)}</span>
+        </h2>
+      )}
+      <Shows host={host} view={view ?? { rows: [], upcoming: 0 }} q={q} say={say} />
+    </div>
   );
 }
 
 // A venue's: the shows it's on, no tabs.
 export function VenueShows({ host, shows }: { host: string; shows: MaybeShows }) {
   const [q, setQ] = useState("");
+  const [said, setSaid] = useState("");
   return (
     <>
       <Header host={host} q={q} onSearch={setQ} venue />
+      <Left said={said} />
       {shows === "failed" ? (
         <Failed />
       ) : (
-        <div className={styles.body}>
-          {shows && (
-            <h2 className={home.h2}>
-              Shows you’re on <span className={`num ${home.count}`}>{count(shows.upcoming)}</span>
-            </h2>
-          )}
-          <Shows host={host} view={shows ?? { rows: [], upcoming: 0 }} q={q} />
-        </div>
+        <ShowsAlone host={host} shows={shows} q={q} say={setSaid} />
       )}
     </>
   );
 }
 
 function Tabs({
-  host, view, shows, tab, setTab, q, open, setOpen, answers, onAnswer,
+  host, view, shows, tab, setTab, say, q, open, setOpen, answers, onAnswer,
 }: {
-  host: string; view: EventsView; shows: MaybeShows; tab: AnyTab; setTab: (t: AnyTab) => void; q: string; open: boolean; setOpen: (o: boolean) => void;
+  host: string; view: EventsView; shows: MaybeShows; tab: AnyTab; setTab: (t: AnyTab) => void; say: (line: string) => void; q: string; open: boolean; setOpen: (o: boolean) => void;
   answers: Record<string, Answer>; onAnswer: (id: string, a: Answer | undefined) => void;
 }) {
   return (
@@ -123,7 +138,7 @@ function Tabs({
       {tab !== "shows" ? (
         <Own host={host} view={view} tab={tab} q={q} open={open} setOpen={setOpen} answers={answers} onAnswer={onAnswer} />
       ) : (
-        shows && shows !== "failed" && <Shows host={host} view={shows} q={q} />
+        shows && shows !== "failed" && <Shows host={host} view={shows} q={q} say={say} />
       )}
       {shows === "failed" && (
         <p role="alert" className={ui.secondary}>

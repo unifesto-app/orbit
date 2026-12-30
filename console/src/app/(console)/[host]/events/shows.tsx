@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { shown } from "../../../../events";
-import { leaveWords, type ShowRow, type ShowsView, toldLine } from "../../../../shows";
+import { LEAVE_FAIL, leaveWords, type ShowRow, type ShowsView, toldLine } from "../../../../shows";
 import ui from "../../../ui.module.css";
 import { Figs } from "../figs";
 import home from "../home.module.css";
@@ -13,17 +13,13 @@ import styles from "./events.module.css";
 export const EVENTS_TITLE = "events-title"; // Events' h1, which takes focus once a row is gone
 
 // The shows a host is on (EVENT25; ConsoleShows): Leave opens a line under its row with what the show's host hears and
-// the buttons that leave. The past ones come after those coming up, behind Show older.
-export function Shows({ host, view, q }: { host: string; view: ShowsView; q: string }) {
+// the buttons that leave. The past ones come after those coming up, behind Show older. `say`: read out (list.tsx).
+export function Shows({ host, view, q, say }: { host: string; view: ShowsView; q: string; say: (line: string) => void }) {
   const [open, setOpen] = useState(false); // Show older
   const { rows, older, line } = shown(view.rows, "shows", q, open, view.upcoming);
   const [asking, setAsking] = useState<string | null>(null); // the row whose line is open, one at a time
-  const [said, setSaid] = useState("");
   return (
     <>
-      <p role="status" className="said">
-        {said}
-      </p>
       {rows.length > 0 && (
         <div className={styles.scroll}>
           <div className={`${styles.grid} ${styles.shows}`}>
@@ -39,12 +35,12 @@ export function Shows({ host, view, q }: { host: string; view: ShowsView; q: str
                 row={r}
                 asking={asking === r.id}
                 setAsking={(on) => {
-                  setSaid("");
+                  say("");
                   setAsking(on ? r.id : null);
                 }}
                 onLeft={() => {
                   setAsking(null);
-                  setSaid(`You left ${r.title}.`);
+                  say(`You left ${r.title}.`);
                   document.getElementById(EVENTS_TITLE)?.focus();
                 }}
               />
@@ -71,19 +67,23 @@ function ShowLine({ host, row, asking, setAsking, onLeft }: { host: string; row:
   const pill = useRef<HTMLButtonElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const open = asking && row.can;
-  // Focus goes into the line as it opens, which reads it out; Stay on puts it back on Leave.
+  // Focus goes into the line as Leave opens it, which reads it out; Stay on puts it back on Leave. Only then: a search
+  // that hides the row and brings it back mounts the line again, while someone is typing.
+  const pressed = useRef(false);
   useEffect(() => {
-    if (open) keep.current?.focus();
+    if (open && pressed.current) keep.current?.focus();
+    pressed.current = false;
   }, [open]);
   const toggle = (on: boolean) => {
     setError("");
+    pressed.current = on;
     setAsking(on);
     if (!on) pill.current?.focus();
   };
   const leave = (rest: boolean) => {
     setError("");
     run(async () => {
-      const r = await tryIt(() => leaveShow(host, row.id, rest), "Couldn’t leave. Try again.");
+      const r = await tryIt(() => leaveShow(host, row.id, rest), LEAVE_FAIL);
       if (r.ok) onLeft();
       else setError(r.message);
     });

@@ -3,6 +3,7 @@ import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { ACCESS, apiFetch, type Result } from "./session";
+import { orNone } from "./shows";
 
 // A signed-in call to the Orbit API, from a page or a Server Action. proxy.ts has already renewed the access token.
 // Signed out or suspended goes to sign-in. A FormData body goes as multipart (session.ts apiFetch), for uploads.
@@ -24,9 +25,6 @@ export async function read<T>(path: string): Promise<Result<T>> {
 // Once a request: the shell, a host's layout and its page all read it.
 export const me = cache(() => read<Me>("/me"));
 
-// The shows a host is on (EVENT25), for its Admins: the nav and Events both read it. Not `read`: an API without the route
-// answers 404, which is no shows, never Page not found.
-export const showsOf = cache(async (host: string): Promise<Result<HostShows>> => {
-  const r = await call<HostShows>("GET", `/hosts/${encodeURIComponent(host)}/shows`);
-  return !r.ok && r.status === 404 ? { ok: true, data: { upcoming: [], past: [] } } : r;
-});
+// The shows a host is on (EVENT25), for its Admins: the nav and Events both read it. Not `read`: a 404 is no
+// shows (orNone).
+export const showsOf = cache(async (host: string) => orNone(await call<HostShows>("GET", `/hosts/${encodeURIComponent(host)}/shows`)));

@@ -1,8 +1,8 @@
 import type { HostShow } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { shown } from "./events.ts";
-import { leaveWords, showsView, toldLine } from "./shows.ts";
+import { eventsView, shown } from "./events.ts";
+import { LEAVE_FAIL, leavePath, leaveSaid, leaveWords, orNone, showsView, tabOf, toldLine } from "./shows.ts";
 
 const NOW = Date.parse("2026-12-30T20:00:00+05:30");
 const show = (o: Partial<HostShow> = {}): HostShow => ({
@@ -42,4 +42,34 @@ test("leaving's words", () => {
   assert.equal(toldLine("Punchline"), "Punchline is told, and can’t add you again.");
   assert.deepEqual(leaveWords(4), { one: "Leave this date", rest: "Leave this and 4 later" });
   assert.deepEqual(leaveWords(0), { one: "Leave", rest: null });
+});
+
+test("orNone: 404 is no shows; any other failure stays one", () => {
+  const no = (status: number) => ({ ok: false as const, status, error: { error: "x", message: "No." } });
+  assert.deepEqual(orNone(no(404)), { ok: true, data: { upcoming: [], past: [] } });
+  assert.deepEqual(orNone(no(500)), no(500));
+  assert.deepEqual(orNone(no(0)), no(0));
+});
+
+test("tabOf: the shows for a host with nothing of its own, Upcoming once the last is left", () => {
+  const none = eventsView({ upcoming: [], drafts: [], past: [] }, { events: [], payouts: [] } as never, NOW);
+  const own = { ...none, rows: { ...none.rows, drafts: [{} as never] } };
+  const shows = showsView({ upcoming: [show()], past: [] }, NOW);
+  assert.equal(tabOf(null, none, shows), "shows");
+  assert.equal(tabOf(null, own, shows), "upcoming");
+  assert.equal(tabOf("shows", own, shows), "shows");
+  assert.equal(tabOf("past", none, shows), "past");
+  for (const picked of [null, "shows"] as const) for (const gone of [null, "failed"] as const) assert.equal(tabOf(picked, none, gone), "upcoming");
+});
+
+test("leaving: ids checked, ?rest=1 only for true, 404 is left, a refusal in the API's words", () => {
+  const [h, e] = ["00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"];
+  assert.equal(leavePath(h, e, false), `/hosts/${h}/shows/${e}`);
+  assert.equal(leavePath(h, e, true), `/hosts/${h}/shows/${e}?rest=1`);
+  assert.equal(leavePath(h, e, "true"), `/hosts/${h}/shows/${e}`);
+  for (const [a, b] of [["x", e], [h, "../me"], [h, undefined], [{}, e]]) assert.equal(leavePath(a, b, true), null);
+  assert.deepEqual(leaveSaid({ ok: true, data: null }), { ok: true });
+  assert.deepEqual(leaveSaid({ ok: false, status: 404, error: { error: "notFound", message: "Nothing." } }), { ok: true });
+  assert.deepEqual(leaveSaid({ ok: false, status: 409, error: { error: "started", message: "It started." } }), { ok: false, message: "It started.", error: "started" });
+  assert.equal(LEAVE_FAIL, "Couldn’t leave. Try again.");
 });
