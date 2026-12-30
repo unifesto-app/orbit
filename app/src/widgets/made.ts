@@ -5,10 +5,11 @@
 import { createLiveActivity, createWidget } from 'expo-widgets';
 
 import { lockLayout, type LockProps, type TicketProps, ticketLayout, type WeekProps, weekLayout } from './layouts';
-import { liveLayout, type LiveProps } from './live';
+import { liveLayout } from './live';
 import { look } from './look';
+import type { LiveCard } from './plan';
 
 export const tickets = [createWidget<TicketProps>('NextTicket', ticketLayout, { look })];
 export const lock = createWidget<LockProps>('NextTicketLock', lockLayout, { look });
 export const week = createWidget<WeekProps>('NearWeek', weekLayout, { look });
-export const live = createLiveActivity<LiveProps>('Plan', liveLayout);
+export const live = createLiveActivity<LiveCard>('Plan', liveLayout);

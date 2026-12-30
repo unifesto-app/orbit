@@ -26,8 +26,9 @@ export type LockCard = { link: string; title: string; line: string; brief: strin
 export type WeekCard = { is: 'week'; events: Line[] } | NoneCard;
 
 /** The Live Activity, flat and closed, as a push will send it whole one day: iOS draws it again by itself only once, at
- * `at` (the start, or a hold's end), so it carries both halves. Till then a countdown to `at` over `small`, or `big` in
- * its place (all in, a new start). From then `then` over `thenSmall`, or a countdown to `end`. */
+ * `at` (the start, an event's end, or a hold's), so it carries both halves. Till then a countdown to `at` over `small`,
+ * or `big` in its place (on now, all in, a new start). From then `then` over `thenSmall`, or a countdown to `end`: with the app closed
+ * those can stay up for hours, so they're words that stay true. A push has no `photo`: that's a file on this phone. */
 export type LiveCard = {
   link: string; title: string; line: string; photo?: string;
   under?: string; // the island's line, when it says more than `line`
@@ -309,12 +310,13 @@ function liveTicket(t: Ticket, i: Input, now: number): Live | null {
     leaves: inside ? start : Math.min(start + LEAVES, end),
     card: {
       link: link(`/ticket/${t.id}`), title: e.title, ...(photo && { photo }),
-      line: inside ? `Starts ${short(start)}` : old ? `was ${short(old)}` : place,
+      line: now >= start ? place : inside ? `Starts ${short(start)}` : old ? `was ${short(old)}` : place,
       under: `${place}, ${short(start)}`,
-      since: start - HOUR, at: start,
-      ...(inside ? { big: inside, small: '' } : old ? { big: short(start), small: 'new start' } : { small: 'to start' }),
+      // Only the app says On now, and iOS draws it again at the end; with the app closed the start is its one redraw.
+      since: start - HOUR, at: now < start ? start : end,
+      ...(now >= start ? { big: 'On now', small: tillOf(start, end) } : inside ? { big: inside, small: '' } : old ? { big: short(start), small: 'new start' } : { small: 'to start' }),
       ...(!inside && (!old || now >= start) && { n, foot: n === 1 ? 'ticket' : 'tickets', button: 'View ticket' }),
-      thenLine: place, then: 'On now', thenSmall: tillOf(start, end),
+      thenLine: place, then: 'Started', thenSmall: short(start),
     },
   };
 }
@@ -341,13 +343,34 @@ export function liveAt(i: Input, hold: Hold | null, now: number): { card: LiveCa
   if (hold && now < hold.until) {
     const when = slotWhen({ start: new Date(hold.start).toISOString(), end: new Date(hold.end).toISOString() }, now, false);
     return {
-      // Its own link, which only brings the app to the front, where the checkout still is (src/app/+native-intent.ts).
-      card: { link: link(`/held/${hold.until}`), title: hold.title, line: `${hold.what}, ${when}`, since: hold.until - HOLD_MS, at: hold.until, drains: true, small: 'left', foot: 'Held while you pay', button: 'Back to Orbit', then: 'Hold ended', thenSmall: '' },
+      // Its own link, which only brings the app to the front, where the checkout still is (heldOpen).
+      // Its time up with the app closed, they may have paid or not: its last words are true of both.
+      card: { link: `${HELD}${hold.until}`, title: hold.title, line: `${hold.what}, ${when}`, since: hold.until - HOLD_MS, at: hold.until, drains: true, small: 'left', foot: 'Held while you pay', button: 'Back to Orbit', then: 'Open Orbit', thenSmall: 'to see your booking' },
       again,
     };
   }
   const on = all.filter((x) => x.opens <= now && now < x.leaves).sort((a, b) => order.indexOf(a.card.link) - order.indexOf(b.card.link));
   return { card: on[0]?.card ?? null, again };
+}
+
+const HELD = 'heyorbit://held/';
+/** Where a hold's own link goes; undefined for any other. With the app running, null: it comes to the front as it was, on
+ * its checkout, and no second sheet opens over it. Closed since, its hold is out of reach, so Tickets, which has the slot
+ * once it's paid. */
+export const heldOpen = (path: string, initial: boolean) => (!path.startsWith(HELD) ? undefined : initial ? '/account/tickets' : null);
+
+/** Which Live Activity the app has up, by iOS's id, and the ones swiped away, by link, with when that was seen. */
+export type LiveKept = { up?: { id: string; link: string }; gone: Record<string, number> };
+/** What to do with the ones `running` for `link` to be up, or none: `end` these, then `update` that one or `start` anew.
+ * `keep` is true before any start, so one that throws leaves nothing behind. Ours that iOS has no more was swiped away,
+ * and stays away for a day, longer than any of them lasts; one ended here isn't. */
+export function liveNext(kept: LiveKept | null, running: readonly string[], link: string | null, now: number): { end: string[]; update?: string; start?: true; keep: LiveKept } {
+  const up = kept?.up;
+  const gone = Object.fromEntries(Object.entries(kept?.gone ?? {}).filter(([, t]) => now - t < DAY));
+  const swiped = !!up && !running.includes(up.id);
+  if (swiped) gone[up.link] = now;
+  const update = up && !swiped && up.link === link ? up.id : undefined;
+  return { end: running.filter((id) => id !== update), keep: { ...(update && { up }), gone }, ...(update ? { update } : link !== null && !(link in gone) && { start: true as const }) };
 }
 
 export type Photo = { url: string; wide: boolean; mini?: true };

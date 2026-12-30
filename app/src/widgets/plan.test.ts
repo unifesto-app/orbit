@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import type { EventCard, SlotTicket, Ticket } from '@orbit/contract';
+import { alpha, palette, role } from '@orbit/tokens';
 
-import { EMPTY, type Input, liveAt, loadDue, lockAt, lockTimeline, menuFor, photosFor, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan.ts';
+import { font } from '../theme.ts';
+import { EMPTY, heldOpen, type Input, liveAt, liveNext, loadDue, lockAt, lockTimeline, menuFor, photosFor, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan.ts';
 
 const ms = (iso: string) => Date.parse(`${iso}:00+05:30`);
 const NOW = ms('2027-01-09T18:48'); // the boards' Saturday
@@ -201,9 +204,10 @@ test('the Live Activity: a ticket from an hour before to 30 minutes in, both hal
   assert.equal(again, ms('2027-01-09T20:00'));
   assert.deepEqual(card, {
     link: 'heyorbit://ticket/b-late', title: 'The Late Show', line: 'The Moon Room', under: 'The Moon Room, 8 PM', since: ms('2027-01-09T19:00'), at: ms('2027-01-09T20:00'), small: 'to start',
-    n: 2, foot: 'tickets', button: 'View ticket', thenLine: 'The Moon Room', then: 'On now', thenSmall: 'till 10 PM',
+    n: 2, foot: 'tickets', button: 'View ticket', thenLine: 'The Moon Room', then: 'Started', thenSmall: '8 PM', // all the closed app can say
   });
-  assert.deepEqual(liveAt(i, null, ms('2027-01-09T20:29')).card, card); // the same, so the app has nothing to update
+  const on = liveAt(i, null, ms('2027-01-09T20:29')).card!; // the app is open: the board's words, till the end
+  assert.deepEqual([on.big, on.small, on.at, on.then, on.thenSmall], ['On now', 'till 10 PM', ms('2027-01-09T22:00'), 'Started', '8 PM']);
   assert.equal(liveAt(i, null, ms('2027-01-09T20:30')).card, null);
   for (const status of ['cancelled', 'cancelledByHost'] as const) assert.equal(liveAt(input({ tickets: [ticket(late, { status })] }), null, ms('2027-01-09T19:30')).card, null);
 });
@@ -235,6 +239,38 @@ test('one Live Activity: the hold being paid for, then the widgets’ own order'
   assert.equal(liveAt(tonight, null, ms('2027-01-09T00:05')).card!.title, 'Midnight Set');
   const c = liveAt(EMPTY, HELD, NOW).card!;
   assert.deepEqual([c.title, c.line, c.at - c.since, c.foot, c.button], ['Kickoff Arena', '5-a-side, Tue 7 to 8 PM', 600_000, 'Held while you pay', 'Back to Orbit']);
+  assert.deepEqual([c.then, c.thenSmall], ['Open Orbit', 'to see your booking']); // true whether they paid or not
+  assert.doesNotMatch(JSON.stringify(c), /ended|failed|expired/i);
+});
+
+test('the Live Activity that’s up: taken over, swiped away, ended, or its start refused', () => {
+  const up = { id: 'A', link: 'a' };
+  assert.deepEqual(liveNext(null, [], 'a', NOW), { end: [], start: true, keep: { gone: {} } }); // kept with none up, should the start throw
+  assert.deepEqual(liveNext({ up, gone: {} }, ['A', 'Z'], 'a', NOW), { end: ['Z'], update: 'A', keep: { up, gone: {} } }); // a later launch, and a stray
+  assert.deepEqual(liveNext({ up, gone: {} }, ['A'], null, NOW), { end: ['A'], keep: { gone: {} } });
+  // Ended for a hold, whether or not the hold's started: back after it.
+  const held = liveNext({ up, gone: {} }, ['A'], 'h', NOW);
+  assert.deepEqual(held, { end: ['A'], start: true, keep: { gone: {} } });
+  assert.equal(liveNext(held.keep, [], 'a', NOW).start, true);
+  // Swiped away: not back, even after a hold's has run.
+  const swiped = liveNext({ up, gone: {} }, [], 'a', NOW);
+  assert.deepEqual(swiped, { end: [], keep: { gone: { a: NOW } } });
+  const after = liveNext({ up, gone: {} }, [], 'h', NOW);
+  assert.equal(after.start, true);
+  assert.equal(liveNext({ ...after.keep, up: { id: 'H', link: 'h' } }, ['H'], 'a', NOW + 5).start, undefined);
+  assert.deepEqual(liveNext(swiped.keep, [], null, NOW + day).keep, { gone: {} });
+});
+
+test('a hold’s link: the app as it was, or Tickets when it was closed; any other link isn’t its', () => {
+  const to = liveAt(EMPTY, HELD, NOW).card!.link;
+  assert.deepEqual([heldOpen(to, false), heldOpen(to, true)], [null, '/account/tickets']);
+  for (const url of ['heyorbit://ticket/b-late', 'heyorbit:///', '/', 'https://heyorbit.in/held/1']) assert.equal(heldOpen(url, true), undefined, url);
+});
+
+test('the Live Activity’s own colours and font are the tokens’ and the theme’s', () => {
+  const body = /const look = \{([^}]*)\}/.exec(readFileSync(new URL('./live.tsx', import.meta.url), 'utf8'))![1]!;
+  const look = Object.fromEntries([...body.matchAll(/(\w+): '([^']*)'/g)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(look, { ground: alpha(palette.charcoal, 0.94), text: palette.stone, dim: role.text2, fill: role.line, accent: role.accent, face: font.num });
 });
 
 test('the Live Activity has its own small picture, only while it’s up', () => {

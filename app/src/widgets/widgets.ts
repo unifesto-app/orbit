@@ -7,9 +7,9 @@ import Storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
 
 import { font } from '../theme';
-import type { LiveLook, Look } from './look';
+import type { Look } from './look';
 import { getPhotos } from './photos';
-import { EMPTY, type Hold, type Input, liveAt, type LiveCard, lockTimeline, menuFor, NONE, type Photo, photosFor, type Starts, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan';
+import { EMPTY, type Hold, type Input, liveAt, type LiveCard, type LiveKept, liveNext, lockTimeline, menuFor, NONE, type Photo, photosFor, type Starts, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan';
 
 const android = Platform.OS === 'android';
 
@@ -33,10 +33,10 @@ const made = quiet('not in this build', () => {
   /* eslint-disable @typescript-eslint/no-require-imports -- optional: a static import throws on a build without them */
   const { widgetsDirectory }: typeof import('expo-widgets') = require('expo-widgets');
   const it: typeof import('./made') = require('./made');
-  const { look, liveLook }: { look: Look; liveLook: LiveLook } = require('./look');
+  const { look }: { look: Look } = require('./look');
   /* eslint-enable @typescript-eslint/no-require-imports */
   if (!widgetsDirectory) warn('no shared folder, is the App Group set up?');
-  return { ...it, look: { ...look, face: font.num }, liveLook: { ...liveLook, face: font.num }, dir: widgetsDirectory as string | null }; // null without the App Group
+  return { ...it, look: { ...look, face: font.num }, dir: widgetsDirectory as string | null }; // null without the App Group
 });
 
 // Each widget as last drawn this launch, so the same again costs nothing.
@@ -70,26 +70,30 @@ function putAll(i: Input, now: number, near: boolean) {
   if (made.lock) put('Lock screen', [made.lock], () => lockTimeline(i, now), () => ({ ...NONE, title: '', brief: '' }));
   if (near) put('Near you', [made.week], () => weekTimeline(i, now), () => weekAt(i, now, true));
 }
-// Which Live Activity is up and what for, kept on the phone: a later launch takes it over, and one they swiped away stays
-// away. iOS says only its id.
-const LIVE = 'orbit.widgets.live';
-/** The Live Activity as `card` has it: the one that's up moved on, or started; every other one ended. */
+const LIVE = 'orbit.widgets.live'; // LiveKept, so a later launch knows the one that's up
+/** The Live Activity as `card` has it (liveNext decides): the one that's up moved on, or started; every other one ended. */
 function putLive(card: LiveCard | null) {
   const live = made?.live;
   if (!live || !fresh('live', card)) return;
   quiet('Live Activity not drawn', () => {
-    const was = quiet('Live Activity not known', () => JSON.parse(Storage.getItemSync(LIVE) ?? 'null') as { id: string; link: string } | null);
-    const same = !!card && was?.link === card.link;
-    const mine = live.getInstances();
-    const on = same ? mine.find((a) => a.getId() === was!.id) : undefined;
-    for (const a of mine) if (a !== on) quiet('Live Activity not ended', () => a.end('immediate'));
-    if (!card) return was && Storage.removeItemSync(LIVE);
-    const props = plain({ ...made!.liveLook, ...card });
+    const raw = quiet('Live Activity not known', () => Storage.getItemSync(LIVE)) ?? null;
+    const save = (k: LiveKept) => {
+      const text = k.up || Object.keys(k.gone).length ? JSON.stringify(k) : null;
+      quiet('Live Activity not kept', () => (text ? Storage.setItemSync(LIVE, text) : raw !== null && Storage.removeItemSync(LIVE)));
+    };
+    const kept = quiet('Live Activity not known', () => JSON.parse(raw ?? 'null') as LiveKept | null) ?? null;
+    const running = live.getInstances();
+    const next = liveNext(kept, running.map((a) => a.getId()), card && card.link, Date.now());
+    save(next.keep);
+    for (const a of running) if (next.end.includes(a.getId())) quiet('Live Activity not ended', () => a.end('immediate'));
+    if (!card) return;
+    const props = plain(card);
     const turns = card.at > Date.now() ? new Date(card.at) : undefined; // iOS draws it again then, with the app closed too
-    if (on) return on.update(props, turns);
-    if (same) return; // swiped away
+    if (next.update) return running.find((a) => a.getId() === next.update)?.update(props, turns);
+    if (!next.start) return;
     try {
-      Storage.setItemSync(LIVE, JSON.stringify({ id: live.start(props, card.link, turns).getId(), link: card.link }));
+      const id = live.start(props, card.link, turns).getId();
+      save({ ...next.keep, up: { id, link: card.link } });
     } catch (e) {
       drawn.delete('live'); // switched off in Settings, or the app isn't in front: the next draw tries again
       throw e;
@@ -201,5 +205,6 @@ export function clearWidgets() {
   putLive(null);
   putAll(EMPTY, now, true);
   quiet('pictures not deleted', () => forget([]));
+  quiet('Live Activity not forgotten', () => Storage.getItemSync(LIVE) !== null && Storage.removeItemSync(LIVE));
   quiet('starts not deleted', () => Storage.getItemSync(STARTS) !== null && Storage.removeItemSync(STARTS));
 }

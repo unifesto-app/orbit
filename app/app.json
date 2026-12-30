@@ -237,6 +237,7 @@
         {
           "groupIdentifier": "group.in.heyorbit.app",
           "enableAndroid": true,
+          "enablePushNotifications": true,
           "widgets": [
             {
               "name": "NextTicket",
