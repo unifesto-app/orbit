@@ -2,7 +2,7 @@ import type { InboxRow, Team } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  alwaysSent, appOf, appsOf, badge, dayOf, emailNote, groupsOf, hereLine, inviteLine, kindLabel, metaOf, pictureOf, pushNote, readBody, switchBody, timeLabel,
+  alwaysSent, appOf, appsOf, badge, dayOf, emailNote, groupsOf, hereLine, inviteLine, kindLabel, metaOf, ownerHref, pictureOf, pushNote, readBody, switchBody, timeLabel,
 } from "./inbox.ts";
 
 const ID = "6f1c2a3e-1b2c-4d5e-8f90-1a2b3c4d5e6f";
@@ -63,6 +63,8 @@ test("kind words and the meta", () => {
   assert.equal(kindLabel("slotBooked"), "New booking");
   assert.equal(kindLabel("slotCancelled"), "Booking cancelled");
   assert.equal(kindLabel("hostVerifyDeclined"), "Not verified");
+  assert.equal(kindLabel("hostOwnerOffered"), "Hand over");
+  for (const k of ["hostOwnerAsked", "hostOwnerClosed", "ownerChange"]) assert.equal(kindLabel(k), "Owner change");
   assert.equal(metaOf({ at: "2026-12-11T10:38:00Z", kind: "payoutPaid", from: "Orbit" }, NOW), "4:08 PM · Payout paid");
   assert.equal(metaOf({ at: "2026-12-11T10:38:00Z", kind: "slotBooked", from: "Kickoff Arena" }, NOW), "4:08 PM · New booking · Kickoff Arena");
 });
@@ -114,4 +116,12 @@ test("inviteLine: the role alone", () => {
   assert.equal(inviteLine({ ...i, role: "crew" }), "Desk");
   assert.equal(inviteLine({ ...i, role: "lead", eventId: ID, eventTitle: "Sunday Jam" }), "Event lead on Sunday Jam");
   assert.equal(inviteLine({ ...i, role: "crew", eventId: ID, eventTitle: "Sunday Jam" }), "Crew on Sunday Jam");
+});
+
+test("ownerHref: a change of owner opens its host's Team, for its Admins alone", () => {
+  const row = (kind: string, host: string) => ({ kind, opens: { to: "host", host } }) as unknown as InboxRow;
+  for (const k of ["hostOwnerOffered", "hostOwnerAsked", "hostOwnerClosed", "ownerChange"]) assert.equal(ownerHref(row(k, "v1"), [admin, venueAdmin]), "/v1/team");
+  assert.equal(ownerHref(row("hostOwnerAsked", "v1"), [admin, desk]), null);
+  assert.equal(ownerHref(row("hostOwnerAsked", "gone"), [admin]), null);
+  assert.equal(ownerHref(row("hostVerified", "h1"), [admin]), null);
 });

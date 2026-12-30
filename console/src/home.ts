@@ -141,7 +141,7 @@ export const FAILED: Record<Verb, string> = {
   decline: "Couldn't decline. Try again.",
   request: "Couldn't request. Try again.",
 };
-const ENDS = new Set(["answered", "withOrbit", "closed", "ended", "nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet", "tooMuch"]);
+const ENDS = new Set(["ownerAsked", "answered", "withOrbit", "closed", "ended", "nothingReady", "askOpen", "hostClosed", "accountNotVerified", "notYet", "tooMuch"]);
 
 export function answerOf(verb: Verb, r: Result<unknown>): Answer {
   if (r.ok) {

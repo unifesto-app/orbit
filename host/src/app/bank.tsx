@@ -3,17 +3,20 @@
 // the bank) or a UPI ID, picked by chips. PUT /hosts/:id/payout-account; Orbit checks it by hand against a cancelled
 // cheque or statement, within 72 hours (owner, NB28 Q1), and pays only to a verified account. Every Admin is told (an
 // email only to a proved address, so the sheet says told). With more than one host, a row says which this is for.
+// While a change of the host's owner holds the account (EVENT27), the sheet says so and from when, with no form.
 // The API answers with the account masked, which the sent sheet shows. Admins only: the API answers anyone else with
 // nothing.
 // ponytail: no "Confirm it's you" (a passkey or a code) before a replacement yet; it comes with step-up in the host apps.
 import type { PayoutAccount } from '@orbit/contract';
 import { useLoad } from '@orbit/mobile/load';
 import { Figures, Wide } from '@orbit/mobile/parts';
+import { Loading, Skeleton } from '@orbit/mobile/states';
 import { color, font, stoneAt } from '@orbit/mobile/theme';
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, type TextInputProps, View } from 'react-native';
 
+import { useHeld } from '../hostMoney';
 import { type BankForm, bankCheck } from '../money';
 import { api, useSession } from '../session';
 import { dayLabel } from '../station/day';
@@ -29,6 +32,7 @@ export default function Bank() {
   const me = useSession()?.me;
   const several = !!me && me.teams.filter((t) => t.owner || t.admin).length > 1;
   const had = useLoad<PayoutAccount | null>(swap && hostId ? `account|${hostId}` : null, () => api.authed('GET', `/hosts/${hostId}/payout-account`)).data;
+  const { held, reading } = useHeld(hostId);
   const [kind, setKind] = useState<'bank' | 'upi'>('bank');
   const [f, setF] = useState<BankForm>({});
   const [said, setSaid] = useState<{ text: string; amber: boolean } | null>(null);
@@ -68,8 +72,27 @@ export default function Bank() {
       </Sheet>
     );
 
+  const title = swap ? 'Replace bank account' : 'Add bank account';
+  if (held || reading)
+    return (
+      <Sheet title={title}>
+        {held ? (
+          <>
+            <SheetSays title={held.title} text={held.line} />
+            <Wide label="Close" onPress={close} />
+          </>
+        ) : (
+          <Loading label="Loading" style={st.loading}>
+            <Skeleton width="100%" height={56} />
+            <Skeleton width="100%" height={56} />
+            <Skeleton width="100%" height={52} round />
+          </Loading>
+        )}
+      </Sheet>
+    );
+
   return (
-    <Sheet title={swap ? 'Replace bank account' : 'Add bank account'}>
+    <Sheet title={title}>
       <Lines flush>
         {several && !!name && <Value label="For" value={name} />}
         {swap && had && <Value label="Replacing" value={`${had.bankName} ••${had.last4}`} muted />}
@@ -119,6 +142,7 @@ function Value({ label, value, muted = false, faint = false }: { label: string; 
 }
 
 const st = StyleSheet.create({
+  loading: { gap: 12 },
   chips: { paddingVertical: 12, flexDirection: 'row', gap: 8 },
   value: { flexShrink: 1, fontFamily: font.medium, fontSize: 16, lineHeight: 22, color: color.text, textAlign: 'right' },
   muted: { color: color.secondary },

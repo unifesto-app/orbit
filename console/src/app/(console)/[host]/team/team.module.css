@@ -132,6 +132,69 @@
   cursor: default;
 }
 
+/* ── A change of the host's owner (owner.tsx): over the lists, and under the owner's name ── */
+.notice,
+.waits {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.notice {
+  outline: none;
+}
+
+.notice .text,
+.waits .text {
+  flex: 1 1 280px;
+  gap: 6px;
+}
+
+.panel {
+  flex: 1 1 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 4px 0 12px 52px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.panel [tabindex="-1"] {
+  outline: none;
+}
+
+.hand {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The board's: the page's own ground, so its options open dark too. */
+.hand .input {
+  background: rgb(var(--orbit-charcoal-rgb));
+}
+
+.code {
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.code .text {
+  flex: none;
+  gap: 4px;
+}
+
+.notice button[aria-disabled="true"],
+.panel button[aria-disabled="true"] {
+  opacity: 0.64;
+  cursor: default;
+}
+
 /* ── Event teams: the event, its team, the pill ── */
 .event {
   padding: 10px 0;
@@ -176,6 +239,10 @@
 
   .event > :last-child {
     justify-self: start;
+  }
+
+  .panel {
+    padding-left: 0;
   }
 }
 

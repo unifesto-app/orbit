@@ -6,11 +6,13 @@
 //   Status opens the owner's moves (team.ts's statusMoves: POST /hosts/:id/<action>), and Verification its sheet
 //   (launch/verifySheet.tsx, EVENT23), when the API sends `verification`;
 // - Team: you, the other Admins and invites (hostTab.ts's teamRows), and Add an Admin (POST /hosts/:id/team). A tap on
-//   a row shows what it can do; a second tap on that does it (DELETE …/team/:seat, POST …/team/:seat/confirm);
+//   a row shows what it can do; a second tap on that does it (DELETE …/team/:seat, POST …/team/:seat/confirm). The
+//   owner's row opens the change of owner (launch/ownerSheet.tsx, EVENT27) when the API sends `ownership`; while one waits
+//   on the reader, a pill at the top opens it too;
 // - Invites to this account from other hosts, when there are any (useInvites);
 // - You: Account, Notifications and Help, then Sign out and the app's version.
 // ponytail: Share page, the logo and Event teams wait for their APIs (no upload route; Crew slice H3.3), as before.
-import { HOST_KINDS, type HostAgreement, type HostPage, type HostStats, type HostVerification, type Me, VERIFY_GONE } from '@orbit/contract';
+import { HOST_KINDS, type HostAgreement, type HostOwnership, type HostPage, type HostStats, type HostVerification, type Me, OWNER_GONE, ownerView, ownerWaits, VERIFY_GONE } from '@orbit/contract';
 import { whole } from '@orbit/mobile/format';
 import { useLoad } from '@orbit/mobile/load';
 import { Card, Field, Figures, PagePill, Pill, Section, Stat, layout, styles as ui } from '@orbit/mobile/parts';
@@ -25,6 +27,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ACT_WORD, type Call, type Host as HostOf, STATUS_WORD, type TeamAct, type TeamList, agreementWord, missing, moveWord, newPill, statusCall, teamCall, teamRows, useHost } from '../../launch/host';
 import { useInvites } from '../../launch/invites';
+import { ownerCall, ownerPill, ownerWord, type OwnerWrite } from '../../launch/owner';
+import { OwnerSheet } from '../../launch/ownerSheet';
 import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
 import { Glow, HostHead } from '../../launch/ui';
 import { standing, statusHint, VERIFY_WORD } from '../../launch/verify';
@@ -60,24 +64,30 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false); // the Verification sheet
   const [answered, setAnswered] = useState<{ at: number; v: HostVerification } | null>(null); // what the last ask or withdraw answered
+  const [owning, setOwning] = useState(false); // the change of owner's sheet
+  // What the last step of one answered, and who the owner is since: the page, read again, may not have come yet.
+  const [changed, setChanged] = useState<{ at: number; v: { o: HostOwnership; owner: boolean } } | null>(null);
   // Back from the editor or from signing: read again (not on the first focus, which the loads above cover).
   const seen = useRef(false);
   const { reload: reloadPage } = page;
+  const { reload: reloadTeam } = team;
   const { reload: reloadAgreement } = agreement;
   useFocusEffect(
     useCallback(() => {
       if (seen.current) {
         reloadPage();
+        reloadTeam(); // a push about a change of owner opens this tab
         reloadAgreement();
       }
       seen.current = true;
-    }, [reloadPage, reloadAgreement]),
+    }, [reloadPage, reloadTeam, reloadAgreement]),
   );
 
   const p = page.data;
   const s = stats.data;
   const v = standing(answered, page.asOf, p?.verification);
-  const owner = !!p?.owner;
+  const own = standing(changed, page.asOf, p?.ownership && { o: p.ownership, owner: p.owner });
+  const owner = own?.owner ?? !!p?.owner;
   const onOrbit = p?.status === 'live' || p?.status === 'paused'; // a suspended or archived host can't be edited
   const toFinish = p ? missing(p) : [];
   const moves = p ? statusMoves(p.status, owner, false) : []; // the API says why when bookings or payouts are open
@@ -126,6 +136,26 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
     if (r.ok) return null;
     return link === null && r.status === 404 ? VERIFY_GONE : r.error.message;
   };
+  // A step of a change of owner, the sheet's to send. Refused too, everything it could have moved is read again: the page, the
+  // team, the agreement (the owner's to sign) and the account (what only the owner may do).
+  const changeOwner = async (w: OwnerWrite) => {
+    const call = ownerCall(id, w);
+    const r = await api.authed<HostOwnership>(call.method, call.path, call.body);
+    const code = !r.ok && (r.error.error === 'needsFresh' || r.error.error === 'held');
+    if (r.ok) setChanged({ at: Date.now(), v: { o: r.data, owner: w.does === 'accept' || owner } });
+    if (!code) {
+      page.reload();
+      team.reload();
+      agreement.reload();
+      void refreshMe();
+    }
+    return !r.ok && r.status === 404 && (w.does === 'accept' || w.does === 'stop') ? { ...r, error: { ...r.error, message: OWNER_GONE } } : r;
+  };
+  const openOwner = () => {
+    clearErrors();
+    setArmed(null);
+    setOwning(true);
+  };
   const reload = () => {
     clearErrors();
     page.reload();
@@ -173,6 +203,9 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
   }
 
   const rows = teamRows(team.data, me.id);
+  const admins = team.data.members.filter((m) => m.role === 'admin');
+  const ownerSeat = own && admins.find((m) => m.owner);
+  const view = own && ownerView(own.o, own.owner);
   const waiting = mine.invites.data ?? [];
   const version = Application.nativeApplicationVersion;
 
@@ -195,6 +228,11 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
           stats.error && <Under><FailedLine>Couldn’t load followers and saves.</FailedLine></Under>
         )}
 
+        {own && view && ownerWaits(own.o) && (
+          <View style={st.pills}>
+            <PagePill label={ownerPill(view, own.o)} onPress={openOwner} />
+          </View>
+        )}
         {toFinish.length > 0 && (
           <View style={st.pills}>
             <PagePill label="Finish your page" onPress={() => router.push('/host')} />
@@ -243,8 +281,9 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
             <Line
               key={r.id}
               label={r.label}
-              value={r.value}
-              onPress={r.acts.length > 0 ? () => arm(r.id) : undefined}
+              value={(own && view && r.id === ownerSeat?.id && ownerWord(view, own.o)) || r.value}
+              waits={r.id === ownerSeat?.id && ownerWaits(own?.o)}
+              onPress={r.id === ownerSeat?.id ? openOwner : r.acts.length > 0 ? () => arm(r.id) : undefined}
               disabled={busy}
               right={
                 armed === r.id && r.acts.map((a) => <Pill key={a} label={ACT_WORD[a]} onPress={busy ? undefined : () => doAct(r.id, a)} spoken={`${ACT_WORD[a]} ${r.label}`} />)
@@ -324,6 +363,22 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
           onClose={() => setVerifying(false)}
         />
       )}
+      {owning && own && (
+        <OwnerSheet
+          host={p.name}
+          status={p.status}
+          o={own.o}
+          owner={own.owner}
+          name={ownerSeat?.name ?? null}
+          admins={admins.length}
+          write={changeOwner}
+          sign={() => {
+            setOwning(false);
+            router.push({ pathname: '/agreement', params: { hostId: id } });
+          }}
+          onClose={() => setOwning(false)}
+        />
+      )}
     </View>
   );
 }
@@ -354,8 +409,9 @@ function Under({ children }: { children: ReactNode }) {
 }
 
 /** A row in a group: its label, a grey value, and a > when it opens something. `right`, when set, stands in for the
- * value and the >: the second tap's pills, beside the row's own Pressable (not in it) so VoiceOver reaches each. */
-function Line({ label, value, onPress, disabled = false, right }: { label: string; value?: string; onPress?: () => void; disabled?: boolean; right?: ReactNode }) {
+ * value and the >: the second tap's pills, beside the row's own Pressable (not in it) so VoiceOver reaches each. `waits`: the
+ * value is something for them to answer, in full colour. */
+function Line({ label, value, waits = false, onPress, disabled = false, right }: { label: string; value?: string; waits?: boolean; onPress?: () => void; disabled?: boolean; right?: ReactNode }) {
   return (
     <View style={ui.row}>
       <Pressable
@@ -370,7 +426,7 @@ function Line({ label, value, onPress, disabled = false, right }: { label: strin
           <Figures>{label}</Figures>
         </Text>
         {!right && !!value && (
-          <Text style={st.value} numberOfLines={1}>
+          <Text style={[st.value, waits && st.waits]} numberOfLines={1}>
             <Figures>{value}</Figures>
           </Text>
         )}
@@ -394,6 +450,7 @@ const st = StyleSheet.create({
   pillRow: { flexDirection: 'row', gap: 12 }, // wider than the pills' hitSlop twice, so a tap can't land on its neighbour
   under: { marginTop: space.small, marginHorizontal: layout.side },
   value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
+  waits: { fontFamily: font.label, color: color.text },
   end: { marginTop: layout.section, alignItems: 'center', gap: layout.heading },
   version: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
 });
