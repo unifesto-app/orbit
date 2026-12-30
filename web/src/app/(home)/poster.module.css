@@ -119,8 +119,14 @@
 }
 
 .line {
+  display: -webkit-box;
+  overflow: hidden; /* two lines at most too: a host's name can be long */
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   font-size: var(--line);
   line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .line + .line {
