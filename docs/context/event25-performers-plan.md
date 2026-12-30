@@ -1,7 +1,7 @@
 # EVENT25: performers see and leave the shows they're on
 
-Covers H4, H4.2 and H4.4. Status: this plan and Take 30 (Event Partner canvas) wait for the owner, 30 Dec 2026.
-No feature code is written.
+Covers H4, H4.2 and H4.4. Status: this plan, Take 30 (Event Partner canvas) and all ten defaults were approved by the owner, 30 Dec 2026.
+
 
 "Performer" here is any host on another host's event (an `event_acts` row): a Performer, a comedy group, any kind.
 
@@ -146,7 +146,7 @@ left, and moving a running event's start, both show the API's own words, which t
 - Followers of a performer hearing about its shows.
 - Play Partner. A venue that is on someone's event sees it in the Console (decision 9).
 
-## Owner decisions
+## Owner decisions (all approved at their defaults)
 
 1. **Must a performer accept first?** Default: no, as built. They're on at once, are told, and can leave. Alternative:
    accept first, as the flow docs say. That stops a host using a name without asking, but nothing shows until someone
