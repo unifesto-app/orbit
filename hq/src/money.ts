@@ -118,12 +118,12 @@ export const sumLines = (lines: readonly StatementLine[]) => lines.filter((l) =>
  * for holders. */
 export function paymentFile(p: PaymentRow, can: { events: boolean; hosts: boolean }) {
   type L = { label: string; value: string; open?: string };
-  const sold = doorWords(p);
+  const where = doorWords(p);
   const details: L[] = [
     ...(p.eventId && p.eventTitle ? [{ label: 'Event', value: p.eventTitle, ...(can.events && { open: `/events/${p.eventId}` }) }] : []),
     { label: p.kind === 'slot' ? 'Venue' : 'Host', value: p.hostName, ...(can.hosts && { open: `/hosts/${p.hostId}` }) },
     { label: 'Fee plan', value: planWords(p) },
-    ...(sold ? [{ label: 'Sold', value: sold }] : []),
+    ...(where ? [{ label: 'Where', value: where }] : []),
     { label: 'Order', value: p.razorpayOrderId },
     ...(p.razorpayPaymentId ? [{ label: 'Payment', value: p.razorpayPaymentId }] : []),
     ...(p.bookingId ? [{ label: 'Booking', value: p.bookingId }] : []),

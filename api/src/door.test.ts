@@ -179,7 +179,8 @@ test("HQ reads who made the QR a payment was made on, and nothing on one made el
   const a = await join("Meera Iyer"), w = await join(), x = await join(), hq = await join("Staff Person");
   await t.db.insert(staffGrants).values({ userId: hq.me.id, roleId: t.roles.money, addedBy: hq.me.id, addedAt: at(-2 * DAY), startsAt: at(-DAY) });
   const e = await publish(a);
-  const s = await qr(a, e);
+  const crew = await seat(a, e, "crew", e.id); // Kabir, not the host's owner
+  const s = await qr(crew, e);
   const door = (await pay(w, e, s)).body, plain = (await pay(x, e)).body;
   const seen = async (orderId: string) => {
     const r = await as(hq)("GET", `/galaxy/money/payments/${(await paymentOf(orderId)).id}`);
@@ -188,9 +189,9 @@ test("HQ reads who made the QR a payment was made on, and nothing on one made el
     assert.ok(!text.includes("doorSaleId") && !text.includes(s.id) && !text.includes(s.link));
     return (r.body as PaymentDetail).payment;
   };
-  assert.equal((await seen(door.orderId)).doorBy, "Meera Iyer");
+  assert.equal((await seen(door.orderId)).doorBy, "Kabir Singh");
   assert.equal("doorBy" in (await seen(plain.orderId)), false);
-  await t.db.update(users).set({ name: null }).where(eq(users.id, a.me.id)); // as account deletion leaves it
+  await t.db.update(users).set({ name: null }).where(eq(users.id, crew.me.id)); // as account deletion leaves it
   assert.equal((await seen(door.orderId)).doorBy, null);
 });
 

@@ -30,7 +30,7 @@ export const PAYMENT_STATUS_WORDS: Record<PaymentStatus, string> = {
   expired: "Expired",
   failed: "Failed",
 };
-/** Where a payment was sold (EVENT15), null when not at a Door. */
+/** Where a payment was made (EVENT15), null when not at a Door. */
 export const doorWords = (p: Pick<PaymentRow, "doorBy">): string | null => (p.doorBy === undefined ? null : p.doorBy ? `At the door, by ${p.doorBy}` : "At the door");
 export const REFUND_STATUS_WORDS: Record<(typeof REFUND_STATUSES)[number], string> = { requested: "Requested", sent: "Sent", processed: "Processed", failed: "Failed" };
 export const BOOKING_STATUS_WORDS: Record<BookingStatus, string> = { confirmed: "Booked", cancelled: "Cancelled", cancelledByHost: "Cancelled by host" };

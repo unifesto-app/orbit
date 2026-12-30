@@ -40,7 +40,7 @@ async function Payment({ params }: Pick<PageProps<"/money/payments/[id]">, "para
           ["Status", <Badge key="s" tone={STATUS_TONES[p.status]}>{PAYMENT_STATUS_WORDS[p.status]}</Badge>],
           ["Host", <PageLink key="h" page="hosts" href={`/hosts/${p.hostId}`}>{p.hostName}</PageLink>],
           ["Fee plan", `${p.plan}, fee ${p.feeIncluded ? "in the price" : "on top"}`],
-          ["Sold", doorWords(p)],
+          ["Where", doorWords(p)],
           ["Created", when(p.createdAt)],
         ]}
       />
