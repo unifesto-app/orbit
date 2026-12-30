@@ -1,4 +1,4 @@
-import type { HostEvents, HostMoney } from "@orbit/contract";
+import { type HostEvents, type HostMoney, moneyHeld } from "@orbit/contract";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { me, read, showsOf } from "../../../../api";
@@ -7,6 +7,7 @@ import { eventAdmin, venueAdmin } from "../../../../nav";
 import { showsView } from "../../../../shows";
 import ui from "../../../ui.module.css";
 import home from "../home.module.css";
+import { hostPage } from "../host-page";
 import styles from "./events.module.css";
 import { Header, List, VenueShows } from "./list";
 
@@ -49,10 +50,10 @@ async function Gate({ params }: Pick<PageProps<"/[host]/events">, "params">) {
 // nothing else down: `shows` is "failed".
 async function load(host: string) {
   const h = `/hosts/${encodeURIComponent(host)}`;
-  const [events, money, shows] = await Promise.all([read<HostEvents>(`${h}/events`), read<HostMoney>(`${h}/money`), showsOf(host)]);
+  const [events, money, shows, page] = await Promise.all([read<HostEvents>(`${h}/events`), read<HostMoney>(`${h}/money`), showsOf(host), hostPage(host)]);
   const now = Date.now();
   return {
-    view: events.ok && money.ok ? eventsView(events.data, money.data, now) : null,
+    view: events.ok && money.ok ? eventsView(events.data, money.data, now, !!moneyHeld(page.ok ? page.data.ownership : undefined, now)?.payouts) : null,
     shows: shows.ok ? showsView(shows.data, now) : ("failed" as const),
   };
 }

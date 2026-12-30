@@ -1,4 +1,4 @@
-import type { HostAgreement, HostMoney, HostStats } from "@orbit/contract";
+import { type HostAgreement, type HostMoney, type HostStats, moneyHeld } from "@orbit/contract";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
@@ -11,6 +11,7 @@ import ui from "../../../ui.module.css";
 import { Bars } from "../bars";
 import { Figs } from "../figs";
 import home from "../home.module.css";
+import { hostPage } from "../host-page";
 import { Ask } from "./ask";
 import { Bank, OpenBank } from "./bank";
 import styles from "./money.module.css";
@@ -63,14 +64,16 @@ async function Gate({ params }: Pick<PageProps<"/[host]/money">, "params">) {
   );
 }
 
-// The three reads at once, and the moment they came back. The host's name comes from /me, already read. The agreement
-// read's 409 (it can't be filled in, the owner is leaving, it changed) is a block with the API's words, not a failure.
+// The reads at once, and the moment they came back. The host's name comes from /me, already read. The agreement
+// read's 409 (it can't be filled in, the owner is leaving, it changed) is a block with the API's words, not a failure; the
+// host's own only says what a change of its owner holds, so without it nothing is said.
 async function load(host: string, owner: boolean) {
   const h = `/hosts/${encodeURIComponent(host)}`;
-  const [money, stats, agreement] = await Promise.all([read<HostMoney>(`${h}/money`), read<HostStats>(`${h}/stats`), read<HostAgreement>(`${h}/agreement`)]);
+  const [money, stats, agreement, page] = await Promise.all([read<HostMoney>(`${h}/money`), read<HostStats>(`${h}/stats`), read<HostAgreement>(`${h}/agreement`), hostPage(host)]);
   if (!money.ok || !stats.ok || !(agreement.ok || agreement.status === 409)) return null;
   const ag: AgreementRead = agreement.ok ? agreement.data : { stuck: agreement.error.message, owner };
-  return { m: money.data, stats: stats.data, ag, now: Date.now() };
+  const now = Date.now();
+  return { m: money.data, stats: stats.data, ag, held: moneyHeld(page.ok ? page.data.ownership : undefined, now), now };
 }
 
 const swClass: Record<Swatch, string> = { bank: styles.bank, asked: styles.asked, ready: styles.ready, later: styles.later, owe: styles.owe };
@@ -84,8 +87,8 @@ const Sw = ({ sw, bar }: { sw: Swatch | null; bar?: number }) =>
 async function Body({ host, name, owner }: { host: string; name: string; owner: boolean }) {
   const got = await load(host, owner);
   if (!got) return <Failed />;
-  const { m, stats, ag, now } = got;
-  const stops = blocks(m, ag, host);
+  const { m, stats, ag, held, now } = got;
+  const stops = blocks(m, ag, host, held);
   const top = hero(m, stops.length > 0, now);
   const where = split(m);
   const events = byEvent(m, now);
@@ -249,7 +252,7 @@ async function Body({ host, name, owner }: { host: string; name: string; owner: 
             </div>
           ))}
         </section>
-        <Bank host={host} line={acct.line} state={acct.state} act={acct.act} replacing={m.account ? accountLine(m.account) : null} />
+        <Bank host={host} line={acct.line} state={acct.state} act={acct.act} replacing={m.account ? accountLine(m.account) : null} held={held?.line ?? null} />
         <Plan host={host} plans={plans(m.plan)} />
       </aside>
     </div>

@@ -100,7 +100,7 @@ export default function DeleteAccount() {
           </div>
           <p>
             Every device signs out at once, and your account is deleted 30 days later. To keep it, sign in before then and
-            choose Keep my account. If you started a host that’s still running, or you’re the only one who can manage Orbit’s
+            choose Keep my account. If you own a host that’s still running, or you’re the only one who can manage Orbit’s
             staff, hand that over first.
           </p>
         </div>

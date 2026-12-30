@@ -50,6 +50,11 @@ test('a host the person no longer sits on, a missing id, or an unknown shape ope
 
 test('Play Partner routes as before', () => {
   const mine = ['h1'];
+  // A venue's row names its host since EVENT27, for the Console: here it opens the Inbox still, and picks nothing.
+  for (const opens of [{ to: 'host', host: 'h1' }, '{"to":"host","host":"h1"}']) {
+    assert.equal(pushHref('station', opens, mine), '/inbox');
+    assert.deepEqual(tapTarget('station', opens, mine), { href: '/inbox', host: null, dismiss: false });
+  }
   for (const to of ['refund', 'event', 'money', 'host']) assert.equal(pushHref('station', { to, host: 'h1', event: 'e1' }, mine), '/inbox');
   assert.equal(pushHref('station', { to: 'today', host: 'h1' }, mine), '/today?host=h1');
   assert.deepEqual(opensOf('nope'), {});

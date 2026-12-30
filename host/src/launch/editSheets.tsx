@@ -123,10 +123,10 @@ type Drop = { label: string; doing: string; title?: string; line?: string; yes?:
  * of the sheet's own over Done, outside the scroll. `drop`: a pill (or some) under what's in it that removes or stops the
  * thing, once confirmed. One write at a time, Done's or the pill's; until it's answered (the API gives up by itself) neither goes
  * again and nothing closes the sheet, so its refusal is always seen. `busy`: a write of the sheet's own is out. `done`
- * null: no button, for a sheet whose rows go elsewhere. */
-export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, busy = false, drop, foot, scroll, children }: { title: string; onClose: () => void; onDone: Done; done?: string | null; doing?: string; canDone?: boolean; busy?: boolean; drop?: Drop | Drop[]; foot?: ReactNode; scroll?: RefObject<ComponentRef<typeof ScrollView> | null>; children: ReactNode }) {
+ * null: no button, for a sheet whose rows go elsewhere. `other`: a second answer, beside Done at its left (No thanks). */
+export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Saving…', canDone = true, busy = false, other, drop, foot, scroll, children }: { title: string; onClose: () => void; onDone: Done; done?: string | null; doing?: string; canDone?: boolean; busy?: boolean; other?: { label: string; doing: string; run: Done }; drop?: Drop | Drop[]; foot?: ReactNode; scroll?: RefObject<ComponentRef<typeof ScrollView> | null>; children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const [out, setOut] = useState<string | null>(null); // the write that's out: 'done', or its pill's label
+  const [out, setOut] = useState<string | null>(null); // the write that's out: 'done', or its pill's or other answer's label
   const [error, setError] = useState<string | null>(null);
   const flying = useRef(false); // a second tap before the first answer sends nothing
   // onDone answers null (saved: close), words (refused: say it, keep the sheet), or '' (stopped: keep the sheet).
@@ -188,8 +188,15 @@ export function EditSheet({ title, onClose, onDone, done = 'Done', doing = 'Savi
             </View>
           )}
           {done !== null && (
-            <View style={s.done}>
-              <Wide label={out === 'done' ? doing : done} onPress={() => void finish('done', onDone)} disabled={off || !canDone} />
+            <View style={[s.done, other && s.answers]}>
+              {other && (
+                <View style={s.answer}>
+                  <Wide label={out === other.label ? other.doing : other.label} onPress={() => void finish(other.label, other.run)} disabled={off} />
+                </View>
+              )}
+              <View style={other && s.answer}>
+                <Wide label={out === 'done' ? doing : done} onPress={() => void finish('done', onDone)} disabled={off || !canDone} />
+              </View>
             </View>
           )}
         </View>
@@ -1182,6 +1189,8 @@ const s = StyleSheet.create({
   body: { marginTop: 20, flexGrow: 0 },
   error: { marginTop: 12 },
   done: { marginTop: 16 },
+  answers: { flexDirection: 'row', gap: 8 },
+  answer: { flex: 1 },
   group: { paddingVertical: 2, borderWidth: 1, borderColor: stoneAt(0.12), borderRadius: 33, borderCurve: 'continuous' },
   rowWrap: { marginHorizontal: 16 },
   line: { borderTopWidth: 1, borderTopColor: stoneAt(0.12) },

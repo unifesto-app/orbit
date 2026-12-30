@@ -568,3 +568,13 @@ test("API29 payouts: an ask that held something back says so in its row, for its
   const old = { ...po({}), heldPaise: undefined, heldFor: undefined } as unknown as HostPayout;
   assert.equal(payouts(money({ events: [jam], payouts: [old] }), NOW)[0].from, "Late Night Laughs");
 });
+
+test("blocks: a change of owner: an ask stops payouts first, and the bank has no button either way", () => {
+  const ask = { title: "Isha Menon asked Orbit to be the owner", line: "On hold.", payouts: true };
+  const locked = { title: "The owner just changed", line: "You can add or change the bank account from Wed 6 Jan.", payouts: false };
+  assert.deepEqual(blocks(money({}), signedAg, "h1", ask), [{ title: ask.title, line: ask.line, act: { label: "Open Team", href: "/h1/team" } }]);
+  assert.deepEqual(blocks(money({ account: null }), signedAg, "h1", ask).map((b) => b.act), [{ label: "Open Team", href: "/h1/team" }, null]);
+  assert.deepEqual(blocks(money({}), signedAg, "h1", locked), []); // payouts go on, to the account already checked
+  assert.deepEqual(blocks(money({ account: null }), signedAg, "h1", locked), [{ title: "Add where you get paid", line: locked.line, act: null }]);
+  assert.equal(blocks(money({ account: { ...verified, state: "rejected", reason: "No" } }), signedAg, "h1", locked)[0].act, null);
+});

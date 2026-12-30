@@ -13,9 +13,9 @@ type State = HostVerification['state'];
 export const VERIFY_WORD: Record<State, string> = { none: 'Ask Orbit', asked: 'Asked', declined: 'Declined', verified: 'Verified' };
 export const VERIFY_TITLE: Record<State, string> = { none: 'Get verified', asked: 'Asked Orbit', declined: 'Not verified yet', verified: 'Verified' };
 
-/** Where the host stands: what the last ask or withdraw answered, till a read of the page later than it. A reload that
- * failed leaves `readAt` where it was (load.ts asOf), so the answer holds. */
-export const standing = (answered: { at: number; v: HostVerification } | null, readAt: Date | null, read: HostVerification | undefined) =>
+/** Where the host stands (its verification, or its change of owner): what the last write answered, till a read of the page
+ * later than it. A reload that failed leaves `readAt` where it was (load.ts asOf), so the answer holds. */
+export const standing = <T>(answered: { at: number; v: T } | null, readAt: Date | null, read: T | undefined) =>
   answered && !(readAt && readAt.getTime() > answered.at) ? answered.v : read;
 
 /** The sheet's button: what it says, what it says while it's out, and what it does. None while there's a page to finish. */

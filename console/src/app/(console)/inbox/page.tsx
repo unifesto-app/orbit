@@ -5,7 +5,7 @@ import { type ReactNode, Suspense } from "react";
 import { me, read } from "../../../api";
 import { helpHref } from "../../../help";
 import {
-  alwaysSent, APP_LABEL, appOf, appsOf, emailNote, groupsOf, hereLine, type HostApp, type Invite, metaOf, type Pic, pictureOf, pushNote,
+  alwaysSent, APP_LABEL, appOf, appsOf, emailNote, groupsOf, hereLine, type HostApp, type Invite, metaOf, ownerHref, type Pic, pictureOf, pushNote,
 } from "../../../inbox";
 import ui from "../../ui.module.css";
 import { Figs } from "../[host]/figs";
@@ -127,7 +127,7 @@ async function Body({ searchParams }: Pick<PageProps<"/inbox">, "searchParams">)
                         <Picture pic={pictureOf(r)} />
                         <span className={styles.text}>
                           <span className={styles.line} data-unread={!r.read || undefined}>
-                            <RowText text={r.text} href={helpHref(r.opens, app, m.data.teams)} />
+                            <RowText text={r.text} href={helpHref(r.opens, app, m.data.teams) ?? ownerHref(r, m.data.teams)} />
                           </span>
                           <span className={home.small}>
                             <Figs text={metaOf(r, now)} />
@@ -165,7 +165,7 @@ async function Body({ searchParams }: Pick<PageProps<"/inbox">, "searchParams">)
   );
 }
 
-// The one row that goes somewhere: support's reply, to its thread in Help.
+// The rows that go somewhere: support's reply, to its thread in Help, and a change of a host's owner, to its Team.
 const RowText = ({ text, href }: { text: string; href: string | null }) =>
   href ? (
     <Link href={href} className={styles.reply}>

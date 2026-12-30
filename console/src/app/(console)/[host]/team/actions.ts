@@ -1,8 +1,10 @@
 "use server";
 
+import { type HostOwnership, OWNER_GONE } from "@orbit/contract";
 import { revalidatePath } from "next/cache";
 import { call } from "../../../../api";
 import { isUuid } from "../../../../home";
+import { ownerCall } from "../../../../owner";
 import type { Result } from "../../../../session";
 import { toOf } from "../../../../team";
 
@@ -57,4 +59,19 @@ export async function confirmEventSeat(host: unknown, id: unknown, seat: unknown
 export async function endEventSeat(host: unknown, id: unknown, seat: unknown, withdraw?: unknown): Promise<Said> {
   if (!isUuid(host) || !isUuid(id) || !isUuid(seat)) return { ok: false, message: FAIL };
   return answer(onEvent(host, id), await call("DELETE", `/events/${id}/team/${seat}${only(withdraw)}`));
+}
+
+// A change of the host's owner (EVENT27): offered, asked for, accepted, or closed. `code`: the API's, which says when it
+// wants a code first (needsFresh, held). Anything else reads every page again: who the owner is decides what the switcher,
+// Money, Status and Account show.
+export type OwnerSaid = { ok: true; o: HostOwnership } | { ok: false; message: string; code?: string };
+export async function changeOwner(host: unknown, write: unknown): Promise<OwnerSaid> {
+  const c = isUuid(host) ? ownerCall(host, write) : null;
+  if (!c) return { ok: false, message: FAIL };
+  const r = await call<HostOwnership>(c.method, c.path, c.body);
+  const code = r.ok ? undefined : r.error.error;
+  if (code !== "needsFresh" && code !== "held") revalidatePath("/", "layout");
+  if (r.ok) return { ok: true, o: r.data };
+  const gone = r.status === 404 && (c.method === "DELETE" || c.path.endsWith("/accept"));
+  return { ok: false, message: gone ? OWNER_GONE : r.error.message, code };
 }

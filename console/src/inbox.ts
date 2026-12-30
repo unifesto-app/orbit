@@ -30,12 +30,19 @@ export const appOf = (raw: unknown, apps: readonly HostApp[]) => (apps.includes(
 
 // ---------- Rows ----------
 // "teamInvite" → "Team invite": the catalog's kind as the row's grey word; the boards' words for a venue's slots, a declined verify ask and the shows a host is on.
-const KIND_WORDS: Partial<Record<string, string>> = { slotBooked: "New booking", slotCancelled: "Booking cancelled", hostVerifyDeclined: "Not verified", showUpdate: "Show", actLeft: "Left" };
+const KIND_WORDS: Partial<Record<string, string>> = { slotBooked: "New booking", slotCancelled: "Booking cancelled", hostVerifyDeclined: "Not verified", showUpdate: "Show", actLeft: "Left", hostOwnerOffered: "Hand over", hostOwnerAsked: "Owner change", hostOwnerClosed: "Owner change" };
 export const kindLabel = (k: string) => {
   if (KIND_WORDS[k]) return KIND_WORDS[k];
   const words = k.replace(/([A-Z])/g, " $1").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
+
+// A change of a host's owner opens that host's Team, where it's answered (EVENT27). null: another kind, or not its Admin now.
+const OWNER_KINDS = new Set(["hostOwnerOffered", "hostOwnerAsked", "hostOwnerClosed", "ownerChange"]);
+export function ownerHref(r: Pick<InboxRow, "kind" | "opens">, teams: readonly Team[]) {
+  const host = OWNER_KINDS.has(r.kind) ? (r.opens as { host?: unknown } | null)?.host : null;
+  return teams.some((t) => t.hostId === host && (t.owner || t.admin)) ? `/${host}/team` : null;
+}
 
 // The count beside Inbox: nothing when there's nothing new, and never wider than two characters.
 export const badge = (n: number) => (n <= 0 ? null : n > 9 ? "9+" : String(n));

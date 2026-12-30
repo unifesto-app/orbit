@@ -33,6 +33,9 @@ const WORD: Record<string, string> = {
   teamRemoved: 'Team',
   teamLeft: 'Team',
   hostVerifyDeclined: 'Not verified',
+  hostOwnerOffered: 'Hand over',
+  hostOwnerAsked: 'Owner change',
+  hostOwnerClosed: 'Owner change',
 };
 // Event Partner's Inbox board words; Play Partner keeps the catalog's.
 const LAUNCH_WORD: Record<string, string> = {

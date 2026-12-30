@@ -456,7 +456,7 @@ test("wording: every called kind builds a subject, text and html; data is escape
 test("wording: a host's owner, as each person it concerns reads it", () => {
   const said = (kind: NoticeKind, d: object) => inboxFor(kind, { ...SAMPLES[kind], ...d }).text;
   const tell = "Not you? Tell Orbit in Help and support, or write to hello@heyorbit.in.";
-  assert.equal(said("hostOwnerAsked", {}), "They asked Orbit because they can’t reach the owner. Not right? Any Admin can stop it, in Orbit Event Partner or the Orbit Console. Orbit decides from 3 Dec. Until then the bank account can’t change and payouts wait.");
+  assert.equal(said("hostOwnerAsked", {}), "They asked Orbit because they can’t reach the owner. Not right? Any Admin can stop it, in Orbit Event Partner or the Orbit Console. Orbit decides from 3 Dec. The bank account can’t change and payouts wait until that’s settled.");
   assert.equal(said("ownerChange", {}), `Asha is the owner now. You’re still an Admin. ${tell}`);
   assert.equal(said("ownerChange", { how: "undo" }), `Orbit gave it back to Asha, who owned it before. ${tell}`);
   assert.equal(said("ownerChange", { you: "admin" }), "Asha is the owner now.");
@@ -715,8 +715,9 @@ test("Event Partner: host kinds open the refund sheet, the event, Money or Host,
     assert.equal(opensIn("launch", kind as NoticeKind, { eventId: e }, "x"), null, kind); // no host
     assert.equal(opensIn("launch", kind as NoticeKind, { hostId: 7, eventId: e }, "x"), null, kind);
     if (to === "refund" || to === "event") assert.equal(opensIn("launch", kind as NoticeKind, { hostId: h }, "x"), null, kind); // no event
-    // Play Partner keeps what it had: nothing.
-    assert.equal(opensIn("station", kind as NoticeKind, { hostId: h, eventId: e }, "x"), null, kind);
+    // Play Partner's inbox: its host for the Console, which reads it too; nothing else.
+    assert.deepEqual(opensIn("station", kind as NoticeKind, { hostId: h, eventId: e }, "x"), to === "host" ? { to, host: h } : null, kind);
+    assert.equal(opensIn("station", kind as NoticeKind, {}, "x"), null, kind);
   }
   // The rest of the host kinds still open nothing anywhere; no other kind's target changes.
   for (const kind of ["teamRemoved", "venueAsked", "judgeReady", "judgeDue"] as const) assert.equal(KINDS[kind].opens, null, kind);

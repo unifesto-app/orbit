@@ -12,7 +12,7 @@ import { confirmEventSeat, confirmSeat, endEventSeat, endSeat, invite, inviteToE
 import styles from "./team.module.css";
 
 // Team's client parts (WEB21), on Team and an event's Team tab: a list of people with their pills, and the add form.
-// `event`: the event's id on its Team tab. Remove and Withdraw ask once on the row; Confirm is one click. One write at a
+// `event`: the event's id on its Team tab. `under`: the owner's row's own part (owner.tsx), after what every row has. Remove and Withdraw ask once on the row; Confirm is one click. One write at a
 // time; each answer reads the page again, so a done row drops off or moves on its own.
 
 type Line = { ok: boolean; text: string } | null;
@@ -21,7 +21,7 @@ const WORD: Record<Act, string> = { confirm: "Confirm", remove: "Remove", withdr
 // One line per page for what the latest write did (as inbox/invites.tsx): always mounted, so a screen reader hears it
 // fill; focus goes to it after a write, as the row or form it came from is gone. Empty, it's hidden but still there.
 type Says = { line: Line; say: (l: Line, focus?: boolean) => void; focus: boolean };
-const SaysCtx = createContext<Says>({ line: null, say: () => {}, focus: false });
+export const SaysCtx = createContext<Says>({ line: null, say: () => {}, focus: false });
 
 export function Says({ children }: { children: ReactNode }) {
   const [state, setState] = useState<{ line: Line; focus: boolean }>({ line: null, focus: false });
@@ -41,7 +41,7 @@ export function SaysLine() {
   );
 }
 
-export function People({ host, event, list, title, rows, empty }: { host: string; event?: string; list: List; title: string; rows: Row[]; empty?: string }) {
+export function People({ host, event, list, title, rows, empty, under }: { host: string; event?: string; list: List; title: string; rows: Row[]; empty?: string; under?: { row: string; part: ReactNode } }) {
   const [asked, setAsked] = useState<{ id: string; act: Act } | null>(null);
   const { say } = useContext(SaysCtx);
   const { busy, run } = useWrite();
@@ -121,6 +121,7 @@ export function People({ host, event, list, title, rows, empty }: { host: string
                 )}
               </span>
             )}
+            {under?.row === r.id && under.part}
           </div>
         );
       })}
