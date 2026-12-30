@@ -964,18 +964,19 @@ const passed = async (o: P, thief: P, friend: P, more: P[] = []) => {
   t.tick(1000);
   return { id, first, second: await handed(thief, id, friend) };
 };
-test("undo: an account saved by the wrong owner and verified since is checked again; an older one stays verified", async () => {
+test("undo: an account saved or verified since the change is checked again; one saved and verified before it stays", async () => {
   const st = await staff();
-  for (const saved of [1, 20]) {
+  for (const [saved, checked] of [[1, 1], [11, 1], [20, 15]] as const) { // days ago; the change was 10
     const o = await join(), thief = await join();
     const id = await hosted(o, [thief]);
     const r = await handed(o, id, thief);
     await t.db.update(eventRequests).set({ decidedAt: ago(10) }).where(eq(eventRequests.id, r));
     await t.db.update(hosts).set({ ownerSince: ago(10) }).where(eq(hosts.id, id));
-    await t.db.insert(payoutAccounts).values({ hostId: id, kind: "upi", holder: "T", upi: "thief@upi", bankName: "UPI", last4: "hief", state: "verified", checkedBy: st.me.id, checkedAt: ago(1), createdAt: ago(saved), updatedAt: ago(saved) });
+    await t.db.insert(payoutAccounts).values({ hostId: id, kind: "upi", holder: "T", upi: "thief@upi", bankName: "UPI", last4: "hief", state: "verified", checkedBy: st.me.id, checkedAt: ago(checked), createdAt: ago(saved), updatedAt: ago(saved) });
     assert.equal((await undo(st, r)).status, 200);
     const [a] = await t.db.select().from(payoutAccounts).where(eq(payoutAccounts.hostId, id));
-    assert.deepEqual([a!.state, a!.checkedBy, a!.updatedAt.getTime()], saved === 1 ? ["checking", null, ago(1).getTime()] : ["verified", st.me.id, ago(20).getTime()]);
+    assert.deepEqual([a!.state, a!.checkedBy, a!.updatedAt.getTime()], checked === 1 ? ["checking", null, ago(saved).getTime()] : ["verified", st.me.id, ago(saved).getTime()]);
+    assert.equal((await audits(id, "hosts.owner")).some((x) => (x.data as any).bankRecheck), checked === 1);
   }
 });
 
