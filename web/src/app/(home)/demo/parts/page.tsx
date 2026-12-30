@@ -7,9 +7,19 @@ import { Icon } from "../../../icons";
 import { DayHead, PosterCard, SplitCard } from "../../poster";
 import p from "./parts.module.css";
 import { Counting } from "./steppers";
+import comedy from "../../_hero/comedy.webp";
+import events from "../../_hero/events.webp";
+import fests from "../../_hero/fests.webp";
+import gaming from "../../_hero/gaming.webp";
+import hackathons from "../../_hero/hackathons.webp";
+import jams from "../../_hero/jams.webp";
+import meetups from "../../_hero/meetups.webp";
+import runClubs from "../../_hero/run-clubs.webp";
+import sports from "../../_hero/sports.webp";
+import workshops from "../../_hero/workshops.webp";
 
 // The parts in every state (WEB62), from fixtures, each with its state's name under it as the boards' state() draws it.
-// Development only: production answers 404 (notFound() before anything else, so the build prerenders it as one) and it is
+// Pictures are Home's kind photos (4:3), one a card. Development only: production answers 404 (notFound() before anything else, so the build prerenders it as one) and it is
 // in no sitemap. A page slice (WEB64 on) adds its parts as one more entry in SECTIONS.
 export const metadata: Metadata = { title: "Parts", robots: { index: false, follow: false } };
 
@@ -21,15 +31,15 @@ const State = ({ name, children }: { name: string; children: React.ReactNode }) 
 );
 
 const WEEK = [
-  { top: "Tue 8 PM", title: "Late Laughs: open mic", host: "The Attic", price: "₹299", pic: "/demo/mic-wide.webp" },
-  { top: "Wed 9 PM", title: "Wednesday Jam", host: "The Loft", price: "₹499", pic: "/demo/jam-wide.webp" },
-  { top: "Thu 9 PM", title: "New Year’s Eve at The Loft", host: "The Loft", price: "₹1,499", pic: "/demo/fest-wide.webp" },
+  { top: "Tue 8 PM", title: "Late Laughs: open mic", host: "The Attic", price: "₹299", pic: comedy.src },
+  { top: "Wed 9 PM", title: "Wednesday Jam", host: "The Loft", price: "₹499", pic: jams.src },
+  { top: "Thu 9 PM", title: "New Year’s Eve at The Loft", host: "The Loft", price: "₹1,499", pic: fests.src },
 ];
 const LOVED = [
-  { title: "Founders over coffee", host: "Build Club", n: 96, pic: "/demo/meet-wide.webp" },
-  { title: "Sunday long run", host: "Sunday Runners", n: 88, pic: "/demo/run-wide.webp" },
-  { title: "Draw night", host: "Clay House", n: 74, pic: "/demo/draw-wide.webp" },
-  { title: "Hack night", host: "Build Club", n: 66, pic: "/demo/build-wide.webp" },
+  { title: "Founders over coffee", host: "Build Club", n: 96, pic: meetups.src },
+  { title: "Sunday long run", host: "Sunday Runners", n: 88, pic: runClubs.src },
+  { title: "Draw night", host: "Clay House", n: 74, pic: workshops.src },
+  { title: "Hack night", host: "Build Club", n: 66, pic: hackathons.src },
 ];
 const KINDS = ["All", "Jams", "Comedy", "Fests", "Meetups", "Workshops", "Hackathons", "Gaming", "Sports", "Run clubs", "Events", "Free"];
 const DAYS = [
@@ -56,7 +66,7 @@ const SECTIONS: { ground?: "pearl"; states: [string, React.ReactNode][] }[] = [
           ))}
         </div>,
       ],
-      ["Poster card: a rank, and Book", <PosterCard key="r" href="/explore" pic="/demo/haha-wide.webp" top={1} title="Late Laughs: open mic" line={<>The Attic · {loved(212)}</>} book="/explore" className={p.wide} />],
+      ["Poster card: a rank, and Book", <PosterCard key="r" href="/explore" pic={events.src} top={1} title="Late Laughs: open mic" line={<>The Attic · {loved(212)}</>} book="/explore" className={p.wide} />],
       [
         "Narrow poster cards: host and count on two lines",
         <div key="n" className={p.across}>
@@ -65,7 +75,7 @@ const SECTIONS: { ground?: "pearl"; states: [string, React.ReactNode][] }[] = [
           ))}
         </div>,
       ],
-      ["Split card: the picture at the left, with Book", <SplitCard key="s1" href="/explore" pic="/demo/haha-wide.webp" label={1} title="Late Laughs: open mic" lines={["The Attic", loved(212)]} book="/explore" className={p.splitBig} />],
+      ["Split card: the picture at the left, with Book", <SplitCard key="s1" href="/explore" pic={gaming.src} label={1} title="Late Laughs: open mic" lines={["The Attic", loved(212)]} book="/explore" className={p.splitBig} />],
       [
         "Split cards: the picture at the left, no Book",
         <div key="s2" className={p.across}>
@@ -74,10 +84,10 @@ const SECTIONS: { ground?: "pearl"; states: [string, React.ReactNode][] }[] = [
           ))}
         </div>,
       ],
-      ["Split card: the picture on top", <SplitCard key="s3" href="/explore" pic="/demo/jam-wide.webp" label="9 PM" title="Wednesday Jam" lines={[<>The Loft · {num("₹499")}</>]} top className={p.splitTop} />],
+      ["Split card: the picture on top", <SplitCard key="s3" href="/explore" pic={jams.src} label="9 PM" title="Wednesday Jam" lines={[<>The Loft · {num("₹499")}</>]} top className={p.splitTop} />],
       [
         "Split card: a place, with Book",
-        <SplitCard key="s4" href="/explore" pic="/demo/run-wide.webp" title="The Turf Yard" lines={["5-a-side · 3 courts", <>from {num("₹800")} an hour</>]} book="/explore" className={p.splitPlace} />,
+        <SplitCard key="s4" href="/explore" pic={sports.src} title="The Turf Yard" lines={["5-a-side · 3 courts", <>from {num("₹800")} an hour</>]} book="/explore" className={p.splitPlace} />,
       ],
       [
         "Day heads: today on the Lilac chip",

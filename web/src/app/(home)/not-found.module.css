@@ -1,10 +1,10 @@
 /* Not found (not-found.tsx; web_take3.py notfound()). Tokens only. One breakpoint, 768. */
 
-/* 72 under the message with its own 48 (48 with 24 on a phone); three across, or a row that runs past a phone's edge and scrolls across */
+/* 72 under the message's own 48 (48 under its 24 on a phone): 120 from its button, 72 on a phone; three across, or a row that runs past a phone's edge and scrolls across */
 .week {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 24px var(--page-side) 0;
+  padding: 72px var(--page-side) 0;
 }
 
 .week h2 {
@@ -19,6 +19,10 @@
 }
 
 @media (width < 768px) {
+  .week {
+    padding-top: 48px;
+  }
+
   .week h2 {
     font-size: 24px;
   }
