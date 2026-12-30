@@ -112,7 +112,8 @@ Every step locks the people in id order, then the host, then the request, as ver
 - **Team edits. This needs a fix in code that exists.** Remove and Leave read who the owner is before their transaction and take
   no host lock. If the owner changed in between, the new owner could be removed or leave, and the host would have an owner who
   isn't on its team. Both must lock the host and look again.
-- **New owner removed, or leaves, first:** accepting or approving finds no Admin seat and refuses.
+- **New owner removed, or leaves, first:** their request closes in the same step, and accepting or approving refuses without
+  an Admin seat.
 - **Account deletion:** landing checks the new owner under their lock. If their deletion request lands just after, the day-30
   check already finds they own a host and cancels it. The day-30 run also has to delete that
   person's unlanded `owner` requests, as it does verify asks.
