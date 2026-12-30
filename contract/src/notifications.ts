@@ -45,14 +45,14 @@ export type KindDef = {
   type: InboxType;
   // The screen it opens in the people app (app/src/inbox.ts Opens); the API fills the id from the data (eventId,
   // venueId, claimId, hostId) and leaves it null when that id is missing. Host-app kinds name Event Partner's screens (refund,
-  // event, money, host: host/src/notices.ts pushHref), filled with the host and the event (api/src/notifications.ts
+  // event, money, host, shows: host/src/notices.ts pushHref), filled with the host and the event (api/src/notifications.ts
   // opensIn) in Event Partner only; in Play Partner they open nothing, bar its Today.
   opens: Target | null;
   vars: readonly string[]; // the data keys the wording may use
   switch: PushSwitch | null; // the person's switch that governs it; null for Must kinds
 };
 
-export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "book" | "room" | "slot" | "slotTicket" | "host" | "today" | "money"; // book: the event's booking, by its slug; slot: a venue's Book a slot; slotTicket: a slot you booked; today: Play Partner's Today; money: Event Partner's Money
+export type Target = "security" | "help" | "refunds" | "request" | "ticket" | "refund" | "event" | "book" | "room" | "slot" | "slotTicket" | "host" | "today" | "money" | "shows"; // book: the event's booking, by its slug; slot: a venue's Book a slot; slotTicket: a slot you booked; today: Play Partner's Today; money: Event Partner's Money; shows: the shows an act is on, on its host (EVENT25; a build without it opens the Inbox)
 
 // Where a kind opens when the catalog doesn't say: a booking its ticket (a refund its refund), an event you hold a
 // ticket for the ticket (inRoom its room, Thanks the event page, for Loved it), a followed host's or nearby event its
@@ -216,9 +216,10 @@ export const KINDS = {
   seriesDateKept: host("normal", "PIE", "launch", [], "event"),
   seriesDatesAdded: host("normal", "PIE", "launch", ["eventId", "title", "hostName"], "event"), // to each act host's Admins (EVENT16)
   eventSummary: host("normal", "PIE", "launch", [], "event"),
-  linkAsked: host("normal", "PIE"),
-  linkAnswered: host("normal", "PIE"),
-  linkRemoved: host("normal", "PIE"),
+  // EVENT25: to an act's Admins, about a show it's on (`change`: added, removed, moved, cancelled, left); `hostId` is the
+  // act's host. And to the event's Admins and Event lead, once an act has left it.
+  showUpdate: host("normal", "PIE", "launch", ["eventId", "title", "hostName", "actName", "change", "name", "start", "venue", "later"], "shows"),
+  actLeft: host("normal", "PIE", "launch", ["eventId", "title", "hostName", "actName", "start", "later"], "event"),
   loveSummary: host("normal", "PIE", "launch", [], "event"),
   loveRemoved: host("normal", "PIE", "launch", [], "event"),
   slotBooked: host("normal", "PI", "station", ["hostName", "station", "start", "count"], "today"),

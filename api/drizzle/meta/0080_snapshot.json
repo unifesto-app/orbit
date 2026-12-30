@@ -1,5 +1,5 @@
 {
-  "id": "7d996a81-5983-4092-b7fa-f63dd50aa4ac",
+  "id": "dcba8486-231f-40eb-8852-17299ddbab3b",
   "prevId": "cddc9129-c4d6-4406-b4c1-f519c6131497",
   "version": "7",
   "dialect": "postgresql",
@@ -2162,6 +2162,107 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.event_act_leaves": {
+      "name": "event_act_leaves",
+      "schema": "",
+      "columns": {
+        "event_id": {
+          "name": "event_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "host_id": {
+          "name": "host_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "left_by": {
+          "name": "left_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "left_at": {
+          "name": "left_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "event_act_leaves_host_id_index": {
+          "name": "event_act_leaves_host_id_index",
+          "columns": [
+            {
+              "expression": "host_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "event_act_leaves_event_id_events_id_fk": {
+          "name": "event_act_leaves_event_id_events_id_fk",
+          "tableFrom": "event_act_leaves",
+          "tableTo": "events",
+          "columnsFrom": [
+            "event_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_act_leaves_host_id_hosts_id_fk": {
+          "name": "event_act_leaves_host_id_hosts_id_fk",
+          "tableFrom": "event_act_leaves",
+          "tableTo": "hosts",
+          "columnsFrom": [
+            "host_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "event_act_leaves_left_by_users_id_fk": {
+          "name": "event_act_leaves_left_by_users_id_fk",
+          "tableFrom": "event_act_leaves",
+          "tableTo": "users",
+          "columnsFrom": [
+            "left_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "event_act_leaves_event_id_host_id_pk": {
+          "name": "event_act_leaves_event_id_host_id_pk",
+          "columns": [
+            "event_id",
+            "host_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.event_acts": {
       "name": "event_acts",
       "schema": "",
@@ -2591,30 +2692,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "to_user_id": {
-          "name": "to_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "from_user_id": {
-          "name": "from_user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "why": {
-          "name": "why",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "undone_at": {
-          "name": "undone_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "host_id": {
           "name": "host_id",
           "type": "uuid",
@@ -2687,22 +2764,6 @@
           "method": "btree",
           "with": {}
         },
-        "event_requests_one_owner_per_host": {
-          "name": "event_requests_one_owner_per_host",
-          "columns": [
-            {
-              "expression": "host_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"event_requests\".\"kind\" = 'owner' and \"event_requests\".\"status\" = 'open'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "event_requests_status_idx": {
           "name": "event_requests_status_idx",
           "columns": [
@@ -2760,32 +2821,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "event_requests_to_user_id_users_id_fk": {
-          "name": "event_requests_to_user_id_users_id_fk",
-          "tableFrom": "event_requests",
-          "tableTo": "users",
-          "columnsFrom": [
-            "to_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "event_requests_from_user_id_users_id_fk": {
-          "name": "event_requests_from_user_id_users_id_fk",
-          "tableFrom": "event_requests",
-          "tableTo": "users",
-          "columnsFrom": [
-            "from_user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "event_requests_host_id_hosts_id_fk": {
           "name": "event_requests_host_id_hosts_id_fk",
           "tableFrom": "event_requests",
@@ -2832,15 +2867,11 @@
       "checkConstraints": {
         "event_requests_kind": {
           "name": "event_requests_kind",
-          "value": "\"event_requests\".\"kind\" in ('host', 'verify', 'owner')"
+          "value": "\"event_requests\".\"kind\" in ('host', 'verify')"
         },
         "event_requests_verify": {
           "name": "event_requests_verify",
           "value": "\"event_requests\".\"kind\" <> 'verify' or (\"event_requests\".\"host_id\" is not null and (\"event_requests\".\"link\" is not null or \"event_requests\".\"status\" = 'approved'))"
-        },
-        "event_requests_owner": {
-          "name": "event_requests_owner",
-          "value": "case when \"event_requests\".\"kind\" = 'owner' then \"event_requests\".\"host_id\" is not null and \"event_requests\".\"to_user_id\" is not null and \"event_requests\".\"from_user_id\" is not null and \"event_requests\".\"to_user_id\" <> \"event_requests\".\"from_user_id\" and \"event_requests\".\"status\" <> 'changes'\n        and (\"event_requests\".\"undone_at\" is null or \"event_requests\".\"status\" = 'approved')\n        and case when \"event_requests\".\"why\" is null then \"event_requests\".\"user_id\" = \"event_requests\".\"from_user_id\" else \"event_requests\".\"why\" in ('left', 'unreachable', 'lostAccount') and \"event_requests\".\"user_id\" = \"event_requests\".\"to_user_id\" end\n        else \"event_requests\".\"to_user_id\" is null and \"event_requests\".\"from_user_id\" is null and \"event_requests\".\"why\" is null and \"event_requests\".\"undone_at\" is null end"
         }
       },
       "isRLSEnabled": false
@@ -4266,12 +4297,6 @@
         "parent_id": {
           "name": "parent_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "owner_since": {
-          "name": "owner_since",
-          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },

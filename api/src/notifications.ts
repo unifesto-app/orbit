@@ -36,7 +36,7 @@ export const quietUntil = (t: number) => {
 // and event, the event (data.eventId): host/src/notices.ts pushHref opens it only on a host the person is an Admin on.
 // A venue's rows are in Play Partner's inbox, which the Console reads too: they keep the host alone, for the Console's Team
 // (EVENT27); Play Partner itself opens nothing on it (pushHref), bar Today (opensFor's). A missing id: nothing, never half a target.
-const LAUNCH: readonly unknown[] = ["refund", "event", "money", "host"];
+const LAUNCH: readonly unknown[] = ["refund", "event", "money", "host", "shows"];
 export function opensIn(app: InboxApp | null, kind: NoticeKind, data: Record<string, unknown> | null | undefined, opens: unknown) {
   const def = KINDS[kind];
   if (def.group !== "host" || !LAUNCH.includes(def.opens)) return opens;
@@ -373,7 +373,7 @@ export async function runNoticeJobs({ db, notify, now, id, limit = 10 }: { db: D
     const end = j.attempts >= JOB_TRIES ? ", given up" : "";
     try {
       // eventCancelled: refundPaise is what the cancel's refunds send each holder; no hostName comes from Orbit.
-      const { holders, back, ...words } = j.data;
+      const { holders, back, key = j.eventId, ...words } = j.data;
       const paid = back.length
         ? await db
             .select({ userId: payments.userId, paise: sql<number>`sum(${refunds.amountPaise})::int` })
@@ -387,7 +387,7 @@ export async function runNoticeJobs({ db, notify, now, id, limit = 10 }: { db: D
       for (const userId of holders) {
         const refundPaise = money.get(userId) ?? 0;
         const data = { eventId: j.eventId, ...words, ...(refundPaise > 0 ? { refundPaise } : {}) };
-        await db.transaction((q) => notify({ to: { userId }, kind: j.kind, key: j.eventId, data }, q)).catch((e) => {
+        await db.transaction((q) => notify({ to: { userId }, kind: j.kind, key, data }, q)).catch((e) => {
           failed++;
           // A warning, not an error (Sentry takes errors): the job's one error is the summary below.
           console.warn(`[notice-jobs] ${j.id} ${j.kind} to ${userId} not written (${pgCode(e) ?? "error"})`);
