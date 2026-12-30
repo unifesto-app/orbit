@@ -67,10 +67,11 @@ const NOT_YOU = `Not you? Tell Orbit in Help and support, or write to ${CONTACT}
 const ownerChanged = (d: Data): Words => {
   const [host, name] = [str(d.hostName), str(d.name) || "Another Admin"];
   const undo = d.how === "undo";
+  const why = d.reason ? ` ${because(d)}` : "";
   if (d.you === "new")
-    return { subject: `You’re the owner of ${host}${undo ? " again" : ""}`, line: `${undo ? "Only you can add or change its bank account" : "Its bank account can’t be added or changed"} until ${day(d.until)}. To ask for payouts, sign Orbit’s host agreement${undo ? " if you haven’t" : ""}.` };
+    return { subject: `You’re the owner of ${host}${undo ? " again" : ""}`, line: `${undo ? "Only you can add or change its bank account" : "Its bank account can’t be added or changed"} until ${day(d.until)}. To ask for payouts, sign Orbit’s host agreement${undo ? " if you haven’t" : ""}.${why}` };
   const line = undo ? `Orbit gave it back to ${name}, who owned it before.` : `${name} is the owner now.`;
-  return { subject: `${host} has ${undo ? "its last owner back" : "a new owner"}`, line: d.you === "old" ? `${line}${undo ? "" : " You’re still an Admin."} ${NOT_YOU}` : line };
+  return { subject: `${host} has ${undo ? "its last owner back" : "a new owner"}`, line: d.you === "old" ? `${line}${why}${undo ? "" : " You’re still an Admin."} ${NOT_YOU}` : line };
 };
 
 const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {

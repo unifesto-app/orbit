@@ -335,7 +335,7 @@ test("ask Orbit: everyone hears, staff approve after 7 days; HQ reads what Orbit
   assert.deepEqual([row.user.id, row.to.id, row.from.id], [b.me.id, b.me.id, a.me.id]);
   assert.ok([row.user, row.to, row.from].every((u) => u.phone.includes("••")));
   assert.deepEqual(evidence, {
-    ownerLastActiveAt: lastUse.toISOString(), ownerSuspended: false, ownerTold: evidence.ownerTold, adminSince: evidence.adminSince, addedBy: { id: a.me.id, name: "Asha Owner" },
+    ownerSince: evidence.ownerSince, ownerLastActiveAt: lastUse.toISOString(), ownerSuspended: false, ownerTold: evidence.ownerTold, adminSince: evidence.adminSince, addedBy: { id: a.me.id, name: "Asha Owner" },
     bankChangedAt: evidence.bankChangedAt, payouts: { count: 2, amountPaise: 3000 }, otherAdmins: [{ id: c.me.id, name: "Chand Admin" }, { id: on.me.id, name: "Meera Rao" }], adminsGone: [], earlierAsks: 1,
   });
   assert.deepEqual(evidence.ownerTold.map((d: any) => `${d.channel} ${d.status}`).sort(), ["email delivered", "push delivered"]);
@@ -1003,6 +1003,7 @@ test("undoing an earlier change undoes every one since, whoever is in between: s
     assert.ok((await t.db.select().from(signatures).where(eq(signatures.id, paper!.id)))[0]!.voidedAt);
     const heard = (u: P) => told(u, "ownerChange").filter((x) => x.data?.how === "undo").map((x) => x.data?.you);
     assert.deepEqual([o, friend, c].map(heard), [["new"], ["old"], ["admin"]]);
+    assert.deepEqual([o, friend, c].map((u) => told(u, "ownerChange").at(-1)!.data!.reason), [R.reason, R.reason, null]);
     assert.deepEqual([(await own(o, id)).lockedUntil, !!(await own(o, id)).handOverFrom, !!(await own(c, id)).lockedUntil], [null, true, true]);
     const [s] = await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, id), eq(teamRoles.userId, friend.me.id)));
     assert.equal((await as(o)("DELETE", `/hosts/${id}/team/${s!.id}`)).status, 204); // nothing holds their seat

@@ -107,7 +107,7 @@ All are "must" (push, inbox, email) and open the Host tab. Email matters most he
 |---|---|
 | New owner | They're offered the host |
 | Owner and every other Admin | An Admin asked Orbit. Who, and that they can stop it. |
-| Old owner, new owner, every other Admin | The owner changed, or was changed back (`ownerChange`) |
+| Old owner, new owner, every other Admin | The owner changed, or was changed back (`ownerChange`). After an undo the first two also read HQ's reason. |
 | Whoever started it | It was turned down, stopped or declined, with HQ's reason if HQ declined; or it closed with an undo or the host archived |
 | Requests holders in HQ, less anyone on the team | A new request (`staffOwnerAsked`, no names) |
 | Requests and Hosts holders | HQ approved, declined or undid one (`staffRiskyAction`) |
