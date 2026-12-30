@@ -446,3 +446,36 @@ test("a new report tells each holder of Queues who'd see it, once", async () => 
     await undo();
   }
 });
+
+test("Galaxy reports pages: a true total past 200, no overlap, the viewer's own hosts and reports about them left out; the Dashboard counts the same", async () => {
+  const q = await withFeature("queues"), hostsOnly = await withFeature("hosts"), owner = await join();
+  const h = await start(owner), own = await start(q);
+  const e = await draft(owner, h.id), ownEvent = await draft(q, own.id);
+  const by = await t.db.insert(users).values(Array.from({ length: 230 }, () => ({ name: "Bulk Reporter" }))).returning({ id: users.id });
+  const createdAt = new Date(t.now() + DAY); // the newest, all at one moment: the id breaks the tie
+  const file = (x: object) => t.db.insert(reports).values(by.map((u) => ({ userId: u.id, reason: "spam" as const, createdAt, ...x })));
+  const read = async (qs = "") => (await as(q)("GET", `/galaxy/reports${qs}`)).body;
+  const before = (await read("?page=1")).total as number;
+  await file({ hostId: h.id });
+  await file({ hostId: own.id });
+  await file({ eventId: ownEvent.id });
+  await file({ eventId: e.id, subjectUserId: q.me.id });
+  const total = before + 230;
+
+  const seen: string[] = [];
+  for (let page = 1; page <= Math.ceil(total / 50); page++) {
+    const r = await read(`?page=${page}`);
+    assert.deepEqual([r.total, r.page, r.pageSize], [total, page, 50]);
+    seen.push(...r.reports.map((x: { id: string }) => x.id));
+  }
+  assert.deepEqual([seen.length, new Set(seen).size], [total, total]);
+  // Without page, 200 the viewer may see: what's left out no longer shortens it.
+  const whole = await read();
+  assert.deepEqual([whole.total, whole.page, whole.pageSize], [total, 1, 200]);
+  assert.deepEqual(whole.reports.map((x: { id: string }) => x.id), seen.slice(0, 200));
+  assert.equal((await as(q)("GET", "/galaxy/dashboard")).body.waiting.reports, total);
+  // Someone on neither host sees them all, those about q too.
+  const other = await withFeature("queues");
+  assert.equal((await as(other)("GET", "/galaxy/reports?page=1")).body.total, (await t.db.select().from(reports).where(eq(reports.status, "open"))).length);
+  assert.equal((await as(hostsOnly)("GET", "/galaxy/reports?page=1")).status, 404);
+});

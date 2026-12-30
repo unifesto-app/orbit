@@ -59,7 +59,7 @@ export type RoomView = {
 
 // ---------- Galaxy (Queues) ----------
 
-// GET /galaxy/rooms: meetups with inRoom on, newest first.
+// GET /galaxy/rooms?page=: meetups with inRoom on, newest first.
 export type StaffRoomRow = {
   eventId: string;
   slug: string;
@@ -71,7 +71,7 @@ export type StaffRoomRow = {
   members: number; // in the room now (not left or removed)
   removed: number;
 };
-export type StaffRooms = { rooms: StaffRoomRow[] };
+export type StaffRooms = { rooms: StaffRoomRow[]; total: number; page: number; pageSize: number };
 
 // GET /galaxy/rooms/:eventId: every card ever put up, with who's behind it.
 export type StaffRoomMember = {

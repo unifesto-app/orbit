@@ -197,7 +197,7 @@ test("Galaxy support search: by name, exact phone or email, every status unless 
   assert.deepEqual(ids(await q(s, `q=${encodeURIComponent("+91 90000 11122")}`)), [open]);
   assert.deepEqual(ids(await q(s, "q=9000011122")), [open]);
   assert.deepEqual(ids(await q(s, "q=quillon.z%40EXAMPLE.com")), [open]);
-  assert.deepEqual((await q(s, "q=nobodyxyz")).body, { threads: [] });
+  assert.deepEqual((await q(s, "q=nobodyxyz")).body, { threads: [], total: 0, page: 1, pageSize: 20 });
 
   // Contacts are masked.
   const row = (await q(s, "q=zeppelin")).body.threads[0];
@@ -210,7 +210,7 @@ test("Galaxy support search: by name, exact phone or email, every status unless 
   await as(s)("POST", `/galaxy/support/${open}/status`, { status: "closed" });
   assert.deepEqual(ids(await q(s, "q=zeppelin")), [open]);
   assert.deepEqual(ids(await q(s, "q=zeppelin&status=closed")), [open]);
-  assert.deepEqual((await q(s, "q=zeppelin&status=open")).body, { threads: [] });
+  assert.deepEqual((await q(s, "q=zeppelin&status=open")).body, { threads: [], total: 0, page: 1, pageSize: 20 });
 });
 
 test("Galaxy support search: validation, no q is still open only, Queues only", async () => {
@@ -288,4 +288,30 @@ test("support: staff told once a thread starts waiting, not for each message", a
   } finally {
     await undo();
   }
+});
+
+test("Galaxy support pages: a true total past the old caps, no overlap; without page the old cap; Queues only", async () => {
+  const s = await staff(), plain = await join();
+  const when = new Date(t.now());
+  const made = await t.db.insert(users).values(Array.from({ length: 230 }, () => ({ name: "Bulk Threader" }))).returning({ id: users.id });
+  await t.db.insert(supportThreads).values(made.map((u) => ({ userId: u.id, app: "orbit" as const, createdAt: when, updatedAt: when }))); // one moment: the id breaks the tie
+  const open = (await t.db.select({ id: supportThreads.id }).from(supportThreads).where(eq(supportThreads.status, "open"))).length;
+
+  const whole = (await q(s, "status=open")).body;
+  assert.deepEqual([whole.threads.length, whole.total, whole.page, whole.pageSize], [200, open, 1, 200]);
+  const seen: string[] = [];
+  for (let page = 1; page <= Math.ceil(open / 50); page++) {
+    const r = (await q(s, `status=open&page=${page}`)).body;
+    assert.deepEqual([r.total, r.page, r.pageSize], [open, page, 50]);
+    seen.push(...r.threads.map((x: { id: string }) => x.id));
+  }
+  assert.deepEqual([seen.length, new Set(seen).size], [open, open]);
+  assert.deepEqual(whole.threads.map((x: { id: string }) => x.id), seen.slice(0, 200));
+
+  const found = (await q(s, "q=bulk%20threader")).body;
+  assert.deepEqual([found.threads.length, found.total, found.page, found.pageSize], [20, 230, 1, 20]);
+  const last = (await q(s, "q=bulk%20threader&page=5")).body;
+  assert.deepEqual([last.threads.length, last.total, last.page, last.pageSize], [30, 230, 5, 50]);
+  assert.deepEqual((await q(s, "status=open&page=99")).body, { threads: [], total: open, page: 99, pageSize: 50 });
+  for (const qs of ["page=1", "q=bulk&page=1"]) assert.equal((await q(plain, qs)).status, 404);
 });
