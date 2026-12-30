@@ -4,10 +4,11 @@ import Link from "next/link";
 import { redirect, usePathname } from "next/navigation";
 import type { Staff } from "@orbit/contract";
 import { Suspense, use, useEffect, useRef, useState, type ReactNode } from "react";
+import { CrumbProvider, useCrumb } from "./crumb";
 import { Logo } from "./logo";
-import { canOpen, crumbFor, home, isActive, navFor, opens, tokens, type NavItem } from "./nav";
+import { canOpen, hasBack, home, isActive, navFor, opens, tokens, trailFor, type NavItem } from "./nav";
 import styles from "./shell.module.css";
-import { PageHeader } from "./ui";
+import { LoadingPage, PageHeader } from "./ui";
 import ui from "./ui.module.css";
 
 // Below it the side nav is the phone's menu: beside it, the page would be under the 560 the boards give it.
@@ -55,65 +56,67 @@ export function Shell({
   }, []);
 
   return (
-    <div className={styles.shell} data-menu={open ? "open" : undefined} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
-      <a href="#main" className={styles.skip} inert={open}>
-        Skip to main content
-      </a>
+    <CrumbProvider>
+      <div className={styles.shell} data-menu={open ? "open" : undefined} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
+        <a href="#main" className={styles.skip} inert={open}>
+          Skip to main content
+        </a>
 
-      <header className={styles.top} inert={open}>
-        <Lockup />
-        <Suspense fallback={null}>
-          <Crumbs />
-        </Suspense>
-        <div className={styles.account}>{account}</div>
-        <button
-          ref={toggle}
-          type="button"
-          className={styles.circle}
-          aria-label="Menu"
-          aria-expanded={open}
-          aria-controls="menu"
-          onClick={() => setOpen(true)}
-        >
-          <svg {...stroke} width="20" height="20">
-            <path d="M5 8h14M5 16h14" />
-          </svg>
-        </button>
-      </header>
-
-      {/* The side nav, and on phones the menu's sheet round it. Any link in it closes the sheet. */}
-      <div id="menu" className={styles.side} onClick={(e) => (e.target as Element).closest("a") && setOpen(false)}>
-        <div className={styles.menuTop}>
+        <header className={styles.top} inert={open}>
           <Lockup />
-          <button ref={close} type="button" className={styles.circle} aria-label="Close menu" onClick={() => setOpen(false)}>
-            <svg {...stroke} width="18" height="18">
-              <path d="M6 6l12 12M18 6 6 18" />
+          <Suspense fallback={null}>
+            <Crumbs />
+          </Suspense>
+          <div className={styles.account}>{account}</div>
+          <button
+            ref={toggle}
+            type="button"
+            className={styles.circle}
+            aria-label="Menu"
+            aria-expanded={open}
+            aria-controls="menu"
+            onClick={() => setOpen(true)}
+          >
+            <svg {...stroke} width="20" height="20">
+              <path d="M5 8h14M5 16h14" />
             </svg>
           </button>
+        </header>
+
+        {/* The side nav, and on phones the menu's sheet round it. Any link in it closes the sheet. */}
+        <div id="menu" className={styles.side} onClick={(e) => (e.target as Element).closest("a") && setOpen(false)}>
+          <div className={styles.menuTop}>
+            <Lockup />
+            <button ref={close} type="button" className={styles.circle} aria-label="Close menu" onClick={() => setOpen(false)}>
+              <svg {...stroke} width="18" height="18">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
+          </div>
+          <nav aria-label="HQ" className={styles.nav}>
+            {/* usePathname suspends on dynamic routes that aren't prerendered, and the links wait for the person's
+                access, so only the links wait; the rest of the shell stays static. */}
+            <Suspense fallback={null}>
+              <NavLinks staff={staff} />
+            </Suspense>
+          </nav>
+          <div className={styles.menuEnd}>{menuAccount}</div>
         </div>
-        <nav aria-label="HQ" className={styles.nav}>
-          {/* usePathname suspends on dynamic routes that aren't prerendered, and the links wait for the person's
-              access, so only the links wait; the rest of the shell stays static. */}
-          <Suspense fallback={null}>
-            <NavLinks staff={staff} />
+
+        <main id="main" className={styles.main} inert={open}>
+          <Suspense fallback={<GateLoading />}>
+            <Gate staff={staff} onboarding={onboarding}>
+              {children}
+            </Gate>
           </Suspense>
-        </nav>
-        <div className={styles.menuEnd}>{menuAccount}</div>
+        </main>
+
+        <footer className={styles.footer} inert={open}>
+          <Link href={tokens.href}>{tokens.label}</Link>
+          <span>© 2027 Unusual Studios Private Limited</span>
+        </footer>
       </div>
-
-      <main id="main" className={styles.main} inert={open}>
-        <Suspense fallback={null}>
-          <Gate staff={staff} onboarding={onboarding}>
-            {children}
-          </Gate>
-        </Suspense>
-      </main>
-
-      <footer className={styles.footer} inert={open}>
-        <Link href={tokens.href}>{tokens.label}</Link>
-        <span>© 2027 Unusual Studios Private Limited</span>
-      </footer>
-    </div>
+    </CrumbProvider>
   );
 }
 
@@ -184,15 +187,38 @@ function Gate({ staff, onboarding, children }: { staff: Promise<Staff | null | u
   );
 }
 
-// After the logo, the page's own list: plain on it, a link back to it from a page under it. The Dashboard has none.
-function Crumbs() {
+// The title row while /me is read. A detail page's has Back before it, and its address isn't known while prerendering:
+// usePathname suspends there, so the row with Back's shape stands in. Every other time the address is known.
+function GateLoading() {
+  return (
+    <Suspense fallback={<LoadingPage back />}>
+      <PlainLoading />
+    </Suspense>
+  );
+}
+
+function PlainLoading() {
   const path = usePathname();
-  const current = crumbFor(path);
-  if (!current || current === home) return null;
+  return <LoadingPage back={hasBack(path)} />;
+}
+
+// After the logo: the section, which has no page, the list, a link from a page under it, and that page's name once it
+// has read it (crumb.tsx). The Dashboard has none.
+function Crumbs() {
+  const trail = trailFor(usePathname());
+  const name = useCrumb();
+  if (!trail) return null;
+  const { section, item, here } = trail;
   return (
     <nav aria-label="Breadcrumb" className={styles.crumbs}>
       <ol>
-        <li>{path === current.href ? <span aria-current="page">{current.label}</span> : <Link href={current.href}>{current.label}</Link>}</li>
+        {section && <li>{section}</li>}
+        <li>{here ? <span aria-current="page">{item.label}</span> : <Link href={item.href}>{item.label}</Link>}</li>
+        {!here && name && (
+          <li className={styles.name}>
+            <span aria-current="page">{name}</span>
+          </li>
+        )}
       </ol>
     </nav>
   );

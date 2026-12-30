@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
 import { read } from "../../../../../api";
 import { type Line, statement } from "../../../../../statement";
-import { Alert, Badge, Container, Facts, PageHeader, Pairs, Refused, ui } from "../../../../ui";
+import { Alert, Badge, Container, Facts, LoadingPage, PageHeader, Pairs, Refused, ui } from "../../../../ui";
 import { Act, Copy } from "../../../act";
 import { PageLink } from "../../../page-link";
 import { refund } from "../../actions";
@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: "Payment" };
 
 export default function PaymentPage({ params }: PageProps<"/money/payments/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/money/payments" sub facts={5} sections={["text", "pairs", "table"]} />}>
       <Payment params={params} />
     </Suspense>
   );
@@ -33,7 +33,7 @@ async function Payment({ params }: Pick<PageProps<"/money/payments/[id]">, "para
   const ids: [string, string | null][] = [["Order", p.razorpayOrderId], ["Payment", p.razorpayPaymentId], ["Booking", p.bookingId]];
   return (
     <div className={ui.page}>
-      <PageHeader title={inr(p.amountPaise)} back="/money/payments" sub={`${p.userName ?? "No name yet"} · ${p.eventTitle ?? "Slot"}`} />
+      <PageHeader title={inr(p.amountPaise)} back="/money/payments" crumb={p.razorpayOrderId} sub={`${p.userName ?? "No name yet"} · ${p.eventTitle ?? "Slot"}`} />
 
       <Facts
         facts={[

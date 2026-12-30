@@ -4,7 +4,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Fragment, Suspense } from "react";
 import { read } from "../../../../api";
-import { Address, Badge, Container, day, Facts, PageHeader, Pairs, Refused, ui } from "../../../ui";
+import { Address, Badge, Container, day, Facts, LoadingPage, PageHeader, Pairs, Refused, ui } from "../../../ui";
 import { Act, Actions, Copy } from "../../act";
 import { PageLink } from "../../page-link";
 import { liftHost, setParent, suspendHost, unverifyHost, verifyHost } from "../../actions";
@@ -18,7 +18,7 @@ type HostFile = GalaxyHostFile;
 
 export default function HostPage({ params }: PageProps<"/hosts/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/hosts" sub facts={5} actions sections={["pairs", "table"]} />}>
       <Host params={params} />
     </Suspense>
   );
