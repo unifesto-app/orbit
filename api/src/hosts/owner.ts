@@ -24,7 +24,7 @@ import { changeable, holdersOf, isOwn, lock, masked, onHost, ownHost, requirePag
 //   takes an event. Staff Verify takes the host, then its verify ask, which nothing here touches.
 // - Asking to delete an account takes its person, then each host with a change of theirs open, in id order (closeLeaving).
 // - The host "no key update", not "update": signing a paper holds the paper and then names the host in its audit row (a
-//   key share), while a landing holds the host and voids the paper. The same for staff checking a bank account.
+//   key share), while a landing holds the host and voids the paper. The bank account comes after the host everywhere.
 
 type Deps = { db: Db; store: Store; notify: Notify; secret: string; now?: () => number };
 type Host = typeof hosts.$inferSelect;
@@ -553,6 +553,13 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         const when = at(); // one moment for both rows: undoneLast compares them
         const undone = still.map((x) => x.id);
         await tx.update(eventRequests).set({ undoneAt: when, updatedAt: when }).where(inArray(eventRequests.id, undone));
+        // An account saved while the host was wrongly theirs may be theirs, and staff may have verified it since: it's checked
+        // again before Orbit pays to it, and not till the owner saves one or the lock ends (checkHeld).
+        const since = new Date(Math.min(...still.map((x) => x.decidedAt!.getTime())));
+        await tx
+          .update(payoutAccounts)
+          .set({ state: "checking", reason: null, checkedBy: null, checkedAt: null })
+          .where(and(eq(payoutAccounts.hostId, h.id), eq(payoutAccounts.state, "verified"), gte(payoutAccounts.updatedAt, since)));
         await seatAgain(tx, h.id, from, actor);
         await land(tx, r, { from: loser, to: from.id, how, by: actor, reason: b.reason, at: when, undone });
         return { r: { ...r, undoneAt: when, updatedAt: when }, shut, from: loser, to: from.id };
