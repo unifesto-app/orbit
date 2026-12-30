@@ -195,7 +195,7 @@
   padding: 0 20px;
   border-radius: 24px;
   border: 1px solid var(--orbit-glass-border);
-  background: var(--orbit-fill);
+  background: rgb(var(--orbit-charcoal-rgb));
   outline: none;
   box-shadow: none;
 }
@@ -204,7 +204,8 @@
   border-color: var(--orbit-accent);
 }
 
-.code form button:not([type="button"]) {
+.code form button:not([type="button"]),
+.code form button:not([type="button"]):hover {
   height: 44px;
   padding: 0 18px;
   border-radius: 22px;
