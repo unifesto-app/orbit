@@ -76,7 +76,8 @@ The state is worked out from `verified_at` and the last ask. Nothing new is stor
 ## Who answers in HQ
 
 The **Host partnerships** role. It holds both pages this needs: Requests to see and decline, Hosts to verify. Someone with
-Requests alone sees no Verify button, and the API refuses them. Nobody answers for a host they are on. By the 16 Dec note
+Requests alone sees no Verify button, and the API refuses them. Nobody answers for a host they are on (the platform
+owner aside, as today). By the 16 Dec note
 every segment role has no holders, so today the platform owner answers.
 
 ## Which apps
