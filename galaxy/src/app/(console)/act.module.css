@@ -1,3 +1,8 @@
+/* Two in one table cell, one under the other (a room's cards). */
+td > .act + .act {
+  margin-top: var(--space-xs);
+}
+
 .act > summary {
   list-style: none;
   width: fit-content;
@@ -94,7 +99,12 @@ details > .form {
   display: none;
 }
 
-.moves > form > button:hover,
+.moves > form > button:disabled {
+  color: var(--color-text-interactive-disabled);
+  cursor: default;
+}
+
+.moves > form > button:not(:disabled):hover,
 .moves > details[open] > summary,
 .moves > details > summary:hover {
   color: var(--color-text-heading-default);

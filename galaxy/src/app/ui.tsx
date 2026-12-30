@@ -54,12 +54,12 @@ export function Refused({ title, back, children }: { title: string; back: string
   );
 }
 
-// A host's or an event's page on heyorbit.in. A host's is at /h/, though staff write and paste it without (Hosts, Set parent).
+// A host's or an event's page on heyorbit.in. A host's is at /h/.
 export function Address({ kind, slug }: { kind: "event" | "host"; slug: string }) {
+  const at = `heyorbit.in/${kind === "host" ? "h" : "event"}/${slug}`;
   return (
-    <a className={ui.secondary} href={`https://heyorbit.in/${kind === "host" ? "h" : "event"}/${slug}`} target="_blank" rel="noreferrer">
-      heyorbit.in/{kind === "event" && "event/"}
-      {slug}
+    <a className={ui.secondary} href={`https://${at}`} target="_blank" rel="noreferrer">
+      {at}
     </a>
   );
 }
@@ -146,19 +146,22 @@ export function Pairs({ pairs }: { pairs: [label: string, value: ReactNode, long
   );
 }
 
-// One value over its label, for the row under a detail page's title.
-export function Fact({ value, label }: { value: ReactNode; label: string }) {
-  return (
-    <div className={ui.fact}>
-      <span className={ui.factValue}>{value}</span>
-      <span className={ui.factLabel}>{label}</span>
-    </div>
-  );
-}
-
-// The row of facts under a detail page's title; one with no value is left out.
+// The row of facts under a detail page's title, each value over its label; one with no value is left out.
 export function Facts({ facts }: { facts: [label: string, value: ReactNode][] }) {
-  return <div className={ui.facts}>{facts.map(([label, value]) => value != null && value !== "" && <Fact key={label} label={label} value={value} />)}</div>;
+  return (
+    <dl className={ui.facts}>
+      {facts.map(
+        ([label, value]) =>
+          value != null &&
+          value !== "" && (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  );
 }
 
 // A list's pages under its table; only the page number goes in the address. At either end that button shows, switched

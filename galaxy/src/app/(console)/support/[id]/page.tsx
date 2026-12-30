@@ -39,7 +39,7 @@ async function Thread({ params }: Pick<PageProps<"/support/[id]">, "params">) {
             {people && (
               <>
                 <Link href={`/users/${t.person.id}`} prefetch={false}>
-                  {name}
+                  Their account
                 </Link>{" "}
                 ·{" "}
               </>

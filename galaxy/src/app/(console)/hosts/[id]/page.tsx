@@ -62,7 +62,7 @@ async function Host({ params }: Pick<PageProps<"/hosts/[id]">, "params">) {
         <Act label="Set parent" action={setParent} hidden={{ id: h.id }} who={who}>
           <label>
             Parent’s link <span className={ui.secondary}>(empty takes it out from under one)</span>
-            <input className={ui.input} type="text" name="parent" defaultValue={h.parent?.slug ?? ""} placeholder="heyorbit.in/…" />
+            <input className={ui.input} type="text" name="parent" defaultValue={h.parent?.slug ?? ""} placeholder="heyorbit.in/h/…" />
           </label>
         </Act>
       </Actions>

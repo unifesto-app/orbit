@@ -80,6 +80,14 @@ export function Act({
     },
     keyed,
   );
+  // Another in its row may have been opened, closing this one, while it was on its way: the answer brings it back. Once
+  // for each answer, not again when Next shows a kept page.
+  const told = useRef(state);
+  useEffect(() => {
+    if (told.current === state) return;
+    told.current = state;
+    if (box.current && (state.error || state.repeat)) box.current.open = true;
+  }, [state]);
   // Off while the action is on its way: it can't be called back. Closed from inside, so focus goes back to the button that opened it rather than being lost with the form.
   const notNow = () => {
     if (!box.current) return;
