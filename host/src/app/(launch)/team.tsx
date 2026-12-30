@@ -3,13 +3,14 @@
 // - Followers and Saves, each with what's new this week (GET /hosts/:id/stats);
 // - Finish your page while the editor (app/host.tsx) has something to add (hostTab.ts's `missing`);
 // - Host page: Name, logo and about and City open the editor, Kind too (EVENT8b), Agreement opens app/agreement.tsx, and
-//   Status opens the owner's moves (team.ts's statusMoves: POST /hosts/:id/<action>);
+//   Status opens the owner's moves (team.ts's statusMoves: POST /hosts/:id/<action>), and Verification its sheet
+//   (launch/verifySheet.tsx, EVENT23), when the API sends `verification`;
 // - Team: you, the other Admins and invites (hostTab.ts's teamRows), and Add an Admin (POST /hosts/:id/team). A tap on
 //   a row shows what it can do; a second tap on that does it (DELETE …/team/:seat, POST …/team/:seat/confirm);
 // - Invites to this account from other hosts, when there are any (useInvites);
 // - You: Account, Notifications and Help, then Sign out and the app's version.
 // ponytail: Share page, the logo and Event teams wait for their APIs (no upload route; Crew slice H3.3), as before.
-import { HOST_KINDS, type HostAgreement, type HostPage, type HostStats, type Me } from '@orbit/contract';
+import { HOST_KINDS, type HostAgreement, type HostPage, type HostStats, type HostVerification, type Me, VERIFY_GONE } from '@orbit/contract';
 import { whole } from '@orbit/mobile/format';
 import { useLoad } from '@orbit/mobile/load';
 import { Card, Field, Figures, PagePill, Pill, Section, Stat, layout, styles as ui } from '@orbit/mobile/parts';
@@ -19,13 +20,15 @@ import { color, font, space } from '@orbit/mobile/theme';
 import * as Application from 'expo-application';
 import { router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useRef, useState } from 'react';
-import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ACT_WORD, type Call, type Host as HostOf, STATUS_WORD, type TeamAct, type TeamList, agreementWord, missing, moveWord, newPill, statusCall, teamCall, teamRows, useHost } from '../../launch/host';
 import { useInvites } from '../../launch/invites';
 import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
 import { Glow, HostHead } from '../../launch/ui';
+import { standing, statusHint, VERIFY_WORD } from '../../launch/verify';
+import { VerifySheet } from '../../launch/verifySheet';
 import { api, refreshMe, signOut, useSession } from '../../session';
 
 const CHEVRON = require('../../../assets/tabs/chevron.png');
@@ -55,6 +58,8 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
   const working = useRef(false); // a quick second tap doesn't post twice
   const [teamError, setTeamError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false); // the Verification sheet
+  const [answered, setAnswered] = useState<{ at: number; v: HostVerification } | null>(null); // what the last ask or withdraw answered
   // Back from the editor or from signing: read again (not on the first focus, which the loads above cover).
   const seen = useRef(false);
   const { reload: reloadPage } = page;
@@ -71,6 +76,7 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
 
   const p = page.data;
   const s = stats.data;
+  const v = standing(answered, page.asOf, p?.verification);
   const owner = !!p?.owner;
   const onOrbit = p?.status === 'live' || p?.status === 'paused'; // a suspended or archived host can't be edited
   const toFinish = p ? missing(p) : [];
@@ -111,6 +117,15 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
       page.reload();
       void refreshMe(); // an archived host leaves the switcher
     });
+  // Ask Orbit to verify the host (a link), or withdraw the ask (null); the sheet lets one go at a time. Refused too, the
+  // page is read again: someone else may have asked, or Orbit answered.
+  const verify = async (link: string | null) => {
+    const r = await api.authed<HostVerification>(link === null ? 'DELETE' : 'POST', `/hosts/${id}/verification`, link === null ? undefined : { link });
+    if (r.ok) setAnswered({ at: Date.now(), v: r.data });
+    page.reload();
+    if (r.ok) return null;
+    return link === null && r.status === 404 ? VERIFY_GONE : r.error.message;
+  };
   const reload = () => {
     clearErrors();
     page.reload();
@@ -124,7 +139,7 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
   const head = (
     <>
       <Glow tint={host.bg} />
-      <HostHead host={host} />
+      <HostHead host={host} verified={v ? v.state === 'verified' : p?.verified} />
     </>
   );
   // The tab bar is already in insets.bottom ((launch)/_layout.tsx), as on Events and Money.
@@ -206,6 +221,18 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
               moves.map((m) => <Pill key={m.action} label={moveWord(m.label)} onPress={busy ? undefined : () => move(m.action)} spoken={m.label} />)
             }
           />
+          {v && (
+            <Line
+              label="Verification"
+              value={VERIFY_WORD[v.state]}
+              onPress={() => {
+                clearErrors();
+                setArmed(null);
+                setVerifying(true);
+              }}
+              disabled={busy}
+            />
+          )}
         </Card>
         {statusError && <Under><FailedLine>{statusError}</FailedLine></Under>}
         {note && (armed === 'status' || p.status === 'suspended' || !owner) && <Text style={ui.note}>{note}</Text>}
@@ -282,6 +309,21 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
           )}
         </View>
       </ScrollView>
+      {verifying && v && (
+        <VerifySheet
+          page={p}
+          v={v}
+          write={verify}
+          open={(go) => {
+            setVerifying(false);
+            if (go === 'editor') return router.push('/host');
+            setArmed('status');
+            // Once the sheet is gone: VoiceOver drops what's said while a screen changes.
+            setTimeout(() => AccessibilityInfo.announceForAccessibility(statusHint(p.status)), 600);
+          }}
+          onClose={() => setVerifying(false)}
+        />
+      )}
     </View>
   );
 }

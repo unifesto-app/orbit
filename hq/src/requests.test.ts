@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { type StaffEventRequest, type StaffVerifyRequest, VerifyLink } from '@orbit/contract';
 
-import { afterVerify, decisions, decisionWrite, isId, linkOf, own, reasonHint, REQUEST_CHIPS, requestFile, requestRow, requestsIn, requestsPath, sentLabel, unbroken, verifyFile } from './requests.ts';
+import { afterVerify, decisions, decisionWrite, isId, linkOf, outdated, own, reasonHint, REQUEST_CHIPS, requestFile, requestRow, requestsIn, requestsPath, sentLabel, unbroken, verifyFile } from './requests.ts';
 
 const ME = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const req = (over: Partial<StaffEventRequest> = {}): StaffEventRequest => ({
@@ -108,6 +108,7 @@ test('a verify ask: Decline for Requests, Verify for Hosts too, none once answer
   assert.deepEqual(decisions({ id: ME, staff: staff(true) }, mine), ['decline', 'verify']);
   assert.match(reasonHint(ask(), 'decline'), /Admins/);
   assert.match(reasonHint(req(), 'decline'), /requester/);
+  assert.deepEqual(['notOpen', 'changed', 'tooMany', 'server'].map(outdated), [true, true, false, false]);
 });
 
 test('a host’s link: its site in full, opened only as plain https', () => {
@@ -142,6 +143,7 @@ test('each kind reads its own list, and an older API’s answer is no verify ask
   assert.deepEqual(requestsIn('verify', page([req()])), { items: [], total: 0 });
   assert.equal(requestsIn('host', page([req()])).total, 1);
   assert.equal(requestRow(ask({ link: 'https://instagram.com/footlights' }), NOW).sub, 'College club · Hyderabad · instagram.com');
+  assert.equal(requestRow(ask({ link: 'https://my-24-club.com/' }), NOW).sub, 'College club · Hyderabad · my-24-club.com'); // no joiner: the row adds it as it draws
 });
 
 test('the ask’s page: Asked as only after a rename, what’s missing, and Orbit’s answer', () => {

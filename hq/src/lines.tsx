@@ -53,7 +53,8 @@ export function Face({ initials, shape = 'person' }: { initials: string; shape?:
 
 /** One row of a list: a face (or a thumbnail) as `lead`, a title and its line, and on the right a number with its
  * word ("86 sold", or a bare "₹610"), a tag under it, or a time. `chevron`: a › (the boards draw it on editor lists,
- * EventPeople3 and Slides3). `wrap`: the line under the title in full (a ticket's note). `onLongPress`: a second act on
+ * EventPeople3 and Slides3). `wrap`: the line under the title in full (a ticket's note). `plain`: that line holds an address,
+ * so it's one font, digits too. `spoken`: read out in place of what's drawn. `onLongPress`: a second act on
  * a long press, named for VoiceOver (a ticket's Change status). */
 export function ListRow({
   lead,
@@ -64,6 +65,8 @@ export function ListRow({
   side,
   chevron = false,
   wrap = false,
+  plain = false,
+  spoken,
   onPress,
   onLongPress,
 }: {
@@ -75,6 +78,8 @@ export function ListRow({
   side?: string;
   chevron?: boolean;
   wrap?: boolean;
+  plain?: boolean;
+  spoken?: string;
   onPress?: () => void;
   onLongPress?: { label: string; run: () => void };
 }) {
@@ -87,7 +92,7 @@ export function ListRow({
         </Text>
         {!!sub && (
           <Text style={s.u} numberOfLines={wrap ? undefined : 1}>
-            <Figures>{sub}</Figures>
+            {plain ? sub : <Figures>{sub}</Figures>}
           </Text>
         )}
       </View>
@@ -109,7 +114,7 @@ export function ListRow({
   // Without onPress (a DragList row, whose list takes the taps) a plain row, never read as "dimmed".
   if (!onPress)
     return (
-      <View style={s.it} accessible>
+      <View style={s.it} accessible accessibilityLabel={spoken}>
         {inner}
       </View>
     );
@@ -118,6 +123,7 @@ export function ListRow({
       onPress={onPress}
       onLongPress={onLongPress?.run}
       accessibilityRole="button"
+      accessibilityLabel={spoken}
       accessibilityActions={onLongPress && [{ name: 'longpress', label: onLongPress.label }]}
       onAccessibilityAction={onLongPress && ((e) => e.nativeEvent.actionName === 'longpress' && onLongPress.run())}
       style={({ pressed }) => [s.it, pressed && s.pressed]}
@@ -151,7 +157,7 @@ export function Group({ title, style, children }: { title?: string; style?: View
 /** One line in a Group: its label (and a smaller line under it), and its value on the right. `figure`: the value is a
  * number or money, in Inverter and full white. `total`: the sum a statement adds up to. `lead`: a tick before the label;
  * `right`: a switch in place of the value. `onPress` adds the ›. `checked`: a tick line, read as a checkbox. `link`: its press
- * leaves the app, so it's read as a link. */
+ * leaves the app, so it's read as a link. `plain`: its smaller line and value are an address, in one font, digits too. */
 export function Line({
   label,
   sub,
@@ -165,6 +171,7 @@ export function Line({
   chevron = !!onPress,
   checked,
   link = false,
+  plain = false,
   spoken,
 }: {
   label: string;
@@ -179,6 +186,7 @@ export function Line({
   chevron?: boolean;
   checked?: boolean;
   link?: boolean;
+  plain?: boolean;
   spoken?: string;
 }) {
   const inner = (
@@ -190,7 +198,7 @@ export function Line({
         </Text>
         {!!sub && (
           <Text style={s.kSub}>
-            <Figures>{sub}</Figures>
+            {plain ? sub : <Figures>{sub}</Figures>}
           </Text>
         )}
       </View>
@@ -199,7 +207,7 @@ export function Line({
           <Text style={s.vNum}>{value}</Text>
         ) : (
           <Text style={s.v}>
-            <Figures>{value}</Figures>
+            {plain ? value : <Figures>{value}</Figures>}
           </Text>
         ))}
       {right}

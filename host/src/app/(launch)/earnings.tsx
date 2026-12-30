@@ -56,7 +56,7 @@ function MoneyTab({ host }: { host: Host }) {
   const id = host.id;
   const money = useHostMoney(id);
   const stats = useFresh<HostStats>(`stats|${id}`, () => api.authed<HostStats>('GET', `/hosts/${id}/stats`));
-  const page = useLoad<HostPage>(`host|${id}`, () => api.authed<HostPage>('GET', `/hosts/${id}`));
+  const page = useFresh<HostPage>(`host|${id}`, () => api.authed<HostPage>('GET', `/hosts/${id}`));
   const [week, setWeek] = useState<number | null>(null); // the bar tapped; none: this week
   // Pull to refresh: the spinner shows till the reload's answer (good or not) comes.
   const [refreshing, setRefreshing] = useState(false);
@@ -95,6 +95,7 @@ function MoneyTab({ host }: { host: Host }) {
               setRefreshing(true);
               money.reload();
               stats.reload();
+              page.reload(); // the tick
             }}
             tintColor={color.secondary}
           />

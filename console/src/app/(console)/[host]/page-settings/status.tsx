@@ -1,19 +1,21 @@
 "use client";
 
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { type ReactNode, useEffect, useRef, useState, useTransition } from "react";
 import { type Action, confirmOf, type Move } from "../../../../hostpage";
 import home from "../home.module.css";
 import { moveHost } from "./actions";
 import styles from "./page.module.css";
+import { Tick } from "./verify";
 
 const FAILED = "Couldn't do that. Try again.";
 
 // Status, the tick, and the owner's moves (HostPage.dc.html). Pause and Archive confirm in place; Resume and Restore go
-// at once. Done, the page reads again and focus moves to the status, the button being gone.
+// at once. Done, the page reads again and focus moves to the status, the button being gone. `verify`: Verification
+// (verify.tsx), when the API sends it; else the tick or its lack, as before.
 export function Status({
-  host, name, word, reason, verified, moves, line,
-}: { host: string; name: string; word: string; reason: string | null; verified: boolean; moves: Move[]; line: string | null }) {
+  host, name, word, reason, verified, verify, moves, line,
+}: { host: string; name: string; word: string; reason: string | null; verified: boolean; verify: ReactNode; moves: Move[]; line: string | null }) {
   const [asking, setAsking] = useState<Action | null>(null);
   const [error, setError] = useState("");
   const [busy, start] = useTransition();
@@ -57,15 +59,13 @@ export function Status({
         </span>
       </div>
       {reason && <span className={home.small}>{reason}</span>}
-      <span className={styles.verified}>
-        {verified && (
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            <circle cx="8" cy="8" r="8" className={styles.tickRound} />
-            <path d="M4.8 8.2l2.1 2.1 4.3-4.4" className={styles.tick} />
-          </svg>
-        )}
-        {verified ? "Verified" : "Not verified"}
-      </span>
+      {verify ?? (
+        <span className={styles.verified}>
+          {verified && <Tick />}
+          {verified ? "Verified" : "Not verified"}
+        </span>
+      )}
+      {verify && (ask || moves.length > 0 || line) && <hr className={styles.rule} />}
       {ask ? (
         <div className={styles.confirm}>
           <span className={styles.confirmText}>

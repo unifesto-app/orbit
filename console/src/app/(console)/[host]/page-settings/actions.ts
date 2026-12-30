@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { SetDomain } from "@orbit/contract";
+import { AskVerify, SetDomain, VERIFY_GONE } from "@orbit/contract";
 import { call } from "../../../../api";
 import { isUuid } from "../../../../home";
 import { ACTIONS, BUSY, pageEdit, pictureProblem } from "../../../../hostpage";
@@ -44,6 +44,22 @@ export async function moveHost(host: unknown, action: unknown): Promise<Said> {
   if (r.ok || r.status === 409) again(host);
   if (r.ok) return { ok: true };
   return { ok: false, message: r.error.error === "busy" ? BUSY : r.error.message };
+}
+
+// Asking Orbit to verify the host, or taking the ask back (EVENT23). Refused because it stands otherwise now (409, or an
+// ask no longer open, 404), the page reads again too.
+export async function askVerify(host: unknown, link: unknown): Promise<Said> {
+  const b = AskVerify.safeParse({ link });
+  if (!isUuid(host) || !b.success) return { ok: false, message: FAIL };
+  const r = await call("POST", `/hosts/${host}/verification`, b.data);
+  if (r.ok || r.status === 409 || r.status === 404) again(host);
+  return r.ok ? { ok: true } : { ok: false, message: r.error.message };
+}
+export async function withdrawVerify(host: unknown): Promise<Said> {
+  if (!isUuid(host)) return { ok: false, message: FAIL };
+  const r = await call("DELETE", `/hosts/${host}/verification`);
+  if (r.ok || r.status === 404) again(host);
+  return r.ok ? { ok: true } : { ok: false, message: r.status === 404 ? VERIFY_GONE : r.error.message };
 }
 
 // The host's own domain (WEB28): asked for, or taken off. Its DNS and Cloudflare are the API's to check.

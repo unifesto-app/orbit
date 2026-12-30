@@ -8,7 +8,7 @@ import { Chips } from '../../../../edit';
 import { Face, ListRow } from '../../../../lines';
 import { PagedList } from '../../../../list';
 import { openPage, Page } from '../../../../page';
-import { kindChips, REQUEST_CHIPS, requestRow, requestsIn, type RequestsPage, requestsPath } from '../../../../requests';
+import { kindChips, REQUEST_CHIPS, requestRow, requestsIn, type RequestsPage, requestsPath, unbroken } from '../../../../requests';
 import { api } from '../../../../session';
 
 const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -41,8 +41,9 @@ export default function Requests() {
         }}
         row={(q) => {
           const r = requestRow(q);
-          // A verify ask's line in full: a site cut short could read as another's.
-          return <ListRow lead={<Face initials={r.face} shape="host" />} title={r.title} sub={r.sub} side={r.side} wrap={q.kind === 'verify'} onPress={() => openPage(`/requests/${q.id}`)} />;
+          // A verify ask's line in full and in one font: a site cut short could read as another's. Read out without the joiners it's drawn with.
+          const site = q.kind === 'verify' && { sub: unbroken(r.sub), wrap: true, plain: true, spoken: [r.title, r.sub, r.side].join(', ') };
+          return <ListRow lead={<Face initials={r.face} shape="host" />} title={r.title} sub={r.sub} side={r.side} {...site} onPress={() => openPage(`/requests/${q.id}`)} />;
         }}
         empty="No requests here."
         failed="Couldn’t load requests."

@@ -286,6 +286,38 @@
   line-height: 22px;
 }
 
+/* ── Verification, in Status (verify.tsx) ── */
+.verify {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.start {
+  align-self: flex-start;
+}
+
+.said {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  overflow-wrap: anywhere;
+}
+
+/* The host's own Orbit link, to be read and typed: larger and whiter than a DNS record. */
+.mine .record > span {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--orbit-text);
+}
+
+.rule {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--orbit-border);
+}
+
 .tickRound {
   fill: var(--orbit-accent);
 }
@@ -319,10 +351,6 @@
   flex-direction: column;
   gap: 12px;
   min-width: 0;
-}
-
-.domain .start {
-  align-self: flex-start;
 }
 
 .domainName {

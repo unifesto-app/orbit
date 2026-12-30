@@ -22,7 +22,7 @@ test("codeTo picks where the Delete check's code goes", () => {
 
 // The API's lines with straight apostrophes read with curly ones; double quotes stay.
 test("curly turns straight apostrophes", () => {
-  assert.equal(curly("Requests to host that weren't approved"), "Requests to host that weren’t approved");
+  assert.equal(curly("Requests to host, or to be verified, that weren't approved"), "Requests to host, or to be verified, that weren’t approved");
   assert.equal(curly("Sessions"), "Sessions");
   assert.equal(curly("Papers you signed, since they're a record you didn't sign"), "Papers you signed, since they’re a record you didn’t sign");
   assert.equal(curly('Say "yes"'), 'Say "yes"');
