@@ -43,9 +43,9 @@ const span = (start: number, end: number) => {
 const till = (start: number, end: number) => `till ${end - start < 24 * HOUR ? "" : `${dayWords(iso(end))}, `}${hm(end)}`;
 
 // ---------- the Orbit app's "Plan" ----------
-/** iPhone draws it again by itself only once, at `at`, so it carries both halves. Till then a countdown to `at` over
- * `small`, or `big` in its place. From then `then` over `thenSmall`, or a countdown to `end`. `photo`: a file on the
- * phone, so never in a push. */
+/** iPhone draws it again by itself only once, at `at` (the start, or an event's end), so it carries both halves. Till then
+ * a countdown to `at` over `small`, or `big` in its place. From then `then` over `thenSmall`, or a countdown to `end`:
+ * words that stay true, as they can be up for hours. `photo`: a file on the phone, so never in a push. */
 export type LiveCard = {
   link: string; title: string; line: string; photo?: string;
   under?: string; // the island's line, when it says more than `line`
@@ -66,12 +66,12 @@ export function ticketCard(t: LiveTicket, now: number): LiveCard {
   const old = t.was !== undefined && t.was !== start;
   return {
     link: `heyorbit://ticket/${t.id}`, title: t.title,
-    line: inside ? `Starts ${hm(start)}` : old ? `was ${hm(t.was!)}` : place,
+    line: now >= start ? place : inside ? `Starts ${hm(start)}` : old ? `was ${hm(t.was!)}` : place,
     under: `${place}, ${hm(start)}`,
-    since: start - HOUR, at: start,
-    ...(inside ? { big: inside, small: "" } : old ? { big: hm(start), small: "new start" } : { small: "to start" }),
+    since: start - HOUR, at: now < start ? start : end,
+    ...(now >= start ? { big: "On now", small: till(start, end) } : inside ? { big: inside, small: "" } : old ? { big: hm(start), small: "new start" } : { small: "to start" }),
     ...(!inside && (!old || now >= start) && { n, foot: n === 1 ? "ticket" : "tickets", button: "View ticket" }),
-    thenLine: place, then: "On now", thenSmall: till(start, end),
+    thenLine: place, then: "Started", thenSmall: hm(start),
   };
 }
 /** `station.whole`: a pitch or court, booked as one. Up to the slot's end. */

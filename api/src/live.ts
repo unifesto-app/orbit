@@ -32,7 +32,8 @@ const GAP = 15_000; // between two pushes to one activity, a retry after a failu
 const KEPT = 12 * HOUR; // iOS ends an activity at 8 hours and takes it off the lock screen by 12
 const ATTRIBUTES = "LiveActivityAttributes"; // expo-widgets' ActivityKit type, with {url} and a state of {name, props: JSON text}
 
-const plan = (card: LiveCard, now: number): Want => ({ name: "Plan", card, facts: JSON.stringify(card), priority: 10, ...(card.at > now && { stale: card.at }) });
+// `facts`: as before the start, so the start alone, which iPhone draws by itself, pushes nothing.
+const plan = (card: LiveCard, now: number, facts = card): Want => ({ name: "Plan", card, facts: JSON.stringify(facts), priority: 10, ...(card.at > now && { stale: card.at }) });
 const aged = (name: string, card: { old: string }, stale: number, priority: 5 | 10): Want => ({ name, card, facts: JSON.stringify({ ...card, old: "" }), stale, priority });
 
 // Every ticket, slot, door and venue these rows are on, read at once, then what each row should show.
@@ -89,7 +90,7 @@ async function wants(db: Db, rows: readonly Seen[], now: number): Promise<(r: Se
       const sameDay = was === undefined || indiaMidnight(was) === indiaMidnight(start);
       const ticket = { ...t, start, end, ...(sameDay && was !== undefined && { was }) };
       if (now >= ticketLeaves(ticket) || (!sameDay && now < start - HOUR)) return null; // over, or moved to another day
-      return plan(ticketCard(ticket, now), now);
+      return plan(ticketCard(ticket, now), now, ticketCard(ticket, start - 1));
     }
     if (r.kind === "slot") {
       const s = ofSlot.find((x) => x.id === r.onId);

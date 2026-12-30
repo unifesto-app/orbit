@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import assert from "node:assert/strict";
 import { generateKeyPairSync, type KeyObject, verify } from "node:crypto";
 import { NotSent } from "./auth/senders.ts";
-import { apnsSender, type Device, fcmSender, type H2Answer, type H2Request, h2Requester } from "./push.ts";
+import { apnsSender, apnsSenders, type Device, fcmSender, type H2Answer, type H2Request, h2Requester } from "./push.ts";
 
 // The push senders without a network. Apple's and Google's docs publish no private key with a matching signed example,
 // so "against their examples" here means the documented header and claim shapes and algorithms: APNs provider tokens
@@ -235,4 +235,20 @@ test("h2Request: one session per host, reused; a timed-out request takes its ses
   } finally {
     await new Promise((r) => server.close(r));
   }
+});
+
+test("a Live Activity's push: its own topic, type and priority, on the same provider token; what fails says no token", async () => {
+  const calls: { path: string; headers: Record<string, string>; body: string }[] = [];
+  let answer: H2Answer = { status: 200, headers: {}, body: "" };
+  const { ios: alert, live } = apnsSenders({ teamId: "T", keyId: "K", privateKey: ecPem }, async (_h, path, headers, body) => (calls.push({ path, headers, body }), answer));
+  const d = { app: "launch" as const, env: "production" as const, token: ios.token };
+  await alert(ios, msg);
+  await live(d, { priority: 5, aps: { event: "update" } });
+  await live(d, { priority: 10, expires: 1_800_000_000_500, aps: { event: "start" } });
+  const [first, five, ten] = calls;
+  assert.equal(five!.headers.authorization, first!.headers.authorization);
+  assert.deepEqual([five!.headers["apns-topic"], five!.headers["apns-push-type"], five!.headers["apns-priority"], five!.headers["apns-expiration"]], ["in.heyorbit.launch.push-type.liveactivity", "liveactivity", "5", undefined]);
+  assert.deepEqual([ten!.headers["apns-priority"], ten!.headers["apns-expiration"], ten!.body], ["10", "1800000000", '{"aps":{"event":"start"}}']);
+  answer = { status: 410, headers: {}, body: `{"reason":"Unregistered","token":"${ios.token}"}` };
+  assert.deepEqual(await reasonOf(live(d, { priority: 5, aps: {} })), { reason: "gone" });
 });
