@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { categories } from "./categories.ts";
 import { AFTER_KEYS, AskVenue, detailsFor, venueUnits, EditAfter, EditEvent, EditEventDetails, EditTicketType, EventDetails, EventLanguages, formatLines, languagesLine, readLanguages, toggleLanguage, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, span, TeamEvent, TicketTypeFields } from "./events.ts";
 import { TeamName } from "./bookings.ts";
-import { NewReport, PHOTO_REPORT_REASONS, REPORT_REASON_LABELS, REPORT_REASONS, ReportReason } from "./reports.ts";
+import { DecideReport, NewReport, PHOTO_REPORT_REASONS, REPORT_REASON_LABELS, REPORT_REASONS, ReportReason } from "./reports.ts";
 
 type S = { safeParse: (v: unknown) => { success: boolean } };
 const ok = (s: S, v: unknown) => assert.equal(s.safeParse(v).success, true, JSON.stringify(v));
@@ -275,6 +275,8 @@ test("a photo's report: from its event only, and two reasons of its own; every r
   for (const reason of REPORT_REASONS) ok(NewReport, { eventId, reason });
   for (const reason of ["inPhoto", "under18"]) bad(NewReport, { eventId, reason });
   for (const b of [{ photoId }, { hostId: eventId, photoId }, { eventId, photoId, memberId: photoId }]) bad(NewReport, { ...b, reason: "spam" });
+  for (const b of [{}, { photo: "remove" }, { photo: "keep", seen: [...PHOTO_REPORT_REASONS] }]) ok(DecideReport, b);
+  for (const b of [{ photo: "hide" }, { photo: "keep", seen: ["boring"] }]) bad(DecideReport, b);
   assert.equal(REPORT_REASONS.length, 6); // the pickers for events, hosts and people
   assert.deepEqual(Object.keys(REPORT_REASON_LABELS).sort(), [...ReportReason.options].sort());
 });

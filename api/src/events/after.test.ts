@@ -6,7 +6,7 @@ import { AFTER_DAYS, type EventAfter, type EventCategory, type HostPhoto, PHOTOS
 import { createApp } from "../app.ts";
 import type { Tx } from "../http.ts";
 import { testApp } from "../testkit.ts";
-import { sweepPhotos } from "./after.ts";
+import { hidePhoto, sweepPhotos } from "./after.ts";
 import { auditLog, deliveries, eventPhotos, events, eventSeries, eventSlugs, hosts, inboxItems, reports, staffGrants, teamRoles } from "../db/schema.ts";
 
 // After the show (EVENT26): photos, setlist, winners and the next date on an ended event's page, reports on its photos, and
@@ -82,7 +82,9 @@ const seat = async (e: { id: string; hostId: string }, by: P, role: "lead" | "cr
   await t.db.insert(teamRoles).values({ hostId: e.hostId, role, eventId: e.id, contact: `+91${++n}`, userId: u.me.id, addedBy: by.me.id, addedAt: new Date(t.now()), acceptedAt: new Date(t.now()), startedAt: new Date(t.now()) });
   return u;
 };
-const decide = (u: P, id: string, action: "resolve" | "dismiss") => as(u)("POST", `/galaxy/reports/${id}/${action}`, { photo: action === "resolve" ? "remove" : "keep" });
+// Decides as HQ does: Keep says the reasons on the report as staff read them now, unless given.
+const decide = async (u: P, id: string, action: "resolve" | "dismiss", seen?: string[]) =>
+  as(u)("POST", `/galaxy/reports/${id}/${action}`, action === "resolve" ? { photo: "remove" } : { photo: "keep", seen: seen ?? (await as(u)("GET", `/galaxy/reports/${id}`)).body.photo.reasons });
 // Until this many queries wait on a lock.
 const waiting = async (want: number) => {
   for (let i = 0; i < 200; i++) {
@@ -314,7 +316,7 @@ test("two people at once: both reports kept, one new link; keep closes both, and
   assert.deepEqual(both.map((r) => r.status), [201, 201]);
   assert.equal(filesOf(e.id).length, 1);
   assert.equal((await get((await row(p.id)).link)).status, 200);
-  const kept = await as(q)("POST", `/galaxy/reports/${both[0]!.body.id}/dismiss`, { note: "Nobody clear", photo: "keep" });
+  const kept = await as(q)("POST", `/galaxy/reports/${both[0]!.body.id}/dismiss`, { note: "Nobody clear", photo: "keep", seen: ["inPhoto", "under18"] });
   assert.deepEqual([kept.status, kept.body.status, kept.body.photo.state], [200, "dismissed", "shown"]);
   assert.deepEqual([(await reportRow(both[1]!.body.id)).status, (await reportRow(both[1]!.body.id)).decidedBy], ["dismissed", q.me.id]);
   assert.deepEqual(code(await as(q)("POST", `/galaxy/reports/${both[1]!.body.id}/resolve`, { photo: "remove" })), [409, "decided"]);
@@ -379,7 +381,7 @@ test("a photo's report and its event's are apart; the host removing the photo le
 
   assert.equal((await as(host)("DELETE", `/events/${e.id}/photos/${p.id}`)).status, 204);
   assert.equal((await get(p.url)).status, 404);
-  const done = await as(q)("POST", `/galaxy/reports/${onPhoto.body.id}/dismiss`, { photo: "keep" }); // nothing to keep any more: it only closes
+  const done = await as(q)("POST", `/galaxy/reports/${onPhoto.body.id}/dismiss`, { photo: "keep", seen: ["offensive"] }); // nothing to keep any more: it only closes
   assert.deepEqual([done.status, done.body.photo], [200, { id: p.id, url: null, ratio: "4:3", state: "removed", reasons: [] }]);
   assert.deepEqual([(await reportRow(onEvent.body.id)).status, (await reportRow(onSecond.body.id)).status], ["open", "open"]);
   assert.deepEqual((await page(e.slug)).photos!.map((x) => x.id), [p2.id]);
@@ -485,7 +487,7 @@ test("a decision on a photo's report must say so: an older HQ's changes nothing,
   const a = await join(), b = await join(), q = await staff("queues"), p = await add(host, e.id);
   await report(b, e, p.id, "spam");
   const id = (await report(a, e, p.id)).body.id;
-  for (const [action, body] of [["resolve", {}], ["dismiss", {}], ["resolve", { photo: "keep" }], ["dismiss", { photo: "remove" }]] as const)
+  for (const [action, body] of [["resolve", {}], ["dismiss", {}], ["resolve", { photo: "keep", seen: ["inPhoto", "spam"] }], ["dismiss", { photo: "remove" }], ["dismiss", { photo: "keep" }]] as const)
     assert.deepEqual(code(await as(q)("POST", `/galaxy/reports/${id}/${action}`, body)), [409, "choosePhoto"]);
   const seen = (await as(q)("GET", `/galaxy/reports/${id}`)).body as StaffReportDetail;
   assert.deepEqual([seen.status, seen.photo?.state, seen.photo?.reasons], ["open", "hidden", ["inPhoto", "spam"]]);
@@ -493,6 +495,81 @@ test("a decision on a photo's report must say so: an older HQ's changes nothing,
   assert.deepEqual(code(await as(q)("POST", `/galaxy/reports/${other}/resolve`, { photo: "remove" })), [409, "notPhoto"]);
   assert.equal((await reportRow(other)).status, "open");
   assert.equal((await as(q)("POST", `/galaxy/reports/${other}/resolve`, {})).status, 200);
+});
+
+test("Keep with a reason staff haven't read changes nothing, even one that lands while it's deciding; Remove needs none", async () => {
+  const { host, e } = await ended();
+  const a = await join(), b = await join(), d = await join(), q = await staff("queues"), p = await add(host, e.id);
+  const spam = (await report(a, e, p.id, "spam")).body.id, mine = (await report(b, e, p.id)).body.id;
+  const same = async () => assert.deepEqual([(await reportRow(spam)).status, (await reportRow(mine)).status, !!(await row(p.id)).hiddenAt, (await page(e.slug)).photos], ["open", "open", true, undefined]);
+  for (const seen of [[], ["spam"], ["inPhoto"]]) {
+    assert.deepEqual(code(await decide(q, spam, "dismiss", seen)), [409, "newReason"]);
+    await same();
+  }
+  // Keep waits for the photo, and another report is there by the time it has it.
+  let keep!: ReturnType<typeof decide>;
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(eventPhotos).where(eq(eventPhotos.id, p.id)).for("update");
+    keep = decide(q, spam, "dismiss", ["spam", "inPhoto"]);
+    await waiting(1);
+    await tx.insert(reports).values({ userId: d.me.id, eventId: e.id, photoId: p.id, reason: "under18" });
+  });
+  assert.deepEqual(code(await keep), [409, "newReason"]);
+  await same();
+  // Keep waits for a report that is taking another reason.
+  await t.db.transaction(async (tx) => {
+    await tx.update(reports).set({ reason: "offensive" }).where(eq(reports.id, spam));
+    keep = decide(q, mine, "dismiss", ["spam", "inPhoto", "under18"]);
+    await waiting(1);
+  });
+  assert.deepEqual(code(await keep), [409, "newReason"]);
+  await same();
+  assert.equal(await t.db.$count(auditLog, eq(auditLog.actorId, q.me.id)), 0);
+  assert.equal((await decide(q, mine, "resolve")).status, 200);
+  assert.equal(await t.db.$count(reports, and(eq(reports.photoId, p.id), eq(reports.status, "resolved"))), 3);
+});
+
+test("a report taking a reason that hides, closed by a Keep just before: a fresh one is open behind the hidden photo", async () => {
+  const { host, e } = await ended();
+  const a = await join(), q = await staff("queues"), p = await add(host, e.id);
+  const old = (await as(a)("POST", "/reports", { eventId: e.id, photoId: p.id, reason: "spam", note: "Seen it elsewhere" })).body.id;
+  let again!: ReturnType<typeof report>;
+  await t.db.transaction(async (tx) => {
+    await tx.select().from(reports).where(eq(reports.id, old)).for("update"); // the later report finds it open, and waits to change it
+    again = report(a, e, p.id);
+    await waiting(1);
+    await tx.update(reports).set({ status: "dismissed", decidedBy: q.me.id, decidedAt: new Date(t.now()) }).where(eq(reports.id, old));
+  });
+  const r = await again;
+  assert.equal(r.status, 201);
+  assert.notEqual(r.body.id, old);
+  const was = await reportRow(old), now = await reportRow(r.body.id);
+  assert.deepEqual([was.status, was.reason, was.note, now.status, now.reason], ["dismissed", "spam", "Seen it elsewhere", "open", "inPhoto"]);
+  assert.ok((await row(p.id)).hiddenAt);
+});
+
+test("nothing is hidden with no open report behind it", async () => {
+  const { host, e } = await ended();
+  const a = await join(), p = await add(host, e.id);
+  await hidePhoto(t.db, t.media, p.id, "inPhoto", new Date(t.now()));
+  await report(a, e, p.id, "spam");
+  await hidePhoto(t.db, t.media, p.id, "inPhoto", new Date(t.now()));
+  assert.equal((await page(e.slug)).photos!.length, 1);
+});
+
+test("on a hidden photo, an ordinary report takes a reason that hides, its note kept unless there's a new one; one that hides never changes", async () => {
+  const { host, e } = await ended();
+  const a = await join(), b = await join(), d = await join(), p = await add(host, e.id);
+  const send = (u: P, reason: string, note?: string) => as(u)("POST", "/reports", { eventId: e.id, photoId: p.id, reason, note });
+  const ids = [(await send(a, "spam", "Seen it elsewhere")).body.id, (await send(b, "offensive", "Rude sign")).body.id, (await send(d, "inPhoto", "In red")).body.id];
+  const says = async (i: number) => { const r = await reportRow(ids[i]!); return [r.reason, r.note]; };
+  assert.deepEqual(await send(a, "inPhoto"), { status: 200, body: { id: ids[0] } });
+  assert.deepEqual(await says(0), ["inPhoto", "Seen it elsewhere"]);
+  await send(b, "under18", "My son, on the left");
+  assert.deepEqual(await says(1), ["under18", "My son, on the left"]);
+  assert.equal((await send(d, "under18", "Changed")).status, 200);
+  assert.equal((await send(a, "spam", "Changed")).status, 200);
+  assert.deepEqual([await says(2), await says(0)], [["inPhoto", "In red"], ["inPhoto", "Seen it elsewhere"]]);
 });
 
 test("a file that couldn't be deleted goes with the sweep: the host's removal, staff's, a resolve and a hide", async () => {

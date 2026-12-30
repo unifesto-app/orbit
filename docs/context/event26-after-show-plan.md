@@ -168,7 +168,8 @@ An older HQ app shows a photo report as a report on the event, without the new r
 
 Resolving a photo report says whether to remove or keep: the body carries `photo: "remove"` with resolve and `photo: "keep"` with
 dismiss. Without it, or with the other one, it's a 409 and nothing changes, so an HQ build from before photos can't act on one by
-mistake. Either closes every open report on the photo. The report's detail lists the reasons of all of them, to show beside the
+mistake. Remove closes every open report on the photo. Keep also needs `seen`, the reasons staff read (missing: the same 409): if an open
+report has any other reason, even one that lands during the decision, it's a 409 `newReason` and nothing changes. The report's detail lists the reasons of all of them, to show beside the
 buttons. **Keep is by reason:** a dismissed report stops only its own reason from hiding that photo again; nothing is stored on the
 photo for it.
 

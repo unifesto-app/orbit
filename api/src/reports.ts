@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNull, ne, notInArray, sql, type SQL } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, ne, notInArray, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Hono, type Context } from "hono";
 import { DecideReport, NewReport, PHOTO_ONLY_REASONS, PHOTO_REPORT_REASONS, REPORT_REASON_LABELS, REPORTS_PER_DAY, type ReportReason, ReportStatus, type StaffReport, type StaffReportDetail, type StaffReportList } from "@orbit/contract";
@@ -26,7 +26,10 @@ import { roomOf, standing } from "./rooms.ts";
 const DAY = 24 * 3600_000;
 const LIST_MAX = 200;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
+const busy = (c: Context) => fail(c, 409, "busy", "That didn't go through. Try again.");
 type Row = typeof reports.$inferSelect;
+// Keep found an open report with a reason staff hadn't read, thrown so the transaction takes the decision back.
+class Unseen extends Error {}
 
 // Open reports on the same subject as this row, itself included while it's open: the same person, in any room; the
 // same photo; or the same event (people reported in its room and its photos aside) or host.
@@ -147,12 +150,15 @@ export async function fileReport(deps: FileDeps, f: Filing, tell = true): Promis
       if (tell) await tellStaff(deps, made.id);
       return { id: made.id, made: true };
     }
-    const [have] = await db.select({ id: reports.id }).from(reports).where(and(eq(reports.userId, f.userId), eq(reports.status, "open"), subject));
+    const [have] = await db.select({ id: reports.id, reason: reports.reason }).from(reports).where(and(eq(reports.userId, f.userId), eq(reports.status, "open"), subject));
     if (have) {
-      await db
+      const took = await db
         .update(reports)
         .set({ reason: f.reason, ...(!(f.photoId && f.note === null) && { note: f.note }) })
-        .where(and(eq(reports.id, have.id), eq(reports.status, "open"), f.photoId ? (hides(f.reason) ? ne(reports.reason, f.reason) : sql`false`) : and(eq(reports.reason, "other"), eq(reports.note, BLOCKED_NOTE))));
+        .where(and(eq(reports.id, have.id), eq(reports.status, "open"), f.photoId ? (hides(f.reason) ? ne(reports.reason, f.reason) : sql`false`) : and(eq(reports.reason, "other"), eq(reports.note, BLOCKED_NOTE))))
+        .returning({ id: reports.id });
+      // Decided meanwhile, before it took this reason: a report of its own then, so nothing is hidden with none open.
+      if (f.photoId && hides(f.reason) && have.reason !== f.reason && !took.length) continue;
       return { id: have.id, made: false };
     }
   }
@@ -170,7 +176,8 @@ export function reportsRoutes({ db, store, notify, secret, media, photos, now = 
   // from, while they're let in or once it's closed. Left, removed, blocked or suspended, the person is still
   // reportable, so nobody dodges a report by hiding. Anything else about a person is the same 404.
   // Photos: only ones the event's page shows now, or one that's hidden for whoever has an open report on it: the same
-  // answer again, and not counted, as their first answer may have been lost.
+  // answer again, and not counted, as their first answer may have been lost. One that's an ordinary reason takes a reason that hides, for
+  // staff to read; one that hides never becomes the other, or one account could keep hiding a photo staff kept.
   // A second report on the same subject (a person: in the same room) while the first is open answers with the first.
   app.post("/reports", auth, async (c) => {
     const b = await parse(c, NewReport);
@@ -199,9 +206,17 @@ export function reportsRoutes({ db, store, notify, secret, media, photos, now = 
       if (!found) return nothing(c);
       if (b.photoId) {
         const p = photos && found.over && isOver(found.over, now()) ? (await photosOf(db, found.id)).find((p) => p.id === b.photoId) : undefined;
-        const [mine] = p?.hiddenAt ? await db.select({ id: reports.id }).from(reports).where(and(eq(reports.userId, userId), eq(reports.photoId, p.id), eq(reports.status, "open"))) : [];
+        const [mine] = p?.hiddenAt ? await db.select({ id: reports.id, reason: reports.reason }).from(reports).where(and(eq(reports.userId, userId), eq(reports.photoId, p.id), eq(reports.status, "open"))) : [];
         if (mine) {
           await store.incr(`report:${userId}`, DAY, -1);
+          if (hides(b.reason) && !hides(mine.reason)) {
+            const took = await db
+              .update(reports)
+              .set({ reason: b.reason, ...(b.note && { note: b.note }) })
+              .where(and(eq(reports.id, mine.id), eq(reports.status, "open"), notInArray(reports.reason, [...PHOTO_ONLY_REASONS])))
+              .returning({ id: reports.id });
+            if (!took.length) return busy(c); // decided meanwhile: sent again, it's a new one
+          }
           return c.json({ id: mine.id });
         }
         if (!p || p.hiddenAt) return nothing(c);
@@ -220,7 +235,7 @@ export function reportsRoutes({ db, store, notify, secret, media, photos, now = 
       }
     }
     if (r) return r.made ? c.json({ id: r.id }, 201) : c.json({ id: r.id });
-    return fail(c, 409, "busy", "That didn't go through. Try again.");
+    return busy(c);
   });
 
   // ---------- Galaxy: Queues ----------
@@ -259,7 +274,8 @@ export function reportsRoutes({ db, store, notify, secret, media, photos, now = 
   // Resolve or dismiss: open reports only, one decision each, logged. On a photo's report (EVENT26) resolve removes the
   // photo and dismiss keeps it (back on the page, and the reasons dismissed can't hide it again), and every open report on it
   // is closed the same way. The body must say which (`photo`), so an HQ from before photos, whose buttons only close a
-  // report, changes nothing. Its row is held first, so two decisions on it take turns. Its file goes after the commit, and the host's
+  // report, changes nothing. Keep closes only the reasons staff say they read (`seen`) and is taken back if any other is open:
+  // a new report waits for the photo's row, so none lands after that count. Its row is held first, so two decisions on it take turns. Its file goes after the commit, and the host's
   // Admins hear in their inbox: with the report's reason, never the reporter or the staff note.
   for (const action of ["resolve", "dismiss"] as const)
     app.post(`/galaxy/reports/:id/${action}`, auth, queues, async (c) => {
@@ -274,7 +290,8 @@ export function reportsRoutes({ db, store, notify, secret, media, photos, now = 
       if (await onHost(db, hostOf(x), c.var.user, now())) return ownHost(c);
       const photoId = x.r.photoId;
       if (!photoId && b.photo) return fail(c, 409, "notPhoto", "This report isn't about a photo.");
-      if (photoId && b.photo !== (action === "resolve" ? "remove" : "keep")) return fail(c, 409, "choosePhoto", "This report is about a photo. Choose Remove photo or Keep it. If you can't see those, update Orbit HQ.");
+      if (photoId && (b.photo !== (action === "resolve" ? "remove" : "keep") || (b.photo === "keep" && !b.seen))) return fail(c, 409, "choosePhoto", "This report is about a photo. Choose Remove photo or Keep it. If you can't see those, update Orbit HQ.");
+      const open = photoId ? and(eq(reports.photoId, photoId), eq(reports.status, "open")) : undefined;
       let gone: Awaited<ReturnType<typeof removePhoto>> = null;
       const done = await db.transaction(async (tx) => {
         if (photoId) await tx.select({ id: eventPhotos.id }).from(eventPhotos).where(eq(eventPhotos.id, photoId)).for("update");
@@ -286,7 +303,8 @@ export function reportsRoutes({ db, store, notify, secret, media, photos, now = 
         await tx
           .update(reports)
           .set({ status: action === "resolve" ? "resolved" : "dismissed", staffNote: b.note || null, decidedBy: actor, decidedAt: at() })
-          .where(photoId ? and(eq(reports.photoId, photoId), eq(reports.status, "open")) : eq(reports.id, id));
+          .where(photoId ? and(open, action === "dismiss" ? inArray(reports.reason, b.seen!) : undefined) : eq(reports.id, id));
+        if (photoId && (await tx.$count(reports, open))) throw new Unseen();
         // A person report names them in the data only, so it stays off their People page.
         await tx.insert(auditLog).values({
           actorId: actor,
@@ -297,9 +315,13 @@ export function reportsRoutes({ db, store, notify, secret, media, photos, now = 
           at: at(),
         });
         return "ok" as const;
+      }).catch((e) => {
+        if (e instanceof Unseen) return "unseen" as const;
+        throw e;
       });
       if (done === "missing") return nothing(c);
       if (done === "decided") return fail(c, 409, "decided", "That report has already been dealt with.");
+      if (done === "unseen") return fail(c, 409, "newReason", "Someone reported this photo again. Read it before you decide.");
       const off = gone as Awaited<ReturnType<typeof removePhoto>>; // set in the transaction, which TypeScript doesn't follow
       if (photoId) await tidyPhoto(db, media, photoId);
       if (off?.fresh) {

@@ -1,4 +1,4 @@
-import { and, asc, eq, gt, isNotNull, isNull, ne, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gt, isNotNull, isNull, ne, notExists, or, sql } from "drizzle-orm";
 import { AFTER_DAYS, AFTER_KEYS, type CategorySlug, type EventAfter, type EventPhoto, type HostPhoto, type NextDate, type PublicEvent, type ReportReason, type StaffPhoto } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { eventPhotos, events, eventSeries, reports } from "../db/schema.ts";
@@ -81,15 +81,15 @@ export const keepPhoto = (tx: Tx, id: string) =>
   tx.update(eventPhotos).set({ hiddenAt: null, moveTo: null, trash: sql`array_remove(array_append(${eventPhotos.trash}, ${eventPhotos.moveTo}), null)` }).where(and(eq(eventPhotos.id, id), isNull(eventPhotos.removedAt)));
 
 /** Takes a reported photo off the page until staff decide, and moves its file so the public link stops working. Nothing on
- * one hidden or removed by then, or once staff have dismissed a report on it with this reason. */
+ * one hidden or removed by then, once staff have dismissed a report on it with this reason, or with none open for them to decide. */
 export async function hidePhoto(db: Db, media: Media | undefined, id: string, reason: ReportReason, at: Date) {
   const hid = await db.transaction(async (tx) => {
     // Held before the check: a statement that waits here for a staff decision still wouldn't see the reports it closed.
     const [p] = await tx.select().from(eventPhotos).where(eq(eventPhotos.id, id)).for("update");
     if (!p) return false;
-    const dismissed = tx.select({ id: reports.id }).from(reports).where(and(eq(reports.photoId, id), eq(reports.status, "dismissed"), eq(reports.reason, reason)));
+    const on = (status: "open" | "dismissed") => tx.select({ id: reports.id }).from(reports).where(and(eq(reports.photoId, id), eq(reports.status, status), eq(reports.reason, reason)));
     const moveTo = media ? linkOf(media, newKey("photos", p.eventId)) : null;
-    const rows = await tx.update(eventPhotos).set({ hiddenAt: at, moveTo }).where(and(eq(eventPhotos.id, id), isNull(eventPhotos.hiddenAt), isNull(eventPhotos.removedAt), notExists(dismissed))).returning({ id: eventPhotos.id });
+    const rows = await tx.update(eventPhotos).set({ hiddenAt: at, moveTo }).where(and(eq(eventPhotos.id, id), isNull(eventPhotos.hiddenAt), isNull(eventPhotos.removedAt), exists(on("open")), notExists(on("dismissed")))).returning({ id: eventPhotos.id });
     return rows.length > 0;
   });
   if (hid) await tidyPhoto(db, media, id);
