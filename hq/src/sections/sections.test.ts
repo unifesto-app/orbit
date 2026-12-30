@@ -19,7 +19,7 @@ const full: DashboardStats = {
   events: { upcoming: 27, week: 4, drafts: 9, cancelled: 1 },
   bookings: { week: 148, prevWeek: 120, checkInRate: 0.81, today: 21, days },
   revenue: { week: 18_430_000, prevWeek: 15_600_000, orbitWeek: 921_500, today: 2_630_000, days },
-  waiting: { requests: 3, support: 5, reports: 2, refunds: 1, payouts: 2, payoutAccounts: 1, tickets: 4, papers: 0 },
+  waiting: { requests: 3, support: 5, reports: 2, refundAsks: 2, refunds: 1, payouts: 2, payoutAccounts: 1, tickets: 4, papers: 0 },
 };
 
 const owner: Staff = { owner: true, pages: [], features: [], confirmed: true };
@@ -83,6 +83,7 @@ test('Money from a full answer', () => {
       kind: 'facts',
       heading: 'To do',
       facts: [
+        { value: '2', key: 'Refund asks', words: 'to answer' },
         { value: '1', key: 'Refunds', words: 'failed' },
         { value: '2', key: 'Payouts', words: 'asked' },
         { value: '1', key: 'Payout accounts', words: 'to check' },
@@ -92,7 +93,7 @@ test('Money from a full answer', () => {
   assert.deepEqual(m.pages, {
     Payments: '₹1.84L',
     'Bookings and tickets': '148',
-    Refunds: '1 failed',
+    Refunds: '2 to answer · 1 failed',
     Payouts: '2 asked',
     'Payout accounts': '1 to check',
     Fees: '3%+2% · 5%',
@@ -133,12 +134,18 @@ test('parts are left out when their block is missing', () => {
   assert.deepEqual(m.pages, { Payouts: '4 asked', Fees: '3%+2% · 5%' });
 });
 
+test('Money: an API that sends no refund asks yet says only what failed', () => {
+  const m = money({ waiting: { refunds: 1 } });
+  assert.deepEqual(m.blocks, [{ kind: 'facts', heading: 'To do', facts: [{ value: '1', key: 'Refunds', words: 'failed' }] }]);
+  assert.equal(m.pages.Refunds, '1 failed');
+});
+
 test('zeros are shown, not dropped', () => {
   const zero: DashboardStats = {
     people: { total: 0, today: 0, week: 0, prevWeek: 0, days: [], active: { day: 0, week: 0, month: 0 } },
     bookings: { week: 0, prevWeek: 0, checkInRate: 0, days: [] },
     revenue: { week: 0, prevWeek: 0, orbitWeek: 0, today: 0, days: [] },
-    waiting: { requests: 0, support: 0, reports: 0, refunds: 0, payouts: 0, payoutAccounts: 0 },
+    waiting: { requests: 0, support: 0, reports: 0, refundAsks: 0, refunds: 0, payouts: 0, payoutAccounts: 0 },
   };
   assert.deepEqual(community(zero).hero, { value: '0', sub: 'Accounts · 0 new today' });
   assert.deepEqual(community(zero).pages, { Users: '0', Support: '0 open', Reports: '0 open' });

@@ -378,6 +378,7 @@ test("17 Orbit AI: any staff feature, each holder's own numbers and pages", asyn
   assert.match(p, /^Money buyers paid \(refunds since not taken off\): ₹/m);
   assert.match(p, /^Money: Payments \(\/money\/payments\)/m);
   assert.match(p, /^- \d+ refunds that failed \(Money › Refunds\)$/m);
+  assert.match(p, /^- \d+ buyers' refund asks for Orbit to answer \(Money › Refunds\)$/m);
   assert.doesNotMatch(p, /^(Sign-ups|People):/m);
   assert.equal(p.includes("Insights"), false);
 

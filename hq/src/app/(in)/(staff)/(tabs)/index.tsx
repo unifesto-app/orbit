@@ -23,6 +23,7 @@ const WAITING: { key: keyof NonNullable<DashboardStats['waiting']>; one: string;
   { key: 'requests', one: 'event request', href: '/requests' },
   { key: 'support', one: 'support thread', href: '/support' },
   { key: 'reports', one: 'report', href: '/reports' },
+  { key: 'refundAsks', one: 'refund ask to answer', many: 'refund asks to answer', href: '/money/refunds' },
   { key: 'refunds', one: 'failed refund', href: '/money/refunds' },
   { key: 'payouts', one: 'payout', href: '/money/payouts' },
   { key: 'payoutAccounts', one: 'payout account to check', many: 'payout accounts to check', href: '/money/payout-accounts' },

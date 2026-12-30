@@ -124,35 +124,30 @@ test('a picture the Inbox can’t draw falls back to the orb, and a nameless hos
   assert.equal(p.host.initials, '?');
 });
 
-test('each app draws a row its own way: Event Partner per its Inbox board, Play Partner and Crew as before', () => {
+test('each app draws a row its own way: Event Partner per its Inbox board, Play Partner as before', () => {
   const host = { host: { id: VENUE, name: 'Punchline', logo: 'https://x/l.webp' } };
   const team = toMessage(row('t', 'teamAccepted', '2026-11-20T10:00:00', { from: 'Punchline', picture: host }));
   const l = rowLook('launch', team).picture;
   assert.ok('circle' in l && l.circle.initials === 'P' && l.logo === 'https://x/l.webp'); // circle, with its logo
-  for (const app of ['station', 'crew'] as const) {
-    const p = rowLook(app, team).picture;
-    assert.ok('square' in p && p.square.initials === 'P' && !('logo' in p)); // the square monogram, as PLAY13
-  }
+  const p = rowLook('station', team).picture;
+  assert.ok('square' in p && p.square.initials === 'P' && !('logo' in p)); // the square monogram, as PLAY13
   const ev = toMessage(row('e', 'eventSummary', '2026-11-20T10:00:00', { picture: { event: { id: 'e1', title: 'T', poster: 'https://x/p.webp' } } }));
   assert.deepEqual(rowLook('launch', ev).picture, { poster: 'https://x/p.webp', title: 'T' });
   assert.deepEqual(rowLook('station', ev).picture, { orb: true });
-  assert.deepEqual(rowLook('crew', ev).picture, { orb: true });
   // Money news shows Orbit's orb even when it opens on the host (API24's {to:'money', host} brings the host's picture).
   for (const kind of ['payoutPaid', 'payoutCancelled', 'bankChecked', 'bankChanged'])
     assert.deepEqual(rowLook('launch', toMessage(row('m', kind, '2026-11-20T10:00:00', { picture: host, opens: { to: 'money', host: VENUE } }))).picture, { orb: true });
   assert.deepEqual(rowLook('launch', toMessage(row('o', 'payoutPaid', '2026-11-20T10:00:00'))).picture, { orb: true });
   // Words: the board's on Event Partner, the catalog's elsewhere.
-  const words = (kind: string, app: 'launch' | 'station' | 'crew') => rowLook(app, toMessage(row('w', kind, '2026-11-20T10:00:00'))).word;
+  const words = (kind: string, app: 'launch' | 'station') => rowLook(app, toMessage(row('w', kind, '2026-11-20T10:00:00'))).word;
   assert.equal(words('refundRequested', 'launch'), 'Refund request');
   assert.equal(words('eventSummary', 'launch'), 'After the event');
   assert.equal(words('bankChecked', 'launch'), 'Bank account');
   assert.equal(words('bankChanged', 'launch'), 'Bank account');
-  for (const app of ['station', 'crew'] as const) {
-    assert.equal(words('bankChecked', app), 'Bank checked');
-    assert.equal(words('bankChanged', app), 'Bank changed');
-    assert.equal(words('refundRequested', app), 'Refund requested');
-    assert.equal(words('eventSummary', app), 'Event summary');
-  }
+  assert.equal(words('bankChecked', 'station'), 'Bank checked');
+  assert.equal(words('bankChanged', 'station'), 'Bank changed');
+  assert.equal(words('refundRequested', 'station'), 'Refund requested');
+  assert.equal(words('eventSummary', 'station'), 'Event summary');
   assert.equal(words('slotBooked', 'station'), 'New booking');
   assert.equal(rowLook('launch', m('s', '2026-11-20T10:00:00')).word, 'Test'); // a sample with no kind keeps its word
 });
@@ -160,8 +155,6 @@ test('each app draws a row its own way: Event Partner per its Inbox board, Play 
 test('the Settings pill: hidden only for Event Partner’s Admins, who have it in the Host tab', () => {
   assert.equal(settingsPill('launch', true), false);
   assert.equal(settingsPill('launch', false), true); // welcome: a request waiting, a seat ended
-  for (const app of ['station', 'crew'] as const) {
-    assert.equal(settingsPill(app, true), true);
-    assert.equal(settingsPill(app, false), true);
-  }
+  assert.equal(settingsPill('station', true), true);
+  assert.equal(settingsPill('station', false), true);
 });

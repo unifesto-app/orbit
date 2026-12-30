@@ -1,6 +1,6 @@
-// Signing in to any of Orbit's host apps, one screen for all three (Play Partner canvas, page "New look": NewSignIn,
-// NewCode, NewCodeWrong, NewCodeExpired, approved 23 Dec 2026; plan NB28 PLAY5). Event Partner and Crew draw the same
-// screens with their own word under the logo.
+// Signing in to any of Orbit's host apps, one screen for both (Play Partner canvas, page "New look": NewSignIn,
+// NewCode, NewCodeWrong, NewCodeExpired, approved 23 Dec 2026; plan NB28 PLAY5). Event Partner draws the same
+// screens with its own word under the logo.
 // Codes only for now (owner, 22 Nov 2026: "Codes first"): one field takes a phone number or an email, a 6-digit code
 // comes on WhatsApp or by email, and the API says what's next (@orbit/mobile/signinSteps): "Is this you?" for a phone code on a new
 // phone, a WhatsApp number for a new account started by email, About you for a new account, or signed in. The steps and
@@ -35,7 +35,6 @@ const LOGO = require('../../assets/signin/logo.png');
 const WORD = {
   launch: require('../../assets/signin/launch.png'),
   station: require('../../assets/signin/station.png'),
-  crew: require('../../assets/signin/crew.png'),
 }[thisApp.word]; // static requires, for Metro
 const WWW = 'https://heyorbit.in'; // Orbit's terms and privacy pages
 

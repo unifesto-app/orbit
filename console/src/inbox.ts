@@ -5,25 +5,25 @@ import { type InboxApp, type InboxRow, InboxRead, indiaDay, NotificationSettings
 import { istDay } from "./home.ts";
 
 // ---------- The apps by seat (contract inboxApp) ----------
-// Event Partner for an Admin of any host (a venue's events are run there) and an Event lead; Play Partner for an Admin or
-// Desk at a venue; Crew for Crew on an event. No seat: Event Partner.
-export type HostApp = Extract<InboxApp, "launch" | "station" | "crew">;
-const ORDER: readonly HostApp[] = ["launch", "station", "crew"];
-export const APP_LABEL: Record<HostApp, string> = { launch: "Event Partner", station: "Play Partner", crew: "Crew" };
+// Event Partner for an Admin of any host (a venue's events are run there), an Event lead and Crew; Play Partner for an
+// Admin or Desk at a venue. No seat: Event Partner.
+export type HostApp = Extract<InboxApp, "launch" | "station">;
+const ORDER: readonly HostApp[] = ["launch", "station"];
+export const APP_LABEL: Record<HostApp, string> = { launch: "Event Partner", station: "Play Partner" };
 
 export function appsOf(teams: readonly Team[]): HostApp[] {
   const has = new Set<HostApp>();
   for (const t of teams) {
     const venue = t.kind === "venue";
-    const seats = Object.values(t.eventRoles);
-    if (t.owner || t.admin) has.add("launch");
+    if (t.owner || t.admin || Object.keys(t.eventRoles).length) has.add("launch");
     if (venue && (t.owner || t.admin || t.desk)) has.add("station");
-    if (seats.includes("lead")) has.add("launch");
-    if (seats.includes("crew")) has.add("crew");
   }
   const apps = ORDER.filter((a) => has.has(a));
   return apps.length ? apps : ["launch"];
 }
+
+// An Admin of any host or an Event lead: Event Partner is more to them than their Crew role.
+export const runsEvents = (teams: readonly Team[]) => teams.some((t) => t.owner || t.admin || Object.values(t.eventRoles).includes("lead"));
 
 // ?app=, when it's one of theirs; else their first.
 export const appOf = (raw: unknown, apps: readonly HostApp[]) => (apps.includes(raw as HostApp) ? (raw as HostApp) : apps[0]);
@@ -101,7 +101,7 @@ export const STARTED = "You're in.";
 export const ACCEPTED = "Accepted. The Admin who invited you confirms it's you, then you're in.";
 
 // ---------- The aside ----------
-const APP_NAME: Record<HostApp, string> = { launch: "Orbit Event Partner", station: "Orbit Play Partner", crew: "Orbit Crew" };
+const APP_NAME: Record<HostApp, string> = { launch: "Orbit Event Partner", station: "Orbit Play Partner" };
 const and = (xs: string[]) => (xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
 
 export const pushNote = (apps: readonly HostApp[], pushOn: boolean) =>
@@ -111,8 +111,10 @@ export const QUIET = "10 PM to 7 AM. Holds pushes that can wait, in every Orbit 
 
 // What always reaches this app's Inbox.
 export function hereLine(app: HostApp, teams: readonly Team[]) {
-  if (app === "launch") return "Messages about your hosts, their events and their team always reach this Inbox.";
-  if (app === "crew") return "Messages about your role always reach this Inbox.";
+  if (app === "launch")
+    return teams.length && !runsEvents(teams)
+      ? "Messages about your role always reach this Inbox."
+      : "Messages about your hosts, their events and their team always reach this Inbox.";
   const venues = teams.filter((t) => t.kind === "venue" && (t.owner || t.admin || t.desk));
   return `Bookings and cancellations at ${venues.length === 1 ? venues[0].name : "your venues"} always reach this Inbox.`;
 }

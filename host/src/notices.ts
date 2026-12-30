@@ -33,7 +33,7 @@ const id = (v: unknown) => (typeof v === 'string' && v ? encodeURIComponent(v) :
 export function pushHref(app: Variant, opens: unknown, hosts: readonly string[] = []): string {
   const { to, host, event } = opensOf(opens);
   if (app === 'launch' && to === 'request') return '/welcome';
-  if (to === 'help' && app !== 'crew') return '/help';
+  if (to === 'help') return '/help';
   if (app === 'station' && to === 'today') return id(host) ? `/today?host=${id(host)}` : '/today';
   if (app === 'launch' && typeof host === 'string' && hosts.includes(host)) {
     const h = id(host)!;
@@ -48,7 +48,7 @@ export function pushHref(app: Variant, opens: unknown, hosts: readonly string[] 
 
 // What a tap on a push or an inbox row does (push.tsx and app/inbox.tsx both): where it goes, and in Event Partner the
 // host to pick first (pickHost) so the tabs, Money and Host show the push's host, not the one last picked. `host` is
-// null when nothing is to be picked: Play Partner, Crew, the Inbox, or a target with no host. `dismiss`: a tab or
+// null when nothing is to be picked: Play Partner, the Inbox, or a target with no host. `dismiss`: a tab or
 // Welcome, reached with router.dismissTo (as cancel.tsx and event/[id].tsx do), never a second tab navigator pushed on
 // the root stack; the rest are pushed.
 const DISMISS = new Set(['/earnings', '/team', '/welcome']);

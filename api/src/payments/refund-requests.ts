@@ -84,6 +84,18 @@ async function asksWhere(db: Db, where: SQL | undefined, now: number, order = de
 // ponytail: reads every open ask (asksWhere's 500) and keeps Orbit's here; a stored switch time if there are ever more.
 export const orbitAsks = async (db: Db, now: number) => (await asksWhere(db, OPEN_ASK, now, asc(refundRequests.createdAt))).filter((a) => a.decides === "orbit");
 
+// How many the queue holds, for the Dashboard, read on every visit: the same asks by the same rule, without their money.
+export async function orbitAskCount(db: Db, now: number) {
+  const open = await db
+    .select({ createdAt: refundRequests.createdAt, startsAt: events.startsAt, hours: events.refundCutoffHours, hostStatus: hosts.status })
+    .from(refundRequests)
+    .innerJoin(bookings, eq(bookings.id, refundRequests.bookingId))
+    .innerJoin(events, eq(events.id, refundRequests.eventId))
+    .innerJoin(hosts, eq(hosts.id, events.hostId))
+    .where(OPEN_ASK);
+  return open.filter((a) => decides({ ...a, startsAt: a.startsAt! }, now) === "orbit").length; // startsAt: as in asksWhere
+}
+
 type No = { no: [404 | 409, string, string] };
 // One open ask answered by the host's Admin (`as` "host", on `hostId`) or by Orbit's staff, each only while it's
 // theirs. Approve cancels the booking and writes the refund, which the caller sends once this commits. Locks, in the

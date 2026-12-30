@@ -182,7 +182,7 @@ test("an assertion from a key never attested here fails, so the app attests agai
   assert.match(warned[0]!, /unknownKey/);
 });
 
-// ---------- the host apps (Orbit Launch, Station and Crew prove themselves too, 22 Nov 2026) ----------
+// ---------- the host apps (Orbit Launch and Station prove themselves too, 22 Nov 2026) ----------
 
 const LAUNCH = "TEAM123456.in.heyorbit.launch";
 

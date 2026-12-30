@@ -2,13 +2,12 @@ import * as Application from 'expo-application';
 
 import { variants } from '../variants';
 
-// The native bundle id picks the app, never Constants.expoConfig: one Metro serves all three apps' JS, and once a dev
+// The native bundle id picks the app, never Constants.expoConfig: one Metro serves both apps' JS, and once a dev
 // client is added the config comes from Metro, so it would be whichever variant Metro started with.
-export const variant = Object.values(variants).find((x) => x.id === Application.applicationId);
+const variant = Object.values(variants).find((x) => x.id === Application.applicationId);
 export const isStation = variant?.id === variants.station.id;
-export const isLaunch = variant?.id === variants.launch.id;
-export const isCrew = variant?.id === variants.crew.id;
-// An unknown bundle id (none of the three) falls back to Orbit Event Partner's names.
+// An unknown bundle id (neither of the two) is Orbit Event Partner, names and all.
+export const isLaunch = !isStation;
 export const thisApp = variant ?? variants.launch;
 // Orbit Play Partner's Money tab: on hides it (Today and Venue only); off, as since X10, shows it to Admins, fed by
 // GET /hosts/:id/money (X4). The one place that toggles it. The walk-in's Pay now QR isn't in the app at all: it

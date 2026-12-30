@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Container, PageHeader, Pages, ui } from "../../ui";
+import { Alert, ListTable, PageHeader, Pages, StatusTabs, ui } from "../../ui";
 import { time } from "../requests/status";
 import { EventBadge, STATUS_LABELS } from "./status";
 
@@ -35,29 +35,28 @@ async function Body({ searchParams }: Pick<PageProps<"/events">, "searchParams">
   const at = (s: EventStatus | null) => `/events${query(s) && `?${query(s)}`}`;
 
   return (
-    <>
-      <nav aria-label="Event status" className={ui.tabs}>
-        {[null, ...EVENT_STATUSES].map((s) => (
-          <Link key={s ?? "all"} href={at(s)} prefetch={false} className={ui.tab} aria-current={s === status ? "page" : undefined}>
-            {s ? STATUS_LABELS[s] : "All"}
-          </Link>
-        ))}
-      </nav>
+    <div className={ui.listing}>
+      <StatusTabs
+        label="Event status"
+        tabs={[null, ...EVENT_STATUSES].map((s) => ({ href: at(s), label: s ? STATUS_LABELS[s] : "All", on: s === status }))}
+        count={r.ok ? r.data.total : undefined}
+      />
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (
-        <Container title={host && r.data.events[0] ? r.data.events[0].host.name : status ? STATUS_LABELS[status] : "All"} count={r.data.total}>
+        <>
           {host && (
-            <p>
+            <div className={ui.row}>
+              {r.data.events[0] && <h2 className={ui.containerHeader}>{r.data.events[0].host.name}</h2>}
               <Link href={status ? `/events?status=${status}` : "/events"} prefetch={false}>
                 Every host
               </Link>
-            </p>
+            </div>
           )}
           {r.data.events.length === 0 ? (
             <p className={ui.secondary}>No events here.</p>
           ) : (
-            <table className={ui.table}>
+            <ListTable label="Events">
               <thead>
                 <tr>
                   <th>Event</th>
@@ -92,11 +91,11 @@ async function Body({ searchParams }: Pick<PageProps<"/events">, "searchParams">
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ListTable>
           )}
           <Pages path={at(status)} {...r.data} />
-        </Container>
+        </>
       )}
-    </>
+    </div>
   );
 }

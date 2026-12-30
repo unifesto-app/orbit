@@ -211,6 +211,45 @@ test("who decides: the host's Admins in the window, Orbit after 3 days of silenc
   assert.ok(t.notices.some((x) => x.kind === "staffRiskyAction" && x.data?.action === "money.refundAsk.approve"));
 });
 
+test("the Dashboard counts the asks that are Orbit's to answer, as the queue lists them: not the host's, answered or cancelled ones", async () => {
+  const a = await join(), b = await join(), c = await join(), s = await join();
+  await give(s);
+  const queue = async () => ((await as(s)("GET", "/galaxy/money/refund-requests")).body as RefundAsk[]).length;
+  const counted = async () => (await as(s)("GET", "/galaxy/dashboard")).body.waiting.refundAsks as number;
+  const before = await counted();
+  // How many more than at the start; the queue always agrees.
+  const more = async () => {
+    const n = await counted();
+    assert.equal(n, await queue());
+    return n - before;
+  };
+  // The host's to answer: not Orbit's yet.
+  const e = await publish(a);
+  const one = await buy(b, e), two = await buy(c, e), three = await buy(s, e);
+  for (const [u, x] of [[b, one], [c, two], [s, three]] as const) assert.equal((await ask(u, x.bookingId)).status, 201);
+  assert.equal(await more(), 0);
+  // A suspended host can't answer, so Orbit does; the viewer's own ask is in the queue, so it's counted.
+  await t.db.update(hosts).set({ status: "suspended" }).where(eq(hosts.id, e.hostId));
+  assert.equal(await more(), 3);
+  await t.db.update(hosts).set({ status: "live" }).where(eq(hosts.id, e.hostId));
+  assert.equal(await more(), 0);
+  // The host's 3 days run out.
+  t.tick(3 * DAY);
+  assert.equal(await more(), 3);
+  // Answered, then a ticket cancelled another way with its ask still open.
+  const id = (await listOf(a, e.hostId)).find((x) => x.bookingId === one.bookingId)!.id;
+  assert.equal((await as(s)("POST", `/galaxy/money/refund-requests/${id}/decline`, { reason: "The show is on" })).status, 200);
+  assert.equal(await more(), 2);
+  await t.db.update(bookings).set({ status: "cancelled", cancelledAt: new Date(t.now()) }).where(eq(bookings.id, two.bookingId));
+  assert.equal(await more(), 1);
+  // The event's own cut-off comes before the 3 days: 48 hours before a start 3 days out is a day from now.
+  const soon = await publish(a, { startIn: 3 * DAY, cutoff: 48 });
+  assert.equal((await ask(b, (await buy(b, soon)).bookingId)).status, 201);
+  assert.equal(await more(), 1);
+  t.tick(DAY + MIN);
+  assert.equal(await more(), 2);
+});
+
 test("approve: the ticket cancelled and its seat free, the price back and the fee kept, the host earns nothing on it; twice sends one refund", async () => {
   const a = await join(), b = await join(), c = await join();
   const e = await publish(a);

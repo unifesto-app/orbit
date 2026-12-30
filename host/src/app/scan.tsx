@@ -19,11 +19,12 @@
 //   many) or undoes one.
 // ponytail: no sound yet (the switch is kept; the sounds come with expo-audio), and no offline list (owner Q1): the
 // door needs the API. Add a walk-in (EVENT15) and guests in the count (EVENT22) come later.
-// Admins open it from Events, an Event lead from their event's Door (EVENT13). Crew land here (board CrewDoor): the Door
-// alone, their initials (Account) in place of the X, the title from the door's own read (DoorGuests.title), and the push
-// ask. For a lead or Crew, a door that refuses its guests read (API1 not deployed, or the seat ended) shows "Couldn't
+// Admins open it from Events, an Event lead from their event's Door (EVENT13), and either from Account when they're
+// Crew on another host's event. Crew and nothing more land here (board CrewDoor): the Door alone, their initials
+// (Account) in place of the X, and the push ask. With no title given, it's the door's own read's (DoorGuests.title). For
+// anyone but this host's Admins, a door that refuses its guests read (API1 not deployed, or the seat ended) shows "Couldn't
 // open this door" with no camera; Try again reads it again, or lands them anew once it's no longer one of their seats.
-// A door no longer theirs (its seat gone from /me) lands them anew too: the next Crew door, or Crew's name screen.
+// A door no longer theirs (its seat gone from /me) lands them anew too.
 import type { DoorGuest, DoorGuests, ScanResult } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
@@ -39,13 +40,12 @@ import { Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, Vie
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, idLine, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, toneOf, tooLong, withLine } from '../launch/door';
-import { adminHosts, eventSeats } from '../launch/hosts';
+import { adminHosts, crewOnly, eventSeats } from '../launch/hosts';
 import { PushAsk } from '../push';
 import { Btn, Circle, feel, Finder, Glow, HowMany, ICON, ResultCard, SAME_MS, styles as parts, useCamera, Word } from '../scanner';
 import { api, useSession } from '../session';
 import { seenRecently, timeLabel } from '../station/day';
 import { figs, Pill } from '../station/ui';
-import { isCrew } from '../variant';
 
 const UNDO_S = 5;
 type Counts = Pick<DoorGuests, 'booked' | 'in' | 'minAge'>;
@@ -58,10 +58,9 @@ export default function Scanner() {
   const p = useLocalSearchParams<{ hostId: string; eventId: string; title?: string; find?: string }>();
   const base = `/hosts/${p.hostId}`;
   const me = useSession()?.me;
-  // Crew on this event: the Door is their whole app, so no X.
   const mine = me ? eventSeats(me).filter((x) => x.eventId === p.eventId) : [];
-  const crew = mine.some((x) => x.role === 'crew');
-  const notAdmin = !!me && !adminHosts(me).length;
+  const crew = !!me && crewOnly(me); // the Door is their whole app, so no X
+  const notAdmin = !!me && !adminHosts(me).some((h) => h.id === p.hostId); // an Admin elsewhere may be Crew here
   const insets = useSafeAreaInsets();
   const [perm, ask] = useCamera();
   const [shown, setShown] = useState<(Shown & { text?: string; seq: number }) | null>(null);
@@ -180,12 +179,18 @@ export default function Scanner() {
 
   const listening = !finding && shown?.kind !== 'ask' && undo === null;
   // A lead's or Crew's door that answered with a refusal (not just no signal): nothing to scan against.
-  const shut = (isCrew || notAdmin) && !!load.error && !load.data && load.status !== 0;
+  const shut = notAdmin && !!load.error && !load.data && load.status !== 0;
   const camOn = !!perm?.granted && !shut;
   const foot = Math.max(insets.bottom, 22);
   const head = countLine(counts, offline);
-  // This seat ended but another is held (the guard stays open): index picks the next door, or the name screen with none.
-  if (me && (isCrew || notAdmin) && !mine.length) return <Redirect href="/" />;
+  // This seat ended but another is held (the guard stays open): index picks where they land now. A host's Admin came from
+  // Account, over their tabs, and goes back there: index would open the tabs a second time.
+  const ended = notAdmin && !mine.length;
+  const toAccount = ended && adminHosts(me).length > 0;
+  useEffect(() => {
+    if (toAccount) close();
+  }, [toAccount]);
+  if (ended) return toAccount ? null : <Redirect href="/" />;
 
   return (
     <View style={[styles.root, !camOn && styles.dark]}>

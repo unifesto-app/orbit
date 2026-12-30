@@ -1,13 +1,13 @@
-// 10 Dec 2026: the main icon (icon.png, android-icon-*.png, icons/orbit-thumb.png) is now the Take 4 indigo set, drawn by
-// docs/context/artifacts/orbit-icons/export.py (owner's Mac, untracked). Running this puts the old green main icon back;
-// the alternates below are still drawn here.
+// SUPERSEDED, 30 Dec 2026: the app's ten icons (main and alternates) are now the Orbit wordmark set, exported by
+// docs/context/artifacts/orbit-icon-export/export.py (owner's Mac, untracked). Don't run this into app/assets: it puts
+// the old green icons back. It stays because host/scripts/app-icon.cjs, hq/scripts/app-icon.cjs and
+// hq/scripts/splash.cjs draw with its pieces.
 // The app icons (owner, 16 Nov 2026: "add app logo"; 19 Nov 2026: "build new app icons"), in the brand kit's look
 // (https://claude.ai/artifact/R9S2HUVQ9q4PAHC9YPPBQ2, once drawn inline in web/src/app/brand.tsx, deleted 15 Dec 2026): the
-// 3D ORBIT, the symbols on tilted, crossing orbits, the palette from @orbit/tokens, Charcoal ground. The alternates
-// still show green until they are redrawn (take A6). The lockup never moves: ORBIT
+// 3D ORBIT, the symbols on tilted, crossing orbits, the palette from @orbit/tokens, Charcoal ground. The lockup never moves: ORBIT
 // alone, centred, 640 wide; only the theme round it changes. The main icon, then the alternates picked in
-// Account > Appearance (ALT below; the names are app.json's expo-alternate-app-icons entry and appearance.tsx's ICONS).
-// Run: node app/scripts/app-icon.cjs [outDir] (from the repo root; outDir defaults to app/assets), then prebuild and rebuild.
+// Account > Appearance (ALT below).
+// Run: node app/scripts/app-icon.cjs <outDir> (from the repo root). outDir is required, so the new icons can't be overwritten.
 /* global __dirname, Buffer */
 const sharp = require('sharp');
 const fs = require('fs');
@@ -162,6 +162,7 @@ async function ios(s, file, thumb) {
 }
 // The host apps' icons (host/scripts/app-icon.cjs) and HQ's splash (hq/scripts/splash.cjs) draw with the same pieces.
 module.exports = { P, SYM, DEFS, word, sym, svg, at, GROUND, GLASS_DEFS, onGlass };
+if (require.main === module && !process.argv[2]) throw new Error('Give an outDir: app/assets holds the new icons.');
 if (require.main === module) (async () => {
   fs.mkdirSync(path.join(out, 'icons'), { recursive: true });
   await ios(svg(GROUND + word(640)), path.join(out, 'icon.png'), path.join(out, 'icons', 'orbit-thumb.png'));

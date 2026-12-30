@@ -1,5 +1,5 @@
 // The round Inbox button with its unread count (owner, 22 Nov 2026: "Inbox"), lifted from Event Partner's tab bar for
-// all three host apps (Notifications PR 5): beside the tabs on Event Partner and Play Partner, on Crew's one screen.
+// both host apps (Notifications PR 5), beside the tabs.
 // While it shows, the inbox is read every minute (sign-in, coming back and a landed push read it too: src/push.tsx).
 import { DARK_TINT as DARK, Glass } from '@orbit/mobile/glass';
 import { BAR } from '@orbit/mobile/tabBar';

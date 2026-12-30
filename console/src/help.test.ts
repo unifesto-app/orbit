@@ -31,6 +31,7 @@ test("helpApp: ?app= only when it's one of theirs", () => {
   assert.equal(helpApp("station", [admin]), "launch");
   for (const x of ["crew", "orbit", ["launch"], 7]) assert.equal(helpApp(x, [admin, crew]), "launch");
   assert.equal(helpApp("launch", [crew]), null);
+  assert.equal(helpApp("launch", [crew, desk]), "station"); // a Crew seat opens no Event Partner thread
 });
 
 // 11 Dec 2026, 6:15 PM in India.
@@ -44,8 +45,10 @@ test("metaOf: who, then when in India", () => {
 });
 
 test("helpHref: a reply's row, to the thread in the app it's in", () => {
-  assert.equal(helpHref({ to: "help" }, "station"), "/help?app=station");
-  for (const x of [null, undefined, "help", { to: "event", event: "e1" }]) assert.equal(helpHref(x, "launch"), null);
+  assert.equal(helpHref({ to: "help" }, "station", [desk]), "/help?app=station");
+  // Written as a lead, answered once they're only Crew (or Crew and Desk): no Event Partner thread to open.
+  for (const teams of [[crew], [crew, desk]]) assert.equal(helpHref({ to: "help" }, "launch", teams), null);
+  for (const x of [null, undefined, "help", { to: "event", event: "e1" }]) assert.equal(helpHref(x, "launch", [admin]), null);
 });
 
 test("supportBody: an app of theirs, and the contract's words", () => {

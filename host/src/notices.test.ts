@@ -10,14 +10,12 @@ test('a push opens Welcome (the Event Request) on Event Partner, else the Inbox'
   assert.equal(pushHref('station', '{"to":"today"}'), '/today');
   assert.equal(pushHref('station', { to: 'today', host: 'h1' }), '/today?host=h1'); // slotBooked: on that venue
   assert.equal(pushHref('launch', { to: 'today' }), '/inbox');
-  assert.equal(pushHref('crew', { to: 'request' }), '/inbox');
   assert.equal(pushHref('launch', null), '/inbox');
   assert.equal(pushHref('launch', { to: 'ticket', event: 'e1' }), '/inbox');
   assert.equal(pushHref('launch', 'not json'), '/inbox');
   assert.equal(pushHref('launch', undefined), '/inbox');
   assert.equal(pushHref('launch', { to: 'help' }), '/help'); // supportReply
   assert.equal(pushHref('station', '{"to":"help"}'), '/help');
-  assert.equal(pushHref('crew', { to: 'help' }), '/inbox'); // crew has no Help
 });
 
 test('Event Partner opens the refund sheet, the event, Money and Host on one of its own hosts', () => {
@@ -34,7 +32,7 @@ test('a host the person no longer sits on, a missing id, or an unknown shape ope
   const mine = ['h1'];
   for (const opens of [
     { to: 'money', host: 'gone' }, // seat ended
-    { to: 'host', host: 'gone' },
+    { to: 'host', host: 'gone' }, // or a Crew's teamRoleStarted: on the host's event, not its Admin
     { to: 'refund', host: 'gone', event: 'e1' },
     { to: 'event', host: 'gone', event: 'e1' },
     { to: 'event', event: 'e1' }, // no host: can't tell it's theirs
@@ -50,14 +48,10 @@ test('a host the person no longer sits on, a missing id, or an unknown shape ope
   assert.equal(pushHref('launch', { to: 'money', host: 'h1' }), '/inbox'); // no seats given
 });
 
-test('Play Partner and Crew route as before', () => {
+test('Play Partner routes as before', () => {
   const mine = ['h1'];
-  for (const to of ['refund', 'event', 'money', 'host']) {
-    assert.equal(pushHref('station', { to, host: 'h1', event: 'e1' }, mine), '/inbox');
-    assert.equal(pushHref('crew', { to, host: 'h1', event: 'e1' }, mine), '/inbox');
-  }
+  for (const to of ['refund', 'event', 'money', 'host']) assert.equal(pushHref('station', { to, host: 'h1', event: 'e1' }, mine), '/inbox');
   assert.equal(pushHref('station', { to: 'today', host: 'h1' }, mine), '/today?host=h1');
-  assert.equal(pushHref('crew', { to: 'today', host: 'h1' }, mine), '/inbox');
   assert.deepEqual(opensOf('nope'), {});
 });
 
@@ -71,7 +65,6 @@ test('a tap picks the push’s host on Event Partner only, and only one of its o
   assert.deepEqual(tapTarget('launch', { to: 'money', host: 'h1' }), { href: '/inbox', host: null, dismiss: false }); // no seats known
   assert.deepEqual(tapTarget('launch', { to: 'request', host: 'h1' }, mine), { href: '/welcome', host: null, dismiss: true }); // not about a host
   assert.deepEqual(tapTarget('station', { to: 'today', host: 'h1' }, mine), { href: '/today?host=h1', host: null, dismiss: false }); // Today switches itself
-  assert.deepEqual(tapTarget('crew', { to: 'money', host: 'h1' }, mine), { href: '/inbox', host: null, dismiss: false });
 });
 
 test('Changes asked opens Welcome, never a blank request form', () => {
@@ -87,6 +80,6 @@ test('Changes asked opens Welcome, never a blank request form', () => {
 test('the inbox calls name the app', () => {
   assert.equal(inboxPath('station'), '/me/inbox?app=station');
   assert.equal(inboxPath('launch'), '/me/inbox?app=launch');
-  assert.deepEqual(readBody('crew'), { app: 'crew' });
-  assert.deepEqual(readBody('crew', ['a']), { app: 'crew', ids: ['a'] });
+  assert.deepEqual(readBody('station'), { app: 'station' });
+  assert.deepEqual(readBody('station', ['a']), { app: 'station', ids: ['a'] });
 });

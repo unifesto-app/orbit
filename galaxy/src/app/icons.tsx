@@ -11,6 +11,12 @@ const paths = {
   "angle-left": <path d="M10 3 5 8l5 5" />,
   "angle-down": <path d="m4 6 4 4 4-4" />,
   close: <path d="m4 4 8 8M12 4l-8 8" />,
+  search: (
+    <>
+      <circle cx="7.33" cy="7.33" r="4.67" />
+      <path d="M13.33 13.33 11 11" />
+    </>
+  ),
   external: <path d="M10 2h4v4M14 2 8 8M12 9v5H2V4h5" />,
   "arrow-up-right": <path d="M5 11 11 5M6 5h5v5" />,
 };

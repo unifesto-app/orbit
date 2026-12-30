@@ -26,7 +26,7 @@ const TABS = [
   { name: 'team', href: '/team', label: 'Host', icon: require('../../../assets/tabs/team.png'), on: require('../../../assets/tabs/team-on.png') },
 ] as const;
 
-// Only Launch reaches it: the root layout's Stack.Protected guard sends Station and Crew to /.
+// Only Launch reaches it: the root layout's Stack.Protected guard sends Station, a lead and Crew to /.
 export default function LaunchTabs() {
   const insets = useSafeAreaInsets();
   const bottom = barBottom(insets.bottom, Platform.OS === 'ios');

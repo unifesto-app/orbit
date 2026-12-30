@@ -476,7 +476,7 @@ export default function Privacy() {
         <article className={r.read}>
           <p className={c.intro}>
             This policy covers the Orbit website at heyorbit.in (“Orbit”, “we”), the Orbit app, Orbit’s apps for hosts (Event
-            Partner, Play Partner and Crew), your Orbit account, and job applications sent from the careers pages.
+            Partner and Play Partner), your Orbit account, and job applications sent from the careers pages.
           </p>
           {SECTIONS.map(({ id, title, body }) => (
             <section key={id} id={id}>

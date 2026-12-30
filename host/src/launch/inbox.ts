@@ -1,4 +1,4 @@
-// How the host apps' Inbox lays out its messages (Play Partner's NewInbox, plan NB28 PLAY13; Event Partner and Crew share
+// How the host apps' Inbox lays out its messages (Play Partner's NewInbox, plan NB28 PLAY13; Event Partner shares
 // it): a heading per India day, newest first, and each message's time. The Orbit app's own rules are app/src/inbox.ts.
 import type { InboxRow } from '@orbit/contract';
 import { markOf } from '@orbit/mobile/mark';
@@ -33,7 +33,7 @@ const WORD: Record<string, string> = {
   teamRemoved: 'Team',
   teamLeft: 'Team',
 };
-// Event Partner's Inbox board words; Play Partner and Crew keep the catalog's.
+// Event Partner's Inbox board words; Play Partner keeps the catalog's.
 const LAUNCH_WORD: Record<string, string> = {
   refundRequested: 'Refund request',
   eventSummary: 'After the event',
@@ -63,7 +63,7 @@ const FROM_ORBIT = new Set(['payoutPaid', 'payoutCancelled', 'bankChecked', 'ban
 type Mark = { initials: string; bg: string; fg: string };
 export type Look = { orb: true } | { square: Mark } | { circle: Mark; logo: string | null } | { poster: string; title: string };
 // How a row draws in each app. Event Partner (its Inbox board): the board's words, an event's poster tile, the host's
-// circle with its logo or monogram, Orbit's orb for money news. Play Partner and Crew (PLAY13): the catalog's words, the
+// circle with its logo or monogram, Orbit's orb for money news. Play Partner (PLAY13): the catalog's words, the
 // venue's or host's square monogram, else the orb.
 export function rowLook(app: Variant, m: Message): { word: string; picture: Look } {
   const word = m.notice ? kindWord(m.notice, app) : m.kind;

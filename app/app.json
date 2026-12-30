@@ -144,43 +144,75 @@
         "expo-alternate-app-icons",
         [
           {
-            "name": "InOrbit",
-            "ios": "./assets/icons/inorbit.png",
-            "android": {
-              "foregroundImage": "./assets/icons/inorbit-android.png",
-              "backgroundColor": "#121215"
-            }
-          },
-          {
             "name": "Heart",
-            "ios": "./assets/icons/heart.png",
+            "ios": "./assets/icons/clean.png",
             "android": {
-              "foregroundImage": "./assets/icons/heart-android.png",
-              "backgroundColor": "#121215"
-            }
-          },
-          {
-            "name": "Glass",
-            "ios": "./assets/icons/glass.png",
-            "android": {
-              "foregroundImage": "./assets/icons/glass-android.png",
-              "backgroundColor": "#121215"
+              "foregroundImage": "./assets/icons/clean-android.png",
+              "backgroundImage": "./assets/icons/clean-android-ground.png"
             }
           },
           {
             "name": "Ticket",
-            "ios": "./assets/icons/ticket.png",
+            "ios": "./assets/icons/soft.png",
             "android": {
-              "foregroundImage": "./assets/icons/ticket-android.png",
-              "backgroundColor": "#121215"
+              "foregroundImage": "./assets/icons/soft-android.png",
+              "backgroundImage": "./assets/icons/soft-android-ground.png"
+            }
+          },
+          {
+            "name": "Glass",
+            "ios": "./assets/icons/pressed.png",
+            "android": {
+              "foregroundImage": "./assets/icons/pressed-android.png",
+              "backgroundImage": "./assets/icons/pressed-android-ground.png"
             }
           },
           {
             "name": "Hologram",
-            "ios": "./assets/icons/hologram.png",
+            "ios": "./assets/icons/repeat.png",
             "android": {
-              "foregroundImage": "./assets/icons/hologram-android.png",
+              "foregroundImage": "./assets/icons/repeat-android.png",
+              "backgroundImage": "./assets/icons/repeat-android-ground.png"
+            }
+          },
+          {
+            "name": "InOrbit",
+            "ios": "./assets/icons/logo.png",
+            "android": {
+              "foregroundImage": "./assets/icons/logo-android.png",
               "backgroundColor": "#121215"
+            }
+          },
+          {
+            "name": "CleanLine",
+            "ios": "./assets/icons/clean-line.png",
+            "android": {
+              "foregroundImage": "./assets/icons/clean-line-android.png",
+              "backgroundImage": "./assets/icons/clean-line-android-ground.png"
+            }
+          },
+          {
+            "name": "SoftLine",
+            "ios": "./assets/icons/soft-line.png",
+            "android": {
+              "foregroundImage": "./assets/icons/soft-line-android.png",
+              "backgroundImage": "./assets/icons/soft-line-android-ground.png"
+            }
+          },
+          {
+            "name": "VividLine",
+            "ios": "./assets/icons/vivid-line.png",
+            "android": {
+              "foregroundImage": "./assets/icons/vivid-line-android.png",
+              "backgroundImage": "./assets/icons/vivid-line-android-ground.png"
+            }
+          },
+          {
+            "name": "PressedLine",
+            "ios": "./assets/icons/pressed-line.png",
+            "android": {
+              "foregroundImage": "./assets/icons/pressed-line-android.png",
+              "backgroundImage": "./assets/icons/pressed-line-android-ground.png"
             }
           }
         ]
