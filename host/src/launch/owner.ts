@@ -1,13 +1,11 @@
 // Changing the host's owner on the Host tab (EVENT27, Take 31: HostOwner and OwnerHand): the owner row's word, each step's
 // title, rows and button, and the calls. Pure, so node:test runs it (owner.test.ts); the sheet is ownerSheet.tsx, and what
 // the Console says too is the contract's (owner.ts).
-import { type HostOwnership, indiaDay, type OwnerView, type OwnerWhy, ownerFirst, ownerWhyWord } from '@orbit/contract';
+import { type HostOwnership, indiaDay, type OwnerView, ownerFirst, ownerWhyWord, type OwnerWrite } from '@orbit/contract';
 
 import type { Call } from './hostTab.ts';
 import { momentLabel } from './money.ts';
 
-/** `stop`: an offer withdrawn or turned down, or an ask withdrawn or stopped. It never needs a code. */
-export type OwnerWrite = { does: 'offer'; to: string } | { does: 'ask'; why: OwnerWhy } | { does: 'accept' } | { does: 'stop' };
 export function ownerCall(host: string, w: OwnerWrite): Call {
   const path = `/hosts/${host}/owner`;
   if (w.does === 'offer') return { method: 'POST', path, body: { to: w.to } };
@@ -65,7 +63,12 @@ export function ownerEnd({ did, was, now, owner }: OwnerEnd, host: string): { ti
   };
 }
 
-/** The code step's button: what the code is for. */
-export const CODE_DOES: Record<OwnerWrite['does'], string> = { offer: 'Hand over', ask: 'Ask Orbit', accept: 'Accept', stop: 'Stop' };
+/** What the Host tab says once the reader closed one themselves, by what they had in front of them. */
+export const ownerClosed = (view: OwnerView) => (view === 'offer' ? 'You said no.' : 'Withdrawn.');
+/** It changed under the open sheet: answered elsewhere, or a write that got no answer landed. */
+export const OWNER_MOVED = 'This changed just now.';
+
+/** A step's button, before the code and after it: what it does. */
+export const OWNER_DOES: Record<OwnerWrite['does'], string> = { offer: 'Hand over', ask: 'Ask Orbit', accept: 'Accept', stop: 'Stop' };
 /** Where the code went: "Code sent to +91 ••••••1204", or the email in full. */
 export const codeSent = (via: 'phone' | 'email', to: string) => `Code sent to ${via === 'phone' ? `+91 ••••••${to.slice(-4)}` : to}`;

@@ -40,7 +40,7 @@ const day = (at: string | number) => new Date(at).toLocaleDateString('en-IN', { 
 // Where the fix is: an owner archives from the host's Status row (Event Partner's Host tab, Play Partner's Venue tab).
 const say = (b: Blocker) =>
   b.kind === 'ownsHost'
-    ? { label: `Archive ${b.name}, or hand it to another Admin`, note: 'Its Status card: the Host tab in Orbit Event Partner, the Venue tab in Orbit Play Partner' }
+    ? { label: `Archive ${b.name}, or hand it to another Admin`, note: 'Archive: Status in Orbit Event Partner or Orbit Play Partner. Hand over: Team in Orbit Event Partner or the Orbit Console. A venue: the Console' }
     : { label: 'Give Staff to someone else first', note: undefined };
 // As the Orbit app shows them (app/src/account/rules.ts): enough to recognise your own, not to read someone else's.
 // "+91 98••• ••210", "k•••@example.com".

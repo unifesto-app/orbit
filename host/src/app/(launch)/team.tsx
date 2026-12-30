@@ -12,7 +12,7 @@
 // - Invites to this account from other hosts, when there are any (useInvites);
 // - You: Account, Notifications and Help, then Sign out and the app's version.
 // ponytail: Share page, the logo and Event teams wait for their APIs (no upload route; Crew slice H3.3), as before.
-import { HOST_KINDS, type HostAgreement, type HostOwnership, type HostPage, type HostStats, type HostVerification, type Me, OWNER_GONE, ownerView, ownerWaits, VERIFY_GONE } from '@orbit/contract';
+import { HOST_KINDS, type HostAgreement, type HostOwnership, type HostPage, type HostStats, type HostVerification, type Me, OWNER_GONE, ownerView, ownerWaits, type OwnerWrite, VERIFY_GONE } from '@orbit/contract';
 import { whole } from '@orbit/mobile/format';
 import { useLoad } from '@orbit/mobile/load';
 import { Card, Field, Figures, PagePill, Pill, Section, Stat, layout, styles as ui } from '@orbit/mobile/parts';
@@ -27,8 +27,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ACT_WORD, type Call, type Host as HostOf, STATUS_WORD, type TeamAct, type TeamList, agreementWord, missing, moveWord, newPill, statusCall, teamCall, teamRows, useHost } from '../../launch/host';
 import { useInvites } from '../../launch/invites';
-import { ownerCall, ownerPill, ownerWord, type OwnerWrite } from '../../launch/owner';
-import { OwnerSheet } from '../../launch/ownerSheet';
+import { ownerCall, ownerPill, ownerWord } from '../../launch/owner';
+import { type OwnerSaid, OwnerSheet } from '../../launch/ownerSheet';
 import { type StatusAction, statusMoves, statusNote } from '../../launch/team';
 import { Glow, HostHead } from '../../launch/ui';
 import { standing, statusHint, VERIFY_WORD } from '../../launch/verify';
@@ -64,7 +64,9 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
   const [statusError, setStatusError] = useState<string | null>(null);
   const [verifying, setVerifying] = useState(false); // the Verification sheet
   const [answered, setAnswered] = useState<{ at: number; v: HostVerification } | null>(null); // what the last ask or withdraw answered
-  const [owning, setOwning] = useState(false); // the change of owner's sheet
+  // The change of owner's sheet, by what opened it, and what it said on closing, shown there.
+  const [owning, setOwning] = useState<'pill' | 'row' | null>(null);
+  const [ownerSaid, setOwnerSaid] = useState<(OwnerSaid & { by: 'pill' | 'row' }) | null>(null);
   // What the last step of one answered, and who the owner is since: the page, read again, may not have come yet.
   const [changed, setChanged] = useState<{ at: number; v: { o: HostOwnership; owner: boolean } } | null>(null);
   // Back from the editor or from signing: read again (not on the first focus, which the loads above cover).
@@ -95,6 +97,7 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
   const clearErrors = () => {
     setTeamError(null);
     setStatusError(null);
+    setOwnerSaid(null);
   };
   const arm = (key: string) => {
     clearErrors();
@@ -151,10 +154,18 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
     }
     return !r.ok && r.status === 404 && (w.does === 'accept' || w.does === 'stop') ? { ...r, error: { ...r.error, message: OWNER_GONE } } : r;
   };
-  const openOwner = () => {
+  const openOwner = (by: 'pill' | 'row') => {
     clearErrors();
     setArmed(null);
-    setOwning(true);
+    setOwning(by);
+  };
+  const closeOwner = (said?: OwnerSaid) => {
+    if (said && owning) {
+      setOwnerSaid({ ...said, by: owning });
+      // Once the sheet is gone: VoiceOver drops what's said while a screen changes.
+      setTimeout(() => AccessibilityInfo.announceForAccessibility(said.text), 600);
+    }
+    setOwning(null);
   };
   const reload = () => {
     clearErrors();
@@ -230,9 +241,10 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
 
         {own && view && ownerWaits(own.o) && (
           <View style={st.pills}>
-            <PagePill label={ownerPill(view, own.o)} onPress={openOwner} />
+            <PagePill label={ownerPill(view, own.o)} onPress={() => openOwner('pill')} />
           </View>
         )}
+        {ownerSaid?.by === 'pill' && <Under><OwnerLine said={ownerSaid} /></Under>}
         {toFinish.length > 0 && (
           <View style={st.pills}>
             <PagePill label="Finish your page" onPress={() => router.push('/host')} />
@@ -283,7 +295,7 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
               label={r.label}
               value={(own && view && r.id === ownerSeat?.id && ownerWord(view, own.o)) || r.value}
               waits={r.id === ownerSeat?.id && ownerWaits(own?.o)}
-              onPress={r.id === ownerSeat?.id ? openOwner : r.acts.length > 0 ? () => arm(r.id) : undefined}
+              onPress={r.id === ownerSeat?.id ? () => openOwner('row') : r.acts.length > 0 ? () => arm(r.id) : undefined}
               disabled={busy}
               right={
                 armed === r.id && r.acts.map((a) => <Pill key={a} label={ACT_WORD[a]} onPress={busy ? undefined : () => doAct(r.id, a)} spoken={`${ACT_WORD[a]} ${r.label}`} />)
@@ -313,6 +325,7 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
             <PagePill label="Add an Admin" onPress={() => setAdding(true)} />
           </View>
         )}
+        {ownerSaid?.by === 'row' && <Under><OwnerLine said={ownerSaid} /></Under>}
         {teamError && <Under><FailedLine>{teamError}</FailedLine></Under>}
 
         {waiting.length > 0 && (
@@ -373,10 +386,10 @@ function HostTab({ host, me }: { host: HostOf; me: Me }) {
           admins={admins.length}
           write={changeOwner}
           sign={() => {
-            setOwning(false);
+            setOwning(null);
             router.push({ pathname: '/agreement', params: { hostId: id } });
           }}
-          onClose={() => setOwning(false)}
+          onClose={closeOwner}
         />
       )}
     </View>
@@ -403,6 +416,9 @@ function Count({ n, fresh, label }: { n: number; fresh: number; label: string })
     </View>
   );
 }
+
+/** How a change of owner's sheet closed: a refusal as every other, else a quiet line. */
+const OwnerLine = ({ said }: { said: OwnerSaid }) => (said.failed ? <FailedLine>{said.text}</FailedLine> : <Text style={st.said}>{said.text}</Text>);
 
 function Under({ children }: { children: ReactNode }) {
   return <View style={st.under}>{children}</View>;
@@ -451,6 +467,7 @@ const st = StyleSheet.create({
   under: { marginTop: space.small, marginHorizontal: layout.side },
   value: { flexShrink: 1, fontFamily: font.text, fontSize: 14, lineHeight: 20, color: color.secondary },
   waits: { fontFamily: font.label, color: color.text },
+  said: { fontFamily: font.text, fontSize: 13, lineHeight: 18, color: color.secondary },
   end: { marginTop: layout.section, alignItems: 'center', gap: layout.heading },
   version: { fontFamily: font.text, fontSize: 12, lineHeight: 16, color: color.secondary },
 });

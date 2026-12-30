@@ -119,9 +119,11 @@ test("inviteLine: the role alone", () => {
 });
 
 test("ownerHref: a change of owner opens its host's Team, for its Admins alone", () => {
-  const row = (kind: string, host: string) => ({ kind, opens: { to: "host", host } }) as unknown as InboxRow;
+  // As GET /me/inbox sends them, a venue's from Play Partner's inbox too (api/src/hosts/owner.test.ts asserts the same row).
+  const row = (kind: string, host: string): Pick<InboxRow, "kind" | "opens"> => JSON.parse(JSON.stringify({ kind, opens: { to: "host", host } }));
   for (const k of ["hostOwnerOffered", "hostOwnerAsked", "hostOwnerClosed", "ownerChange"]) assert.equal(ownerHref(row(k, "v1"), [admin, venueAdmin]), "/v1/team");
   assert.equal(ownerHref(row("hostOwnerAsked", "v1"), [admin, desk]), null);
   assert.equal(ownerHref(row("hostOwnerAsked", "gone"), [admin]), null);
   assert.equal(ownerHref(row("hostVerified", "h1"), [admin]), null);
+  assert.equal(ownerHref({ kind: "hostOwnerAsked", opens: null }, [admin]), null); // a row from before it named its host
 });

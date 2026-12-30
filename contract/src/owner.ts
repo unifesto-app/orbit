@@ -66,7 +66,7 @@ export const ownerWhyWord = (why: OwnerWhy, owner: boolean) => (owner ? WHY_TO_O
 export const HAND_NOTE = "You stay an Admin. The bank account can’t change for 7 days.";
 export const OFFER_NOTE = "You’ll sign Orbit’s host agreement before the next payout. The bank account can’t change for 7 days.";
 export const askNote = (owner: string | null, others: number) =>
-  `${first(owner) ?? "The owner"} ${others > 1 ? "and the other Admins are" : others ? "and the other Admin are" : "is"} told now, and can stop it. Orbit decides after 7 days. Until then, payouts and the bank account are on hold.`;
+  `${first(owner) ?? "The owner"} ${others > 1 ? "and the other Admins are" : others ? "and the other Admin are" : "is"} told now, and can stop it. Orbit decides after 7 days. Payouts and the bank account are on hold until that’s settled.`;
 /** "Isha", for "Waiting for Isha" and "Isha’s request". */
 export const ownerFirst = (p: { name: string | null } | null, none = "them") => first(p?.name) ?? none;
 /** Accepting, withdrawing or stopping one that isn't open any more (the API's 404). */
@@ -97,7 +97,50 @@ export function codeWay(error: string | undefined, s: Pick<Security, "phone" | "
   if (error !== "needsFresh" && error !== "held") return null;
   const held = error === "held" || !!s.heldUntil;
   if (s.phone && !held) return { via: "phone", to: s.phone };
-  if (s.email && !(held && emailed)) return { via: "email", to: s.email };
+  if (s.email && !(error === "held" && emailed)) return { via: "email", to: s.email };
   if (error === "held") return null;
   return { why: s.heldUntil ? `You signed in with your number on a new phone. You can do this from ${opensFrom(s.heldUntil, now)}.` : "This account has no number or email for a code. Add one in the Orbit app." };
+}
+
+// ---------- A step, and the code it may need first ----------
+
+/** `stop`: an offer withdrawn or turned down, or an ask withdrawn or stopped. It never needs a code. */
+export type OwnerWrite = { does: "offer"; to: string } | { does: "ask"; why: OwnerWhy } | { does: "accept" } | { does: "stop" };
+/** The code step: what goes once it's right, and where the code went. */
+export type OwnerCode = { for: OwnerWrite; via: "phone" | "email"; to: string; wait: number };
+type No = { ok: false; error?: string; message: string };
+/** What each surface does its own way. `tried`: kept by the surface over one go at it, `emailed` as codeWay takes it. */
+export type OwnerDoes = {
+  write: (w: OwnerWrite) => Promise<{ ok: true; now: HostOwnership } | No>;
+  ways: () => Promise<{ ok: true; ways: Pick<Security, "phone" | "email" | "heldUntil"> } | No>;
+  sendCode: (via: "phone" | "email", to: string) => Promise<{ ok: true; wait: number } | No>;
+  confirm: (via: "phone" | "email", code: string) => Promise<{ ok: true } | No>;
+  tried: { emailed: boolean };
+};
+/** Where a step got to. `code`: one went, `said` the API's word for asking while held. `stuck`: it needs one and none can go.
+ * `refused`: the API's no to the step itself. `wrong`: the code wasn't right, and the step stays. */
+export type OwnerGot = { at: "landed"; now: HostOwnership } | { at: "code"; code: OwnerCode; said: string | null } | { at: "stuck"; said: string } | { at: "refused"; said: string } | { at: "wrong"; said: string };
+
+/** Sends a step; when the API wants a code first, sends one. `first`: don't try it, the code comes first. */
+export async function sendOwner(w: OwnerWrite, d: OwnerDoes, first = false): Promise<OwnerGot> {
+  const r = first ? ({ ok: false, error: "needsFresh", message: "" } as const) : await d.write(w);
+  if (r.ok) {
+    d.tried.emailed = false;
+    return { at: "landed", now: r.now };
+  }
+  if (r.error !== "needsFresh" && r.error !== "held") return { at: "refused", said: r.message };
+  const s = await d.ways();
+  if (!s.ok) return { at: "stuck", said: s.message };
+  const way = codeWay(r.error, s.ways, d.tried.emailed, Date.now());
+  if (!way || "why" in way) return { at: "stuck", said: way?.why ?? r.message };
+  const sent = await d.sendCode(way.via, way.to);
+  if (!sent.ok) return { at: "stuck", said: sent.message };
+  return { at: "code", code: { for: w, via: way.via, to: way.to, wait: sent.wait }, said: r.error === "held" ? r.message : null };
+}
+/** The code given back, then the step it was for. */
+export async function confirmOwner(code: OwnerCode, digits: string, d: OwnerDoes): Promise<OwnerGot> {
+  const r = await d.confirm(code.via, digits);
+  if (!r.ok) return { at: "wrong", said: r.message };
+  if (code.via === "email") d.tried.emailed = true;
+  return sendOwner(code.for, d);
 }

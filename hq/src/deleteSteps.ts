@@ -42,7 +42,7 @@ export function footOf(d: Deletion | null, deletionDue: string | null): 'keep' |
 // whichever host app runs it.
 export const blockerLine = (b: Blocker): { label: string; note?: string } =>
   b.kind === 'ownsHost'
-    ? { label: `Archive ${b.name}, or hand it to another Admin`, note: 'Its Status card: the Host tab in Orbit Event Partner, the Venue tab in Orbit Play Partner' }
+    ? { label: `Archive ${b.name}, or hand it to another Admin`, note: 'Archive: Status in Orbit Event Partner or Orbit Play Partner. Hand over: Team in Orbit Event Partner or the Orbit Console. A venue: the Console' }
     : { label: 'Give Staff to someone else first' };
 
 // Confirm it's you's line. During the 7-day hold only the email proves it; with no email, the Orbit app's other ways in.

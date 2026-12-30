@@ -2,9 +2,11 @@
 // Admin and waits; whoever it's offered to accepts or says no; with the owner gone an Admin asks Orbit, and the owner or any
 // other Admin stops it. A step that takes the host is sent at once, and when the API wants a code first (`needsFresh`, or
 // `held` for a number on a new phone) one goes to the account's own phone or email, then POST /me/fresh, then the step again,
-// as Delete account does (app/account.tsx). Stopping one never asks. The sheet stays open over a write and shows where it
-// stands then. The words and rules are owner.ts and the contract's.
-import { askNote, codeWay, HAND_NOTE, type HostOwnership, type HostStatus, OFFER_NOTE, OWNER_WHY_PICK, OWNER_WHYS, ownerCant, ownerView, type OwnerWhy, type Security } from '@orbit/contract';
+// as Delete account does (app/account.tsx). Stopping one never asks. The flow is the contract's (sendOwner, confirmOwner).
+// After a step that starts or takes one, or stops another Admin's, the sheet stays and shows where it stands. After a
+// withdraw, a no, a refusal, or a change under it, it closes and the Host tab says why, so its button never becomes another
+// one under the finger. The words are owner.ts and the contract's.
+import { askNote, confirmOwner, HAND_NOTE, type HostOwnership, type HostStatus, OFFER_NOTE, OWNER_WHY_PICK, OWNER_WHYS, type OwnerCode, ownerCant, type OwnerDoes, type OwnerGot, ownerView, type OwnerWhy, type OwnerWrite, type Security, sendOwner } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { Figures, Pill } from '@orbit/mobile/parts';
 import { asSent, clock, secondsLeft } from '@orbit/mobile/signinSteps';
@@ -17,21 +19,23 @@ import { requestCode } from '../proof';
 import { api } from '../session';
 import { ARM_FOR, tapCancel } from './cancel';
 import { EditSheet, Group, OpenRow } from './editSheets';
-import { CODE_DOES, codeSent, type OwnerEnd, ownerEnd, type OwnerRow, ownerRows, ownerTitle, type OwnerWrite } from './owner';
+import { codeSent, OWNER_DOES, OWNER_MOVED, ownerClosed, type OwnerEnd, ownerEnd, type OwnerRow, ownerRows, ownerTitle } from './owner';
 import { strayTap } from './verify';
 
-type Code = { for: OwnerWrite; via: 'phone' | 'email'; to: string; until: number };
+type Code = OwnerCode & { until: number };
+/** What the Host tab says once the sheet closed: how it ended, or why not. */
+export type OwnerSaid = { text: string; failed: boolean };
 
 /** `name`: the owner's. `admins`: how many the host has, the reader and the owner too. `write` sends a step and answers as the API did; the page
- * keeps what it answered. `sign` opens the host agreement. */
-export function OwnerSheet({ host, status, o, owner, name, admins, write, sign, onClose }: { host: string; status: HostStatus; o: HostOwnership; owner: boolean; name: string | null; admins: number; write: (w: OwnerWrite) => Promise<Result<HostOwnership>>; sign: () => void; onClose: () => void }) {
+ * keeps what it answered. `sign` opens the host agreement. `onClose`: with what to say, if anything. */
+export function OwnerSheet({ host, status, o, owner, name, admins, write, sign, onClose }: { host: string; status: HostStatus; o: HostOwnership; owner: boolean; name: string | null; admins: number; write: (w: OwnerWrite) => Promise<Result<HostOwnership>>; sign: () => void; onClose: (said?: OwnerSaid) => void }) {
   const [to, setTo] = useState<string | null>(null);
   const [why, setWhy] = useState<OwnerWhy>('unreachable');
   const [code, setCode] = useState<Code | null>(null);
   const [digits, setDigits] = useState('');
   const [end, setEnd] = useState<OwnerEnd | null>(null);
   const [armedAt, setArmedAt] = useState<number | null>(null);
-  const emailed = useRef(false); // a code to the email was given: held again, it can't lift the hold
+  const tried = useRef({ emailed: false }); // over every go in this sheet: codeWay's
   const landedAt = useRef<number | null>(null); // the last write that landed: the rest of its taps do nothing
   useEffect(() => {
     if (armedAt === null) return;
@@ -45,47 +49,81 @@ export function OwnerSheet({ host, status, o, owner, name, admins, write, sign, 
   const picked = o.admins.find((a) => a.id === to) ?? o.admins[0];
   const over = end && ownerEnd(end, host);
 
-  // Each answers '' to keep the sheet open on where it stands now, or the refusal in words.
-  const sendCode = async (w: OwnerWrite, via: 'phone' | 'email', dest: string, again = false) => {
-    const r = asSent(await requestCode(dest), again);
-    if (!r.ok) return r.error.message;
-    setDigits('');
-    setCode({ for: w, via, to: dest, until: Date.now() + r.data.retryIn * 1000 });
-    AccessibilityInfo.announceForAccessibility(codeSent(via, dest));
+  // The view this sheet is on. When it moves without a step of ours (answered elsewhere, or a lost answer that landed),
+  // the sheet closes rather than turn its button into another.
+  const on = useRef(view);
+  const flying = useRef(false);
+  const left = useRef(onClose);
+  useEffect(() => {
+    left.current = onClose;
+  });
+  useEffect(() => {
+    if (view !== on.current && !end && !flying.current) left.current({ text: OWNER_MOVED, failed: true });
+  }, [view, end]);
+
+  const does = (): OwnerDoes => ({
+    write: async (w) => {
+      const r = await write(w);
+      return r.ok ? { ok: true, now: r.data } : { ok: false, error: r.error.error, message: r.error.message };
+    },
+    ways: async () => {
+      const r = await api.authed<Security>('GET', '/me/security');
+      return r.ok ? { ok: true, ways: r.data } : { ok: false, message: r.error.message };
+    },
+    sendCode: async (_, dest) => {
+      const r = asSent(await requestCode(dest), false);
+      return r.ok ? { ok: true, wait: r.data.retryIn } : { ok: false, message: r.error.message };
+    },
+    confirm: async (via, digits) => {
+      const r = await api.authed('POST', '/me/fresh', { via, code: digits });
+      return r.ok ? { ok: true } : { ok: false, message: r.error.message };
+    },
+    tried: tried.current,
+  });
+  // Each answers as EditSheet takes it: '' keeps the sheet on where it stands now, words keep it with them, null closes it.
+  const go = async (w: OwnerWrite, got: () => Promise<OwnerGot>): Promise<string | null> => {
+    flying.current = true;
+    const g = await got();
+    flying.current = false;
+    if (g.at === 'wrong') {
+      setDigits('');
+      return g.said;
+    }
+    if (g.at === 'code') {
+      setDigits('');
+      setCode({ ...g.code, until: Date.now() + g.code.wait * 1000 });
+      AccessibilityInfo.announceForAccessibility(codeSent(g.code.via, g.code.to));
+      return g.said ?? '';
+    }
+    if (g.at === 'stuck') {
+      setCode(null);
+      return g.said;
+    }
+    if (g.at === 'refused') {
+      onClose({ text: g.said, failed: true });
+      return null;
+    }
+    const ours = w.does === 'accept' || owner;
+    if (w.does === 'stop' && !o.canStop) {
+      onClose({ text: ownerClosed(view), failed: false });
+      return null;
+    }
+    landedAt.current = Date.now();
+    on.current = ownerView(g.now, ours);
+    const ended: OwnerEnd | null = w.does === 'accept' || w.does === 'stop' ? { did: w.does === 'accept' ? 'accepted' : 'stopped', was: o, now: g.now, owner: ours } : null;
+    setCode(null);
+    setEnd(ended);
+    AccessibilityInfo.announceForAccessibility(ended ? ownerEnd(ended, host).title : ownerTitle(on.current, g.now, host));
     return '';
   };
-  const send = async (w: OwnerWrite): Promise<string> => {
-    const r = await write(w);
-    if (r.ok) {
-      landedAt.current = Date.now();
-      setCode(null);
-      const ended: OwnerEnd | null = w.does === 'accept' ? { did: 'accepted', was: o, now: r.data, owner: true } : w.does === 'stop' && o.canStop ? { did: 'stopped', was: o, now: r.data, owner } : null;
-      setEnd(ended);
-      AccessibilityInfo.announceForAccessibility(ended ? ownerEnd(ended, host).title : w.does === 'stop' ? 'Withdrawn' : ownerTitle(ownerView(r.data, owner), r.data, host));
-      return '';
-    }
-    const { error, message } = r.error;
-    if (error !== 'needsFresh' && error !== 'held') {
-      setCode(null); // the code did its work; it's the step that can't go
-      return message;
-    }
-    const sec = await api.authed<Security>('GET', '/me/security');
-    if (!sec.ok) return sec.error.message;
-    const way = codeWay(error, sec.data, emailed.current, Date.now());
-    if (!way || 'why' in way) {
-      setCode(null);
-      return way?.why ?? message;
-    }
-    return (await sendCode(w, way.via, way.to)) || (error === 'held' ? message : '');
-  };
-  const confirm = async (c: Code) => {
-    const r = await api.authed('POST', '/me/fresh', { via: c.via, code: digits });
-    if (!r.ok) {
-      setDigits('');
-      return r.error.message;
-    }
-    if (c.via === 'email') emailed.current = true;
-    return send(c.for);
+  const send = (w: OwnerWrite) => go(w, () => sendOwner(w, does()));
+  const confirm = (c: Code) => go(c.for, () => confirmOwner(c, digits, does()));
+  const resend = async (c: Code) => {
+    const r = await requestCode(c.to);
+    if (!r.ok) return r.error.message;
+    setDigits('');
+    setCode({ ...c, until: Date.now() + r.data.retryIn * 1000 });
+    return '';
   };
   const withdraw = async () => {
     const t = tapCancel(armedAt, Date.now());
@@ -93,10 +131,6 @@ export function OwnerSheet({ host, status, o, owner, name, admins, write, sign, 
     if (t.fire) return send({ does: 'stop' });
     if (t.armedAt !== armedAt) AccessibilityInfo.announceForAccessibility('Tap again to withdraw');
     return '';
-  };
-  const refuse = async () => {
-    const no = await send({ does: 'stop' });
-    return no || null; // said no: the sheet closes
   };
 
   const step = ((): { title: string; done: string | null; doing?: string; run: () => Promise<string | null> | string | null; can?: boolean } => {
@@ -109,12 +143,12 @@ export function OwnerSheet({ host, status, o, owner, name, admins, write, sign, 
           return null;
         },
       };
-    if (code) return { title: 'Confirm it’s you', done: CODE_DOES[code.for.does], doing: 'Checking…', run: () => confirm(code), can: digits.length === 6 };
+    if (code) return { title: 'Confirm it’s you', done: OWNER_DOES[code.for.does], doing: 'Checking…', run: () => confirm(code), can: digits.length === 6 };
     const title = ownerTitle(view, o, host);
     if (cant) return { title, done: null, run: () => null };
-    if (view === 'hand') return { title, done: 'Continue', doing: 'One moment…', run: () => send({ does: 'offer', to: picked!.id }) };
-    if (view === 'ask') return { title, done: 'Continue', doing: 'One moment…', run: () => send({ does: 'ask', why }) };
-    if (view === 'offer') return { title, done: 'Accept', doing: 'One moment…', run: () => send({ does: 'accept' }) };
+    if (view === 'hand') return { title, done: OWNER_DOES.offer, doing: 'One moment…', run: () => send({ does: 'offer', to: picked!.id }) };
+    if (view === 'ask') return { title, done: OWNER_DOES.ask, doing: 'One moment…', run: () => send({ does: 'ask', why }) };
+    if (view === 'offer') return { title, done: OWNER_DOES.accept, doing: 'One moment…', run: () => send({ does: 'accept' }) };
     if (view === 'stop') return { title, done: owner ? 'Stay the owner' : 'Stop it', doing: 'Stopping…', run: () => send({ does: 'stop' }) };
     return { title, done: armedAt === null ? 'Withdraw' : 'Tap again to withdraw', doing: 'Withdrawing…', run: withdraw };
   })();
@@ -125,17 +159,17 @@ export function OwnerSheet({ host, status, o, owner, name, admins, write, sign, 
   return (
     <EditSheet
       title={step.title}
-      onClose={onClose}
+      onClose={() => onClose()}
       done={step.done}
       doing={step.doing}
       canDone={step.can ?? true}
       onDone={run}
-      other={plain && view === 'offer' ? { label: 'No thanks', doing: 'One moment…', run: refuse } : undefined}
+      other={plain && view === 'offer' ? { label: 'No thanks', doing: 'One moment…', run: () => send({ does: 'stop' }) } : undefined}
     >
       {over ? (
         <Rows rows={over.rows} />
       ) : code ? (
-        <CodeField code={code} digits={digits} onDigits={setDigits} onResend={() => sendCode(code.for, code.via, code.to, true)} />
+        <CodeField code={code} digits={digits} onDigits={setDigits} onResend={() => resend(code)} />
       ) : cant ? (
         <Text style={s.text}>
           <Figures>{cant}</Figures>

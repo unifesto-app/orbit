@@ -11,7 +11,7 @@
 // page as last loaded; nothing loaded, "Couldn’t load your events" with Try again.
 // From GET /hosts/:id/events, /stats, /money (readyPaise), /team (invites), /refund-requests and /hosts/:id (verified),
 // each per host.
-import type { HostEvents, HostPage, HostStats, RefundAsk } from '@orbit/contract';
+import { type HostEvents, type HostPage, type HostStats, moneyHeld, type RefundAsk } from '@orbit/contract';
 import { Charts, type Series, Sparkline } from '@orbit/mobile/charts';
 import { clock, plural, rupees, short } from '@orbit/mobile/format';
 import { Glass } from '@orbit/mobile/glass';
@@ -98,7 +98,7 @@ function EventsOf({ host, me, several }: { host: Host; me: string; several: bool
   const d = events.data;
   const rows = d ? [...d.upcoming, ...d.past] : [];
   const sec = sections(rows.filter((e): e is Listed => !!e.startsAt), now);
-  const waiting = asks({ readyPaise: money.data?.readyPaise, invites: team.data?.invites ?? [], me });
+  const waiting = asks({ readyPaise: money.data?.readyPaise, held: moneyHeld(page.data?.ownership, now)?.payouts, invites: team.data?.invites ?? [], me });
   const toAnswer = refunds.data ? hostRefunds(refunds.data) : 0;
   const st = stats.data;
   const series: Series[] =

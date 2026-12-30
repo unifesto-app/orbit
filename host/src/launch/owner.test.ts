@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { HostOwnership } from '@orbit/contract';
 
-import { codeSent, ownerCall, ownerEnd, ownerPill, ownerRows, ownerTitle, ownerWord } from './owner.ts';
+import { codeSent, OWNER_DOES, ownerCall, ownerClosed, ownerEnd, ownerPill, ownerRows, ownerTitle, ownerWord } from './owner.ts';
 
 const isha = { id: 'u-isha', name: 'Isha Menon' };
 const kabir = { id: 'u-kabir', name: 'Kabir Nair' };
@@ -55,6 +55,13 @@ test('what it ends on: yours, or stopped, the bank with its day while it is lock
   const locked = ownerEnd({ did: 'stopped', was: asked, now: { ...none, lockedUntil: LATER }, owner: false }, 'Footlights');
   assert.equal(locked.title, 'Kabir is still the owner');
   assert.deepEqual(locked.rows.map((r) => r.value), ['Stopped', 'Open again', 'From Wed 6 Jan']);
+});
+
+test('a button says what it does, and no thanks isn’t a withdrawal', () => {
+  assert.deepEqual([OWNER_DOES.offer, OWNER_DOES.ask, OWNER_DOES.accept], ['Hand over', 'Ask Orbit', 'Accept']);
+  assert.equal(ownerClosed('offer'), 'You said no.');
+  assert.equal(ownerClosed('offered'), 'Withdrawn.');
+  assert.equal(ownerClosed('asked'), 'Withdrawn.');
 });
 
 test('where the code went', () => {

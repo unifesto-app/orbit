@@ -1,10 +1,13 @@
 "use client";
 
-import { askNote, codeWay, HAND_NOTE, type HostOwnership, type HostStatus, ownerCant, ownerView, OWNER_WHYS, type OwnerWhy, type Security } from "@orbit/contract";
+import {
+  askNote, confirmOwner, HAND_NOTE, type HostOwnership, type HostStatus, type OwnerCode, ownerCant, type OwnerDoes, type OwnerGot, ownerView, OWNER_WHYS, type OwnerWhy, type OwnerWrite,
+  type Security, sendOwner,
+} from "@orbit/contract";
 import Link from "next/link";
 import { type ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { sentTo, type Via } from "../../../../account";
-import { ownerDone, ownerNotice, ownerSent, type OwnerWrite, WHYS, yoursLine } from "../../../../owner";
+import { ownerDone, ownerNotice, ownerSent, WHYS, yoursLine } from "../../../../owner";
 import { Alert, Code, useTurnstile } from "../../../login/form";
 import { confirmFresh, sendFreshCode } from "../../account/actions";
 import { tryIt, useWrite } from "../events/[id]/edit/try";
@@ -25,68 +28,76 @@ const FAILED = "Couldn't do that. Try again.";
 const NO_WAYS = "Your account didn't load. Reload to try again.";
 const button = `${home.btn} ${home.glass} ${t.go}`;
 
-// A step, and the code it may need first. `landed` runs once it's done; the page has read again by then.
+// A step, and the code it may need first (the contract's sendOwner and confirmOwner). `landed` runs once it's done; the page
+// has read again by then. `back()`: once after the code step closed with its step not sent, when its place takes focus.
 function useOwner({ host, o, owner, ways }: Owning, take: () => Promise<string | undefined>, landed?: (w: OwnerWrite, now: HostOwnership) => void) {
-  const [code, setCode] = useState<{ for: OwnerWrite; via: Via; wait: number } | null>(null);
+  const [code, setCode] = useState<OwnerCode | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const { say } = useContext(SaysCtx);
   const { busy, run } = useWrite();
-  const emailed = useRef(false); // a code to the email was given: held again, it can't lift the hold
+  const tried = useRef({ emailed: false });
+  const returning = useRef(false);
 
-  // Where the code went, or why none did. `why`: the API's word for asking, shown over the code.
-  const toCode = async (w: OwnerWrite, error: string, why?: string) => {
-    if (!ways) return setSaid(NO_WAYS);
-    const way = codeWay(error, ways, emailed.current, Date.now());
-    if (!way || "why" in way) {
-      setCode(null);
-      return setSaid(way?.why ?? why ?? FAILED);
-    }
-    const r = await tryIt(async () => sendFreshCode(way.via, await take()), FAILED);
-    if (r.ok) setCode({ for: w, via: way.via, wait: r.wait ?? 30 });
-    setSaid(r.ok ? (why ?? null) : r.message);
+  const sendCode = async (via: Via) => {
+    const r = await tryIt(async () => sendFreshCode(via, await take()), FAILED);
+    return r.ok ? { ok: true as const, wait: r.wait ?? 30 } : { ok: false as const, message: r.message };
   };
-  const send = async (w: OwnerWrite) => {
-    const r = await tryIt(() => changeOwner(host, w), FAILED);
-    const error = "code" in r ? r.code : undefined;
-    if (r.ok) {
+  const does = (): OwnerDoes => ({
+    write: async (w) => {
+      const r = await tryIt(() => changeOwner(host, w), FAILED);
+      return r.ok ? { ok: true, now: r.o } : { ok: false, error: "code" in r ? r.code : undefined, message: r.message };
+    },
+    ways: async () => (ways ? { ok: true, ways } : { ok: false, message: NO_WAYS }),
+    sendCode,
+    confirm: async (via, digits) => tryIt(() => confirmFresh(via, digits), FAILED),
+    tried: tried.current,
+  });
+  const go = (w: OwnerWrite, got: () => Promise<OwnerGot>) =>
+    run(async () => {
+      setSaid(null);
+      const g = await got();
+      if (g.at === "wrong") return setSaid(g.said);
+      if (g.at === "code") {
+        setCode(g.code);
+        return setSaid(g.said);
+      }
+      if (g.at === "stuck") {
+        returning.current = !!code;
+        setCode(null);
+        return setSaid(g.said);
+      }
       setCode(null);
-      say(w.does === "accept" ? null : { ok: true, text: ownerDone(w, o, r.o, owner, Date.now()) }, true);
-      return landed?.(w, r.o);
-    }
-    if (error === "needsFresh" || error === "held") return toCode(w, error, error === "held" ? r.message : undefined);
-    // The code did its work; it's the step that can't go. Said on the page's own line, as what was here may be gone.
-    setCode(null);
-    say({ ok: false, text: r.message }, true);
-  };
+      // Said on the page's own line, as what was here may be gone.
+      if (g.at === "refused") return say({ ok: false, text: g.said }, true);
+      say(w.does === "accept" ? null : { ok: true, text: ownerDone(w, o, g.now, owner, Date.now()) }, true);
+      landed?.(w, g.now);
+    });
   // Fresh, or nothing that needs it: at once. Else the code first, as the button says.
-  const start = (w: OwnerWrite) =>
-    run(async () => {
-      setSaid(null);
-      await (w.does === "stop" || ways?.fresh ? send(w) : toCode(w, "needsFresh"));
-    });
-  const confirm = (digits: string) =>
-    run(async () => {
-      if (!code) return;
-      setSaid(null);
-      const r = await tryIt(() => confirmFresh(code.via, digits), FAILED);
-      if (!r.ok) return setSaid(r.message);
-      if (code.via === "email") emailed.current = true;
-      await send(code.for);
-    });
+  const start = (w: OwnerWrite) => go(w, () => sendOwner(w, does(), w.does !== "stop" && !ways?.fresh));
+  const confirm = (digits: string) => code && go(code.for, () => confirmOwner(code, digits, does()));
   const resend = (setLeft: (s: number) => void) =>
     run(async () => {
       if (!code) return;
       setSaid(null);
-      const r = await tryIt(async () => sendFreshCode(code.via, await take()), FAILED);
-      if (r.ok) setLeft(r.wait ?? 30);
+      const r = await sendCode(code.via);
+      if (r.ok) setLeft(r.wait);
       else setSaid(r.message);
     });
   const drop = () => {
     setCode(null);
     setSaid(null);
-    emailed.current = false;
+    tried.current.emailed = false;
   };
-  return { code, said, busy, start, confirm, resend, drop };
+  const cancel = () => {
+    returning.current = true;
+    drop();
+  };
+  const back = () => {
+    const was = returning.current;
+    returning.current = false;
+    return was;
+  };
+  return { code, said, busy, start, confirm, resend, drop, cancel, back };
 }
 
 const GO: Record<OwnerWrite["does"], string> = { offer: "Hand over", ask: "Ask Orbit", accept: "Accept", stop: "Stop it" };
@@ -118,6 +129,11 @@ export function Notice(p: Owning & { venue: boolean }) {
   useEffect(() => {
     if (yours) box.current?.focus();
   }, [yours]);
+  const accept = useRef<HTMLButtonElement>(null);
+  const { code: asking, back } = step;
+  useEffect(() => {
+    if (!asking && back()) accept.current?.focus();
+  }, [asking, back]);
   // Leaving the page hides it (cacheComponents keeps it alive): a return starts from where the change stands.
   const { drop } = step;
   const reset = useRef(drop);
@@ -165,14 +181,14 @@ export function Notice(p: Owning & { venue: boolean }) {
               <button type="button" aria-disabled={busy} className={`${home.btn} ${t.go}`} onClick={() => !busy && step.start({ does: "stop" })}>
                 No thanks
               </button>
-              <button type="button" aria-disabled={busy} className={button} onClick={() => !busy && step.start({ does: "accept" })}>
+              <button ref={accept} type="button" aria-disabled={busy} className={button} onClick={() => !busy && step.start({ does: "accept" })}>
                 Accept
               </button>
             </span>
           )
         )}
       </div>
-      {!yours && <CodeStep step={step} ways={ways} onCancel={step.drop} />}
+      {!yours && <CodeStep step={step} ways={ways} onCancel={step.cancel} />}
       {check.widget}
     </section>
   );
@@ -193,7 +209,7 @@ export function OwnerPart(p: Owning & { status: HostStatus; others: number; owne
     step.drop();
   };
   const step = useOwner(p, check.take, () => setOpen(false));
-  const { busy, code, said, drop } = step;
+  const { busy, code, said, drop, back } = step;
   const id = useId();
   // Focus follows the panel: into it when it opens (or the code is cancelled), back on its button once it's shut by hand.
   const field = useRef<HTMLSelectElement>(null);
@@ -205,6 +221,9 @@ export function OwnerPart(p: Owning & { status: HostStatus; others: number; owne
     else if (shut.current) pill.current?.focus();
     shut.current = false;
   }, [open]);
+  useEffect(() => {
+    if (!code && back()) (field.current ?? line.current)?.focus();
+  }, [code, back]);
   const reset = useRef(drop);
   useEffect(() => {
     reset.current = drop;
@@ -258,7 +277,7 @@ export function OwnerPart(p: Owning & { status: HostStatus; others: number; owne
     );
   else if (starts && open)
     panel = code ? (
-      <CodeStep step={step} ways={ways} onCancel={step.drop} />
+      <CodeStep step={step} ways={ways} onCancel={step.cancel} />
     ) : cant ? (
       <>
         <span ref={line} tabIndex={-1} className={home.dim}>

@@ -93,10 +93,11 @@ export type Ask = { key: 'payout' | 'invites'; n: number; what: string };
 /** Needs you: a payout ready to ask for, and invites accepted that wait for this Admin, who sent them, to confirm. Only
  * what's there. */
 // Refund requests join them in Events itself (EVENT11), from GET /hosts/:id/refund-requests.
-export function asks(o: { readyPaise: number | null | undefined; invites: readonly { accepted: boolean; addedBy: string }[]; me: string }): Ask[] {
+// `held`: an Admin's ask to be the owner is open (EVENT27), so there's no payout to ask for.
+export function asks(o: { readyPaise: number | null | undefined; held?: boolean; invites: readonly { accepted: boolean; addedBy: string }[]; me: string }): Ask[] {
   const invites = o.invites.filter((i) => i.accepted && i.addedBy === o.me).length;
   return [
-    { key: 'payout' as const, n: (o.readyPaise ?? 0) > 0 ? 1 : 0, what: 'payout ready' },
+    { key: 'payout' as const, n: !o.held && (o.readyPaise ?? 0) > 0 ? 1 : 0, what: 'payout ready' },
     { key: 'invites' as const, n: invites, what: plural(invites, 'invite') + ' waiting' },
   ].filter((a) => a.n > 0);
 }

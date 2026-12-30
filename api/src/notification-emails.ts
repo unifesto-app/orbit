@@ -146,7 +146,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   }),
   hostOwnerAsked: (d) => ({
     subject: `${str(d.name) || "An Admin"} asked to be the owner of ${str(d.hostName)}`,
-    line: `They asked Orbit because ${ownerWhy(d.why)}. Not right? Any Admin can stop it, in Orbit Event Partner or the Orbit Console. Orbit decides from ${day(d.from)}. Until then the bank account can’t change and payouts wait.`,
+    line: `They asked Orbit because ${ownerWhy(d.why)}. Not right? Any Admin can stop it, in Orbit Event Partner or the Orbit Console. Orbit decides from ${day(d.from)}. The bank account can’t change and payouts wait until that’s settled.`,
   }),
   hostOwnerClosed: (d) => {
     const host = str(d.hostName);

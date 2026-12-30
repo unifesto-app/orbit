@@ -135,6 +135,7 @@ test('Needs you lists only what waits: a payout, accepted invites this Admin sen
   assert.deepEqual(got.map((a) => `${a.n} ${a.what}`), ['1 payout ready', '1 invite waiting']);
   assert.deepEqual(asks({ readyPaise: 0, invites: [], me: 'me' }), []);
   assert.deepEqual(asks({ readyPaise: null, invites: [], me: 'me' }), []); // a new host
+  assert.deepEqual(asks({ readyPaise: 5000, held: true, invites: [], me: 'me' }), []); // on hold for a change of owner
 });
 
 test('charts show once anything sold or earned', () => {

@@ -1108,3 +1108,20 @@ test("the database keeps a change of owner whole, and one open a host", async ()
   await t.db.insert(eventRequests).values(row);
   await fails({ userId: b.me.id, why: "left" }, "23505");
 });
+
+test("a venue's owner notices are in Play Partner's inbox, and name the venue for the Console", async () => {
+  const a = await join("Asha Owner"), b = await join("Bela Admin");
+  const id = await hosted(a, [b], "venue");
+  const row = async (u: P, kind: string) => (await as(u)("GET", "/me/inbox?app=station")).body.items.filter((x: any) => x.kind === kind).map((x: any) => x.opens);
+  const opens = [{ to: "host", host: id }];
+  assert.equal((await offer(a, id, b)).status, 201);
+  assert.deepEqual(await row(b, "hostOwnerOffered"), opens);
+  assert.equal((await stop(b, id)).status, 200);
+  assert.deepEqual(await row(a, "hostOwnerClosed"), opens);
+  assert.equal((await ask(b, id)).status, 201);
+  assert.deepEqual(await row(a, "hostOwnerAsked"), opens);
+  assert.equal((await stop(a, id)).status, 200);
+  await handed(a, id, b);
+  for (const u of [a, b]) assert.deepEqual(await row(u, "ownerChange"), opens);
+  assert.equal((await as(b)("GET", "/me/inbox?app=launch")).body.items.length, 0);
+});

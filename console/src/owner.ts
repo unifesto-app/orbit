@@ -1,6 +1,6 @@
 // Changing a host's owner in the Console (EVENT27; boards ConsoleOwner, ConsoleOwnerStop, Take 31): the words over Team and
 // on Home, the rows' lines, and the Server Action's input check. What Event Partner says too is the contract's (owner.ts).
-import { AskOwner, type HostOwnership, indiaDay, OFFER_NOTE, OfferOwner, OWNER_WHY_PICK, OWNER_WHYS, opensFrom, ownerFirst, ownerView, type OwnerWhy } from "@orbit/contract";
+import { AskOwner, type HostOwnership, indiaDay, OFFER_NOTE, OfferOwner, OWNER_WHY_PICK, OWNER_WHYS, opensFrom, ownerFirst, ownerView, type OwnerWrite } from "@orbit/contract";
 import type { HostTeam, Row } from "./team.ts";
 
 const who = (p: { name: string | null } | null) => p?.name ?? "An Admin";
@@ -28,8 +28,6 @@ export function askedRows(rows: Row[], team: HostTeam, o: HostOwnership | undefi
 export const yoursLine = (o: HostOwnership, venue: boolean, now: number) =>
   [o.lockedUntil && `You can add or change the bank account from ${opensFrom(o.lockedUntil, now)}.`, venue && "Sign Orbit’s host agreement in Orbit Play Partner before the next payout."].filter(Boolean).join(" ");
 
-/** `stop`: an offer withdrawn or turned down, or an ask withdrawn or stopped. It never needs a code. */
-export type OwnerWrite = { does: "offer"; to: string } | { does: "ask"; why: OwnerWhy } | { does: "accept" } | { does: "stop" };
 /** What the page says once a write landed, by what it was about (`was`) and where it stands (`now`). */
 export function ownerDone(w: OwnerWrite, was: HostOwnership, now: HostOwnership, owner: boolean, at: number): string {
   if (w.does === "offer") return `Offered to ${who(now.to)}.`;
