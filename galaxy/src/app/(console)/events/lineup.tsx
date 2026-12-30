@@ -3,7 +3,7 @@
 import { type EventAct, FEST_ITEM_KINDS, MAX_EVENT_ACTS, type StaffFestItem, type StaffLineup, type StaffPerson } from "@orbit/contract";
 import { type ReactNode, useActionState } from "react";
 import Form from "next/form";
-import { LiveSearch } from "../../live-search";
+import { LiveSearch, sendKeeping, useCleared } from "../../live-search";
 import { ui } from "../../ui";
 import { addEventPerson, addFestItem, type Done, deleteFestItem, editFestItem, editPerson, orderFestItems, setEventActs, setEventPeople } from "../actions";
 import styles from "../act.module.css";
@@ -14,11 +14,12 @@ import styles from "../act.module.css";
 
 type Action = (prev: Done, form: FormData) => Promise<Done>;
 
-// One form posting to one action, with its own error line.
+// One form posting to one action, with its own error line. A refusal keeps what was typed.
 function Post({ action, hidden, label, children, inline }: { action: Action; hidden: Record<string, string>; label: string; children?: ReactNode; inline?: boolean }) {
   const [state, submit, pending] = useActionState(action, {});
+  const form = useCleared(state, (s) => s.ok);
   return (
-    <form action={submit} className={inline ? undefined : styles.form}>
+    <form ref={form} action={submit} onSubmit={sendKeeping(submit)} className={inline ? undefined : styles.form}>
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
@@ -139,13 +140,14 @@ export function AddPerson({ eventId, lineup, persons, q }: { eventId: string; li
   );
 }
 
+// The kind is keyed by what's saved, as details.tsx's selects.
 function ItemFields({ item }: { item?: StaffFestItem }) {
   return (
     <>
       <Field label="Title" name="title" value={item?.title} max={120} />
       <label className={styles.label}>
         Kind
-        <select name="kind" className={ui.input} defaultValue={item?.kind ?? FEST_ITEM_KINDS[0]}>
+        <select key={item?.kind} name="kind" className={ui.input} defaultValue={item?.kind ?? FEST_ITEM_KINDS[0]}>
           {FEST_ITEM_KINDS.map((k) => (
             <option key={k}>{k}</option>
           ))}
