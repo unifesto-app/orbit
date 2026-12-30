@@ -9,7 +9,7 @@ import {
 import { alias } from "drizzle-orm/pg-core";
 import type { Deps } from "../auth/routes.ts";
 import type { Db } from "../db/index.ts";
-import { auditLog, bookings, coupons, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
+import { auditLog, bookings, coupons, doorSales, events, failedWebhooks, hosts, payments, payoutAccounts, payouts, refunds, stationClaims, stations, ticketTypes, users } from "../db/schema.ts";
 import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
 import { realHost } from "../auth/review.ts";
 import { endClaims, holdParent, seatBack } from "../seats.ts";
@@ -28,12 +28,13 @@ type Ref = typeof refunds.$inferSelect;
 
 // The names only: callers pass their whole joined row, whose `p` would otherwise ride along as a second copy.
 // What the buyer typed on an open order stays out: a fest group's names (APP18), the team's, and answers to the host's
-// questions (EVENT18). Orbit's staff never see them. A coupon's code and what it took off (EVENT19) only with one.
+// questions (EVENT18). Orbit's staff never see them. A coupon's code and what it took off (EVENT19) only with one;
+// who made the Door's QR it was paid on (EVENT15) only on those, never the QR's own id or link.
 const paymentRow = (
-  { names: _names, teamName: _team, answers: _answers, couponId: _coupon, doorSaleId: _door, couponOffPaise, ...p }: Pay,
-  { userName, hostName, eventTitle, couponCode }: { userName: string | null; hostName: string; eventTitle: string | null; couponCode: string | null },
+  { names: _names, teamName: _team, answers: _answers, couponId: _coupon, doorSaleId, couponOffPaise, ...p }: Pay,
+  { userName, hostName, eventTitle, couponCode, doorBy }: { userName: string | null; hostName: string; eventTitle: string | null; couponCode: string | null; doorBy: string | null },
 ): PaymentRow => ({
-  ...p, ...(couponCode && { couponCode, couponOffPaise }), userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
+  ...p, ...(couponCode && { couponCode, couponOffPaise }), ...(doorSaleId && { doorBy }), userName, hostName, eventTitle, createdAt: p.createdAt.toISOString(), updatedAt: p.updatedAt.toISOString(),
 });
 const refundRow = (r: Ref, byName: string | null): RefundRow => ({
   id: r.id, paymentId: r.paymentId, razorpayPaymentId: r.razorpayPaymentId, amountPaise: r.amountPaise, reason: r.reason, kind: r.kind,
@@ -437,14 +438,17 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
   const tellMoney = async (page: StaffPage, action: string, reason: string, by: string) =>
     tell(notify, await holdersOf(db, [page], at()), "staffRiskyAction", { action, reason, by });
 
+  const maker = alias(users, "maker");
   const named = (q = db) =>
     q
-      .select({ p: payments, userName: users.name, hostName: hosts.name, eventTitle: events.title, couponCode: coupons.code })
+      .select({ p: payments, userName: users.name, hostName: hosts.name, eventTitle: events.title, couponCode: coupons.code, doorBy: maker.name })
       .from(payments)
       .innerJoin(users, eq(users.id, payments.userId))
       .innerJoin(hosts, eq(hosts.id, payments.hostId))
       .leftJoin(events, eq(events.id, payments.eventId))
-      .leftJoin(coupons, eq(coupons.id, payments.couponId));
+      .leftJoin(coupons, eq(coupons.id, payments.couponId))
+      .leftJoin(doorSales, eq(doorSales.id, payments.doorSaleId))
+      .leftJoin(maker, eq(maker.id, doorSales.madeBy));
 
   // GET /galaxy/money/payments?status=&host=&event=&q=&page=: newest first. `q`: a Razorpay order or payment id.
   app.get("/galaxy/money/payments", ...staff("payments"), async (c) => {

@@ -42,7 +42,7 @@
   margin-top: var(--space-m);
 }
 
-/* Analytics and Website, on their .wrap: parts 48 apart, and 80 either side of a section. Two classes, to win over
+/* Analytics, Website and Careers, on their .wrap: parts 48 apart, and 80 either side of a section. Two classes, to win over
    .board + .part. */
 .insights {
   display: flex;
@@ -84,7 +84,6 @@
 
 /* Every number: Inverter's one face, tabular. */
 .number,
-.big,
 .value,
 .up,
 .down,
@@ -309,15 +308,10 @@
   inset: -3px;
 }
 
-.big,
 .value {
   margin-top: auto;
-  font-size: 52px;
-  line-height: 1;
-}
-
-.value {
   font-size: 40px;
+  line-height: 1;
 }
 
 .sub {
@@ -502,7 +496,7 @@
   min-width: 0;
 }
 
-/* Shorter on Analytics and Website, as their boards draw them. */
+/* Shorter on Analytics, Website and Careers, as their boards draw them. */
 .insights .area {
   height: 200px;
 }
