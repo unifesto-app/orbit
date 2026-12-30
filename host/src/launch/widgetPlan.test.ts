@@ -5,31 +5,28 @@ import type { DoorGuests, EventStats, HostEvents, HostMoney, Me, RefundAsk, Team
 
 import { variants } from '../../variants.ts';
 import type { Card } from '../widgetCard.ts';
-import { doorIs, doorNow, type DoorSeen, eventSeen, type HostNow, hostSeen, isAnswer, type Kept, launchMenu, launchMoments, launchPlan, places, prune, type Who } from './widgetPlan.ts';
+import { doorIs, doorNow, doorScan, type DoorSeen, doorUp, eventSeen, type HostNow, hostSeen, isAnswer, type Kept, launchMenu, launchMoments, launchPlan, places, prune, type Who } from './widgetPlan.ts';
 
 const MIN = 60_000;
-const at = { hostId: 'h1', eventId: 'e1', title: 'The Late Show' };
 const now = Date.parse('2027-01-09T18:48:00+05:30');
 const ist = (s: string) => Date.parse(`${s}+05:30`);
 
-test('the activity’s counts, title and scanner link', () => {
-  assert.deepEqual(doorNow(at, { in: 31, booked: 186 }, now), {
-    title: 'The Late Show',
-    in: 31,
-    of: 186,
-    link: 'orbitlaunch://scan?hostId=h1&eventId=e1',
-    asOf: '2027-01-09T13:18:00.000Z',
-  });
-  assert.ok(doorNow(at, { in: 0, booked: 1 }, now).link.startsWith(`${variants.launch.scheme}://`));
+test('the activity’s counts, title and age, and its tap opens the scanner on that door', () => {
+  assert.deepEqual(doorNow('The Late Show', { in: 31, booked: 186 }, now), { title: 'The Late Show', in: 31, of: 186, old: '6:48 PM' });
+  assert.equal(doorScan('h1', 'e1'), `${variants.launch.scheme}://go?to=scan&host=h1&event=e1`);
+  const k: Kept = { hosts: {}, door: { host: 'h1', event: 'e1', title: 'The Late Show', in: 31, of: 186, at: now, closes: now + MIN } };
+  assert.deepEqual(doorUp(k, now), { link: doorScan('h1', 'e1'), key: '', ends: now + MIN });
+  assert.equal(doorUp(k, now + 2 * MIN), null); // closed while the app was: what's still up is ended
+  assert.equal(doorUp({ hosts: {} }, now), null);
 });
 
 test('nothing about a guest gets into the activity, whatever the door’s read carries', () => {
   const guest = { id: 'b1', name: 'Meera Pillai', quantity: 2, admitted: 1, checkedInAt: null, names: ['Arjun Rao'], code: 'K7MP2XQ9', qr: 'orbit:qr:secret', pricePaise: 49900 };
-  const door = { guests: [guest], booked: 186, in: 31, title: 'The Late Show', minAge: 18 } as DoorGuests;
-  const plan = doorNow({ ...at, ...guest } as typeof at, door, now);
-  assert.deepEqual(Object.keys(plan).sort(), ['asOf', 'in', 'link', 'of', 'title']);
+  const door = { guests: [guest], booked: 186, in: 31, title: 'The Late Show', minAge: 18, ...{ phone: '+919876543210', email: 'meera@example.com' } } as DoorGuests;
+  const plan = doorNow('The Late Show', door, now);
+  assert.deepEqual(Object.keys(plan).sort(), ['in', 'of', 'old', 'title']);
   const json = JSON.stringify(plan);
-  for (const secret of ['Meera', 'Arjun', 'K7MP2XQ9', 'secret', '49900', 'b1']) assert.ok(!json.includes(secret), secret);
+  for (const secret of ['Meera', 'Arjun', 'K7MP2XQ9', 'secret', '49900', 'b1', '98765', '@', '₹']) assert.ok(!json.includes(secret), secret);
 });
 
 test('a door opens 24 hours before the start and closes 3 hours after the end', () => {

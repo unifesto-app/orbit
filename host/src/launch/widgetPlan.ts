@@ -6,7 +6,7 @@ import { type DoorGuests, type EventStats, type HostEvents, type HostMoney, type
 import { plural } from '@orbit/mobile/format';
 
 import { home, linkTo } from '../links.ts';
-import { dayLabel, HOUR, indiaMidnight } from '../station/day.ts';
+import { dayLabel, HOUR, indiaMidnight, timeLabel } from '../station/day.ts';
 import { type Card, type Cards, hm, type Line, loading, type MenuItem, momentsOf, oldLine, onTeams, said, shortDate, type Shown, STALE, unread } from '../widgetCard.ts';
 import { capacityOf, soldOf } from './cancel.ts';
 import { CHECK_IN_CLOSES_AFTER, checkInOpen, dayWord, istDay } from './day.ts';
@@ -15,23 +15,14 @@ import { adminHosts, chosen, eventSeats, ledEvents } from './hosts.ts';
 const DAY = 24 * HOUR;
 
 // ---------- the Live Activity ----------
-export type DoorNow = {
-  title: string;
-  in: number;
-  of: number;
-  link: string; // the scanner on this event
-  asOf: string;
-};
+/** All the Door's Live Activity is given (doorLayout.tsx), small and flat, so a push can send the same. `old`: when it was counted. */
+export type DoorNow = { title: string; in: number; of: number; old: string };
 
-export function doorNow(at: { hostId: string; eventId: string; title: string }, door: Pick<DoorGuests, 'in' | 'booked'>, now: number): DoorNow {
-  return {
-    title: at.title,
-    in: door.in,
-    of: door.booked,
-    link: `orbitlaunch://scan?hostId=${encodeURIComponent(at.hostId)}&eventId=${encodeURIComponent(at.eventId)}`,
-    asOf: new Date(now).toISOString(),
-  };
-}
+export const doorNow = (title: string, door: Pick<DoorGuests, 'in' | 'booked'>, now: number): DoorNow => ({ title, in: door.in, of: door.booked, old: timeLabel(now) });
+/** Its tap: the scanner on this event. */
+export const doorScan = (host: string, event: string) => linkTo('launch', { to: 'scan', host, event });
+/** The door the activity still up at a launch is for, while that's open. */
+export const doorUp = ({ door: d }: Kept, t: number) => (doorOpen(d, t) ? { link: doorScan(d.host, d.event), key: '', ends: d.closes } : null);
 
 /** Whether an event's door is open; an event this account can't read (Crew's), or with no times, counts as open. */
 export function doorIs(e: Pick<TeamEvent, 'startsAt' | 'endsAt'> | null, now: number): 'early' | 'open' | 'closed' {
@@ -140,7 +131,7 @@ const share = (n: number, of: number) => (of > 0 ? Math.min(n / of, 1) : 0);
 /** A door's count, small, medium and on the lock screen, with the camera a tap away. */
 function doorCards(d: { host: string; event: string; title: string; in: number; of: number }, old?: string): Cards {
   const go = { host: d.host, event: d.event };
-  const scan = { label: 'Scan', link: linkTo('launch', { to: 'scan', ...go }) };
+  const scan = { label: 'Scan', link: doorScan(d.host, d.event) };
   const all = { link: scan.link, act: scan, old };
   const small: Card = { is: 'big', big: String(d.in), line: `in of ${d.of}`, beside: true, name: d.title, when: '', ...all };
   const medium: Card = { is: 'door', big: String(d.in), line: `in of ${d.of}`, name: d.title, share: share(d.in, d.of), find: { label: 'Find someone', link: linkTo('launch', { to: 'find', ...go }) }, ...all };

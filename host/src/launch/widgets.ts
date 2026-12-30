@@ -3,11 +3,12 @@
 import type { EventStats, HostEvents, HostMoney, RefundAsk, TeamEvent } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 
+import { STALE } from '../widgetCard';
 import { seen, widgetEra } from '../widgets';
 import { warn } from '../widgetWarn';
 import { CHECK_IN_CLOSES_AFTER } from './day';
-import { endDoorActivity, followDoor } from './doorActivity';
-import { doorIs, doorNow, eventSeen, hostSeen, isAnswer, type Kept } from './widgetPlan';
+import { doorActivity } from './doorActivity';
+import { doorIs, doorNow, doorScan, eventSeen, hostSeen, isAnswer, type Kept } from './widgetPlan';
 
 export const sawHost = (hostId: string, d: HostEvents, at: Date, o: { asks?: readonly RefundAsk[] | null; payout: boolean; money?: HostMoney | null }) =>
   seen((k: Kept) => ({ ...k, hosts: { ...k.hosts, [hostId]: hostSeen(d, { payout: o.payout, asks: o.asks ?? [], money: o.money }, at.getTime(), k.hosts[hostId]) } }));
@@ -56,7 +57,8 @@ export async function showDoor(at: At, count: { in: number; booked: number }, re
     clearTimeout(closing);
     if (closes && closes - t < 2 ** 31) closing = setTimeout(clearDoor, closes - t); // longer overflows
     seen((k: Kept) => ({ ...k, door: { host: at.hostId, event: at.eventId, title: at.title, in: count.in, of: count.booked, at: t, closes } }));
-    followDoor(at.eventId, doorNow(at, count, t), closes);
+    const link = doorScan(at.hostId, at.eventId);
+    doorActivity.follow({ link, key: '', ends: closes }, doorNow(at.title, count, t), t + STALE);
   } catch (e) {
     warn('door not shown', e);
   }
@@ -69,5 +71,5 @@ export function clearDoor() {
   shown = null;
   clearTimeout(closing);
   seen(({ hosts }: Kept) => ({ hosts }));
-  endDoorActivity();
+  doorActivity.end();
 }

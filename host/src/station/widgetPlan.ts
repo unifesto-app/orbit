@@ -8,7 +8,7 @@ import type { Me } from '@orbit/contract';
 
 import { home, linkTo } from '../links.ts';
 import { type Card, type Cards, type Due, hm, type Kind, type Line, loading, type MenuItem, momentsOf, oldLine, onTeams, said, type Shown, STALE, unread } from '../widgetCard.ts';
-import { atDoor, type Claim, dayLabel, door, HOUR, indiaMidnight, MIN, noShow, nothingBooked, openingDay, type StationType, steps, taken, timeLabel, type Venue } from './day.ts';
+import { atDoor, type Claim, dayLabel, door, EARLY, HOUR, indiaMidnight, MIN, noShow, nothingBooked, openingDay, type StationType, steps, taken, timeLabel, type Venue } from './day.ts';
 import type { fromApi } from './live.ts';
 import { heldSeat, seats } from './seats.ts';
 import { units } from './words.ts';
@@ -23,7 +23,9 @@ export type VenueNow = {
   offline?: boolean; // the last read got no answer
   day?: { open: [number, number]; opens: number; closes: number; types: Type[]; claims: Held[]; next?: number }; // none: the venue isn't set up
 };
-export type Kept = { hosts: Record<string, VenueNow> };
+/** The booking the Live Activity is on: its venue and times, no more. */
+export type DueSeen = { host: string; start: number; end: number };
+export type Kept = { hosts: Record<string, VenueNow>; due?: DueSeen };
 
 /** The next opening after the day that starts at `day`, from the venue's week (Sunday first; only an Admin reads it). */
 export function opensNext(week: readonly (readonly [number, number] | null)[] | undefined, day: number): number | undefined {
@@ -56,7 +58,7 @@ export function venueSeen(d: ReturnType<typeof fromApi> | null, at: number, o: {
 export type Who = { me: Pick<Me, 'teams'>; picked: string | null }; // `picked`: the venue last chosen, where the app starts too
 export const prune = (k: Kept, who: Who): Kept => {
   const mine = seats(who.me).map((s) => s.hostId);
-  return { hosts: Object.fromEntries(Object.entries(k.hosts).filter(([id]) => mine.includes(id))) };
+  return { hosts: Object.fromEntries(Object.entries(k.hosts).filter(([id]) => mine.includes(id))), ...(k.due && mine.includes(k.due.host) && { due: k.due }) };
 };
 /** The venue it's about: the only one, or the one chosen in You; '' with several and none chosen yet. */
 const on = (who: Who) => {
@@ -199,3 +201,76 @@ export function stationMenu(k: Kept, who: Who | null, t: number): MenuItem[] {
   if (seat.status === 'archived' || !d || !d.types.length || t >= d.closes) return [week];
   return [{ id: 'scan', title: 'Scan a ticket', icon: 'scan', link: link('checkin') }, { id: 'walkin', title: 'Add a walk-in', icon: 'walkin', link: link('walkin') }, { id: 'block', title: 'Block time', icon: 'block', link: link('block') }, week];
 }
+
+// ---------- the Live Activity ----------
+/**
+ * All the next booking's Live Activity is given (dueLayout.tsx), small and flat, so a push can send the same. iPhone
+ * draws it again by itself once, at its stale date, with no reading in between: the `later` words are for then.
+ */
+export type DueNow = {
+  title: string;
+  line: string;
+  name: string; // the kind, on the island and the watch
+  head: string; // the open island's own line
+  hours: string; // "7 to 8 PM"
+  big: string; // '': a timer, down to the start, then up from it
+  small: string; // the word under it
+  foot: string; // '': its age instead
+  aged: string; // before `old`, "As of"; '': no age to say
+  old: string; // when the day was read
+  laterTitle: string;
+  laterSmall: string; // '': no number any more
+  past: boolean; // the start has gone by
+  share: number; // of a group in; 0 before anyone is
+  start: number;
+  end: number;
+  opens: number; // when check-in opened, the bar's start
+};
+
+/**
+ * The booking the counter waits for at `at`, by the counter's own rules (day.ts door): from check-in opening, the
+ * soonest nobody has come for, all at that start together; then a group partly in. `was`: the start the activity is on
+ * already, so once they're in it says so till the next is due. Null: nobody's due.
+ */
+export function dueNow(d: VenueNow['day'], at: number, was?: number): { start: number; end: number; stale: number; now: DueNow } | null {
+  const typeOf = (c: Pick<Claim, 'type'>) => d?.types.find((x) => x.id === c.type);
+  const all = (d?.claims ?? []).map((c): Claim => ({ ...c, id: '' })).filter((c) => atDoor(c) && typeOf(c)).sort((a, b) => a.start - b.start);
+  const here = all.filter((c) => door(c, at) === 'here');
+  const out = all.filter((c) => ['open', 'late', 'noShow'].includes(door(c, at)));
+  const some = here.find((c) => (c.in ?? 0) < c.count);
+  const c = out[0] ?? some ?? here.filter((x) => x.start === was).sort((a, b) => b.checkedIn! - a.checkedIn!)[0];
+  if (!c) return null;
+  const group = out[0] ? out.filter((x) => x.start === c.start) : [c];
+  const type = typeOf(c)!;
+  const { start } = c;
+  const end = Math.max(...group.map((x) => x.end));
+  const till = hm(end);
+  const from = hm(start);
+  const hours = `${from.slice(-2) === till.slice(-2) ? from.slice(0, -3) : from} to ${till}`;
+  const ended = { laterTitle: `Ended ${till}`, laterSmall: '' };
+  const base = { name: type.name, head: hours, hours, big: '', foot: '', aged: '', old: timeLabel(at), past: at >= start, share: 0, start, end, opens: start - EARLY };
+  const is = (stale: number, now: Omit<DueNow, keyof typeof base> & Partial<DueNow>) => ({ start, end, stale, now: { ...base, ...now } });
+
+  if (!out[0] && c === some) {
+    const title = units(type as StationType, c.count);
+    const inside = c.in ?? 0;
+    return is(at + STALE, { title, line: hours, head: title, big: `${inside} of ${c.count}`, small: 'in', foot: `${c.count - inside} still to come`, aged: 'As of', laterTitle: title, laterSmall: 'in', share: inside / c.count });
+  }
+  if (!out[0]) {
+    const title = `Checked in ${timeLabel(c.checkedIn!)}`;
+    return is(end, { title, line: what(type, c.count), head: title, big: till, small: 'ends', ...ended });
+  }
+  const several = group.length > 1;
+  const title = several ? `${group.length} due at ${from}` : `${type.name}, ${from}`;
+  const kinds = [...new Set(group.map((x) => typeOf(x)!.name))].join(', ');
+  const face = { title, line: several ? kinds : `${units(type as StationType, c.count)}, till ${till}`, ...(several && { name: `${group.length} due`, head: kinds }) };
+  // Another phone may let them in with this app closed: past the start it's always said when nobody was in.
+  if (at < start) return is(start, { ...face, small: 'to start', foot: 'Check-in open', aged: 'Not in as of', laterTitle: title, laterSmall: 'since start' });
+  if (!several && door(c, at) === 'noShow') return is(end, { title: 'Nobody’s here yet', line: `${type.name}, ${hours}`, head: 'Nobody’s here yet', small: 'late', aged: 'As of', ...ended });
+  return is(end, { ...face, small: 'late', aged: 'Not in as of', ...ended });
+}
+
+/** Its tap, and the key of the booking it's for: today's day at that venue. It never checks in or releases. */
+export const dueAt = ({ host, start, end }: DueSeen) => ({ link: linkTo('station', { to: 'today', host }), key: String(start), ends: end });
+/** The booking the activity still up at a launch is for, till it ends. */
+export const dueUp = ({ due }: Kept, t: number) => (due && due.end > t ? dueAt(due) : null);

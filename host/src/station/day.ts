@@ -12,7 +12,7 @@ export const MIN = 60_000;
 export const HOUR = 60 * MIN;
 const IST = 330 * MIN;
 const DAY = 24 * HOUR;
-const EARLY = 15 * MIN; // check-in opens this long before the start
+export const EARLY = 15 * MIN; // check-in opens this long before the start
 const NO_SHOW = 15 * MIN; // and a booking can be released this long after it, if nobody came
 
 export type StationType = {
