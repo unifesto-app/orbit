@@ -281,6 +281,9 @@ importers:
       '@orbit/tokens':
         specifier: workspace:*
         version: link:../tokens
+      '@sentry/node':
+        specifier: ^11.16.0
+        version: 11.16.0
       next:
         specifier: 16.4.6
         version: 16.4.6(@opentelemetry/api@1.10.0)(@types/node@20.19.43)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
