@@ -55,7 +55,7 @@ test("a host's owner: an offer names one account, an ask gives one of three reas
   assert.deepEqual(OWNER_WHYS.map((why) => AskOwner.parse({ why }).why), ["left", "unreachable", "lostAccount"]);
   for (const b of [{}, { why: "I want it" }]) assert.equal(AskOwner.safeParse(b).success, false);
   assert.deepEqual(AskOwner.parse({ why: "left", note: "typed" }), { why: "left" }); // nothing typed is kept
-  const none = { state: "none", from: null, to: null, why: null, at: null, until: null, decideFrom: null, mine: false, forMe: false, canStop: false, canAsk: false, askBlock: "tooNew", askFrom: "2027-01-20T10:00:00.000Z", admins: [], lockedUntil: null };
+  const none = { state: "none", from: null, to: null, why: null, at: null, until: null, decideFrom: null, mine: false, forMe: false, canStop: false, canAsk: false, askBlock: "tooNew", askFrom: "2027-01-20T10:00:00.000Z", admins: [], lockedUntil: null, handOverFrom: null };
   assert.ok(HostPage.shape.ownership.safeParse(none).success);
   assert.ok(HostPage.shape.ownership.safeParse(undefined).success);
 });

@@ -99,12 +99,13 @@ export type StaffOwnerRequest = {
   from: Sender; // its owner when it was sent
   owner: Named; // its owner now
   decideFrom: string | null; // when an ask may first be approved; null on a hand over
-  canUndo: boolean; // the host's latest change, still standing, and `from` can take it back
+  canUndo: boolean; // the host's latest change that isn't undone, its owner still `to`, and `from` can take it back
+  undoneAt: string | null; // an approved one staff undid
   createdAt: string;
   updatedAt: string;
   decidedAt: string | null;
-  decidedBy: string | null; // staff; on a hand over who accepted; on a stopped ask who stopped it
-  evidence?: OwnerEvidence; // GET /galaxy/event-requests/:id and the answers to approve, decline and undo; never in the list
+  decidedBy: string | null; // staff; on a hand over who accepted; on a stopped ask who stopped it, null if its sender did or an undo closed it
+  evidence?: OwnerEvidence; // GET /galaxy/event-requests/:id and the answers to approve, decline and undo; never in the list, nor for staff it's about or on the host
 };
 // What Orbit already holds, for deciding an ask.
 export type OwnerEvidence = {
@@ -116,6 +117,7 @@ export type OwnerEvidence = {
   bankChangedAt: string | null;
   payouts: { count: number; amountPaise: number }; // asked for, not yet paid or cancelled
   otherAdmins: Named[]; // besides `to` and `from`
+  adminsGone: (Named & { at: string; by: Named | null })[]; // off the team from 30 days before the ask, latest first; `by` null: they left themselves
   earlierAsks: number; // on this host, by anyone, whatever became of them
 };
 // GET /galaxy/event-requests/:id answers any of them.

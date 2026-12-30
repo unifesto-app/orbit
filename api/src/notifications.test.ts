@@ -397,7 +397,7 @@ const SAMPLES: Partial<Record<NoticeKind, Record<string, unknown>>> = {
   hostVerifyDeclined: { hostId: "h", hostName: "Hyderabad Runners", reason: "Your page doesn’t show the Orbit link" },
   hostOwnerOffered: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", until: "2026-12-10T10:00:00.000Z" },
   hostOwnerAsked: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", why: "unreachable", from: "2026-12-03T10:00:00.000Z" },
-  hostOwnerClosed: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", ask: true, reason: null, until: "2026-12-26T10:00:00.000Z" },
+  hostOwnerClosed: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", ask: true, how: "stopped", reason: null, until: "2026-12-26T10:00:00.000Z" },
   ownerChange: { hostId: "h", hostName: "Hyderabad Runners", name: "Asha", you: "old", how: "handover", until: "2026-12-03T10:00:00.000Z" },
   hostSuspended: { hostId: "h", hostName: "Hyderabad Runners", reason: "Reports" },
   hostLifted: { hostId: "h", hostName: "Hyderabad Runners" },
@@ -460,13 +460,19 @@ test("wording: a host's owner, as each person it concerns reads it", () => {
   assert.equal(said("ownerChange", {}), `Asha is the owner now. You’re still an Admin. ${tell}`);
   assert.equal(said("ownerChange", { how: "undo" }), `Orbit gave it back to Asha, who owned it before. ${tell}`);
   assert.equal(said("ownerChange", { you: "admin" }), "Asha is the owner now.");
-  assert.equal(said("ownerChange", { you: "new" }), "Its bank account can’t be changed until 3 Dec. To ask for payouts, sign Orbit’s host agreement.");
+  assert.equal(said("ownerChange", { you: "new" }), "Its bank account can’t be added or changed until 3 Dec. To ask for payouts, sign Orbit’s host agreement.");
+  assert.equal(said("ownerChange", { you: "new", how: "undo" }), "Only you can add or change its bank account until 3 Dec. To ask for payouts, sign Orbit’s host agreement if you haven’t.");
+  for (const ask of [true, false]) assert.equal(said("hostOwnerClosed", { ask, how: "undone", until: null }), "Orbit changed the host’s owner back, so this closed.");
+  assert.equal(said("hostOwnerClosed", { how: "archived" }), "The owner archived the host, so this closed.");
   assert.equal(emailFor("ownerChange", { ...SAMPLES.ownerChange, you: "new", how: "undo" }).subject, "You’re the owner of Hyderabad Runners again");
   assert.equal(said("hostOwnerClosed", {}), "The owner or another Admin stopped it. You can ask again from 26 Dec.");
-  assert.equal(said("hostOwnerClosed", { reason: "The owner is here" }), "Orbit declined it. Reason: The owner is here. You can ask again from 26 Dec.");
+  assert.equal(said("hostOwnerClosed", { how: "declined", reason: "The owner is here" }), "Orbit declined it. Reason: The owner is here. You can ask again from 26 Dec.");
   assert.equal(said("hostOwnerClosed", { ask: false }), "The offer is closed. You’re still the owner.");
   assert.match(emailFor("hostOwnerOffered", { ...SAMPLES.hostOwnerOffered, hostId: "h1" }).text, /Open the Console: https:\/\/console\.heyorbit\.in\/h1/);
-  assert.match(emailFor("signInMethodChangeHeld", { method: "host", change: "change the owner of", until: "2026-12-03T10:00:00.000Z" }).text, /Someone tried to change the owner of a host on your account\./);
+  const held = emailFor("signInMethodChangeHeld", { method: "host", change: "change the owner of", until: "2026-12-03T10:00:00.000Z" });
+  assert.equal(held.subject, "A change to a host’s owner is on hold");
+  assert.match(held.text, /Someone tried to change a host’s owner from your account\. It’s on hold until 3 Dec\./);
+  assert.ok(!/sign-in/.test(held.subject + held.text.split("You’re getting")[0]));
   for (const kind of ["hostOwnerOffered", "hostOwnerAsked", "hostOwnerClosed", "ownerChange", "staffOwnerAsked"] as const) assert.ok(!emailFor(kind, SAMPLES[kind]).text.includes("—"), kind);
 });
 

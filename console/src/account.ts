@@ -34,7 +34,7 @@ export const hostRows = (teams: readonly Team[]) =>
 // The lines under the list.
 export const hostNotes = (teams: readonly Team[]) =>
   [
-    teams.some((t) => t.owner) ? "The owner can't leave. Ask Orbit to change the owner first." : "",
+    teams.some((t) => t.owner) ? "The owner can't leave. Hand the host to another Admin first, in the Console's Team." : "",
     teams.some((t) => seatOf(t) === "lead" || seatOf(t) === "crew") ? "An Admin takes you off an event." : "",
   ].filter(Boolean);
 export const leftLine = (name: string) => `You left ${name}. Its Admins have been told.`;

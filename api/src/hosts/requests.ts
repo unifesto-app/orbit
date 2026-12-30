@@ -234,7 +234,9 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
 
   app.get("/galaxy/event-requests/:id", auth, hostsOnly, async (c) => {
     const id = c.req.param("id");
-    const [r] = isUuid(id) ? await toStaff(await rowsOf(and(eq(eventRequests.id, id), known)), true) : [];
+    const rows = isUuid(id) ? await rowsOf(and(eq(eventRequests.id, id), known)) : [];
+    // What Orbit holds about a change of owner isn't for staff it's about, or on the host: they couldn't answer it.
+    const [r] = await toStaff(rows, rows[0]?.r.kind === "owner" && !(await involved(db, c.var.user, rows[0].r, now())));
     return r ? c.json(r) : nothing(c);
   });
 
@@ -297,7 +299,7 @@ export function requestsRoutes({ db, notify, secret, now = Date.now }: Deps) {
           const { r, host } = done;
           // The host's Admins, once it's committed, as staff's other actions on a host tell them (sayStaff).
           const owner = r.kind === "owner";
-          if (owner) await tellClosed(db, notify, r, actor, r.decidedAt!, b.reason);
+          if (owner) await tellClosed(db, notify, r, actor, r.decidedAt!, "declined", b.reason);
           else if (host) await tell(notify, await adminsOf(db, host.id), "hostVerifyDeclined", { hostId: host.id, hostName: host.name, reason: b.reason });
           const risky = host ? { action: owner ? "hosts.ownerDecline" : "hosts.verifyDecline", hostId: host.id } : { action: `requests.${action}` };
           await tell(notify, await holdersOf(db, owner ? ["requests", "hosts"] : ["requests"], at()), "staffRiskyAction", { ...risky, requestId: id, reason: b.reason, by: actor });

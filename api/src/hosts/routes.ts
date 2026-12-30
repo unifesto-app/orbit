@@ -10,7 +10,7 @@ import { auditLog, bookings, eventRequests, events, follows, hosts, hostSlugs, p
 import { type Env, fail, invalid, isUuid, maybeSignedIn, type Notify, listPage, parse, signedIn, taken } from "../http.ts";
 import { contentImage, drop, linkOf, type Media, newKey, squareImage } from "../media.ts";
 import { adminsOf, changeable, holdersOf, holdIfUnanswered, masked, onHost, ownHost, requirePage, seatLive, type StaffEnv, teamOf, tell } from "../roles/access.ts";
-import { ownershipOf } from "./owner.ts";
+import { closeArchived, ownershipOf, tellClosed } from "./owner.ts";
 import { type Action, isBusy, parentRule, statusRule } from "./rules.ts";
 import { demoHost, isReview, realHost, seesDemo } from "../auth/review.ts";
 import { lovesOf } from "../events/public.ts";
@@ -282,7 +282,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
         if (!ok.ok) return { error: ok.error, status: cur!.status, closing };
         await tx.update(hosts).set({ status: ok.to, updatedAt: at() }).where(eq(hosts.id, host.id));
         if (action === "restore") await dropUnheld(tx, host.id, at());
-        return { to: ok.to, name: cur!.name };
+        return { to: ok.to, name: cur!.name, shut: action === "archive" ? await closeArchived(tx, host.id, c.var.user.id, at()) : null }; // EVENT27
       });
       if (done === "gone") return nothing(c);
       if ("error" in done)
@@ -290,6 +290,7 @@ export function hostsRoutes({ db, notify, secret, now = Date.now, media }: Deps)
           ? fail(c, 409, "busy", "Not yet. Wait until every booking has ended and no refund or payout is open.", done.closing!)
           : fail(c, 409, "notNow", `You can't ${action} a host that is ${done.status}.`);
       await say((await adminsOf(db, host.id)).filter((id) => id !== c.var.user.id), "hostStatus", { hostId: host.id, hostName: done.name, status: done.to });
+      if (done.shut) await tellClosed(db, notify, done.shut, c.var.user.id, at(), "archived");
       return c.json({ id: host.id, status: done.to });
     });
 

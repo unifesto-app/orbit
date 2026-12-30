@@ -211,7 +211,7 @@ export const KINDS = {
   // A host's owner (EVENT27): offered, to who's offered it; asked, to the owner and every other Admin; closed, to who sent it.
   hostOwnerOffered: host("must", "PIE", "launch", ["hostName", "name", "until"], "host"),
   hostOwnerAsked: host("must", "PIE", "launch", ["hostName", "name", "why", "from"], "host"),
-  hostOwnerClosed: host("must", "PIE", "launch", ["hostName", "name", "ask", "reason", "until"], "host"),
+  hostOwnerClosed: host("must", "PIE", "launch", ["hostName", "name", "ask", "how", "reason", "until"], "host"),
   ownerChange: host("must", "PIE", "launch", ["hostName", "name", "you", "how", "until"], "host"),
   seriesDateKept: host("normal", "PIE", "launch", [], "event"),
   seriesDatesAdded: host("normal", "PIE", "launch", ["eventId", "title", "hostName"], "event"), // to each act host's Admins (EVENT16)

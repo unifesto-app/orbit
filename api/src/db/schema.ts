@@ -1360,6 +1360,7 @@ export const eventRequests = pgTable(
     toUserId: uuid("to_user_id").references(() => users.id),
     fromUserId: uuid("from_user_id").references(() => users.id),
     why: text("why", { enum: ["left", "unreachable", "lostAccount"] }),
+    undoneAt: at("undone_at"), // when staff undid a change that had landed; it stays approved
     hostId: uuid("host_id").references(() => hosts.id),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "set null" }), // a draft may be deleted later
     decidedBy: uuid("decided_by").references(() => users.id),
@@ -1381,8 +1382,9 @@ export const eventRequests = pgTable(
     check(
       "event_requests_owner",
       sql`case when ${t.kind} = 'owner' then ${t.hostId} is not null and ${t.toUserId} is not null and ${t.fromUserId} is not null and ${t.toUserId} <> ${t.fromUserId} and ${t.status} <> 'changes'
+        and (${t.undoneAt} is null or ${t.status} = 'approved')
         and case when ${t.why} is null then ${t.userId} = ${t.fromUserId} else ${t.why} in ('left', 'unreachable', 'lostAccount') and ${t.userId} = ${t.toUserId} end
-        else ${t.toUserId} is null and ${t.fromUserId} is null and ${t.why} is null end`,
+        else ${t.toUserId} is null and ${t.fromUserId} is null and ${t.why} is null and ${t.undoneAt} is null end`,
     ),
     index("event_requests_status_idx").on(t.status, t.createdAt),
     index("event_requests_user_idx").on(t.userId, t.createdAt),

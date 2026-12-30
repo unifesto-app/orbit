@@ -40,7 +40,7 @@ const dayOf = (v: unknown) => {
   return isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 };
 const METHOD: Record<string, string> = { email: "email", phone: "phone number", passkey: "passkey", google: "Google", apple: "Apple" };
-const THE_METHOD: Record<string, string> = { email: "your email", phone: "your phone number", passkey: "a passkey", google: "Google", apple: "Apple", host: "a host" }; // host: its owner, which waits the same (hosts/owner.ts)
+const THE_METHOD: Record<string, string> = { email: "your email", phone: "your phone number", passkey: "a passkey", google: "Google", apple: "Apple" };
 const AUDIT = "See the audit log in Orbit HQ.";
 
 const UNCONFIRMED: Record<string, string> = {
@@ -68,7 +68,7 @@ const ownerChanged = (d: Data): Words => {
   const [host, name] = [str(d.hostName), str(d.name) || "Another Admin"];
   const undo = d.how === "undo";
   if (d.you === "new")
-    return { subject: `You’re the owner of ${host}${undo ? " again" : ""}`, line: `Its bank account can’t be changed until ${day(d.until)}. To ask for payouts, sign Orbit’s host agreement${undo ? " if you haven’t" : ""}.` };
+    return { subject: `You’re the owner of ${host}${undo ? " again" : ""}`, line: `${undo ? "Only you can add or change its bank account" : "Its bank account can’t be added or changed"} until ${day(d.until)}. To ask for payouts, sign Orbit’s host agreement${undo ? " if you haven’t" : ""}.` };
   const line = undo ? `Orbit gave it back to ${name}, who owned it before.` : `${name} is the owner now.`;
   return { subject: `${host} has ${undo ? "its last owner back" : "a new owner"}`, line: d.you === "old" ? `${line}${undo ? "" : " You’re still an Admin."} ${NOT_YOU}` : line };
 };
@@ -79,12 +79,19 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: "Your Orbit sign-in changed",
     line: `A way to sign in was ${str(d.change)}: ${METHOD[str(d.method)] ?? str(d.method)}. If this wasn’t you, open Sign-in and security and remove it.`,
   }),
-  signInMethodChangeHeld: (d) => ({
-    subject: "A change to your Orbit sign-in is on hold",
-    line: `Someone tried to ${str(d.change)} ${
-      d.method === "account" ? "your account" : `${THE_METHOD[str(d.method)] ?? str(d.method)} on your account`
-    }. It’s on hold until ${day(d.until)}. If this wasn’t you, nothing has changed.`,
-  }),
+  // `host`: a host's owner, which waits the same (hosts/owner.ts).
+  signInMethodChangeHeld: (d) =>
+    d.method === "host"
+      ? {
+          subject: "A change to a host’s owner is on hold",
+          line: `Someone tried to change a host’s owner from your account. It’s on hold until ${day(d.until)}. If this wasn’t you, nothing has changed.`,
+        }
+      : {
+          subject: "A change to your Orbit sign-in is on hold",
+          line: `Someone tried to ${str(d.change)} ${
+            d.method === "account" ? "your account" : `${THE_METHOD[str(d.method)] ?? str(d.method)} on your account`
+          }. It’s on hold until ${day(d.until)}. If this wasn’t you, nothing has changed.`,
+        },
   phoneMovedAway: (d) => ({
     subject: "Your number moved to another Orbit account",
     line: `The number ending in ${str(d.phone).slice(-4)} now signs in to a different account. Your account is still here; sign in with your email.`,
@@ -140,13 +147,17 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: `${str(d.name) || "An Admin"} asked to be the owner of ${str(d.hostName)}`,
     line: `They asked Orbit because ${ownerWhy(d.why)}. Not right? Any Admin can stop it, in Orbit Event Partner or the Orbit Console. Orbit decides from ${day(d.from)}. Until then the bank account can’t change and payouts wait.`,
   }),
-  hostOwnerClosed: (d) =>
-    d.ask
-      ? {
-          subject: `Your ask to own ${str(d.hostName)} was ${d.reason ? "declined" : "stopped"}`,
-          line: `${d.reason ? `Orbit declined it. ${because(d)}` : "The owner or another Admin stopped it."} You can ask again from ${day(d.until)}.`,
-        }
-      : { subject: `${str(d.name) || "They"} won’t be taking over ${str(d.hostName)}`, line: "The offer is closed. You’re still the owner." },
+  hostOwnerClosed: (d) => {
+    const host = str(d.hostName);
+    if (d.how === "undone") return { subject: `Your ${d.ask ? "ask to own" : "offer of"} ${host} is closed`, line: "Orbit changed the host’s owner back, so this closed." };
+    if (d.how === "archived") return { subject: `Your ask to own ${host} is closed`, line: "The owner archived the host, so this closed." };
+    if (!d.ask) return { subject: `${str(d.name) || "They"} won’t be taking over ${host}`, line: "The offer is closed. You’re still the owner." };
+    const declined = d.how === "declined";
+    return {
+      subject: `Your ask to own ${host} was ${declined ? "declined" : "stopped"}`,
+      line: `${declined ? `Orbit declined it. ${because(d)}` : "The owner or another Admin stopped it."} You can ask again from ${day(d.until)}.`,
+    };
+  },
   ownerChange: ownerChanged,
   hostSuspended: (d) => ({ subject: `${str(d.hostName)} is suspended`, line: `Reason: ${str(d.reason)}.` }),
   hostLifted: (d) => ({ subject: `${str(d.hostName)} is open again` }),
@@ -321,7 +332,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   hostVerifyDeclined: { ...H, ...R },
   hostOwnerOffered: { ...H, name: ["Riya Kapoor"], until: [SOON, day] },
   hostOwnerAsked: { ...H, name: ["Riya Kapoor"], why: ["left", ownerWhy], from: [SOON, day] },
-  hostOwnerClosed: { ...H, name: ["Riya Kapoor"], ask: [true], ...R, until: [SOON, day] },
+  hostOwnerClosed: { ...H, name: ["Riya Kapoor"], ask: [true], how: ["declined"], ...R, until: [SOON, day] },
   ownerChange: { ...H, name: ["Riya Kapoor"], you: ["old"], how: ["handover"], until: [SOON, day] },
   hostSuspended: { ...H, ...R },
   hostLifted: H,
@@ -394,7 +405,7 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   teamRemoved: ALL, // from the host or an event
   teamLeft: ALL,
   hostParentSet: ALL,
-  hostOwnerClosed: ALL, // an offer or an ask, stopped or declined
+  hostOwnerClosed: ALL, // an offer or an ask, and how it closed
   ownerChange: ALL, // by who's reading, and undone or not
   eventRequestAnswered: ALL,
   hostAnnouncement: ["email"],

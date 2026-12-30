@@ -1,4 +1,5 @@
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { Hono, type Context } from "hono";
 import { AskOwner, DecideRequest, type HostOwnership, OfferOwner, type OwnerAskBlock, type OwnerEvidence, type RequestHost, type StaffOwnerRequest, type StaffVerifyRequest } from "@orbit/contract";
 import { isReview } from "../auth/review.ts";
@@ -21,6 +22,7 @@ import { changeable, holdersOf, isOwn, lock, masked, onHost, ownHost, requirePag
 //   locked first here, and a removal (roles/routes.ts) locks who it removes, so each waits before it holds anything.
 // - Bookings and slot holds take their person, then the host shared. Payout asks take the host, then events; nothing here
 //   takes an event. Staff Verify takes the host, then its verify ask, which nothing here touches.
+// - Asking to delete an account takes its person, then each host with a change of theirs open, in id order (closeLeaving).
 // - The host "no key update", not "update": signing a paper holds the paper and then names the host in its audit row (a
 //   key share), while a landing holds the host and voids the paper. The same for staff checking a bank account.
 
@@ -34,6 +36,7 @@ const WAIT_DAYS = 7; // before staff may approve an ask
 const LOCK_DAYS = 7; // the bank account, the previous owner's seat and another hand over, after a change
 const SEAT_DAYS = 30; // on the team before asking
 const COOL_DAYS = 30; // after an ask was stopped or declined
+const GONE_DAYS = 30; // how far before an ask HQ sees Admins who went
 const ASKS = 3; // a person's, on a host, in 30 days, their own withdrawn ones too
 const OFFERS_PER_DAY = 5; // each is an email
 
@@ -59,13 +62,14 @@ const openOf = async (q: Db | Tx, hostId: string, now: number) =>
       .from(eventRequests)
       .where(and(ownerRow, eq(eventRequests.hostId, hostId), eq(eventRequests.status, "open"), or(isAsk, gt(eventRequests.createdAt, new Date(now - OFFER_DAYS * DAY)))))
   )[0] ?? null;
-// The latest change of owner to land on each of these hosts, undone or not.
+// The latest change of owner to land on each of these hosts and still stand: with it undone, the one before is the latest
+// again, so Undo walks back one at a time.
 const landedOn = async (q: Db | Tx, hostIds: string[]) => {
   if (!hostIds.length) return new Map<string, Row>();
   const rows = await q
     .select()
     .from(eventRequests)
-    .where(and(ownerRow, inArray(eventRequests.hostId, hostIds), eq(eventRequests.status, "approved")))
+    .where(and(ownerRow, inArray(eventRequests.hostId, hostIds), eq(eventRequests.status, "approved"), isNull(eventRequests.undoneAt)))
     .orderBy(asc(eventRequests.decidedAt), asc(eventRequests.createdAt));
   return new Map(rows.map((r) => [r.hostId!, r])); // the last of each stays
 };
@@ -79,11 +83,31 @@ const cantOwn = (u: User | undefined, now: number) =>
 export const ownerAsked = async (q: Db | Tx, hostId: string) =>
   (await q.select({ id: eventRequests.id }).from(eventRequests).where(and(ownerRow, isAsk, eq(eventRequests.hostId, hostId), eq(eventRequests.status, "open")))).length > 0;
 const lockedUntil = (h: Host, now: number) => (h.ownerSince && later(h.ownerSince, LOCK_DAYS).getTime() > now ? later(h.ownerSince, LOCK_DAYS) : null);
-/** Why the host's bank account can't be replaced now, as `fail` takes it: an open ask, or 7 days from a new owner. */
-export async function bankHeld(q: Db | Tx, h: Host, now: number): Promise<[409, string, string, { until: string | null }] | null> {
-  if (await ownerAsked(q, h.id)) return [409, "ownerAsked", "An Admin has asked Orbit to be this host's owner. The bank account can't change until that's settled.", { until: null }];
+// Whether the host's last change was staff undoing one: undoing sets both at the same moment.
+const undoneLast = async (q: Db | Tx, h: Host) =>
+  !!h.ownerSince && (await q.select({ id: eventRequests.id }).from(eventRequests).where(and(ownerRow, eq(eventRequests.hostId, h.id), gte(eventRequests.undoneAt, h.ownerSince))).limit(1)).length > 0;
+// Till when this Admin can't add or change the bank account for a change of owner. After an undo the owner can: whoever
+// wrongly had the host may have put their own there.
+const bankLocked = async (q: Db | Tx, h: Host, userId: string, now: number) => {
   const until = lockedUntil(h, now);
-  return until && [409, "ownerChanged", "This host's owner just changed, so its bank account can't be replaced for 7 days.", { until: until.toISOString() }];
+  return until && h.ownerId === userId && (await undoneLast(q, h)) ? null : until;
+};
+type Held = [409, string, string, { until: string | null }];
+/** Why this Admin can't add or change the host's bank account now, as `fail` takes it: an open ask, or 7 days from a change
+ * of owner. */
+export async function bankHeld(q: Db | Tx, h: Host, userId: string, now: number): Promise<Held | null> {
+  if (await ownerAsked(q, h.id)) return [409, "ownerAsked", "An Admin has asked Orbit to be this host's owner. The bank account can't be added or changed until that's settled.", { until: null }];
+  const until = await bankLocked(q, h, userId, now);
+  if (!until) return null;
+  const why = (await undoneLast(q, h)) ? "This host just went back to its owner, so only they can add or change its bank account for 7 days." : "This host's owner just changed, so its bank account can't be added or changed for 7 days.";
+  return [409, "ownerChanged", why, { until: until.toISOString() }];
+}
+/** Why staff can't verify an account the host saved at `saved` now: one put there just before a change may be the thief's. One
+ * saved since, by the owner after an undo, can be. Rejecting is never held. */
+export async function checkHeld(q: Db | Tx, h: Host, saved: Date, now: number): Promise<Held | null> {
+  if (await ownerAsked(q, h.id)) return [409, "ownerAsked", "An Admin has asked Orbit to be this host's owner. Its bank account can't be verified until that's settled.", { until: null }];
+  const until = lockedUntil(h, now);
+  return until && saved <= h.ownerSince! ? [409, "ownerChanged", "This host's owner just changed, and this account was saved before that. It can't be verified for 7 days after the change.", { until: until.toISOString() }] : null;
 }
 /** Till when this person can't be removed: 7 days from giving up the host, while whoever got it then still has it. */
 export async function seatHeld(q: Db | Tx, h: Host, userId: string, now: number) {
@@ -96,8 +120,9 @@ export async function seatHeld(q: Db | Tx, h: Host, userId: string, now: number)
 // ---------- Closing ----------
 
 // Closed by a person, under the host's lock. `decidedBy` only when that isn't its sender: that's what starts the 30 days.
-async function close(tx: Tx, r: Row, by: string, at: Date) {
-  const theirs = by === r.userId;
+// Nor when it closed because staff undid a change (`undone`), which was no answer to it: the audit row has who.
+async function close(tx: Tx, r: Row, by: string, at: Date, undone = false) {
+  const theirs = undone || by === r.userId;
   await tx.update(eventRequests).set({ status: "withdrawn", decidedBy: theirs ? null : by, decidedAt: theirs ? null : at, updatedAt: at }).where(eq(eventRequests.id, r.id));
   await tx.insert(auditLog).values({ actorId: by, action: "hosts.ownerStop", targetUser: r.toUserId, targetHost: r.hostId, data: { requestId: r.id, ask: !!r.why }, at });
   return r;
@@ -108,12 +133,32 @@ export async function closeWithSeat(tx: Tx, hostId: string, userId: string, by: 
   const r = await openOf(tx, hostId, at.getTime());
   return r?.toUserId === userId ? close(tx, r, by, at) : null;
 }
-/** Whoever sent it hears it was closed, unless they closed it. `reason`: Orbit's, when staff declined it. */
-export async function tellClosed(db: Db, notify: Notify, r: Row, by: string, at: Date, reason: string | null = null) {
+/** The owner archiving the host closes whatever is open on it, in the same transaction, under its lock (hosts/routes.ts). */
+export async function closeArchived(tx: Tx, hostId: string, by: string, at: Date) {
+  const r = await openOf(tx, hostId, at.getTime());
+  return r && close(tx, r, by, at);
+}
+/** Whoever asks to delete their account gives up what they'd sent or been offered (auth/deletion.ts): them, then each host in
+ * id order, then its change, read again. Tell each one's sender after. */
+export async function closeLeaving(tx: Tx, userId: string, at: Date) {
+  await lock(tx, [userId]);
+  const theirs = or(eq(eventRequests.userId, userId), eq(eventRequests.toUserId, userId));
+  const on = await tx.select({ hostId: eventRequests.hostId }).from(eventRequests).where(and(ownerRow, eq(eventRequests.status, "open"), theirs)).orderBy(asc(eventRequests.hostId));
+  const shut: Row[] = [];
+  for (const { hostId } of on) {
+    await lockHost(tx, hostId!);
+    const r = await openOf(tx, hostId!, at.getTime());
+    if (r && (r.userId === userId || r.toUserId === userId)) shut.push(await close(tx, r, userId, at));
+  }
+  return shut;
+}
+/** Whoever sent it hears it was closed, unless they closed it. `how`: stopped by a person, declined by Orbit (`reason`), or
+ * closed with the host archived or a change undone. */
+export async function tellClosed(db: Db, notify: Notify, r: Row, by: string, at: Date, how: "stopped" | "declined" | "archived" | "undone" = "stopped", reason: string | null = null) {
   if (by === r.userId) return;
   const [h] = await db.select({ name: hosts.name }).from(hosts).where(eq(hosts.id, r.hostId!));
   const [to] = await db.select({ name: users.name }).from(users).where(eq(users.id, r.toUserId!));
-  const data = { hostId: r.hostId, hostName: h!.name, name: to!.name, ask: !!r.why, reason, until: r.why ? later(at, COOL_DAYS).toISOString() : null };
+  const data = { hostId: r.hostId, hostName: h!.name, name: to!.name, ask: !!r.why, how, reason, until: r.why && how !== "undone" ? later(at, COOL_DAYS).toISOString() : null };
   await tell(notify, [r.userId], "hostOwnerClosed", data, `owner:${r.id}`);
 }
 
@@ -188,7 +233,7 @@ export async function ownershipOf(q: Db | Tx, h: Host, u: User, since: Date, now
     mine: r?.userId === u.id, forMe: !!r && !r.why && r.toUserId === u.id, canStop: !!r?.why && r.userId !== u.id,
     canAsk: !owner && !block, askBlock: block?.block ?? null, askFrom: iso(block?.from),
     admins: team.filter((x) => x.u.id !== u.id && !cantOwn(x.u, now)).map((x) => ({ id: x.u.id, name: x.u.name })),
-    lockedUntil: iso(lockedUntil(h, now)),
+    lockedUntil: iso(await bankLocked(q, h, u.id, now)), handOverFrom: owner ? iso(lockedUntil(h, now)) : null,
   };
 }
 
@@ -221,11 +266,20 @@ const evidenceOf = async (q: Db | Tx, r: Row, from: User, now: number): Promise<
   const [bank] = await q.select({ at: payoutAccounts.updatedAt }).from(payoutAccounts).where(eq(payoutAccounts.hostId, host));
   const [asked] = await q.select({ count: count(), amountPaise: sql<number>`coalesce(sum(${payouts.amountPaise}), 0)`.mapWith(Number) }).from(payouts).where(and(eq(payouts.hostId, host), eq(payouts.status, "requested")));
   const admins = await q.select({ id: users.id, name: users.name }).from(teamRoles).innerJoin(users, eq(users.id, teamRoles.userId)).where(startedAdmin(host)).orderBy(users.name, users.id);
+  const by = alias(users, "by");
+  const gone = await q
+    .select({ id: users.id, name: users.name, at: teamRoles.endedAt, byId: by.id, byName: by.name })
+    .from(teamRoles)
+    .innerJoin(users, eq(users.id, teamRoles.userId))
+    .leftJoin(by, eq(by.id, teamRoles.endedBy))
+    .where(and(eq(teamRoles.hostId, host), eq(teamRoles.role, "admin"), isNotNull(teamRoles.startedAt), gte(teamRoles.endedAt, later(r.createdAt, -GONE_DAYS))))
+    .orderBy(desc(teamRoles.endedAt));
   const [earlier] = await q.select({ n: count() }).from(eventRequests).where(and(ownerRow, isAsk, eq(eventRequests.hostId, host), ne(eventRequests.id, r.id), lt(eventRequests.createdAt, r.createdAt)));
   return {
     ownerLastActiveAt: iso(used?.at), ownerSuspended: isSuspended(from, now), ownerTold: told.flatMap((d) => (d.channel === "inbox" ? [] : [{ channel: d.channel, status: d.status }])),
     adminSince: iso(seat?.since), addedBy: seat ? { id: seat.id, name: seat.name } : null, bankChangedAt: iso(bank?.at), payouts: asked!,
-    otherAdmins: admins.filter((a) => a.id !== to && a.id !== from.id), earlierAsks: earlier!.n,
+    otherAdmins: admins.filter((a) => a.id !== to && a.id !== from.id),
+    adminsGone: gone.map((g) => ({ id: g.id, name: g.name, at: g.at!.toISOString(), by: g.byId && g.byId !== g.id ? { id: g.byId, name: g.byName } : null })), earlierAsks: earlier!.n,
   };
 };
 
@@ -243,7 +297,7 @@ export async function ownersForStaff(q: Db | Tx, rows: { r: Row; h: Host | null;
       user: senderOf(people.get(r.userId)!), to: senderOf(people.get(r.toUserId!)!), from: senderOf(from), owner: { id: owner.id, name: owner.name },
       decideFrom: r.why ? later(r.createdAt, WAIT_DAYS).toISOString() : null,
       canUndo: landed.get(h!.id)?.id === r.id && h!.ownerId === r.toUserId && !cantOwn(from, now),
-      createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), decidedAt: iso(r.decidedAt), decidedBy: r.decidedBy,
+      createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), decidedAt: iso(r.decidedAt), decidedBy: r.decidedBy, undoneAt: iso(r.undoneAt),
       ...(full ? { evidence: await evidenceOf(q, r, from, now) } : {}),
     });
   }
@@ -251,7 +305,7 @@ export async function ownersForStaff(q: Db | Tx, rows: { r: Row; h: Host | null;
 }
 
 /** Staff who can't answer it: whoever would get the host or had it, their other accounts included (isOwn), and anyone on the
- * host (onHost). The platform owner passes both. */
+ * host (onHost). The platform owner passes both, but still never gives themselves a host (approve and undo, below). */
 export const involved = async (q: Db | Tx, u: User, r: Row, now: number) =>
   (await isOwn(q, u, r.toUserId)) || (await isOwn(q, u, r.fromUserId)) ? ("self" as const) : (await onHost(q, r.hostId!, u, now)) ? ("ownHost" as const) : null;
 export const ownRequest = (c: Context) => fail(c, 403, "self", "Staff never answer a request about themselves. Ask another staff member with this access.");
@@ -263,7 +317,7 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
   // A code on this device in the last 10 minutes, and no hold on it: what a thief with a phone in hand hasn't got. Asked for
   // to take the host, never to stop it.
   const proved = (c: Context<StaffEnv>) =>
-    provedIt({ db, store, notify, now }, c, c.var.user, c.var.sid, { method: "host", change: "change the owner of", to: "change a host's owner this week" });
+    provedIt({ db, store, notify, now }, c, c.var.user, c.var.sid, { method: "host", change: "change the owner of", to: "change a host's owner this week", always: true });
   const answer = async (c: Context<StaffEnv>, hostId: string, status: 200 | 201 = 200) => {
     const t = await adminSeat(db, hostId, c.var.user.id);
     return t ? c.json(await ownershipOf(db, t.host, c.var.user, t.mine.startedAt!, now()), status) : nothing(c);
@@ -305,8 +359,8 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         const cant = cantOwn(to, now());
         if (cant) return cant;
         if (await openOf(tx, h.id, now())) return "open" as const;
-        // Not in the 7 days after a change: handed on again, whoever gave it up first would lose their seat's hold, and HQ its
-        // Undo back to them (seatHeld, landedOn).
+        // Not in the 7 days after a change: handed on again, whoever gave it up first would lose their seat's hold (seatHeld), and
+        // HQ would have two changes to undo.
         const until = lockedUntil(h, now());
         if (until) return { until };
         // The person's, on any host, counted under their lock.
@@ -386,7 +440,7 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       const people = await lock(tx, [u.id, seen.userId]);
       const h = await lockHost(tx, id);
       const [r] = await tx.select().from(eventRequests).where(eq(eventRequests.id, seen.id)).for("update");
-      if (r?.status !== "open" || h?.ownerId !== r.fromUserId || !(await adminSeat(tx, id, u.id))) return "gone" as const;
+      if (r?.status !== "open" || later(r.createdAt, OFFER_DAYS).getTime() <= now() || h?.ownerId !== r.fromUserId || !(await adminSeat(tx, id, u.id))) return "gone" as const;
       if (!changeable(h)) return "closed" as const;
       // Its sender too: an owner Orbit suspended since hands nothing on. An Admin asks Orbit instead, and staff see why.
       const owner = people.find((p) => p.id === r.fromUserId)!;
@@ -437,8 +491,8 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
   };
 
   // POST /galaxy/event-requests/:id/owner {reason}: approve an ask, from 7 days after it was sent. POST …/undo {reason}: the
-  // host's latest change goes back, while whoever got it then still has it, whatever the host's status. Both need Requests
-  // and Hosts. The platform owner answers any but one that would give them the host.
+  // host's latest standing change goes back, while whoever got it then still has it, whatever the host's status. Both need
+  // Requests and Hosts. The platform owner answers any but one that would give them the host.
   for (const how of ["orbit", "undo"] as const)
     app.post(`/galaxy/event-requests/:id/${how === "orbit" ? "owner" : "undo"}`, auth, requirePage(db, now, "requests"), requirePage(db, now, "hosts"), async (c) => {
       const b = await parse(c, DecideRequest);
@@ -455,7 +509,7 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         const [r] = await tx.select().from(eventRequests).where(mine).for("update");
         if (!r) return "missing" as const;
         const [to, from] = [people.find((p) => p.id === r.toUserId)!, people.find((p) => p.id === r.fromUserId)!];
-        if (how === "orbit" && to.id === actor) return "self" as const;
+        if ((how === "orbit" ? to : from).id === actor) return "self" as const;
         const theirs = await involved(tx, c.var.user, r, now());
         if (theirs) return theirs;
         if (how === "orbit") {
@@ -476,10 +530,12 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
         if (cant) return cant;
         // Whatever is open was about the owner it's taken from: their offer to someone else, or an ask against them.
         const other = await openOf(tx, h.id, now());
-        const shut = other && (await close(tx, other, actor, at()));
+        const shut = other && (await close(tx, other, actor, at(), true));
+        const when = at(); // one moment for both rows: undoneLast compares them
+        const [out] = await tx.update(eventRequests).set({ undoneAt: when, updatedAt: when }).where(eq(eventRequests.id, r.id)).returning();
         await seatAgain(tx, h.id, from, actor);
-        await land(tx, r, { from: to.id, to: from.id, how, by: actor, reason: b.reason, at: at() });
-        return { r, shut };
+        await land(tx, r, { from: to.id, to: from.id, how, by: actor, reason: b.reason, at: when });
+        return { r: out!, shut };
       });
       if (done === "missing") return nothing(c);
       if (done === "self") return ownRequest(c);
@@ -491,7 +547,7 @@ export function ownerRoutes({ db, store, notify, secret, now = Date.now }: Deps)
       const { r, shut } = done;
       const [from, to] = how === "orbit" ? [r.fromUserId!, r.toUserId!] : [r.toUserId!, r.fromUserId!];
       await tellChanged(db, notify, r, from, to, how, at());
-      if (shut && shut.userId !== to) await tellClosed(db, notify, shut, actor, at());
+      if (shut && shut.userId !== to) await tellClosed(db, notify, shut, actor, at(), "undone");
       await tell(notify, await holdersOf(db, ["requests", "hosts"], at()), "staffRiskyAction", { action: "hosts.owner", how, hostId: r.hostId, requestId: r.id, reason: b.reason, by: actor });
       const [h] = await db.select().from(hosts).where(eq(hosts.id, r.hostId!));
       return c.json((await ownersForStaff(db, [{ r, h: h!, followers: await followersOf(db, h!.id) }], now(), true))[0]!);

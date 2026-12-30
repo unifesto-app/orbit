@@ -34,7 +34,7 @@ test("hostRows: the owner can't leave; Admin and Desk can; an event seat can't",
   ]);
   assert.deepEqual(rows.map((r) => [r.role, r.canLeave]), [["Owner · Admin", false], ["Admin", true], ["Desk", true], ["Crew", false], ["Event lead", false]]);
   assert.equal(rows[0].letter, "P");
-  assert.deepEqual(hostNotes([team({ owner: true, admin: true })]), ["The owner can't leave. Ask Orbit to change the owner first."]);
+  assert.deepEqual(hostNotes([team({ owner: true, admin: true })]), ["The owner can't leave. Hand the host to another Admin first, in the Console's Team."]);
   assert.deepEqual(hostNotes([team({ eventRoles: { e1: "crew" } })]), ["An Admin takes you off an event."]);
   assert.deepEqual(hostNotes([team({ admin: true })]), []);
 });

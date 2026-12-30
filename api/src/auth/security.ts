@@ -61,19 +61,25 @@ export async function otherAddress(db: Db, u: Pick<User, "id" | "email">) {
 }
 
 // It's them, for what a thief would want most (deleting the account, changing a host's owner): fresh on this device, and
-// past the 7-day hold after "Is this you?", which covers these too while the account has another way in. Answers the
-// refusal, or null. `method` and `change` word the notice; `to`, the answer.
+// past the 7-day hold after "Is this you?", which covers these too. Answers the refusal, or null. An account with only its
+// phone is let through, as it has nothing to hold for, unless `always`: a host is more than the account, so whoever a
+// recycled number went to waits all the same. `method` and `change` word the notice; `to`, the answer.
 export async function provedIt(
-  { db, store, notify, now }: { db: Db; store: Store; notify: Notify; now: () => number }, c: Context, u: User, sid: string, say: { method: string; change: string; to: string },
+  { db, store, notify, now }: { db: Db; store: Store; notify: Notify; now: () => number }, c: Context, u: User, sid: string, say: { method: string; change: string; to: string; always?: boolean },
 ) {
   const [s] = await db.select().from(sessions).where(eq(sessions.id, sid));
   if (!fresh(s!, now())) return fail(c, 403, "needsFresh", "For your security, confirm it's you first.");
-  const held = (await waysIn(db, u)) > (u.phone ? 1 : 0) ? heldUntil(u, s!, now()) : null;
+  const others = (await waysIn(db, u)) > (u.phone ? 1 : 0);
+  const held = others || say.always ? heldUntil(u, s!, now()) : null;
   if (!held) return null;
   // The other way in hears someone tried, at most once an hour, as for a held email change.
   const to = await otherAddress(db, u);
   if (to && (await store.incr(`heldNotice:${u.id}`, 60 * MIN)) === 1)
     await notify({ to: { contact: to }, kind: "signInMethodChangeHeld", data: { method: say.method, change: say.change, until: held.toISOString() } });
+  if (!others) {
+    const day = held.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
+    return fail(c, 403, "held", `You signed in with your number on a new phone, so you can't ${say.to}. Try again after ${day}.`, { until: held.toISOString() });
+  }
   return fail(c, 403, "held", `You signed in with your number on a new phone. To ${say.to}, confirm it's you with a way in you had before then.`, { until: held.toISOString() });
 }
 

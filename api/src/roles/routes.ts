@@ -442,7 +442,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
       await tx.select({ id: hosts.id }).from(hosts).where(eq(hosts.id, t.host.id)).for("no key update");
       const again = await teamOf_(tx, t.host.id, me);
       if (!again) return nothing(c);
-      if (again.host.ownerId === me) return fail(c, 403, "owner", "The owner can't leave. Ask Orbit to change the owner first.");
+      if (again.host.ownerId === me) return fail(c, 403, "owner", "The owner can't leave. Hand the host to another Admin first, in the Console's Team.");
       await tx.update(teamRoles).set({ endedAt: at(), endedBy: me, endReason: "left" }).where(and(eq(teamRoles.id, again.mine.id), isNull(teamRoles.endedAt)));
       await offEventsOf(tx, t.host.id, me, me, "left");
       return closeWithSeat(tx, t.host.id, me, me, at());

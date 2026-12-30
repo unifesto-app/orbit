@@ -8,6 +8,7 @@ import { forgetNames } from "../teams.ts";
 import { type Env, fail, type Notify, signedIn } from "../http.ts";
 import { drop, type Media } from "../media.ts";
 import { dropPicks, orderKey } from "../picks/routes.ts";
+import { closeLeaving, tellClosed } from "../hosts/owner.ts";
 import { holdersOf, holdIfUnanswered, ownerOnlySql } from "../roles/access.ts";
 import { provedIt } from "./security.ts";
 import type { User } from "./sessions.ts";
@@ -72,11 +73,14 @@ export function deletionRoutes({ db, store, notify, secret, now = Date.now }: De
     const blockers = await blockersOf(db, u, now());
     if (blockers.length) return fail(c, 409, "blocked", "Some things need sorting out before your account can be deleted.", { blockers });
     const due = new Date(now() + GRACE_DAYS * DAY);
-    await db.transaction(async (tx) => {
+    const shut = await db.transaction(async (tx) => {
+      const shut = await closeLeaving(tx, u.id, at());
       await tx.update(users).set({ deletionRequestedAt: at(), deletionDueAt: due, updatedAt: at() }).where(eq(users.id, u.id));
       await tx.update(sessions).set({ endedAt: at() }).where(and(eq(sessions.userId, u.id), isNull(sessions.endedAt)));
       await dropPicks(tx, u.id); // now, not on day 30 (Recommendations flow); keeping the account starts them empty
+      return shut;
     });
+    for (const r of shut) await tellClosed(db, notify, r, u.id, at());
     await store.del(orderKey(u.id)).catch(() => {}); // it runs out within the hour anyway
     await notify({ to: { userId: u.id }, kind: "deletionScheduled", data: { dueAt: due.toISOString() } });
     return c.json({ dueAt: due.toISOString() });

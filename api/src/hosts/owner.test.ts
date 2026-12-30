@@ -48,8 +48,9 @@ let n = 0;
 const join = async (name = "Riya Kapoor") => {
   const p = `8${String(7_600_000 + ++n * 11).padStart(9, "0")}`;
   t.tick(30_000);
-  assert.equal((await t.call("POST", "/auth/code", { to: p })).status, 200);
-  const v = await t.call("POST", "/auth/code/verify", { to: p, code: t.lastCode(`+91${p}`), device });
+  const from = { "x-forwarded-for": `198.51.100.${n % 250}` }; // codes are counted by address, and this file asks for many
+  assert.equal((await t.call("POST", "/auth/code", { to: p }, undefined, from)).status, 200);
+  const v = await t.call("POST", "/auth/code/verify", { to: p, code: t.lastCode(`+91${p}`), device }, undefined, from);
   const s = await t.call("POST", "/auth/signup", { signup: v.body.signup, name, dob: "2000-05-01", device });
   return { p, ...s.body } as { p: string; access: string; me: { id: string } };
 };
@@ -112,7 +113,7 @@ test("hand over: offered, seen by its two people only, accepted; the host is the
   const before = await own(a, id);
   assert.deepEqual(before, {
     state: "none", from: null, to: null, why: null, at: null, until: null, decideFrom: null, mine: false, forMe: false, canStop: false, canAsk: false, askBlock: null, askFrom: null,
-    admins: [{ id: b.me.id, name: "Bela Admin" }, { id: c.me.id, name: "Chand Admin" }], lockedUntil: null,
+    admins: [{ id: b.me.id, name: "Bela Admin" }, { id: c.me.id, name: "Chand Admin" }], lockedUntil: null, handOverFrom: null,
   });
   const sent = await offer(a, id, b);
   assert.equal(sent.status, 201);
@@ -135,7 +136,9 @@ test("hand over: offered, seen by its two people only, accepted; the host is the
   t.tick(1000);
   const done = await accept(b, id);
   assert.equal(done.status, 200);
-  assert.deepEqual([done.body.state, done.body.lockedUntil, done.body.admins.length], ["none", new Date(t.now() + 7 * DAY).toISOString(), 2]);
+  const week = new Date(t.now() + 7 * DAY).toISOString();
+  assert.deepEqual([done.body.state, done.body.lockedUntil, done.body.handOverFrom, done.body.admins.length], ["none", week, week, 2]);
+  assert.deepEqual([(await own(a, id)).lockedUntil, (await own(a, id)).handOverFrom], [week, null]);
   const h = await hostRow(id);
   assert.deepEqual([h.ownerId, h.ownerSince?.getTime(), h.updatedAt.getTime(), !!h.verifiedAt, h.feePlan], [b.me.id, t.now(), t.now(), true, "5+0"]);
   const r = await last(id);
@@ -333,7 +336,7 @@ test("ask Orbit: everyone hears, staff approve after 7 days; HQ reads what Orbit
   assert.ok([row.user, row.to, row.from].every((u) => u.phone.includes("••")));
   assert.deepEqual(evidence, {
     ownerLastActiveAt: lastUse.toISOString(), ownerSuspended: false, ownerTold: evidence.ownerTold, adminSince: evidence.adminSince, addedBy: { id: a.me.id, name: "Asha Owner" },
-    bankChangedAt: evidence.bankChangedAt, payouts: { count: 2, amountPaise: 3000 }, otherAdmins: [{ id: c.me.id, name: "Chand Admin" }, { id: on.me.id, name: "Meera Rao" }], earlierAsks: 1,
+    bankChangedAt: evidence.bankChangedAt, payouts: { count: 2, amountPaise: 3000 }, otherAdmins: [{ id: c.me.id, name: "Chand Admin" }, { id: on.me.id, name: "Meera Rao" }], adminsGone: [], earlierAsks: 1,
   });
   assert.deepEqual(evidence.ownerTold.map((d: any) => `${d.channel} ${d.status}`).sort(), ["email delivered", "push delivered"]);
   assert.ok(Date.parse(evidence.adminSince) < t.now() - 39 * DAY && Date.parse(evidence.bankChangedAt) < t.now() - 8 * DAY);
@@ -503,16 +506,61 @@ test("undo: the latest change only, while it stands; the seat comes back, and wh
   const seats = await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, id), isNull(teamRoles.endedAt), eq(teamRoles.role, "admin")));
   assert.equal(seats.filter((s) => s.userId === b.me.id && s.startedAt).length, 1);
   assert.equal(seats.length, 4); // the invite ended
-  assert.deepEqual([(await last(id)).status, (await last(id)).decidedBy], ["withdrawn", st.me.id]);
+  assert.deepEqual([(await last(id)).status, (await last(id)).decidedBy], ["withdrawn", null]);
+  assert.deepEqual((await audits(id, "hosts.ownerStop")).map((x) => x.actorId), [st.me.id]);
   assert.equal((await accept(d, id)).status, 404);
-  assert.equal(told(c, "hostOwnerClosed").length, 1);
+  assert.deepEqual(told(c, "hostOwnerClosed").map((x) => [x.data?.how, x.data?.until]), [["undone", null]]);
+  const [said] = await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, c.me.id), eq(inboxItems.kind, "hostOwnerClosed")));
+  assert.ok(!/still the owner/.test(said!.text), said!.text);
   assert.deepEqual((await audits(id, "hosts.owner")).map((x) => (x.data as any).how), ["handover", "handover", "undo"]);
   assert.deepEqual([b, c, a].map((u) => { const x = told(u, "ownerChange").at(-1)!.data!; return [x.you, x.how]; }), [["new", "undo"], ["old", "undo"], ["admin", "undo"]]);
-  for (const r of [first, second]) assert.deepEqual(code(await undo(st, r)), [409, "ownerMoved"]);
-  // Whoever wrongly had it can be removed at once; the bank waits 7 days more.
-  assert.ok((await own(b, id)).lockedUntil);
+  assert.deepEqual(code(await undo(st, second)), [409, "ownerMoved"]);
+  // Whoever wrongly had it can be removed at once; the bank waits 7 days more, for all but the owner.
+  assert.deepEqual([(await own(b, id)).lockedUntil, (await own(a, id)).lockedUntil], [null, new Date(t.now() + 7 * DAY).toISOString()]);
   const theirs = seats.find((s) => s.userId === c.me.id)!.id;
   assert.equal((await as(b)("DELETE", `/hosts/${id}/team/${theirs}`)).status, 204);
+});
+
+test("undo walks back one change at a time; each keeps when; the owner's asker isn't made to wait", async () => {
+  const o = await join(), thief = await join(), friend = await join(), c = await join(), st = await staff();
+  const id = await hosted(o, [thief, friend, c]);
+  const read = async (r: string) => (await as(st)("GET", `/galaxy/event-requests/${r}`)).body;
+  const first = await handed(o, id, thief);
+  await settle(id);
+  await t.db.update(eventRequests).set({ decidedAt: ago(7) }).where(eq(eventRequests.id, first));
+  t.tick(1000);
+  const second = await handed(thief, id, friend);
+  assert.deepEqual([(await read(first)).canUndo, (await read(second)).canUndo, (await read(second)).undoneAt], [false, true, null]);
+  t.tick(1000);
+  assert.equal((await ask(c, id)).status, 201);
+  t.tick(1000);
+  const back = await undo(st, second);
+  assert.deepEqual([back.status, back.body.owner.id, back.body.status, back.body.undoneAt], [200, thief.me.id, "approved", new Date(t.now()).toISOString()]);
+  // The ask was about the wrong owner: closed, with no wait.
+  assert.deepEqual([(await last(id)).status, (await last(id)).decidedBy, (await own(c, id)).canAsk], ["withdrawn", null, true]);
+  assert.deepEqual(told(c, "hostOwnerClosed").map((x) => [x.data?.ask, x.data?.how, x.data?.until]), [[true, "undone", null]]);
+  assert.deepEqual([(await read(first)).canUndo, (await read(second)).canUndo], [true, false]);
+  // Nobody's seat is held by it, and 7 days run from the undo.
+  const seatId = async (u: P) => (await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, id), eq(teamRoles.userId, u.me.id), isNull(teamRoles.endedAt))))[0]!.id;
+  assert.deepEqual(code(await offer(thief, id, friend)), [409, "ownerChanged"]);
+  assert.equal((await as(thief)("DELETE", `/hosts/${id}/team/${await seatId(friend)}`)).status, 204);
+  assert.equal((await as(thief)("DELETE", `/hosts/${id}/team/${await seatId(o)}`)).status, 204);
+  t.tick(1000);
+  assert.equal((await undo(st, first)).status, 200);
+  assert.deepEqual([await owner(id), (await own(o, id)).handOverFrom], [o.me.id, new Date(t.now() + 7 * DAY).toISOString()]);
+  assert.equal((await as(o)("DELETE", `/hosts/${id}/team/${await seatId(thief)}`)).status, 204);
+  for (const r of [first, second]) assert.deepEqual(code(await undo(st, r)), [409, "ownerMoved"]);
+  assert.ok((await as(st)("GET", "/galaxy/event-requests?kind=owner&status=approved")).body.requests.find((x: any) => x.id === first).undoneAt);
+});
+
+test("undo: never by whoever gets the host back, the platform owner too", async () => {
+  const a = await join(), b = await join();
+  const id = await hosted(a, [b]);
+  const r = await handed(a, id, b);
+  await t.db.update(users).set({ platformOwner: true }).where(eq(users.id, a.me.id));
+  assert.deepEqual(code(await undo(a, r)), [403, "self"]);
+  await t.db.update(users).set({ platformOwner: false }).where(eq(users.id, a.me.id));
+  assert.equal(await owner(id), b.me.id);
 });
 
 test("undo: not to someone gone, leaving or suspended; on a closed host it may; a hold for want of an Admin ends", async () => {
@@ -731,6 +779,182 @@ test("at once: stop and approve, two asks, the bank and an ask, a payout and an 
   assert.deepEqual([won[0].status, won[1].status, await owner(id)], [200, 404, b.me.id]);
 });
 
+test("at once, against a landing: the bank account, a payout ask on the old owner's signature", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const offered = async () => { const id = await hosted(a, [b, c]); assert.equal((await offer(a, id, b)).status, 201); await fresh(b); return id; };
+  const take = (id: string) => () => as(b)("POST", `/hosts/${id}/owner/accept`);
+  const id = await offered();
+  const [won, late] = await meet(id, take(id), () => bank(a, id));
+  assert.deepEqual([won.status, ...code(late)], [200, 409, "ownerChanged"]);
+  assert.equal((await t.db.select().from(payoutAccounts).where(eq(payoutAccounts.hostId, id))).length, 0);
+  const two = await offered();
+  assert.deepEqual((await meet(two, () => bank(a, two), take(two))).map((x) => x.status), [200, 200]);
+
+  const three = await offered();
+  const [doc] = await t.db.insert(documents).values({ slug: "host-agreement", audience: "host", title: "Host agreement", body: "x", version: 9, publishedAt: ago(1), publishedBy: a.me.id, resign: true, createdBy: a.me.id, createdAt: ago(2) }).returning();
+  await t.db.insert(signatures).values({ documentId: doc!.id, userId: a.me.id, hostId: three, body: "x", bodySha256: "x", requestedBy: a.me.id, requestedAt: ago(1), typedName: "A", phone: "+91", ip: "1", signedAt: ago(1), pdfKey: "k" });
+  const pay = () => as(c)("POST", `/hosts/${three}/payouts`, { amountPaise: 100 });
+  assert.equal((await pay()).body.error, "accountNotVerified"); // the agreement is signed
+  const [took, unsigned] = await meet(three, take(three), pay);
+  assert.deepEqual([took.status, ...code(unsigned)], [200, 409, "agreementNeeded"]);
+  await t.db.delete(signatures).where(eq(signatures.documentId, doc!.id));
+  await t.db.delete(documents).where(eq(documents.id, doc!.id));
+});
+
+test("at once, against an undo: a removal, and the wrong owner's offer", async () => {
+  const a = await join(), b = await join(), c = await join(), st = await staff();
+  const landed = async () => {
+    const id = await hosted(a, [b, c]);
+    const r = await handed(a, id, b);
+    await settle(id);
+    await t.db.update(eventRequests).set({ decidedAt: ago(7) }).where(eq(eventRequests.id, r));
+    const [s] = await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, id), eq(teamRoles.userId, a.me.id)));
+    return { id, r, remove: () => as(b)("DELETE", `/hosts/${id}/team/${s!.id}`) };
+  };
+  const seats = async (id: string) => (await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, id), eq(teamRoles.userId, a.me.id), isNull(teamRoles.endedAt)))).length;
+  let x = await landed();
+  const kept = await meet(x.id, () => undo(st, x.r), x.remove);
+  assert.deepEqual([kept[0].status, ...code(kept[1]), await seats(x.id)], [200, 403, "owner", 1]);
+  x = await landed();
+  const again = await meet(x.id, x.remove, () => undo(st, x.r)); // removed first: the seat comes back
+  assert.deepEqual([again[0].status, again[1].status, await seats(x.id), await owner(x.id)], [204, 200, 1, a.me.id]);
+
+  const pass = (id: string) => () => as(b)("POST", `/hosts/${id}/owner`, { to: c.me.id });
+  x = await landed();
+  await fresh(b);
+  const first = await meet(x.id, () => undo(st, x.r), pass(x.id));
+  assert.deepEqual([first[0].status, first[1].status, (await rowsOf(x.id)).length], [200, 404, 1]);
+  x = await landed();
+  await fresh(b);
+  const late = await meet(x.id, pass(x.id), () => undo(st, x.r));
+  assert.deepEqual([late[0].status, late[1].status, (await rowsOf(x.id)).filter((r) => r.status === "open").length], [201, 200, 0]);
+  assert.equal(await owner(x.id), a.me.id);
+});
+
+test("an offer that lapses while its acceptance waits isn't taken", async () => {
+  const a = await join(), b = await join();
+  const id = await hosted(a, [b]);
+  await offer(a, id, b);
+  await fresh(b);
+  const r = (await last(id)).id;
+  let late!: Promise<any>;
+  await t.db.transaction(async (tx) => {
+    const [h] = (await tx.execute(sql`select pg_backend_pid() as pid from ${hosts} where ${hosts.id} = ${id} for update`)) as unknown as { pid: number }[];
+    holder = h!.pid;
+    late = as(b)("POST", `/hosts/${id}/owner/accept`);
+    await blocked(1);
+    await tx.update(eventRequests).set({ createdAt: ago(14) }).where(eq(eventRequests.id, r));
+  });
+  assert.deepEqual([(await late).status, await owner(id)], [404, a.me.id]);
+});
+
+test("a number just moved to a new phone holds a phone-only account too, but not from deleting itself", async () => {
+  const a = await join(), b = await join();
+  const id = await hosted(a, [b]);
+  await offer(a, id, b);
+  for (const u of [a, b]) await t.db.update(users).set({ newDevicePhoneAt: new Date(t.now()) }).where(eq(users.id, u.me.id));
+  const no = await accept(b, id);
+  assert.deepEqual([...code(no), no.body.until], [403, "held", new Date(t.now() + 7 * DAY).toISOString()]);
+  assert.match(no.body.message, /Try again after/);
+  await stop(a, id);
+  assert.deepEqual([code(await offer(a, id, b)), code(await ask(b, id))], [[403, "held"], [403, "held"]]);
+  assert.equal((await as(b)("POST", "/me/deletion")).status, 200);
+});
+
+test("a bank account saved before a change can't be verified in the 7 days after, nor any while an ask is open; reject stays; after an undo the owner puts theirs back", async () => {
+  const a = await join(), b = await join(), c = await join(), st = await staff(), money = await staff(t.roles.money);
+  const id = await hosted(a, [b, c]);
+  assert.equal((await bank(b, id)).status, 200); // any Admin, just before
+  const saved = async () => (await t.db.select().from(payoutAccounts).where(eq(payoutAccounts.hostId, id)))[0]!;
+  const check = async (how: "verify" | "reject") => as(money)("POST", `/galaxy/money/payout-accounts/${id}/${how}`, { reason: "Checked the cheque", seen: (await saved()).updatedAt.toISOString() });
+  await ask(c, id);
+  assert.deepEqual(code(await check("verify")), [409, "ownerAsked"]);
+  await stop(c, id);
+  t.tick(1000);
+  const r = await handed(a, id, b);
+  const until = new Date(t.now() + 7 * DAY).toISOString();
+  let no = await check("verify");
+  assert.deepEqual([...code(no), no.body.until], [409, "ownerChanged", until]);
+  for (const u of [a, b]) assert.match((await bank(u, id)).body.message, /can't be added or changed/);
+  t.tick(1000);
+  assert.equal((await undo(st, r)).status, 200);
+  no = await check("verify");
+  assert.deepEqual(code(no), [409, "ownerChanged"]);
+  assert.equal((await check("reject")).status, 200);
+  for (const u of [b, c]) {
+    const x = await bank(u, id);
+    assert.deepEqual(code(x), [409, "ownerChanged"]);
+    assert.match(x.body.message, /only they can/);
+  }
+  t.tick(1000);
+  assert.equal((await bank(a, id)).status, 200);
+  assert.equal((await check("verify")).status, 200);
+  assert.equal((await saved()).state, "verified");
+
+  // 7 days on, whichever it was.
+  const two = await hosted(a, [b]);
+  await bank(a, two);
+  t.tick(1000);
+  await handed(a, two, b);
+  await settle(two);
+  const [old] = await t.db.select().from(payoutAccounts).where(eq(payoutAccounts.hostId, two));
+  assert.equal((await as(money)("POST", `/galaxy/money/payout-accounts/${two}/verify`, { reason: "Checked", seen: old!.updatedAt.toISOString() })).status, 200);
+});
+
+test("HQ sees the Admins who went, and by whom; staff it's about, or on the host, see none of what Orbit holds", async () => {
+  const a = await join("Asha Owner"), b = await join("Bela Admin"), c = await join("Chand Admin"), d = await join("Dev Admin"), old = await join(), self = await staff(), on = await staff(), st = await staff();
+  const id = await hosted(a, [b, c, d, self, on]);
+  await seat(id, old, { endedAt: ago(31), endedBy: b.me.id, endReason: "removed" });
+  const [s] = await t.db.select().from(teamRoles).where(and(eq(teamRoles.hostId, id), eq(teamRoles.userId, c.me.id)));
+  assert.equal((await as(b)("DELETE", `/hosts/${id}/team/${s!.id}`)).status, 204);
+  const removed = new Date(t.now()).toISOString();
+  t.tick(1000);
+  await ask(b, id);
+  t.tick(1000);
+  assert.equal((await as(d)("POST", `/hosts/${id}/leave`)).status, 204); // since
+  const r = (await last(id)).id;
+  const page = (u: P, x: string) => as(u)("GET", `/galaxy/event-requests/${x}`);
+  assert.deepEqual((await page(st, r)).body.evidence.adminsGone, [
+    { id: d.me.id, name: "Dev Admin", at: new Date(t.now()).toISOString(), by: null },
+    { id: c.me.id, name: "Chand Admin", at: removed, by: { id: b.me.id, name: "Bela Admin" } },
+  ]);
+  const hidden = await page(on, r);
+  assert.deepEqual([hidden.status, hidden.body.id, "evidence" in hidden.body], [200, r, false]);
+  await stop(a, id);
+  t.tick(1000);
+  await ask(self, id);
+  assert.ok(!("evidence" in (await page(self, (await last(id)).id)).body));
+});
+
+test("an open change closes with the host archived, or with its sender or the one offered asking to delete their account", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const id = await hosted(a, [b]);
+  await ask(b, id);
+  assert.equal((await as(a)("POST", `/hosts/${id}/pause`)).status, 200);
+  assert.equal((await last(id)).status, "open");
+  assert.equal((await as(a)("POST", `/hosts/${id}/archive`)).status, 200);
+  assert.deepEqual([(await last(id)).status, (await last(id)).decidedBy], ["withdrawn", a.me.id]);
+  assert.deepEqual(told(b, "hostOwnerClosed").map((x) => x.data?.how), ["archived"]);
+
+  // The one offered, on one host, and asking for another: both close, and only the offer's sender hears.
+  const two = await hosted(a, [c]), three = await hosted(a, [c, b]);
+  await offer(a, two, c);
+  await ask(c, three);
+  assert.equal((await as(c)("POST", "/me/deletion")).status, 200);
+  assert.deepEqual([(await last(two)).status, (await last(two)).decidedBy, (await last(three)).status, (await last(three)).decidedBy], ["withdrawn", c.me.id, "withdrawn", null]);
+  assert.deepEqual(told(a, "hostOwnerClosed").map((x) => [x.data?.hostId, x.data?.ask]), [[two, false]]);
+  assert.equal(told(c, "hostOwnerClosed").length, 0);
+  assert.equal((await own(b, three)).canAsk, true);
+  assert.equal((await bank(a, three)).status, 200); // the money isn't held any more
+
+  // At once with an acceptance: people are locked first, so it's one or the other.
+  const four = await hosted(a, [b]);
+  await offer(a, four, b);
+  await fresh(b);
+  const [gone, late] = await meet(four, () => as(b)("POST", "/me/deletion"), () => as(b)("POST", `/hosts/${four}/owner/accept`));
+  assert.deepEqual([gone.status, late.status, await owner(four)], [200, 404, a.me.id]);
+});
+
 const due = (u: P) => t.db.update(users).set({ deletionRequestedAt: ago(30), deletionDueAt: new Date(t.now() - 1000) }).where(eq(users.id, u.me.id));
 const run = () => runDeletions(t.db, async () => {}, t.now());
 test("account deletion: their open changes go, landed ones stay and still read; whoever just got a host isn't deleted", async () => {
@@ -774,7 +998,7 @@ test("the database keeps a change of owner whole, and one open a host", async ()
   const id = await hosted(a, [b]);
   const row = { userId: a.me.id, kind: "owner", hostId: id, fromUserId: a.me.id, toUserId: b.me.id, host: { name: "H", kind: "venue", city: "Hyderabad", about: null } } as const;
   const fails = (x: object, want: string) => assert.rejects(t.db.insert(eventRequests).values({ ...row, ...x }), (e: any) => (e.cause ?? e).code === want, JSON.stringify(x));
-  for (const x of [{ hostId: null }, { toUserId: null }, { fromUserId: null }, { toUserId: a.me.id }, { why: "left" }, { userId: b.me.id }, { status: "changes" }, { userId: b.me.id, why: "other" }]) await fails(x, "23514");
+  for (const x of [{ undoneAt: new Date(t.now()) }, { hostId: null }, { toUserId: null }, { fromUserId: null }, { toUserId: a.me.id }, { why: "left" }, { userId: b.me.id }, { status: "changes" }, { userId: b.me.id, why: "other" }]) await fails(x, "23514");
   await fails({ kind: "host" }, "23514");
   await t.db.insert(eventRequests).values(row);
   await fails({ userId: b.me.id, why: "left" }, "23505");

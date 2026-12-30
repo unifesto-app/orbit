@@ -153,7 +153,8 @@ export const HostOwnership = z.object({
   askBlock: z.enum(OWNER_ASK_BLOCKS).nullable(), // why not; null for the owner
   askFrom: z.string().nullable(), // when they may, for tooNew, cooldown and tooMany
   admins: z.array(OwnerName), // who the owner can offer it to; empty for anyone else
-  lockedUntil: z.string().nullable(), // the owner just changed: till then the bank account can't be replaced, nor the host handed on
+  lockedUntil: z.string().nullable(), // the owner just changed: till then the reader can't add or change the bank account. Null for the owner after Orbit undid a change
+  handOverFrom: z.string().nullable(), // the owner just changed: when the owner may next hand the host over; null if now, and for anyone else
 });
 export type HostOwnership = z.infer<typeof HostOwnership>;
 

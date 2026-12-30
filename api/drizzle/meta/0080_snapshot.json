@@ -1,5 +1,5 @@
 {
-  "id": "4d401985-4dd8-43c5-9a68-00a5bf62daab",
+  "id": "7d996a81-5983-4092-b7fa-f63dd50aa4ac",
   "prevId": "cddc9129-c4d6-4406-b4c1-f519c6131497",
   "version": "7",
   "dialect": "postgresql",
@@ -2609,6 +2609,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "undone_at": {
+          "name": "undone_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "host_id": {
           "name": "host_id",
           "type": "uuid",
@@ -2834,7 +2840,7 @@
         },
         "event_requests_owner": {
           "name": "event_requests_owner",
-          "value": "case when \"event_requests\".\"kind\" = 'owner' then \"event_requests\".\"host_id\" is not null and \"event_requests\".\"to_user_id\" is not null and \"event_requests\".\"from_user_id\" is not null and \"event_requests\".\"to_user_id\" <> \"event_requests\".\"from_user_id\" and \"event_requests\".\"status\" <> 'changes'\n        and case when \"event_requests\".\"why\" is null then \"event_requests\".\"user_id\" = \"event_requests\".\"from_user_id\" else \"event_requests\".\"why\" in ('left', 'unreachable', 'lostAccount') and \"event_requests\".\"user_id\" = \"event_requests\".\"to_user_id\" end\n        else \"event_requests\".\"to_user_id\" is null and \"event_requests\".\"from_user_id\" is null and \"event_requests\".\"why\" is null end"
+          "value": "case when \"event_requests\".\"kind\" = 'owner' then \"event_requests\".\"host_id\" is not null and \"event_requests\".\"to_user_id\" is not null and \"event_requests\".\"from_user_id\" is not null and \"event_requests\".\"to_user_id\" <> \"event_requests\".\"from_user_id\" and \"event_requests\".\"status\" <> 'changes'\n        and (\"event_requests\".\"undone_at\" is null or \"event_requests\".\"status\" = 'approved')\n        and case when \"event_requests\".\"why\" is null then \"event_requests\".\"user_id\" = \"event_requests\".\"from_user_id\" else \"event_requests\".\"why\" in ('left', 'unreachable', 'lostAccount') and \"event_requests\".\"user_id\" = \"event_requests\".\"to_user_id\" end\n        else \"event_requests\".\"to_user_id\" is null and \"event_requests\".\"from_user_id\" is null and \"event_requests\".\"why\" is null and \"event_requests\".\"undone_at\" is null end"
         }
       },
       "isRLSEnabled": false

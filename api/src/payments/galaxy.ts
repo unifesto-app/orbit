@@ -13,7 +13,8 @@ import { auditLog, bookings, coupons, doorSales, events, failedWebhooks, hosts, 
 import { fail, invalid, isUuid, KEY_USED, keyed, listPage, PAGE_SIZE, parse, signedIn, taken, type Tx } from "../http.ts";
 import { realHost } from "../auth/review.ts";
 import { endClaims, holdParent, seatBack } from "../seats.ts";
-import { ownerAsked } from "../hosts/owner.ts";
+import { checkHeld, ownerAsked } from "../hosts/owner.ts";
+import { agreementOf } from "../sign/routes.ts";
 import { adminsOf, changeable, holdersOf, isOwn, onHost, ownBooking, ownHost, requirePage, type StaffEnv, tell } from "../roles/access.ts";
 import { holds } from "../roles/rules.ts";
 import { lockHold } from "../slots/hold.ts";
@@ -325,6 +326,8 @@ export function spread(pots: Pot[], amountPaise: number): Pot[] | null {
 
 type No = { no: [400 | 404 | 409, string, string, object?] };
 type Payout = typeof payouts.$inferSelect;
+// Older apps have no screen for the agreement, and show this message as it is.
+export const AGREEMENT_NEEDED: [409, string, string] = [409, "agreementNeeded", "Payouts wait until this host's owner signs Orbit's host agreement, from the Money tab in Event Partner or Play Partner. Don't see it there? Update the app."];
 const OWNER_ASKED: [409, string, string] = [409, "ownerAsked", "An Admin has asked Orbit to be this host's owner. Payouts wait until that's settled."];
 // A payout asked for: an event's (`eventId`), a Venue's slot money (`hostId` alone), or a host Admin's one ask across an
 // event host's ready events (`hostId` alone, B8), one payout per event, oldest first. Serialised by row locks, so two
@@ -382,6 +385,8 @@ export async function askPayout(
   // EVENT27: nobody asks, staff neither, while an Admin's ask to be the owner is open. That ask takes the host's lock too, so
   // it's either seen here or finds this payout made.
   if (await ownerAsked(tx, hostId)) return { no: OWNER_ASKED };
+  // The route looked before the lock; the owner whose signature counts is the one there is now. Plain reads, no lock.
+  if (who.fromHost && !(await agreementOf(tx, h)).current) return { no: AGREEMENT_NEEDED };
   let pots: Pot[];
   if (b.eventId) {
     const [e] = await tx.select({ id: events.id, hostId: events.hostId, endsAt: events.endsAt }).from(events).where(eq(events.id, b.eventId)); // held above
@@ -757,10 +762,15 @@ export function moneyRoutes({ db, secret, notify, razorpay: rz, now = Date.now }
       const actorId = c.var.actor.id;
       const state = action === "verify" ? "verified" : "rejected";
       const done = await db.transaction(async (tx) => {
+        // The host, then its account, as a change of the account takes them: an ask to be its owner, or a change of owner, is
+        // seen here or comes after (EVENT27).
+        const [h] = await tx.select().from(hosts).where(eq(hosts.id, id)).for("share");
         const [a] = await tx.select().from(payoutAccounts).where(eq(payoutAccounts.hostId, id)).for("update");
         if (!a) return fail(c, 404, "notFound", "There's nothing here.");
         if (a.updatedAt.getTime() !== Date.parse(b.seen)) return fail(c, 409, "changed", "The host changed this account since you opened it. Look at it again.");
         if (a.state === state) return fail(c, 409, "already", `This account is already ${state}.`);
+        const held = action === "verify" ? await checkHeld(tx, h!, a.updatedAt, now()) : null;
+        if (held) return fail(c, ...held);
         await tx
           .update(payoutAccounts)
           .set({ state, reason: action === "reject" ? b.reason : null, checkedBy: actorId, checkedAt: at() })
