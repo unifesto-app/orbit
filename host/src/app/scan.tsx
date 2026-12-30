@@ -92,7 +92,7 @@ export default function Scanner() {
   useEffect(() => {
     if (!title || inside === undefined || booked === undefined) return;
     void showDoor({ hostId: p.hostId, eventId: p.eventId, title }, { in: inside, booked }, () =>
-      api.authed<TeamEvent>('GET', `/events/${p.eventId}`).then((r) => (r.ok ? r.data : null)),
+      api.authed<TeamEvent>('GET', `/events/${p.eventId}`),
     );
   }, [p.hostId, p.eventId, title, inside, booked]);
 

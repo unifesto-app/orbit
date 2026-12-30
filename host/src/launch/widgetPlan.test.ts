@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { DoorGuests } from '@orbit/contract';
 
 import { variants } from '../../variants.ts';
-import { doorNow } from './widgetPlan.ts';
+import { doorIs, doorNow, isAnswer } from './widgetPlan.ts';
 
 const at = { hostId: 'h1', eventId: 'e1', title: 'The Late Show' };
 const now = Date.parse('2027-01-09T18:48:00+05:30');
@@ -32,4 +32,20 @@ test('nothing about a guest gets out, whatever the door’s read carries', () =>
   assert.deepEqual(Object.keys(plan).sort(), ['asOf', 'in', 'link', 'of', 'title']);
   const json = JSON.stringify(plan);
   for (const secret of ['Meera', 'Arjun', 'K7MP2XQ9', 'secret', '49900', 'b1']) assert.ok(!json.includes(secret), secret);
+});
+
+test('a door opens 24 hours before the start and closes 3 hours after the end', () => {
+  const e = { startsAt: '2027-01-09T20:00:00+05:30', endsAt: '2027-01-09T22:00:00+05:30' };
+  const on = (iso: string) => doorIs(e, Date.parse(`${iso}+05:30`));
+  assert.equal(on('2027-01-08T19:59:00'), 'early');
+  assert.equal(on('2027-01-08T20:00:00'), 'open');
+  assert.equal(on('2027-01-10T01:00:00'), 'open');
+  assert.equal(on('2027-01-10T01:00:01'), 'closed');
+  assert.equal(doorIs(null, now), 'open');
+  assert.equal(doorIs({ startsAt: null, endsAt: null }, now), 'open');
+});
+
+test('only a refusal is remembered: no signal, a server fault and a rate limit are asked again', () => {
+  assert.deepEqual([403, 404].map(isAnswer), [true, true]);
+  assert.deepEqual([0, 401, 429, 500, 503].map(isAnswer), [false, false, false, false, false]);
 });

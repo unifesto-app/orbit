@@ -6,6 +6,7 @@
 //   closes. ponytail: that's a timer in the running app; with the app killed, iOS ends it at 8 hours. A push from the
 //   API ends it on time, and moves it with other doors' scans.
 import type { TeamEvent } from '@orbit/contract';
+import type { Result } from '@orbit/mobile/api';
 import { font } from '@orbit/mobile/theme';
 import { palette } from '@orbit/tokens';
 import { Directory, File, Paths } from 'expo-file-system';
@@ -13,11 +14,17 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 
 import { isLaunch } from '../variant';
-import { checkInOpen, CHECK_IN_CLOSES_AFTER } from './day';
+import { CHECK_IN_CLOSES_AFTER } from './day';
 import type { DoorProps, Look } from './doorLayout';
-import { doorNow } from './widgetPlan';
+import { doorIs, doorNow, isAnswer } from './widgetPlan';
 
 const look: Look = { ground: palette.iris, ink: palette.charcoal, light: palette.stone, face: font.num };
+
+// What failed, and the native error's code: never its message, which can carry a path or a URL.
+const warn = (what: string, e?: unknown) => {
+  const code = (e as { code?: unknown } | null | undefined)?.code;
+  console.warn(`Door widget: ${what}${typeof code === 'string' && /^[A-Z_]+$/.test(code) ? ` (${code})` : ''}`);
+};
 
 function load() {
   if (!isLaunch) return null;
@@ -26,13 +33,15 @@ function load() {
     const W: typeof import('expo-widgets') = require('expo-widgets');
     const { doorWidget, doorActivity }: typeof import('./doorLayout') = require('./doorLayout');
     /* eslint-enable @typescript-eslint/no-require-imports */
+    if (!W.widgetsDirectory) warn('no shared folder, is the App Group set up?');
     return {
       // Made at each launch, which is when the phone gets the layout and the empty text.
       widget: W.createWidget<DoorProps>('Door', doorWidget, { look }),
       activity: Platform.OS === 'ios' ? W.createLiveActivity<DoorProps>('Door', doorActivity) : null,
       dir: W.widgetsDirectory as string | null, // null without the App Group
     };
-  } catch {
+  } catch (e) {
+    warn('not in this build', e);
     return null;
   }
 }
@@ -40,15 +49,17 @@ const made = load();
 
 type At = { hostId: string; eventId: string; title: string };
 let turn = 0; // moved by every newer count and by clearing, so a slow answer never brings back an old door
-let about: { eventId: string; event: Promise<TeamEvent | null>; photo?: string | null; saving?: Promise<unknown> } | null = null;
+let about: { eventId: string; event?: Promise<Result<TeamEvent>>; photo?: string; saving?: Promise<string | null> } | null = null;
+let shown: string | null = null; // the event on the widget since this launch
 let live: string | null = null; // the event the activity was started for
 let closing: ReturnType<typeof setTimeout> | undefined;
 
-const quiet = (f: () => unknown) => {
+// The widget is an extra: when a step fails, the app goes on without it.
+const quiet = (what: string, f: () => unknown) => {
   try {
-    void Promise.resolve(f()).catch(() => {});
-  } catch {
-    // the widget is an extra: the app goes on without it
+    void Promise.resolve(f()).catch((e) => warn(what, e));
+  } catch (e) {
+    warn(what, e);
   }
 };
 
@@ -63,11 +74,11 @@ async function savePhoto(e: TeamEvent, wanted: () => boolean): Promise<string | 
   const url = e.wide ?? e.poster;
   const to = photoFile();
   if (!url || !to) return null;
+  const full = new File(Paths.cache, `door-poster-${e.id}`); // its own name, as another event's can be on its way too
   try {
-    const full = await File.downloadFileAsync(url, new File(Paths.cache, 'door-poster'), { idempotent: true });
+    await File.downloadFileAsync(url, full, { idempotent: true });
     const small = await ImageManipulator.manipulate(full.uri).resize(e.wide ? { width: 400 } : { height: 400 }).renderAsync();
     const cut = new File((await small.saveAsync({ compress: 0.8, format: SaveFormat.JPEG })).uri);
-    full.delete();
     if (!wanted()) {
       cut.delete(); // signed out, or on another event, meanwhile
       return null;
@@ -76,40 +87,52 @@ async function savePhoto(e: TeamEvent, wanted: () => boolean): Promise<string | 
     await cut.move(to);
     if (!about) forgetPhoto(); // signed out during the move
     return to.uri;
-  } catch {
+  } catch (e) {
+    warn('no picture', e);
     return null;
+  } finally {
+    quiet('picture not deleted', () => full.exists && full.delete());
   }
 }
 
 /**
  * This phone's count at a door, on the widget and the Live Activity. `read` gets the event, for its picture and when
- * check-in closes; null for Crew, who can't read it: no picture then, and the activity ends on the scanner's "Check-in closed".
+ * check-in closes. Crew can't read it: no picture then, and the activity ends on the scanner's "Check-in closed".
  */
-export async function showDoor(at: At, count: { in: number; booked: number }, read: () => Promise<TeamEvent | null>) {
+export async function showDoor(at: At, count: { in: number; booked: number }, read: () => Promise<Result<TeamEvent>>) {
   if (!made) return;
   const mine = ++turn;
   try {
-    if (about?.eventId !== at.eventId) about = { eventId: at.eventId, event: read().catch(() => null) };
+    if (about?.eventId !== at.eventId) about = { eventId: at.eventId };
     const now = about;
-    const e = await now.event;
+    const asked = (now.event ??= read());
+    const r = await asked;
+    if (!r.ok && !isAnswer(r.status) && now.event === asked) now.event = undefined; // the next count asks again
+    const e = r.ok ? r.data : null;
     if (mine !== turn) return;
     const closes = e?.endsAt ? Date.parse(e.endsAt) + CHECK_IN_CLOSES_AFTER : null;
-    if (e?.startsAt && e.endsAt && !checkInOpen(e.startsAt, e.endsAt, Date.now())) {
-      if (live === at.eventId) clearDoor();
+    const is = doorIs(e, Date.now());
+    if (is !== 'open') {
+      // Closed with nothing shown since this launch: what's up may be this door, from before the app was closed.
+      if (shown === at.eventId || (is === 'closed' && shown === null)) clearDoor();
       return;
     }
+    shown = at.eventId;
+    clearTimeout(closing);
+    if (closes && closes - Date.now() < 2 ** 31) closing = setTimeout(clearDoor, closes - Date.now()); // longer overflows
     const draw = (photo: string | null) => {
       const door = doorNow(at, count, photo, Date.now());
-      quiet(() => made.widget.updateSnapshot({ look, door }));
-      quiet(() => follow(at.eventId, { look, door }, closes));
+      quiet('widget not updated', () => made.widget.updateSnapshot({ look, door }));
+      quiet('Live Activity not shown', () => follow(at.eventId, { look, door }, closes));
     };
     draw(now.photo ?? null); // the count never waits for the picture
-    if (now.photo !== undefined || !e) return;
-    now.saving ??= savePhoto(e, () => about === now).then((p) => (now.photo = p));
-    await now.saving;
-    if (now.photo && mine === turn) draw(now.photo);
-  } catch {
-    // as quiet
+    if (now.photo || !e) return;
+    const photo = await (now.saving ??= savePhoto(e, () => about === now));
+    if (photo) now.photo = photo;
+    else now.saving = undefined; // the next count tries again
+    if (photo && mine === turn) draw(photo);
+  } catch (e) {
+    warn('door not shown', e);
   }
 }
 
@@ -120,20 +143,19 @@ function follow(eventId: string, props: DoorProps, closes: number | null) {
   const on = activity.getInstances();
   if (live === eventId) return Promise.all(on.map((a) => a.update(props, stale)));
   live = eventId; // before the start: one that iOS refuses isn't asked for again at every scan
-  for (const a of on) quiet(() => a.end('immediate')); // another event's, or this one's from before the app was closed
-  clearTimeout(closing);
-  if (closes && closes - Date.now() < 2 ** 31) closing = setTimeout(clearDoor, closes - Date.now()); // longer overflows
+  for (const a of on) quiet('Live Activity not ended', () => a.end('immediate')); // another event's, or this one's from before the app was closed
   activity.start(props, props.door!.link, stale);
 }
 
-/** Back to the empty text, the activity gone and the picture deleted: at sign-out, and when check-in closes. */
+/** Back to the empty text, the activity gone and the picture deleted: at sign-out, a launch signed out, and when check-in closes. */
 export function clearDoor() {
   if (!made) return;
   turn++;
   about = null;
+  shown = null;
   live = null;
   clearTimeout(closing);
-  quiet(() => made.widget.updateSnapshot({ look }));
-  quiet(() => Promise.all((made.activity?.getInstances() ?? []).map((a) => a.end('immediate'))));
-  quiet(forgetPhoto);
+  quiet('widget not cleared', () => made.widget.updateSnapshot({ look }));
+  quiet('Live Activity not ended', () => Promise.all((made.activity?.getInstances() ?? []).map((a) => a.end('immediate'))));
+  quiet('picture not deleted', forgetPhoto);
 }

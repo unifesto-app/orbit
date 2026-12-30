@@ -115,6 +115,7 @@ if (Platform.OS === 'ios' && Settings.get(INSTALLED) !== 1) {
   Settings.set({ [INSTALLED]: 1 });
 }
 current = readKept();
+if (!current) clearDoor(); // a session that ended without a sign-out here: nothing of that account's stays on the home screen
 // Read here, before any screen draws an amount.
 keepAmounts({ get: () => kept.get(HIDE_AMOUNTS) === '1', set: (on) => kept.set(HIDE_AMOUNTS, on ? '1' : null) });
 
