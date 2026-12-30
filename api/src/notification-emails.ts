@@ -243,6 +243,8 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     subject: "A refund failed",
     line: `${QUEUE.staffRefundFailed(d)} Orbit tries again each hour for a day; after that, send it again from HQ, Money, Refunds.`,
   }),
+  // Answered in Razorpay's dashboard until HQ has its page (HQ23 D5).
+  staffDispute: (d) => ({ subject: DISPUTE_SUBJECT[str(d.step)] ?? "A disputed payment", line: `${QUEUE.staffDispute(d)}${d.step === "won" || d.step === "lost" ? "" : " Answer it in Razorpay’s dashboard, Disputes."}` }),
 };
 
 // The data each kind's wording may use, as {name}, with a sample (Galaxy's preview and test send) and how it's shown
@@ -266,6 +268,16 @@ const QUEUE = {
   staffPayoutAsked: (d: Data) => `${str(d.name)} asked for a payout of ${rupees(d.amountPaise)}${d.title ? ` for ${str(d.title)}` : ""}.`,
   // One a day per event (payments/routes.ts refundFailedNotice), so an event's refunds failing together tell staff once.
   staffRefundFailed: (d: Data) => (d.title ? `Refunds on ${str(d.title)} are failing.` : `A refund of ${rupees(d.amountPaise)} failed.`),
+  // `title`: the event's, or the venue's name on slot money; none on a payment that isn't a sale of ours (payments/disputes.ts).
+  staffDispute: (d: Data) => {
+    const what = `${rupees(d.amountPaise)}${d.title ? ` for ${str(d.title)}` : ""}`;
+    if (d.step === "won" || d.step === "lost") return `The dispute on a payment of ${what} was ${d.step}.`;
+    const by = d.respondBy ? ` Reply by ${dayTime(d.respondBy)}${d.step === "dueSoon" ? ", or it’s lost" : ""}.` : "";
+    return `A buyer’s bank is questioning a payment of ${what}.${by}`;
+  },
+};
+const DISPUTE_SUBJECT: Record<string, string> = {
+  opened: "A disputed payment to answer", dueSoon: "A disputed payment is due within a day", won: "A disputed payment was won", lost: "A disputed payment was lost",
 };
 const T: Record<string, Var> = { title: ["Open Mic Night"] };
 const SOON = "2026-12-05T13:30:00.000Z"; // 5 Dec, 7:00 pm in India
@@ -334,6 +346,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   staffNewReport: { about: ["event"], ...T, reason: ["misleading", (v) => REASON[str(v)] ?? str(v)] },
   staffPayoutAsked: { name: ["Open Mic Club"], ...T, amountPaise: [1250000, rupees] },
   staffRefundFailed: { ...T, amountPaise: [120000, rupees] },
+  staffDispute: { step: ["opened"], ...T, amountPaise: [61594, rupees], respondBy: [SOON, dayTime] },
 };
 export const varsOf = (kind: string) => VARS[kind as NoticeKind] ?? {};
 // Variables kept out of a kind's email subject: teamInvite's host name is typed by whoever invites (see WORDS).
@@ -343,6 +356,7 @@ export const SUBJECT_OFF: Partial<Record<NoticeKind, readonly string[]>> = {
   staffNewReport: ["title"],
   staffPayoutAsked: ["name", "title"],
   staffRefundFailed: ["title"],
+  staffDispute: ["title"],
 };
 // Channels whose code wording changes with the data (a decision, an end date or none, a fallback name), which one saved
 // wording can't follow: edited in code only. Email is the subject + line; push and inbox the line, else the subject.
@@ -369,6 +383,7 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   staffNewReport: ALL, // a person, or an event or host
   staffPayoutAsked: ALL, // for an event or not
   staffRefundFailed: ALL, // with a title or not
+  staffDispute: ALL, // each step has its own words
   eventCancelled: ALL, // money coming back or not
   eventChanged: ALL, // a place or none, a refund or none
   refundRequested: ALL, // the host's to answer, or Orbit's

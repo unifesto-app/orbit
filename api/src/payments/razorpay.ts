@@ -7,6 +7,14 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export type RazorpayConfig = { keyId: string; keySecret: string; webhookSecret: string; fetch?: typeof fetch };
 export type RzPayment = { id: string; order_id: string; status: string; amount: number; fee?: number | null; tax?: number | null };
 export type RzRefund = { id: string; payment_id: string; amount: number; status: string; receipt?: string | null; notes?: Record<string, string> };
+// A dispute, with the fields we keep. Times are Unix seconds. `lifecycle` is its history, the only place a parent id shows.
+export type RzDispute = {
+  id: string; payment_id: string; amount: number; amount_deducted?: number | null; reason_code?: string | null; reason_description?: string | null;
+  respond_by?: number | null; status: string; phase?: string | null; created_at: number; resolved_at?: number | null;
+  fee?: { phase: string; amount: number; currency: string; reversed: boolean } | null;
+  evidence?: { submitted_at?: number | null } | null;
+  lifecycle?: { change?: { new?: { parent_id?: string | null } | null } | null }[] | null;
+};
 
 const API = "https://api.razorpay.com/v1";
 
@@ -28,7 +36,7 @@ export function razorpay(cfg: RazorpayConfig) {
       signal: AbortSignal.timeout(wait),
     });
     const json = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
-    if (!res.ok) throw new Error(`razorpay ${method} ${path.split("/")[1]}: ${res.status} ${json?.error?.code ?? ""}`.trim());
+    if (!res.ok) throw new Error(`razorpay ${method} ${path.split(/[/?]/)[1]}: ${res.status} ${json?.error?.code ?? ""}`.trim());
     return json as T;
   };
   return {
@@ -44,6 +52,10 @@ export function razorpay(cfg: RazorpayConfig) {
     refund: (paymentId: string, amount: number, receipt: string) =>
       call<RzRefund>("POST", `/payments/${encodeURIComponent(paymentId)}/refund`, { amount, speed: "normal", receipt, notes: { refund_id: receipt } }),
     refundsOf: async (paymentId: string) => (await call<{ items: RzRefund[] }>("GET", `/payments/${encodeURIComponent(paymentId)}/refunds?count=100`)).items,
+    dispute: (id: string) => call<RzDispute>("GET", `/disputes/${encodeURIComponent(id)}`),
+    // Up to 100 disputes between two times (ms), `skip` in. It can't be asked for one status, and leaves `items` out when empty.
+    disputes: async (from: number, to: number, skip = 0) =>
+      (await call<{ items?: RzDispute[] }>("GET", `/disputes?from=${Math.floor(from / 1000)}&to=${Math.ceil(to / 1000)}&count=100&skip=${skip}`)).items ?? [],
     // Checkout's answer: HMAC of "order_id|payment_id" with the key secret.
     paymentSigned: (orderId: string, paymentId: string, signature: string) => signed(cfg.keySecret, `${orderId}|${paymentId}`, signature),
     // A webhook: HMAC of the raw body with the webhook secret.

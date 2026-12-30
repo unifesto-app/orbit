@@ -183,7 +183,7 @@ test("every staff read has a sample but GETS_REFUSED, and every sample is a regi
   const gets = registered().filter((r) => isGalaxy(r) && r[0] === "GET").map(([m, p]) => `${m} ${p}`);
   assert.deepEqual(gets.filter((k) => !SAMPLES.has(k)).sort(), GETS_REFUSED);
   assert.deepEqual([...SAMPLES.keys()].filter((k) => !gets.includes(k)), []);
-  assert.equal(SAMPLES.size, 52);
+  assert.equal(SAMPLES.size, 54);
   assert.deepEqual([...FILES].filter((k) => !GETS_REFUSED.includes(k)), []);
 });
 
@@ -237,7 +237,7 @@ test("the Dashboard's sample is the one requirePage answers, keyed by the route 
   }
   assert.ok(sends.days.every((d: { count: number }, i: number) => sends.delivered.days[i].count <= d.count));
   assert.ok(r.body.waiting.tickets <= tickets.open);
-  assert.deepEqual(Object.keys(r.body.waiting).sort(), ["papers", "payoutAccounts", "payouts", "refundAsks", "refunds", "reports", "requests", "support", "tickets", "verifyRequests"]);
+  assert.deepEqual(Object.keys(r.body.waiting).sort(), ["disputes", "papers", "payoutAccounts", "payouts", "refundAsks", "refunds", "reports", "requests", "support", "tickets", "verifyRequests"]);
 
   // Another review account gets no sample, only the 404.
   t.tick(30_000);

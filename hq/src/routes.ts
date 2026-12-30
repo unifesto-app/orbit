@@ -7,8 +7,8 @@ import { hasPage, type NavItem, opens, sections, type Staff, type StaffPage } fr
 // Galaxy's path → the app's route. The same path, but for Galaxy's Notifications: the app's /notifications is the
 // person's inbox, so the kinds, broadcasts, log and wording go under /notify. My papers' paper is the invite's signing
 // screen, (in)/paper/[id], which every account reaches. Left out, so they open nothing: / (Home is the app's own tab),
-// /onboarding (the staff gate's invite), /tickets/connect and /tokens (not in the app's plan), and /activity (HQ46, the
-// owner's web page, with no app board).
+// /onboarding (the staff gate's invite), /tickets/connect and /tokens (not in the app's plan), /activity (HQ46, the
+// owner's web page, with no app board) and /money/disputes (HQ23, web only).
 export const NATIVE: Record<string, string> = {
   '/analytics': '/analytics',
   '/website': '/website',

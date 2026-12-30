@@ -188,6 +188,24 @@ export type PaymentList = { payments: PaymentRow[]; total: number; page: number;
 export type PaymentDetail = { payment: PaymentRow; refunds: RefundRow[]; refundablePaise: number };
 export type RefundQueue = { open: RefundRow[]; failed: RefundRow[] };
 
+// ---------- Disputed payments (HQ23): a buyer's bank questions a payment, and Orbit answers it by Razorpay's deadline ----------
+
+// Where a dispute stands for staff, worked out from Razorpay's status: toAnswer (open, no evidence sent), sent (the bank has
+// it), or how it ended. A status we don't know counts as open.
+export const DISPUTE_STATES = ["toAnswer", "sent", "won", "lost", "closed"] as const;
+export type DisputeState = (typeof DISPUTE_STATES)[number];
+// `id`: Razorpay's. `phase` and `status`: Razorpay's own words, any text. `respondBy`: after it, the dispute is lost.
+// `paymentId` and what follows from it are null on a payment that isn't a sale in Orbit (the Razorpay account is older).
+export type DisputeRow = {
+  id: string; state: DisputeState; status: string; phase: string | null; reasonCode: string | null; reasonText: string | null;
+  amountPaise: number; deductedPaise: number; respondBy: string | null; submittedAt: string | null; closedAt: string | null; createdAt: string;
+  razorpayPaymentId: string; paymentId: string | null; userName: string | null; hostId: string | null; hostName: string | null; eventId: string | null; eventTitle: string | null;
+};
+export type DisputeList = { disputes: DisputeRow[]; total: number; page: number; pageSize: number };
+// `parentId`: the round before this one. `fee`: Razorpay's own, on later rounds, in its currency's smallest unit.
+export type DisputeFee = { phase: string; amount: number; currency: string; reversed: boolean };
+export type DisputeDetail = DisputeRow & { parentId: string | null; fee: DisputeFee | null; syncedAt: string | null };
+
 // ---------- Refund asks (B9): a buyer asks for a paid ticket's price back; the host's Admins answer, then Orbit ----------
 
 // EVENT21: when the host's own say on an ask ends. Buyers ask until the start whatever is picked; the host's Admins answer
