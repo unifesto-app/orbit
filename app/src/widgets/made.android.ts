@@ -10,4 +10,5 @@ export const tickets = [
   createWidget<TicketProps>('NextTicketShort', ticketShort, { look }),
 ];
 export const lock = null;
+export const live = null;
 export const week = createWidget<WeekProps>('NearWeek', weekLayout, { look });

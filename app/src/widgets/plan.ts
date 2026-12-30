@@ -7,7 +7,7 @@
 // now" or "Tonight", and nothing that's only true for an hour (seats that freed up).
 import { type EventCard, type SlotTicket, statusEvent, type Ticket, units } from '@orbit/contract';
 
-import { dayLabel, indiaMidnight, slotTimes, timeLabel } from '../booking.ts';
+import { dayLabel, HOLD_MS, indiaMidnight, slotTimes, timeLabel } from '../booking.ts';
 import { slotLive, slotOf, slotStatus } from '../slots.ts';
 import { eventStatus } from '../status.ts';
 import { admits, agedTitle, checkInLine, nearDay, statusText } from '../tickets.ts';
@@ -25,8 +25,23 @@ export type TicketCard = PlanCard | NoteCard | NoneCard;
 export type LockCard = { link: string; title: string; line: string; brief: string; big?: string; small?: string; share?: number };
 export type WeekCard = { is: 'week'; events: Line[] } | NoneCard;
 
-/** Each ticket's start as this phone first saw it, and since when it's been another. */
-export type Starts = Record<string, { at: string; moved?: number }>;
+/** The Live Activity, flat and closed, as a push will send it whole one day: iOS draws it again by itself only once, at
+ * `at` (the start, or a hold's end), so it carries both halves. Till then a countdown to `at` over `small`, or `big` in
+ * its place (all in, a new start). From then `then` over `thenSmall`, or a countdown to `end`. */
+export type LiveCard = {
+  link: string; title: string; line: string; photo?: string;
+  under?: string; // the island's line, when it says more than `line`
+  since: number; at: number; // what the bar runs between
+  drains?: true; // a hold's bar empties
+  small: string; big?: string;
+  n?: number; foot?: string; button?: string; // the foot goes at `at`, unless it's a ticket's (`n`)
+  thenLine?: string; then?: string; thenSmall: string; end?: number;
+};
+/** A priced slot held in the Book a slot sheet, till `until` on the phone's clock. */
+export type Hold = { title: string; what: string; start: number; end: number; until: number };
+
+/** Each ticket's start as this phone first saw it, and since when it's been another, and what it was. */
+export type Starts = Record<string, { at: string; moved?: number; was?: string }>;
 export type Input = {
   tickets: readonly Ticket[]; // as this phone has them, the past and cancelled ones too
   slots: readonly SlotTicket[];
@@ -63,7 +78,7 @@ const dayOf = (start: number, now: number, fixed: boolean) => {
   return days === 0 ? nearDay(start, now)! : days > 0 && days < 7 ? dayLabel(start).slice(0, 3) : dayLabel(start);
 };
 const whenOf = (start: number, now: number, fixed: boolean) => (!fixed && start <= now ? 'On now' : `${dayOf(start, now, fixed)} ${short(start)}`);
-const slotWhen = (s: SlotTicket, now: number, fixed: boolean) =>
+const slotWhen = (s: Pick<SlotTicket, 'start' | 'end'>, now: number, fixed: boolean) =>
   !fixed && at(s.start) <= now ? 'On now' : `${dayOf(at(s.start), now, fixed)} ${slotTimes(at(s.start), at(s.end)).replaceAll(':00', '')}`;
 const tillOf = (start: number, end: number) => `till ${end - start < DAY ? '' : `${dayLabel(end)}, `}${short(end)}`;
 const urlOf = (e: EventCard) => e.wide ?? e.poster;
@@ -275,16 +290,77 @@ export const lockTimeline = (i: Input, now: number) => over((t, fixed) => lockAt
 export const weekTimeline = (i: Input, now: number) =>
   over((t, fixed) => weekAt(i, t, fixed), i.near.flatMap((e) => [...turns(at(e.startsAt), at(e.endsAt)), at(e.startsAt) - 7 * DAY]), now);
 
-export type Photo = { url: string; wide: boolean };
+const LEAVES = 30 * MIN; // how far into an event its Live Activity stays
+type Live = { opens: number; leaves: number; card: LiveCard };
+function liveTicket(t: Ticket, i: Input, now: number): Live | null {
+  if (t.status !== 'confirmed') return null;
+  const e = t.event;
+  const [start, end] = [at(e.startsAt), at(e.endsAt)];
+  const { moved = 0, was } = i.starts[t.id] ?? {};
+  // A start the host moved within its day, heard of from an hour before: that's what they need to see.
+  const old = was && indiaMidnight(at(was)) === indiaMidnight(start) && moved >= Math.min(at(was), start) - HOUR ? at(was) : undefined;
+  const inside = t.admitted > 0 ? checkInLine({ ...t, checkedInAt: null }) : undefined;
+  const url = urlOf(e);
+  const photo = url ? i.photos[url] : undefined;
+  const place = e.place?.venue ?? 'Online';
+  const n = admits(t);
+  return {
+    opens: Math.min(old ?? start, start) - HOUR,
+    leaves: inside ? start : Math.min(start + LEAVES, end),
+    card: {
+      link: link(`/ticket/${t.id}`), title: e.title, ...(photo && { photo }),
+      line: inside ? `Starts ${short(start)}` : old ? `was ${short(old)}` : place,
+      under: `${place}, ${short(start)}`,
+      since: start - HOUR, at: start,
+      ...(inside ? { big: inside, small: '' } : old ? { big: short(start), small: 'new start' } : { small: 'to start' }),
+      ...(!inside && (!old || now >= start) && { n, foot: n === 1 ? 'ticket' : 'tickets', button: 'View ticket' }),
+      thenLine: place, then: 'On now', thenSmall: tillOf(start, end),
+    },
+  };
+}
+function liveSlot(s: SlotTicket, now: number): Live | null {
+  if (!slotLive(s, now)) return null;
+  const [start, end] = [at(s.start), at(s.end)];
+  const [what, many] = s.station.whole ? [s.station.name, units(s.station, s.count)] : [slotOf(s), undefined];
+  return {
+    opens: start - HOUR, leaves: end,
+    card: {
+      link: link(`/slot-ticket/${s.id}`), title: s.venue.name, line: `${what}, ${slotTimes(start, end).replaceAll(':00', '')}`,
+      since: start - HOUR, at: start, small: 'to start', ...(many && { foot: many }), button: 'View ticket',
+      thenLine: many ? `${what}, ${many}` : what, thenSmall: `left, ${tillOf(start, end)}`, end,
+    },
+  };
+}
+/** The one Live Activity at `now`: the hold being paid for, else the first plan, in the widgets' own order, from an hour
+ * before it starts to 30 minutes in (a slot, to its end). `again`: when to ask again, if the app's still open. */
+export function liveAt(i: Input, hold: Hold | null, now: number): { card: LiveCard | null; again: number | null } {
+  const order = goingAt(i, now, false).map((g) => g.line.link);
+  const all = [...i.tickets.map((t) => liveTicket(t, i, now)), ...i.slots.map((s) => liveSlot(s, now))].filter((x) => x !== null);
+  const next = [...all.flatMap((x) => [x.opens, x.card.at, x.leaves]), hold?.until ?? 0].filter((t) => t > now);
+  const again = next.length ? Math.min(...next) : null;
+  if (hold && now < hold.until) {
+    const when = slotWhen({ start: new Date(hold.start).toISOString(), end: new Date(hold.end).toISOString() }, now, false);
+    return {
+      // Its own link, which only brings the app to the front, where the checkout still is (src/app/+native-intent.ts).
+      card: { link: link(`/held/${hold.until}`), title: hold.title, line: `${hold.what}, ${when}`, since: hold.until - HOLD_MS, at: hold.until, drains: true, small: 'left', foot: 'Held while you pay', button: 'Back to Orbit', then: 'Hold ended', thenSmall: '' },
+      again,
+    };
+  }
+  const on = all.filter((x) => x.opens <= now && now < x.leaves).sort((a, b) => order.indexOf(a.card.link) - order.indexOf(b.card.link));
+  return { card: on[0]?.card ?? null, again };
+}
+
+export type Photo = { url: string; wide: boolean; mini?: true };
 /** The pictures to have on the phone, four at most: the next plan's, the week's three, then the plans after it. `wide`:
- * the 4:3, else the 3:4 poster. */
+ * the 4:3, else the 3:4 poster. And the Live Activity's own small one (`mini`): iOS may refuse one bigger than its place. */
 export function photosFor(i: Input, now: number): Photo[] {
   const wide = new Map([...i.tickets.map((t) => t.event), ...i.saved, ...i.near].flatMap((e) => (urlOf(e) ? [[urlOf(e)!, !!e.wide] as const] : [])));
   const all = { ...i, photos: Object.fromEntries([...wide.keys()].map((url) => [url, url])) };
   const card = ticketAt(all, now);
   const week = weekAt(all, now);
+  const live = liveAt(all, null, now).card?.photo;
   const wanted = [card.is === 'plan' && card.photo, ...(week.is === 'week' ? week.events : []).map((e) => e.photo), ...(card.is === 'none' ? [] : card.next).map((e) => e.photo)];
-  return [...new Set(wanted.filter((u): u is string => !!u))].slice(0, 4).map((url) => ({ url, wide: wide.get(url)! }));
+  return [...new Set(wanted.filter((u): u is string => !!u))].slice(0, 4).map((url): Photo => ({ url, wide: wide.get(url)! })).concat(live ? [{ url: live, wide: wide.get(live)!, mini: true }] : []);
 }
 
 /** Each live ticket's start, kept from when it was first seen, so a date the host moves is known as moved. */
@@ -294,7 +370,7 @@ export function startsNow(had: Starts, tickets: readonly Ticket[], now: number):
       .filter((t) => t.status === 'confirmed')
       .map((t) => {
         const was = had[t.id];
-        return [t.id, !was ? { at: t.event.startsAt } : at(was.at) === at(t.event.startsAt) ? was : { at: t.event.startsAt, moved: now }];
+        return [t.id, !was ? { at: t.event.startsAt } : at(was.at) === at(t.event.startsAt) ? was : { at: t.event.startsAt, moved: now, was: was.at }];
       }),
   );
 }

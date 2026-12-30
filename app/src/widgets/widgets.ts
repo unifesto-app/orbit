@@ -1,5 +1,5 @@
-// The next ticket and near you this week outside the app, and the icon's long-press menu (boards orbit-widgets, 30 Dec
-// 2026). host.tsx gathers what they show and hands it over; signing out, and a launch that starts signed out, clear all
+// The next ticket and near you this week outside the app, the Live Activity, and the icon's long-press menu (boards
+// orbit-widgets, 30 Dec 2026). host.tsx gathers what they show and hands it over; signing out, and a launch that starts signed out, clear all
 // of it (src/session.ts). A build from before the native modules has none of it, and nothing here throws into the app.
 import { Directory, File, Paths } from 'expo-file-system';
 import * as QuickActions from 'expo-quick-actions'; // does nothing on a build without its module
@@ -7,9 +7,9 @@ import Storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
 
 import { font } from '../theme';
-import type { Look } from './look';
+import type { LiveLook, Look } from './look';
 import { getPhotos } from './photos';
-import { EMPTY, type Input, lockTimeline, menuFor, NONE, type Photo, photosFor, type Starts, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan';
+import { EMPTY, type Hold, type Input, liveAt, type LiveCard, lockTimeline, menuFor, NONE, type Photo, photosFor, type Starts, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan';
 
 const android = Platform.OS === 'android';
 
@@ -33,10 +33,10 @@ const made = quiet('not in this build', () => {
   /* eslint-disable @typescript-eslint/no-require-imports -- optional: a static import throws on a build without them */
   const { widgetsDirectory }: typeof import('expo-widgets') = require('expo-widgets');
   const it: typeof import('./made') = require('./made');
-  const { look }: { look: Look } = require('./look');
+  const { look, liveLook }: { look: Look; liveLook: LiveLook } = require('./look');
   /* eslint-enable @typescript-eslint/no-require-imports */
   if (!widgetsDirectory) warn('no shared folder, is the App Group set up?');
-  return { ...it, look: { ...look, face: font.num }, dir: widgetsDirectory as string | null }; // null without the App Group
+  return { ...it, look: { ...look, face: font.num }, liveLook: { ...liveLook, face: font.num }, dir: widgetsDirectory as string | null }; // null without the App Group
 });
 
 // Each widget as last drawn this launch, so the same again costs nothing.
@@ -70,6 +70,32 @@ function putAll(i: Input, now: number, near: boolean) {
   if (made.lock) put('Lock screen', [made.lock], () => lockTimeline(i, now), () => ({ ...NONE, title: '', brief: '' }));
   if (near) put('Near you', [made.week], () => weekTimeline(i, now), () => weekAt(i, now, true));
 }
+// Which Live Activity is up and what for, kept on the phone: a later launch takes it over, and one they swiped away stays
+// away. iOS says only its id.
+const LIVE = 'orbit.widgets.live';
+/** The Live Activity as `card` has it: the one that's up moved on, or started; every other one ended. */
+function putLive(card: LiveCard | null) {
+  const live = made?.live;
+  if (!live || !fresh('live', card)) return;
+  quiet('Live Activity not drawn', () => {
+    const was = quiet('Live Activity not known', () => JSON.parse(Storage.getItemSync(LIVE) ?? 'null') as { id: string; link: string } | null);
+    const same = !!card && was?.link === card.link;
+    const mine = live.getInstances();
+    const on = same ? mine.find((a) => a.getId() === was!.id) : undefined;
+    for (const a of mine) if (a !== on) quiet('Live Activity not ended', () => a.end('immediate'));
+    if (!card) return was && Storage.removeItemSync(LIVE);
+    const props = plain({ ...made!.liveLook, ...card });
+    const turns = card.at > Date.now() ? new Date(card.at) : undefined; // iOS draws it again then, with the app closed too
+    if (on) return on.update(props, turns);
+    if (same) return; // swiped away
+    try {
+      Storage.setItemSync(LIVE, JSON.stringify({ id: live.start(props, card.link, turns).getId(), link: card.link }));
+    } catch (e) {
+      drawn.delete('live'); // switched off in Settings, or the app isn't in front: the next draw tries again
+      throw e;
+    }
+  });
+}
 function putMenu(i: Input | null, now: number) {
   const items = menuFor(i, now, android);
   if (!fresh('menu', items)) return;
@@ -83,23 +109,26 @@ function putMenu(i: Input | null, now: number) {
 
 // The pictures, 400 px at most, in the folder a widget can read, each named by its link's own random end.
 const folder = () => (made?.dir ? new Directory(made.dir) : null);
-const nameOf = (url: string) => `p-${url.split(/[?#]/)[0]!.split('/').pop()!.replace(/\.\w+$/, '').replace(/[^\w-]/g, '').slice(-60)}.jpg`;
+const nameOf = ({ url, mini }: Pick<Photo, 'url' | 'mini'>) => `p-${mini ? 'mini-' : ''}${url.split(/[?#]/)[0]!.split('/').pop()!.replace(/\.\w+$/, '').replace(/[^\w-]/g, '').slice(-60)}.jpg`;
 const files = () => (folder()?.list() ?? []).filter((f): f is File => f instanceof File && f.name.startsWith('p-'));
 const forget = (keep: readonly string[]) => files().forEach((f) => !keep.includes(f.name) && f.delete());
-const onPhone = (urls: readonly string[]) => {
+const onPhone = (wanted: readonly Photo[]) => {
   const has = new Map((quiet('pictures not read', files) ?? []).map((f) => [f.name, f.uri]));
-  return Object.fromEntries(urls.flatMap((u) => (has.has(nameOf(u)) ? [[u, has.get(nameOf(u))!]] : [])));
+  return Object.fromEntries(wanted.flatMap((p) => (has.has(nameOf(p)) ? [[p.url, has.get(nameOf(p))!]] : [])));
 };
 
-// A picture's copy, 400 px at its longest, as a file of the app's own; null when any step fails.
+// A picture's copy, 400 px at its longest, or for the Live Activity a 108 px square from its middle, as a file of the app's own; null when any step fails.
 let nth = 0;
-async function smaller({ url, wide }: Photo): Promise<File | null> {
+async function smaller({ url, wide, mini }: Photo): Promise<File | null> {
   const full = new File(Paths.cache, `widget-poster-${++nth}`); // its own name, as another can be on its way too
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- optional: a static import throws on a build without it
     const { ImageManipulator, SaveFormat }: typeof import('expo-image-manipulator') = require('expo-image-manipulator');
     await File.downloadFileAsync(url, full, { idempotent: true });
-    const small = await ImageManipulator.manipulate(full.uri).resize(wide ? { width: 400 } : { height: 400 }).renderAsync();
+    const cut = ImageManipulator.manipulate(full.uri);
+    if (mini) cut.resize(wide ? { height: 108 } : { width: 108 }).crop({ originX: wide ? 18 : 0, originY: wide ? 0 : 18, width: 108, height: 108 });
+    else cut.resize(wide ? { width: 400 } : { height: 400 });
+    const small = await cut.renderAsync();
     return new File((await small.saveAsync({ compress: 0.8, format: SaveFormat.JPEG })).uri);
   } catch (e) {
     warn('no picture', e);
@@ -126,34 +155,39 @@ let turn = 0; // moved by every newer draw and by clearing, so a slow picture ne
 let showing = false; // something of theirs is up, since this launch
 
 export type Given = Omit<Input, 'starts' | 'photos' | 'near'>;
-/** Draw it all. `near` null: Home hasn't said yet, so what's up of it stays. */
-export function drawWidgets(given: Given | null, near: Input['near'] | null) {
+/** Draw it all. `near` null: Home hasn't said yet, so what's up of it stays. Answers when the Live Activity next changes. */
+export function drawWidgets(given: Given | null, near: Input['near'] | null, hold: Hold | null): number | null {
   const now = Date.now();
   const mine = ++turn;
   const base: Input = { ...(given ?? EMPTY), near: near ?? [], starts: given ? starts(given.tickets, now) : {}, photos: {} };
   putMenu(given && base, now);
-  if (!made) return;
+  if (!made) return null;
   quiet('not drawn', () => {
     const wanted = photosFor(base, now);
-    const urls = wanted.map((p) => p.url);
+    const big = wanted.filter((p) => !p.mini);
+    const drawLive = () => putLive(given && liveAt({ ...base, photos: onPhone(wanted.filter((p) => p.mini)) }, hold, now).card);
+    drawLive();
     const nothing = ticketAt(base, now).is === 'none';
     if (near === null && nothing && !showing) return; // at a launch, before the first answers
     showing = !nothing;
-    const draw = () => putAll({ ...base, photos: onPhone(urls) }, now, near !== null);
+    const draw = () => putAll({ ...base, photos: onPhone(big) }, now, near !== null);
     draw();
     void (async () => {
-      const has = onPhone(urls);
-      const got = await getPhotos(made.dir ? wanted.filter((x) => !has[x.url]) : [], {
+      const got = await getPhotos(made.dir ? wanted.filter((p) => !onPhone([p])[p.url]) : [], {
         make: smaller,
-        put: (p, cut) => new File(folder()!, nameOf(p.url)).write(cut.bytesSync()),
+        put: (p, cut) => new File(folder()!, nameOf(p)).write(cut.bytesSync()),
         drop: (cut) => quiet('picture not deleted', () => cut.delete()),
         still: () => mine === turn,
       });
       if (mine !== turn) return;
-      if (got) draw();
-      if (near !== null) forget(urls.map(nameOf)); // the ones nothing shows any more, once the widgets have moved on
+      if (got) {
+        draw();
+        drawLive();
+      }
+      if (near !== null) forget(wanted.map(nameOf)); // the ones nothing shows any more, once the widgets have moved on
     })().catch((e) => warn('no picture', e));
   });
+  return (made.live && given && quiet('not timed', () => liveAt(base, hold, now).again)) ?? null;
 }
 
 /** Everything of the account's off the home and lock screens, its pictures and its menu lines too: at sign-out, and at a
@@ -164,6 +198,7 @@ export function clearWidgets() {
   drawn.clear();
   const now = Date.now();
   putMenu(null, now);
+  putLive(null);
   putAll(EMPTY, now, true);
   quiet('pictures not deleted', () => forget([]));
   quiet('starts not deleted', () => Storage.getItemSync(STARTS) !== null && Storage.removeItemSync(STARTS));

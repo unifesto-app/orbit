@@ -2,11 +2,13 @@
 // put the first look in the app, for a widget added before Orbit is ever opened; and the app runs it at each launch
 // (widgets.ts), which is when the phone gets the layouts. Android's are made.android.ts's: a size each, as its layout
 // can't tell which size it is.
-import { createWidget } from 'expo-widgets';
+import { createLiveActivity, createWidget } from 'expo-widgets';
 
 import { lockLayout, type LockProps, type TicketProps, ticketLayout, type WeekProps, weekLayout } from './layouts';
+import { liveLayout, type LiveProps } from './live';
 import { look } from './look';
 
 export const tickets = [createWidget<TicketProps>('NextTicket', ticketLayout, { look })];
 export const lock = createWidget<LockProps>('NextTicketLock', lockLayout, { look });
 export const week = createWidget<WeekProps>('NearWeek', weekLayout, { look });
+export const live = createLiveActivity<LiveProps>('Plan', liveLayout);

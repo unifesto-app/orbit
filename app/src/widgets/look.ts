@@ -20,3 +20,14 @@ export const look = {
   face: '',
 };
 export type Look = typeof look;
+
+/** The Live Activity's, spread flat into its props beside the card's. On iPhone only. */
+export const liveLook = {
+  ground: alpha(palette.charcoal, 0.94),
+  text: palette.stone as string,
+  dim: role.text2 as string,
+  fill: role.line as string,
+  accent: role.accent as string, // the bar
+  face: '',
+};
+export type LiveLook = typeof liveLook;

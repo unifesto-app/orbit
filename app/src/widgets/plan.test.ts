@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { EventCard, SlotTicket, Ticket } from '@orbit/contract';
 
-import { EMPTY, type Input, loadDue, lockAt, lockTimeline, menuFor, photosFor, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan.ts';
+import { EMPTY, type Input, liveAt, loadDue, lockAt, lockTimeline, menuFor, photosFor, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan.ts';
 
 const ms = (iso: string) => Date.parse(`${iso}:00+05:30`);
 const NOW = ms('2027-01-09T18:48'); // the boards' Saturday
@@ -193,6 +193,56 @@ test('pictures: the next plan’s and the week’s three, four at most, and only
   assert.equal(is(ticketAt({ ...i, photos: { [late.wide!]: 'file:///w/p.png' } }, NOW), 'plan').photo, 'file:///w/p.png');
 });
 
+const HELD = { title: 'Kickoff Arena', what: '5-a-side', start: ms('2027-01-12T19:00'), end: ms('2027-01-12T20:00'), until: NOW + 372_000 };
+test('the Live Activity: a ticket from an hour before to 30 minutes in, both halves in one card', () => {
+  const i = input({ tickets: [ticket(late)] });
+  assert.deepEqual(liveAt(i, null, NOW), { card: null, again: ms('2027-01-09T19:00') });
+  const { card, again } = liveAt(i, null, ms('2027-01-09T19:00'));
+  assert.equal(again, ms('2027-01-09T20:00'));
+  assert.deepEqual(card, {
+    link: 'heyorbit://ticket/b-late', title: 'The Late Show', line: 'The Moon Room', under: 'The Moon Room, 8 PM', since: ms('2027-01-09T19:00'), at: ms('2027-01-09T20:00'), small: 'to start',
+    n: 2, foot: 'tickets', button: 'View ticket', thenLine: 'The Moon Room', then: 'On now', thenSmall: 'till 10 PM',
+  });
+  assert.deepEqual(liveAt(i, null, ms('2027-01-09T20:29')).card, card); // the same, so the app has nothing to update
+  assert.equal(liveAt(i, null, ms('2027-01-09T20:30')).card, null);
+  for (const status of ['cancelled', 'cancelledByHost'] as const) assert.equal(liveAt(input({ tickets: [ticket(late, { status })] }), null, ms('2027-01-09T19:30')).card, null);
+});
+
+test('the Live Activity: a slot to its end, all in, and a start moved tonight', () => {
+  const s = input({ slots: [slot('2027-01-09T19:00', '2027-01-09T20:00')] });
+  const c = liveAt(s, null, NOW).card!;
+  assert.deepEqual([c.line, c.foot, c.thenLine, c.thenSmall, c.end], ['5-a-side, 7 to 8 PM', '1 pitch', '5-a-side, 1 pitch', 'left, till 8 PM', ms('2027-01-09T20:00')]);
+  assert.ok(liveAt(s, null, ms('2027-01-09T19:59')).card);
+  assert.deepEqual(liveAt(s, null, ms('2027-01-09T20:00')), { card: null, again: null });
+  assert.equal(liveAt(input({ slots: [slot('2027-01-09T19:00', '2027-01-09T20:00', { status: 'released' })] }), null, NOW).card, null);
+  const all = liveAt(input({ tickets: [ticket(late, { admitted: 2 })] }), null, ms('2027-01-09T19:30')).card!;
+  assert.deepEqual([all.line, all.big, all.small, all.foot], ['Starts 8 PM', 'All 2 in', '', undefined]);
+  assert.equal(liveAt(input({ tickets: [ticket(late, { admitted: 2 })] }), null, ms('2027-01-09T20:00')).card, null);
+  const later = { ...late, startsAt: new Date(ms('2027-01-09T20:30')).toISOString() };
+  const starts = startsNow(startsNow({}, [ticket(late)], NOW), [ticket(later)], ms('2027-01-09T19:10'));
+  const moved = liveAt(input({ tickets: [ticket(later)], starts }), null, ms('2027-01-09T19:10')).card!;
+  assert.deepEqual([moved.line, moved.big, moved.small, moved.at], ['was 8 PM', '8:30 PM', 'new start', ms('2027-01-09T20:30')]);
+});
+
+test('one Live Activity: the hold being paid for, then the widgets’ own order', () => {
+  const fest = event('fest', 'Two Day Fest', '2027-01-08T19:40', '2027-01-10T23:00');
+  const i = input({ tickets: [ticket(fest), ticket(late)], slots: [slot('2027-01-09T19:00', '2027-01-09T20:00')] });
+  const t = ms('2027-01-09T19:05');
+  assert.equal(liveAt(i, { ...HELD, until: t + 1 }, t).card!.link, `heyorbit://held/${t + 1}`);
+  assert.equal(liveAt(i, { ...HELD, until: t }, t).card!.title, 'Kickoff Arena'); // lapsed: the slot at 7
+  assert.equal(liveAt(i, null, ms('2027-01-09T20:10')).card!.title, 'The Late Show');
+  const tonight = input({ tickets: [ticket({ ...fest, startsAt: new Date(ms('2027-01-08T23:55')).toISOString() }), ticket(event('mid', 'Midnight Set', '2027-01-09T00:15', '2027-01-09T02:00'))] });
+  assert.equal(liveAt(tonight, null, ms('2027-01-09T00:05')).card!.title, 'Midnight Set');
+  const c = liveAt(EMPTY, HELD, NOW).card!;
+  assert.deepEqual([c.title, c.line, c.at - c.since, c.foot, c.button], ['Kickoff Arena', '5-a-side, Tue 7 to 8 PM', 600_000, 'Held while you pay', 'Back to Orbit']);
+});
+
+test('the Live Activity has its own small picture, only while it’s up', () => {
+  const i = input({ tickets: [ticket(late)] });
+  assert.ok(!photosFor(i, NOW).some((p) => p.mini));
+  assert.deepEqual(photosFor(i, ms('2027-01-09T19:30')).filter((p) => p.mini), [{ url: late.wide, wide: true, mini: true }]);
+});
+
 // Every state at once, for the promise below.
 const full: Input = {
   tickets: [
@@ -214,10 +264,12 @@ test('nothing private gets out, in any state at any time, on either phone', () =
     // Each ticket and slot on its own leads too, not only the first.
     ...[full, ...full.tickets.map((t) => ({ ...full, tickets: [t], slots: [], gone: [] })), { ...full, tickets: [] }, { ...full, tickets: [], slots: [] }, { ...full, tickets: [], slots: [], gone: [] }].flatMap((i) => [
       ticketTimeline(i, NOW), lockTimeline(i, NOW), weekTimeline(i, NOW), ticketAt(i, NOW, true), weekAt(i, NOW, true), menuFor(i, NOW, false), menuFor(i, NOW, true),
+      ...[...i.tickets.map((t) => t.event.startsAt), ...i.slots.map((x) => x.start)].flatMap((s) => [-30, 10].map((m) => liveAt(i, null, Date.parse(s) + m * 60_000).card ?? [])),
+      liveAt(i, HELD, NOW).card,
     ]),
   ];
   const json = JSON.stringify(everything);
-  for (const said of ['The date moved', 'Cancelled by the host', 'Join online', 'Kickoff Arena', 'Seats are free', 'Booking open', '1 of 2 in']) assert.ok(json.includes(said), said);
+  for (const said of ['The date moved', 'Cancelled by the host', 'Join online', 'Kickoff Arena', 'Seats are free', 'Booking open', '1 of 2 in', 'Held while you pay', 'left, till 8 PM', 'till 10 PM']) assert.ok(json.includes(said), said);
   for (const secret of SECRETS) assert.ok(JSON.stringify(full).includes(secret), `the test feeds ${secret}`);
   for (const secret of SECRETS) assert.ok(!json.includes(secret), secret);
   assert.doesNotMatch(json, /₹|null|https?:/);

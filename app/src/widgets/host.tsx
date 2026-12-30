@@ -12,13 +12,21 @@ import { onInbox, seatsFreed } from '../inboxStore';
 import { api, loadTickets, onSession, ticketsAskedAt, widgetsNow } from '../session';
 import { slotLive, slotOn, slotsApi } from '../slots';
 import { eventStatus, statusEvent } from '../status';
-import { type Input, loadDue } from './plan';
+import { type Hold, type Input, loadDue } from './plan';
 import { drawWidgets } from './widgets';
 
 let near: readonly EventCard[] | null = null;
 /** Home's events near you, as it shows them. */
 export function nearIs(list: readonly EventCard[]) {
   near = list;
+  soon();
+}
+
+let hold: Hold | null = null;
+/** The priced slot the Book a slot sheet holds; null once it's paid, let go, or the sheet has closed. It's drawn later,
+ * on a timer, so nothing here can reach the hold or its payment. */
+export function holdIs(h: Hold | null) {
+  hold = h;
   soon();
 }
 
@@ -61,6 +69,7 @@ function freeSeats(now: number): Input['free'] {
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+let later: ReturnType<typeof setTimeout> | undefined; // the Live Activity's next change, while the app is open
 // Once for a burst of changes.
 function soon() {
   clearTimeout(timer);
@@ -68,7 +77,9 @@ function soon() {
     const now = Date.now();
     const s = widgetsNow();
     if (s === undefined) return; // can't tell: what's up stays
-    drawWidgets(s && { tickets: s.tickets, slots: s.slots.filter(slotOn), gone: goneSlots(s, now), saved: s.saved, free: freeSeats(now) }, near);
+    const again = drawWidgets(s && { tickets: s.tickets, slots: s.slots.filter(slotOn), gone: goneSlots(s, now), saved: s.saved, free: freeSeats(now) }, near, hold);
+    clearTimeout(later);
+    if (again !== null) later = setTimeout(soon, Math.min(again - Date.now(), 86_400_000)); // a longer one overflows
   }, 100);
 }
 
