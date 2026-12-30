@@ -22,7 +22,7 @@ import * as saves from './account/saves';
 import { interestsSync } from './account/interests';
 import { lovesSync, type LoveTags } from './account/loves';
 import { type Change, confirmed, fresh, fromServer, queued, refused, savesApi, shown, withRead } from './account/savesApi';
-import { isKnown, remember } from './account/seen';
+import { cardOf, isKnown, remember } from './account/seen';
 import { API_URL, makeApi, OFFLINE, type Result } from './api';
 import { asDemo } from './demo';
 import { shownTo, type Where } from './events';
@@ -34,8 +34,9 @@ import { hideNote, showNote } from './note';
 import { noticesApi } from './notices';
 import { type HideKind, picksApi, picksSync, rankedOf } from './picks';
 import { keptSlots, slotLive, SLOT_PREFIX, slotsApi, unpackSlot } from './slots';
-import { CACHE_PREFIX, keptUpcoming, letInAt, ticketsApi, unpackTicket, upcomingOf } from './tickets';
-import { ticketStore } from './ticketStore';
+import { CACHE_PREFIX, keptUpcoming, latest, letInAt, ticketsApi, unpackTicket, upcomingOf } from './tickets';
+import { type Booked, ticketStore } from './ticketStore';
+import { clearWidgets } from './widgets/widgets';
 
 let saveEpoch = 0; // bumped by every save change made here, and by sign-in and sign-out: an older read can't undo it
 // Whether the saves have been read this launch: Account › Saved draws a wait, not "Nothing saved yet", until they have.
@@ -122,6 +123,7 @@ function stored(): Session | null {
 }
 
 let current = stored();
+if (!current) clearWidgets(); // a session that ended without a sign-out here: nothing of that account's stays on the home screen
 model = fresh(current ? { saved: current.saved, lists: current.lists } : { saved: [], lists: [] });
 const listeners = new Set<() => void>();
 
@@ -142,6 +144,7 @@ function set(next: Session | null) {
     interests.reset();
     loves.reset();
     picks.reset();
+    clearWidgets(); // the home and lock screens, and the icon's menu; it never throws
   }
   current = next;
   for (const fn of listeners) fn();
@@ -237,6 +240,23 @@ export function useSlots() {
 // The account's live ticket for an event, outside a component (a tapped push, src/push.tsx).
 export const ticketNow = (eventId: string) =>
   tickets.now().owner === current?.me.id ? tickets.now().data?.upcoming.find((t) => t.event.id === eventId && t.status === 'confirmed')?.id : undefined;
+// What the widgets draw from (src/widgets/host.tsx), outside a component; null signed out. The tickets are as they were
+// last changed here, so one just cancelled or passed on goes at once.
+export const onSession = subscribe;
+export function widgetsNow() {
+  if (!current) return null;
+  const { me, saved } = current;
+  const own = <L>(b: Booked<L>) => (b.owner === me.id ? b.data : null);
+  const mine = own(tickets.now());
+  return {
+    who: me.id,
+    tickets: [...(mine?.upcoming ?? []), ...(mine?.past ?? [])].map((t) => latest(t, tickets.changed(t.id))!),
+    slots: own(slots.now()) ?? [],
+    slotsRead: slots.now().owner === me.id && slots.now().fresh,
+    slotChanged: (id: string) => !!slots.changed(id),
+    saved: shownTo(saved.flatMap((x) => cardOf(x.id) ?? []), me, Date.now()),
+  };
+}
 export const useTicketsOnFocus = () =>
   useFocusEffect(
     useCallback(() => {

@@ -5,7 +5,7 @@
 import type { InboxRow } from '@orbit/contract';
 import { useMemo, useSyncExternalStore } from 'react';
 
-import { announcementOf, type Message, mergeFirst, noticesApi, toMessage } from './notices';
+import { announcementOf, type Message, mergeFirst, noticesApi, opensOf, toMessage } from './notices';
 import { api, meNow, useMe, useTickets } from './session';
 
 export type { Message };
@@ -74,6 +74,14 @@ export function markRead(ids?: readonly string[]) {
   set({ ...b, items: b.items.map((x) => (hit(x) ? { ...x, read: true } : x)), unread: ids ? Math.max(0, b.unread - fresh) : 0 });
   void noticesApi(api).read(ids).then(() => (meNow() === who ? loadInbox() : undefined));
 }
+
+// The waitlisted events that had seats free up, and when each was said, for the widgets (src/widgets/host.tsx).
+export const onInbox = subscribe;
+export const seatsFreed = () =>
+  mine().items.flatMap((x) => {
+    const opens = x.kind === 'waitlistSeatsFree' ? opensOf(x.opens) : null;
+    return opens?.to === 'book' ? [{ id: x.id, event: opens.event, at: Date.parse(x.at) }] : [];
+  });
 
 const useBox = () => {
   const b = useSyncExternalStore(subscribe, () => box);

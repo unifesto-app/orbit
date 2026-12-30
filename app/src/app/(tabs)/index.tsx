@@ -36,6 +36,7 @@ import { admits, thanksOf, ticketLabel } from '../../tickets';
 import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { around, color, figures, font, groundAt, radius, space } from '../../theme';
 import { useLayout } from '../../useLayout';
+import { nearIs } from '../../widgets/host';
 
 const HEADER = 44;
 // The Pearl ticket (owner, 24 Dec 2026): its poster (3:4) at 10 from the edges, then the facts, a dashed tear with a
@@ -104,6 +105,10 @@ export default function Home() {
   const shown = useShown();
   const [near, elsewhere] = [shown(page.data?.near ?? []), shown(page.data?.elsewhere ?? [])];
   const listed = [...near, ...elsewhere];
+  useEffect(() => {
+    if (page.data) nearIs(near); // the widgets' near you this week
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `near` is a new list at every draw; it changes with these
+  }, [page.data, signed.signedIn]);
   // Offline before discover's first answer, the tickets kept on the phone still draw the stack.
   const extra = [...new Map(booked.filter((c) => !listed.some((x) => x.id === c.id)).map((c) => [c.id, c])).values()];
   const events = [
