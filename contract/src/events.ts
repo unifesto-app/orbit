@@ -7,7 +7,7 @@ import type { LoveTag } from "./interests.ts";
 import { type EventFees, RefundCutoff } from "./money.ts";
 import type { EventPerson, PublicFestItem } from "./people.ts";
 import { EditQuestions, type Question, TeamQuestion } from "./questions.ts";
-import { Text } from "./text.ts";
+import { Line, Text } from "./text.ts";
 
 // Events and their ticket types (Orbit flows: Hosts, Discover): what a draft holds and what Admins edit.
 
@@ -120,6 +120,50 @@ export function detailsFor(category: string | null, details: EventDetails): Even
   const keys = DETAIL_KEYS[category as CategorySlug] ?? [];
   return Object.fromEntries(keys.filter((k) => details[k] !== undefined).map((k) => [k, details[k]]));
 }
+
+// ---------- After the show (EVENT26): what a host adds to an event once it has ended ----------
+
+// Which typed parts each category takes; photos and the next date are every category's. Hackathons take neither: their
+// winners come from published results (EVENT31), in the same public field.
+export type AfterKey = "setlist" | "winners";
+export const AFTER_KEYS: Partial<Record<CategorySlug, readonly AfterKey[]>> = {
+  jams: ["setlist"],
+  events: ["setlist"],
+  fests: ["setlist", "winners"],
+  gaming: ["winners"],
+  sports: ["winners"],
+  "run-clubs": ["winners"],
+};
+export const PHOTOS_MAX = 12; // photos an event shows
+export const AFTER_DAYS = 30; // adding and changing closes this long after the end; removing never does
+export const Setlist = z.array(Line(1, 120)).max(40); // songs in order, "song, who played it" just typed
+export const Winners = z.array(z.object({ place: Line(1, 30), name: Line(1, 60) })).max(10);
+// PUT /events/:id/after: only what's sent changes; [] or null empties.
+export const EditAfter = z
+  .object({ setlist: Setlist, winners: Winners, nextEventId: z.uuid().nullable() })
+  .partial()
+  .refine((b) => Object.keys(b).length > 0, "Change at least one thing");
+export type EditAfter = z.infer<typeof EditAfter>;
+
+export type EventPhoto = { id: string; url: string; ratio: "4:3" | "3:4"; tone: string };
+export type EventWinner = { place: string; name: string; project?: string; link?: string }; // the last two from EVENT31 only
+// The event a page sends people to next. `every`: it's a date of a series ("Every Friday", repeatLabel).
+export type NextDate = { id: string; slug: string; title: string; startsAt: string; endsAt: string; timezone: string; minAge: 18 | 21 | null; every: "week" | "month" | null };
+// GET /events/:id/after, and what PUT answers: the host's own view. POST /events/:id/photos answers one HostPhoto.
+export type HostPhoto = EventPhoto & { state: "shown" | "reported" }; // reported: off the page until Orbit decides
+export type EventAfter = {
+  photos: HostPhoto[];
+  setlist: string[];
+  winners: EventWinner[];
+  next: NextDate | null; // as the page shows it now
+  nextAuto: boolean; // `next` is the series' own next date, which goes before a picked one
+  picks: NextDate[]; // what nextEventId may be, soonest first
+  openUntil: string; // when adding and changing closes
+  photosOn: boolean; // false: photos can't be added yet; ones there can still be removed
+  takes: readonly AfterKey[];
+};
+// A photo as staff see it, on a report and on the event; url null once it's removed.
+export type StaffPhoto = { id: string; url: string | null; ratio: "4:3" | "3:4"; state: "shown" | "hidden" | "removed" };
 
 /** "Name | brief" lines as pairs, split at the first bar; blank lines dropped, a line with no bar has an empty second. */
 export const parseLines = (text: string): [string, string][] =>
@@ -499,6 +543,8 @@ export type StaffEvent = {
   event: Omit<TeamEvent, "onlineLink">; host: { id: string; name: string; slug: string };
   tickets: (TicketType & { sold: number })[]; bookings: number;
   questions?: Question[]; // EVENT18: what the host asks at booking, never the answers; optional, as older APIs don't send it
+  // EVENT26: what the host added after it ended, so staff can remove it with no report; optional, as older APIs don't send them.
+  photos?: StaffPhoto[]; winners?: EventWinner[];
 };
 
 // PUT /events/:id/poster and /wide: the saved link and the colour of the image the page shows.
@@ -556,6 +602,8 @@ export type PublicEvent = EventCard & EventFees & {
   askNames?: boolean; // APP18: a fest whose bookings for several name everyone (NewBooking.names); absent or false, never ask
   questions?: Omit<Question, "off">[]; // EVENT18: the ones asked now (questionsFor a ticket type); absent from older APIs
   coupons?: true; // EVENT19: a coupon works on it now, so show the code field; absent otherwise. Never which, or how many
+  // EVENT26: only once it has ended, and only what isn't empty.
+  photos?: EventPhoto[]; setlist?: string[]; winners?: EventWinner[]; next?: NextDate;
 };
 
 // ---------- Search's When chips (Discover decisions 7 and 8), shared by the app and the API ----------
