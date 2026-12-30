@@ -2,7 +2,7 @@ import { type Broadcast, BROADCAST_STATUS_WORDS, BROADCAST_TYPE_WORDS, REPEAT } 
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../../api";
-import { Badge, Container, Facts, PageHeader, Pairs, Refused, ui } from "../../../../ui";
+import { Badge, Container, Facts, LoadingPage, PageHeader, Pairs, Refused, ui } from "../../../../ui";
 import { Act, Actions } from "../../../act";
 import { time } from "../../../requests/status";
 import { cancelBroadcast } from "../actions";
@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Broadcast" };
 
 export default function BroadcastPage({ params, searchParams }: PageProps<"/notifications/broadcasts/[id]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/notifications/broadcasts" facts={5} sections={["text", "pairs"]} />}>
       <Body params={params} searchParams={searchParams} />
     </Suspense>
   );

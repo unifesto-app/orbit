@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import type { StaffBookings } from "@orbit/contract";
 import { me, read } from "../../../../api";
-import { ui } from "../../../ui";
+import { LoadingSections, SearchRoom, ui } from "../../../ui";
+import styles from "../money.module.css";
 import { MoneyHeader } from "../tabs";
 import { BookingSearch } from "./search";
 
@@ -15,7 +16,22 @@ export const metadata: Metadata = { title: "Bookings and tickets" };
 export default function Bookings() {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<MoneyHeader current="bookings" />}>
+      <Suspense
+        fallback={
+          <>
+            <MoneyHeader
+              current="bookings"
+              right={
+                <div className={styles.searches}>
+                  <SearchRoom />
+                  <SearchRoom />
+                </div>
+              }
+            />
+            <LoadingSections sections={[7]} rows={8} />
+          </>
+        }
+      >
         <Body />
       </Suspense>
     </div>

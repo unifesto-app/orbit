@@ -160,3 +160,9 @@ test("a series row's place says how it repeats, on every tab; a lone row and a d
   // Search stays by title.
   assert.equal(shown(v.rows.upcoming, "upcoming", "saturday", false).rows.length, 0);
 });
+
+test("payoutOf: nothing to request while an Admin asks to be the owner", () => {
+  const ready = payoutOf(ev({}), money({}), NOW);
+  if (ready.ask !== null) assert.deepEqual(payoutOf(ev({}), money({}), NOW, true), { status: "Payouts on hold", dot: "soon", ask: null });
+  else assert.fail("the sample event has nothing ready");
+});

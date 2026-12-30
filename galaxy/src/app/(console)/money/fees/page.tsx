@@ -5,11 +5,11 @@ import { Suspense } from "react";
 import { read } from "../../../../api";
 import { Icon } from "../../../icons";
 import { LiveSearch } from "../../../live-search";
-import { Alert, Container, ListTable, Pages, ui } from "../../../ui";
+import { Alert, Container, ListTable, LoadingSections, Pages, ui } from "../../../ui";
 import { Act } from "../../act";
 import { PageLink } from "../../page-link";
 import { setFees } from "../actions";
-import { OpenNumbers } from "../open-numbers";
+import { LoadingOpenNumbers, OpenNumbers } from "../open-numbers";
 import { first, MoneyHeader } from "../tabs";
 
 // Money › Fees (API: GET /galaxy/money/fees, PUT …/:hostId): each host's plan, 3% buyer + 2% host or 5% buyer + 0%
@@ -30,7 +30,14 @@ export default function Fees({ searchParams }: PageProps<"/money/fees">) {
           </Suspense>
         }
       />
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <>
+            <LoadingOpenNumbers n={2} />
+            <LoadingSections sections={[4]} />
+          </>
+        }
+      >
         <Body searchParams={searchParams} />
       </Suspense>
     </div>

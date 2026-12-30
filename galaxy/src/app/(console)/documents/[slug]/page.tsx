@@ -2,7 +2,7 @@ import { type DocDetail, type DocSignature, PLACEHOLDERS } from "@orbit/contract
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Badge, Container, day, Facts, ListTable, PageHeader, Pages, Pairs, Refused, ui } from "../../../ui";
+import { Badge, Container, day, Facts, ListTable, LoadingPage, PageHeader, Pages, Pairs, Refused, ui } from "../../../ui";
 import { Act } from "../../act";
 import { time } from "../../requests/status";
 import { voidSignature } from "../actions";
@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Document" };
 
 export default function DocumentPage({ params, searchParams }: PageProps<"/documents/[slug]">) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<LoadingPage back="/documents" facts={3} sections={["text"]} />}>
       <Doc params={params} searchParams={searchParams} />
     </Suspense>
   );

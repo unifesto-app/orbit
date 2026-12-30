@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { me, read } from "../../../api";
-import { Alert, Badge, Container, ListTable, PageHeader, ui } from "../../ui";
+import { Alert, Badge, Container, ListTable, LoadingList, PageHeader, ui } from "../../ui";
 import { AUDIENCE } from "./audience";
 import { NewDocument } from "./forms";
 
@@ -15,7 +15,14 @@ export const metadata: Metadata = { title: "Documents" };
 export default function Documents() {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<PageHeader title="Documents" />}>
+      <Suspense
+        fallback={
+          <>
+            <PageHeader title="Documents" />
+            <LoadingList cols={5} />
+          </>
+        }
+      >
         <Body />
       </Suspense>
     </div>

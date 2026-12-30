@@ -254,7 +254,9 @@ export function Code({
   onResend,
   onChange,
   back,
+  go,
 }: {
+  go?: string; // what the code does at once (Hand over): the button says it, and the sixth digit waits for the press
   back?: string; // the way out; sign-in's own by default
   phone: boolean;
   wait: number;
@@ -290,13 +292,13 @@ export function Code({
           maxLength={6}
           required
           autoFocus
-          onChange={(e) => !busy && /^\d{6}$/.test(e.currentTarget.value) && e.currentTarget.form?.requestSubmit()}
+          onChange={(e) => !busy && !go && /^\d{6}$/.test(e.currentTarget.value) && e.currentTarget.form?.requestSubmit()}
         />
       </label>
       {alert}
       <div className={styles.buttons}>
         <button className={`${ui.btn} ${ui.primary}`} disabled={busy}>
-          Continue
+          {go ?? "Continue"}
         </button>
         <button type="button" className={ui.btnLink} disabled={busy || left > 0} onClick={() => onResend(setLeft)}>
           {left > 0 ? (

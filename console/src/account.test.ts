@@ -34,7 +34,7 @@ test("hostRows: the owner can't leave; Admin and Desk can; an event seat can't",
   ]);
   assert.deepEqual(rows.map((r) => [r.role, r.canLeave]), [["Owner · Admin", false], ["Admin", true], ["Desk", true], ["Crew", false], ["Event lead", false]]);
   assert.equal(rows[0].letter, "P");
-  assert.deepEqual(hostNotes([team({ owner: true, admin: true })]), ["The owner can't leave. Ask Orbit to change the owner first."]);
+  assert.deepEqual(hostNotes([team({ owner: true, admin: true })]), ["The owner can't leave. Hand the host to another Admin first, in the Console's Team."]);
   assert.deepEqual(hostNotes([team({ eventRoles: { e1: "crew" } })]), ["An Admin takes you off an event."]);
   assert.deepEqual(hostNotes([team({ admin: true })]), []);
 });
@@ -44,10 +44,10 @@ test("deletion: off while they own a live host; the blocker's words and link; th
   assert.equal(blocked({ blockers: [own] }), true);
   assert.equal(blocked({ blockers: [] }), false);
   assert.deepEqual(blockerOf(own), {
-    text: "Archive Punchline, the host you started",
-    link: { href: "/h1/page-settings", text: "Needed before it can go · on its Host page, under Status" },
+    text: "Archive Punchline, or hand it to another Admin",
+    links: [{ href: "/h1/page-settings", text: "Archive it on its Host page" }, { href: "/h1/team", text: "Hand it over in Team" }],
   });
-  assert.deepEqual(blockerOf({ kind: "onlyStaffHolder" }), { text: "Give Staff to someone else first", link: null });
+  assert.deepEqual(blockerOf({ kind: "onlyStaffHolder" }), { text: "Give Staff to someone else first", links: [] });
   // 23 Dec 2026, 11:30 PM in India: 30 days on is 22 January.
   assert.equal(deletesOn(Date.parse("2026-12-23T18:00:00Z")), "22 January 2027");
   assert.equal(

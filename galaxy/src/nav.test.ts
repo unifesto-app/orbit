@@ -1,7 +1,7 @@
 import { FEATURE_PAGES, featuresOf, pageGroups, ROLE_PAGES, sections, STAFF_FEATURES, STAFF_PAGES, type Staff, type StaffPage } from "@orbit/contract";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canOpen, crumbFor, home, navFor, opens } from "./app/nav.ts";
+import { canOpen, crumbFor, hasBack, home, navFor, opens, trailFor } from "./app/nav.ts";
 
 const as = (pages: StaffPage[], owner = false): Staff => ({ owner, pages, features: featuresOf(pages), confirmed: true });
 const hrefs = (staff: Staff | null) => [
@@ -66,6 +66,35 @@ test("canOpen gates a path by its nav item", () => {
   assert.equal(canOpen(as(["support"]), "/documents"), false);
   assert.equal(canOpen(as(["hosts"]), "/documents/host-agreement"), true);
   assert.equal(canOpen(null, "/documents"), false);
+});
+
+// As the boards draw it: the section first for Insights, Money, Content and Company alone.
+test("trailFor is the breadcrumb up to the nav item", () => {
+  const cases: [string, (string | undefined)[], boolean][] = [
+    ["/events", [undefined, "Events"], true],
+    ["/events/abc", [undefined, "Events"], false],
+    ["/requests/abc", [undefined, "Requests"], false],
+    ["/support", [undefined, "Support"], true],
+    ["/website", ["Insights", "Website"], true],
+    ["/money/payments/abc", ["Money", "Payments"], false],
+    ["/app-content", ["Content", "App content"], true],
+    ["/notifications/broadcasts/abc", ["Content", "Notifications"], false],
+    ["/staff", ["Company", "Staff"], true],
+    ["/tokens", [undefined, "Design tokens"], true],
+    ["/onboarding", [undefined, "Onboarding"], true],
+  ];
+  for (const [path, want, here] of cases) {
+    const t = trailFor(path);
+    assert.deepEqual([t?.section, t?.item.label], want, path);
+    assert.equal(t?.here, here, path);
+  }
+  assert.equal(trailFor("/"), null);
+  assert.equal(trailFor("/nope"), null);
+});
+
+test("hasBack is true where the page draws Back", () => {
+  for (const path of ["/activity", "/events/abc", "/money/payments/abc", "/careers/new", "/notifications/broadcasts/new", "/notifications/wording/abc"]) assert.equal(hasBack(path), true, path);
+  for (const path of ["/", "/events", "/money/payments", "/notifications/log", "/notifications/broadcasts", "/tickets/connect", "/nope"]) assert.equal(hasBack(path), false, path);
 });
 
 // Older HQ builds draw sections from features: one is listed while any of its pages is held.

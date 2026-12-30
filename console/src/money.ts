@@ -3,7 +3,7 @@
 // tested without a browser. The pages read; these only shape.
 import {
   bankName, FEE_PLANS, type FeePlan, feeTerms, type HostAgreement, type HostEventMoney, type HostMoney, type HostPayout, type HostStats,
-  HOST_AGREEMENT, indiaDay, type Paper, type PayoutAccount, SetPayoutAccount,
+  HOST_AGREEMENT, indiaDay, type moneyHeld, type Paper, type PayoutAccount, SetPayoutAccount,
 } from "@orbit/contract";
 import { clearOf, count, istDay, type Lit, readyEvents, rupees, when } from "./home.ts";
 
@@ -26,17 +26,19 @@ export type Block = { title: string; line: string; act: { label: string; bank: t
 // (from /me). A 409 is a block, not a failed page.
 export type AgreementRead = HostAgreement | { stuck: string; owner: boolean };
 
-export function blocks(m: HostMoney, ag: AgreementRead, host: string): Block[] {
-  const out: Block[] = [];
+// `held`: what waits on a change of the host's owner (EVENT27, moneyHeld). An ask to be it stops payouts and comes first;
+// either way the bank account can't change, so its blocks have no button, and with nothing else to say, say from when.
+export function blocks(m: HostMoney, ag: AgreementRead, host: string, held: ReturnType<typeof moneyHeld> = null): Block[] {
+  const out: Block[] = held?.payouts ? [{ title: held.title, line: held.line, act: { label: "Open Team", href: `/${host}/team` } }] : [];
   const a = m.account;
-  if (!a) out.push({ title: "Add where you get paid", line: "Orbit checks it within 72 hours, then you can ask.", act: { label: "Add bank account", bank: true } });
+  if (!a) out.push({ title: "Add where you get paid", line: held && !held.payouts ? held.line : "Orbit checks it within 72 hours, then you can ask.", act: held ? null : { label: "Add bank account", bank: true } });
   else if (a.state === "checking")
     out.push({
       title: "Your bank account is being checked",
       line: `${accountLine(a)}. You can ask once it’s verified${a.until ? `, by ${indiaDay(a.until)}` : ""}.`,
       act: null,
     });
-  else if (a.state === "rejected") out.push({ title: "Your bank account wasn’t accepted", line: a.reason ?? "", act: { label: "Replace", bank: true } });
+  else if (a.state === "rejected") out.push({ title: "Your bank account wasn’t accepted", line: a.reason ?? "", act: held ? null : { label: "Replace", bank: true } });
   if ("stuck" in ag)
     out.push({ title: ag.owner ? "Sign Orbit’s host agreement" : "Orbit’s host agreement isn’t signed yet", line: ag.stuck, act: null });
   else if (!ag.current) {

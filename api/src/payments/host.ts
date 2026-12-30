@@ -3,12 +3,13 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { AskPayout, bankName, type EventMoney, type HostMoney, type HostPayout, type PayoutAccount, type PayoutAsked, SetPayoutAccount } from "@orbit/contract";
 import type { Deps } from "../auth/routes.ts";
-import { auditLog, events, payoutAccounts, payouts, users, venues } from "../db/schema.ts";
+import { auditLog, events, hosts, payoutAccounts, payouts, users, venues } from "../db/schema.ts";
 import { type Env, fail, invalid, keyed, parse, signedIn } from "../http.ts";
+import { bankHeld } from "../hosts/owner.ts";
 import { adminsOf, changeable, eventAs, holdersOf, onHost, teamOf, tell, tellQueue } from "../roles/access.ts";
 import { LEAD_TOO } from "../roles/rules.ts";
 import { agreementOf } from "../sign/routes.ts";
-import { askPayout, booksOf, earningsOf, holdOf, lastHold, venueMoneyOf, WAIT } from "./galaxy.ts";
+import { AGREEMENT_NEEDED, askPayout, booksOf, earningsOf, holdOf, lastHold, venueMoneyOf, WAIT } from "./galaxy.ts";
 
 // A host's own money (Money flow: Your earnings, Bank account and payouts; X4), for its Admins in Event Partner and Play
 // Partner: the numbers worked out on the server (earningsOf, venueMoneyOf), asking for a payout, and where Orbit
@@ -133,10 +134,9 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     const host = await adminOf(c);
     if (!host) return nothing(c);
     if (!changeable(host)) return fail(c, 409, "hostClosed", "This host can't ask for payouts right now.");
-    // Orbit's host agreement (PR 9): no ask till the owner has signed the version that counts. Older apps have no screen
-    // for it, and show this message as it is.
-    if (!(await agreementOf(db, host)).current)
-      return fail(c, 409, "agreementNeeded", "Payouts wait until this host's owner signs Orbit's host agreement, from the Money tab in Event Partner or Play Partner. Don't see it there? Update the app.");
+    // Orbit's host agreement (PR 9): no ask till the owner has signed the version that counts (askPayout looks again, under
+    // the host's lock).
+    if (!(await agreementOf(db, host)).current) return fail(c, ...AGREEMENT_NEEDED);
     const userId = c.var.user.id;
     const asked = await keyed(b.key, () => db.transaction(async (tx) => {
       const made = await askPayout(tx, { ...b, hostId: host.id }, { id: userId, fromHost: true }, now());
@@ -175,7 +175,8 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
 
   // PUT /hosts/:id/payout-account {holder, account, ifsc} | {holder?, upi}: added, or replaced; either way it's checked
   // again before Orbit pays to it. Every Admin hears (a replacement they didn't make is the thing to catch), and staff
-  // with Money, who check it.
+  // with Money, who check it. Not for 7 days after the host changes owner (but its owner may after an
+  // undo), nor while an Admin asks to be it (EVENT27).
   // ponytail: no "confirm it's you" (passkey or code) before a replacement yet; it comes with step-up in the host apps.
   app.put("/hosts/:id/payout-account", cap, auth, async (c) => {
     const b = await parse(c, SetPayoutAccount);
@@ -183,6 +184,8 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
     const host = await adminOf(c);
     if (!host) return nothing(c);
     if (!changeable(host)) return fail(c, 409, "hostClosed", "This host can't be edited right now.");
+    const held = await bankHeld(db, host, c.var.user.id, now()); // before the day's count: a refusal isn't a change
+    if (held) return fail(c, ...held);
     // Each change sends every Admin an email and staff a check to do: a few a day is plenty.
     if ((await store.incr(`payacct:${host.id}`, DAY)) > 5) return fail(c, 429, "tooMany", "You've changed this account 5 times today. Try again tomorrow.");
     const [handle, name] = "upi" in b ? [b.upi.split("@")[1]!, b.upi.split("@")[0]!] : ["", ""];
@@ -192,6 +195,13 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
         : { kind: "bank" as const, holder: b.holder, upi: null, accountNumber: b.account, ifsc: b.ifsc, bankName: bankName(b.ifsc), last4: b.account.slice(-4) };
     const userId = c.var.user.id;
     const a = await db.transaction(async (tx) => {
+      // The host, then its account, with the person's seat and the hold read again: a removal, or an ask to be the owner, that
+      // landed first stands. Staff checking the account take the host, shared, then the account too.
+      const [cur] = await tx.select().from(hosts).where(eq(hosts.id, host.id)).for("no key update");
+      if ((await teamOf(tx, host.id, userId))?.mine.role !== "admin") return nothing(c);
+      if (!changeable(cur!)) return fail(c, 409, "hostClosed", "This host can't be edited right now.");
+      const held = await bankHeld(tx, cur!, userId, now());
+      if (held) return fail(c, ...held);
       const [had] = await tx.select({ id: payoutAccounts.hostId }).from(payoutAccounts).where(eq(payoutAccounts.hostId, host.id)).for("update");
       const fresh = { ...v, state: "checking" as const, reason: null, checkedBy: null, checkedAt: null, updatedAt: at() };
       const [a] = await tx
@@ -203,6 +213,7 @@ export function hostMoneyRoutes({ db, store, secret, notify, now = Date.now }: D
       await tx.insert(auditLog).values({ actorId: userId, action: "payouts.account", targetHost: host.id, data: { kind: v.kind, replaced: !!had }, at: at() });
       return a!;
     });
+    if (a instanceof Response) return a;
     await tell(notify, await adminsOf(db, host.id), "bankChanged", { hostId: host.id, hostName: host.name });
     await tellMoney("payouts.account", `${host.name}'s account is waiting to be checked`, userId);
     return c.json(masked(a));

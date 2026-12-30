@@ -244,3 +244,8 @@ test("bookHours: too few say nothing; the hours with bookings, 8 at least; the p
   assert.equal(bookHours(grid([[0, 0, 9], [1, 0, 9], [2, 1, 9], [3, 23, 9], [4, 12, 9]]))!.n, 24);
   assert.deepEqual(bookHours(grid([[0, 0, 9], [1, 0, 9], [2, 1, 9], [3, 0, 9], [4, 1, 9]]))!.axis[0], "12 AM"); // widened forward from midnight
 });
+
+test("a payout refused for an open ask to be the owner settles with the API's words", () => {
+  const message = "An Admin has asked Orbit to be this host's owner. Payouts wait until that's settled.";
+  assert.deepEqual(answerOf("request", { ok: false, status: 409, error: { error: "ownerAsked", message } }), { state: "settled", line: message });
+});

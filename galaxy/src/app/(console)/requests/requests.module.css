@@ -1,4 +1,4 @@
-/* Which requests, at the title's right: New hosts and Verify, each a link with its open count, the one shown filled Stone. */
+/* Which requests, at the title's right: New hosts, Verify and Owner, each a link with its open count, the one shown filled Stone. */
 .switch {
   display: flex;
   flex-wrap: wrap;

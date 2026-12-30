@@ -18,7 +18,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { useFresh, useHostMoney } from '../hostMoney';
+import { useFresh, useHeld, useHostMoney } from '../hostMoney';
 import { ARM_FOR, tapCancel } from '../launch/cancel';
 import { askEnd, askKey, askSpent, askTarget, dropAskKey, mayHaveLanded, newAsks, payoutView, prefill, rupees, type Says, UNSURE } from '../money';
 import { api } from '../session';
@@ -28,6 +28,7 @@ export default function Payout() {
   const { hostId, eventId, name = '' } = useLocalSearchParams<{ hostId: string; eventId?: string; name?: string }>();
   const money = useHostMoney(hostId);
   const deal = useFresh<HostAgreement>(hostId ? `agreement|${hostId}` : null, () => api.authed<HostAgreement>('GET', `/hosts/${hostId}/agreement`));
+  const { held, reading } = useHeld(hostId);
   const [typed, setTyped] = useState<string | null>(null); // with Change: the rupees typed
   // Request's first tap arms; the rest of a double tap does nothing, a second tap after it and within ARM_FOR sends.
   const [armedAt, setArmedAt] = useState<number | null>(null);
@@ -45,7 +46,7 @@ export default function Payout() {
     return () => clearTimeout(t);
   }, [armedAt]);
   const m = money.data;
-  if (!m || (!deal.data && !deal.error))
+  if (!m || reading || (!deal.data && !deal.error))
     return (
       <Sheet title="Request a payout">
         {money.error ? (
@@ -62,6 +63,14 @@ export default function Payout() {
             <Skeleton width="100%" height={52} round />
           </Loading>
         )}
+      </Sheet>
+    );
+  // An Admin's ask to be the owner is open (EVENT27): nobody asks till it's settled. Not over an ask just answered.
+  if (held?.payouts && sent === null && !stuck)
+    return (
+      <Sheet title="Request a payout">
+        <SheetSays title={held.title} text={held.line} />
+        <Wide label="Close" onPress={close} />
       </Sheet>
     );
   const a = m.account;

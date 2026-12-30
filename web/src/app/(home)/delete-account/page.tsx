@@ -32,7 +32,7 @@ const DELETED = [
   "Roles on hosts and staff access",
   "Hosts you follow",
   "Photo",
-  "Requests to host, or to be verified, that weren’t approved",
+  "Requests to host, to be verified, or to own a host, that weren’t approved",
   "Messages to Orbit support and our replies",
   "Room cards, connections and blocks",
   "Papers you were asked to sign and didn’t",
@@ -100,7 +100,7 @@ export default function DeleteAccount() {
           </div>
           <p>
             Every device signs out at once, and your account is deleted 30 days later. To keep it, sign in before then and
-            choose Keep my account. If you started a host that’s still running, or you’re the only one who can manage Orbit’s
+            choose Keep my account. If you own a host that’s still running, or you’re the only one who can manage Orbit’s
             staff, hand that over first.
           </p>
         </div>

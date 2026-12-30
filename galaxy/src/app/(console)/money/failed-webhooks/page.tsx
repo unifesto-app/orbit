@@ -2,7 +2,7 @@ import { type FailedWebhook, WEBHOOKS_MAX } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../../api";
-import { Alert, ListTable, ui } from "../../../ui";
+import { Alert, ListTable, LoadingList, ui } from "../../../ui";
 import { capped, MoneyHeader, when } from "../tabs";
 
 // Money › Failed webhooks (API: GET /galaxy/money/failed-webhooks): the last 200 calls to /razorpay/webhook refused,
@@ -12,7 +12,14 @@ export const metadata: Metadata = { title: "Failed webhooks" };
 export default function FailedWebhooks() {
   return (
     <div className={ui.page}>
-      <Suspense fallback={<MoneyHeader current="failed" />}>
+      <Suspense
+        fallback={
+          <>
+            <MoneyHeader current="failed" />
+            <LoadingList cols={3} />
+          </>
+        }
+      >
         <Body />
       </Suspense>
     </div>

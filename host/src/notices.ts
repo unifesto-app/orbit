@@ -22,15 +22,18 @@ export function opensOf(opens: unknown): { to?: unknown; host?: unknown; event?:
 
 const id = (v: unknown) => (typeof v === 'string' && v ? encodeURIComponent(v) : null);
 
+const leads = (app: Variant, to: unknown, event: unknown, led: readonly string[]) => app === 'launch' && to === 'event' && typeof event === 'string' && led.includes(event);
+
 // Where a tapped push or inbox row goes. Event Partner opens Welcome on `{to: 'request'}` (eventRequestAnswered: Welcome
 // shows the request where it stands, with Orbit's note and the pill that opens it in the right mode; a bare /request
 // would be a blank new form whose autosave overwrites a half-done edit), and on one of the
 // account's own hosts (`hosts`, its Admin seats; the caller picks that host first, so the tabs show it): the refund sheet
-// on `{to: 'refund', host, event}`, the event on `{to: 'event', host, event}`, Money on `{to: 'money', host}` and Host on
-// `{to: 'host', host}`. Play Partner opens its Today on `{to: 'today', host}` (slotBooked, slotCancelled), on that
+// on `{to: 'refund', host, event}`, the event on `{to: 'event', host, event}`, Money on `{to: 'money', host}`, Host on
+// `{to: 'host', host}` and Events on `{to: 'shows', host}` (showUpdate: the shows the host is on). `led`: the events the
+// account leads, which `{to: 'event'}` opens too (actLeft tells an Event lead). Play Partner opens its Today on `{to: 'today', host}` (slotBooked, slotCancelled), on that
 // venue's seat (Today switches to it); both open Help and support on `{to: 'help'}` (supportReply). Anything else, a host
 // the person no longer sits on, or no `hosts` given, opens the Inbox.
-export function pushHref(app: Variant, opens: unknown, hosts: readonly string[] = []): string {
+export function pushHref(app: Variant, opens: unknown, hosts: readonly string[] = [], led: readonly string[] = []): string {
   const { to, host, event } = opensOf(opens);
   if (app === 'launch' && to === 'request') return '/welcome';
   if (to === 'help') return '/help';
@@ -42,7 +45,9 @@ export function pushHref(app: Variant, opens: unknown, hosts: readonly string[] 
     if (to === 'event' && e) return `/event/${e}`;
     if (to === 'money') return '/earnings';
     if (to === 'host') return '/team';
+    if (to === 'shows') return '/events';
   }
+  if (leads(app, to, event, led)) return `/event/${id(event)}`;
   return '/inbox';
 }
 
@@ -50,11 +55,11 @@ export function pushHref(app: Variant, opens: unknown, hosts: readonly string[] 
 // host to pick first (pickHost) so the tabs, Money and Host show the push's host, not the one last picked. `host` is
 // null when nothing is to be picked: Play Partner, the Inbox, or a target with no host. `dismiss`: a tab or
 // Welcome, reached with router.dismissTo (as cancel.tsx and event/[id].tsx do), never a second tab navigator pushed on
-// the root stack; the rest are pushed.
-const DISMISS = new Set(['/earnings', '/team', '/welcome']);
-export function tapTarget(app: Variant, opens: unknown, hosts: readonly string[] = []): { href: string; host: string | null; dismiss: boolean } {
-  const href = pushHref(app, opens, hosts);
+// the root stack; the rest are pushed, an event its lead opens too, so what was under it stays.
+const DISMISS = new Set(['/events', '/earnings', '/team', '/welcome']);
+export function tapTarget(app: Variant, opens: unknown, hosts: readonly string[] = [], led: readonly string[] = []): { href: string; host: string | null; dismiss: boolean } {
+  const href = pushHref(app, opens, hosts, led);
   const { to, host } = opensOf(opens);
-  const onHost = app === 'launch' && href !== '/inbox' && ['refund', 'event', 'money', 'host'].includes(to as string);
+  const onHost = app === 'launch' && href !== '/inbox' && ['refund', 'event', 'money', 'host', 'shows'].includes(to as string);
   return { href, host: onHost && typeof host === 'string' && hosts.includes(host) ? host : null, dismiss: DISMISS.has(href) };
 }
