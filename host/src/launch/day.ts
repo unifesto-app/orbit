@@ -17,8 +17,9 @@ const night = (t: number) => {
 };
 
 // Check-in is open from 24 hours before the start until 3 hours after the end (Event day doc).
+export const CHECK_IN_CLOSES_AFTER = 3 * HOUR;
 export const checkInOpen = (startsAt: string, endsAt: string, now: number) =>
-  now >= Date.parse(startsAt) - 24 * HOUR && now <= Date.parse(endsAt) + 3 * HOUR;
+  now >= Date.parse(startsAt) - 24 * HOUR && now <= Date.parse(endsAt) + CHECK_IN_CLOSES_AFTER;
 
 // Whether an event starts on today's India day: its card then shows the time alone, else its date too.
 export const startsToday = (startsAt: string, now: number) => istDay(Date.parse(startsAt)) === istDay(now);

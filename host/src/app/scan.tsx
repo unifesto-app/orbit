@@ -25,7 +25,7 @@
 // anyone but this host's Admins, a door that refuses its guests read (API1 not deployed, or the seat ended) shows "Couldn't
 // open this door" with no camera; Try again reads it again, or lands them anew once it's no longer one of their seats.
 // A door no longer theirs (its seat gone from /me) lands them anew too.
-import type { DoorGuest, DoorGuests, ScanResult } from '@orbit/contract';
+import type { DoorGuest, DoorGuests, ScanResult, TeamEvent } from '@orbit/contract';
 import type { Result } from '@orbit/mobile/api';
 import { useLoad } from '@orbit/mobile/load';
 import { markOf } from '@orbit/mobile/mark';
@@ -41,6 +41,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { admitBody, afterFail, bump, cardText, countLine, type Failure, fresh, fromScan, idLine, left, nameOf, offlineAfter, rowLine, scanFailed, type Shown, toneOf, tooLong, withLine } from '../launch/door';
 import { adminHosts, crewOnly, eventSeats } from '../launch/hosts';
+import { clearDoor, showDoor } from '../launch/widgets';
 import { PushAsk } from '../push';
 import { Btn, Circle, feel, Finder, Glow, HowMany, ICON, ResultCard, SAME_MS, styles as parts, useCamera, Word } from '../scanner';
 import { api, useSession } from '../session';
@@ -84,6 +85,16 @@ export default function Scanner() {
     if (load.data) setCounts(countsOf(load.data));
   }, [load.data]);
   const moved = (from: number, to: number) => setCounts((c) => c && bump(c, from, to));
+  // The same count on the Door widget and Live Activity (launch/widgets.ts).
+  const title = p.title || load.data?.title;
+  const inside = counts?.in;
+  const booked = counts?.booked;
+  useEffect(() => {
+    if (!title || inside === undefined || booked === undefined) return;
+    void showDoor({ hostId: p.hostId, eventId: p.eventId, title }, { in: inside, booked }, () =>
+      api.authed<TeamEvent>('GET', `/events/${p.eventId}`).then((r) => (r.ok ? r.data : null)),
+    );
+  }, [p.hostId, p.eventId, title, inside, booked]);
 
   useEffect(() => {
     if (undo === null) return;
@@ -134,6 +145,7 @@ export default function Scanner() {
     const r = await once(() => api.authed<ScanResult>('POST', `${base}/check-in/scan`, { eventId: p.eventId, text: data }));
     if (!r) return;
     if (!r.ok) return present(scanFailed(r.error), data);
+    if (r.data.result === 'ended') clearDoor();
     const s = fromScan(r.data);
     if (s.kind === 'in') {
       moved(s.before, s.guest.admitted);
@@ -209,7 +221,7 @@ export default function Scanner() {
         )}
         <View style={styles.mid}>
           <Text style={styles.title} numberOfLines={1}>
-            {p.title || load.data?.title || 'Scan a ticket'}
+            {title || 'Scan a ticket'}
           </Text>
           {!!head && (
             <Text style={styles.sub} accessibilityLiveRegion="polite">

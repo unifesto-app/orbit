@@ -18,6 +18,7 @@ import Constants from 'expo-constants';
 import { useSyncExternalStore } from 'react';
 import { Alert, Platform, Settings } from 'react-native';
 
+import { clearDoor } from './launch/widgets';
 import { thisApp } from './variant';
 
 let secure: typeof import('expo-secure-store') | null = null;
@@ -76,6 +77,7 @@ function set(next: Session) {
   if (!next) {
     kept.set(PICKED_HOST, null);
     kept.set(REQUEST_DRAFT, null);
+    clearDoor(); // the Door widget and Live Activity; it never throws
   }
   for (const on of listeners) on();
 }
