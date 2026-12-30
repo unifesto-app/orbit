@@ -310,8 +310,7 @@ test("Galaxy support pages: a true total past the old caps, no overlap; without 
 
   const found = (await q(s, "q=bulk%20threader")).body;
   assert.deepEqual([found.threads.length, found.total, found.page, found.pageSize], [20, 230, 1, 20]);
-  const last = (await q(s, "q=bulk%20threader&page=5")).body;
-  assert.deepEqual([last.threads.length, last.total, last.page, last.pageSize], [30, 230, 5, 50]);
+  assert.deepEqual((await q(s, "q=bulk%20threader&page=5")).body, found); // a search is never paged
   assert.deepEqual((await q(s, "status=open&page=99")).body, { threads: [], total: open, page: 99, pageSize: 50 });
   for (const qs of ["page=1", "q=bulk&page=1"]) assert.equal((await q(plain, qs)).status, 404);
 });

@@ -18,7 +18,7 @@ const BOOKED: Record<BookingStatus, "success" | "neutral" | "error"> = { confirm
 // booking id, each one cancellable, a page at a time through the same action. After a cancel the same page runs again so
 // the row shows it. `first`: the newest page, read with this one.
 export function BookingSearch({ people, payments, first }: { people: boolean; payments: boolean; first: FoundBookings }) {
-  const [{ person, event, found, error }, search] = useActionState(searchBookings, first);
+  const [{ person, event, found, error }, search, pending] = useActionState(searchBookings, first);
   const run = (page: number) => {
     const f = new FormData();
     f.set("person", person);
@@ -112,7 +112,8 @@ export function BookingSearch({ people, payments, first }: { people: boolean; pa
                 </tbody>
               </ListTable>
             )}
-            <Pages onPage={run} {...found} />
+            {/* Not while a new search is on its way: the turn would bring the old one back over it. */}
+            <Pages onPage={(page) => pending || run(page)} {...found} />
           </Container>
         )}
       </div>

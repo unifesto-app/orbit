@@ -17,7 +17,7 @@ export type Listing = GalaxyPeople;
 // while it has results they stand in for the list, a page at a time through the same action. After an action the same
 // page of the search runs again, so the row shows what changed.
 export function PeopleSearch({ self, list }: { self: string | null; list: Result<Listing> }) {
-  const [{ q, found, error }, search] = useActionState(searchPeople, { q: "" });
+  const [{ q, found, error }, search, pending] = useActionState(searchPeople, { q: "" });
   const run = (q: string, page = 1) => {
     const f = new FormData();
     f.set("q", q);
@@ -54,7 +54,8 @@ export function PeopleSearch({ self, list }: { self: string | null; list: Result
             ) : (
               <PeopleTable label="Search results" people={found.people} self={self} onDone={() => run(q, found.page)} />
             )}
-            <Pages onPage={(page) => run(q, page)} {...found} />
+            {/* Not while a new search is on its way: the turn would bring the old one back over it. */}
+            <Pages onPage={(page) => pending || run(q, page)} {...found} />
           </Container>
         ) : (
           list.ok && (

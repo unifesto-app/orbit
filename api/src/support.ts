@@ -132,13 +132,13 @@ export function supportRoutes({ db, store, notify, secret, now = Date.now }: Dep
   // GET /galaxy/support?status=&q=&page=: the newest message first, 50 a page, with the total. Default: open.
   // With q (3+), the threads of the people found by exact phone or email, or by name, as the people search finds them,
   // in every status unless one is given. Each search is logged, by thread ids only.
-  // With no page (the HQ app), one page of the newest 200, or of 20 with q.
+  // With no page (the HQ app), one page of the newest 200. With q, always the newest 20: no screen pages a search.
   app.get("/galaxy/support", auth, queues, async (c) => {
     const raw = c.req.query("q"), given = c.req.query("status");
     const status = given === undefined ? undefined : SupportStatus.safeParse(given);
     if (status && !status.success) return invalid(c);
-    const list = async (where: SQL | undefined, max: number) => {
-      const { page, limit, offset } = askedPage(c) ?? { page: 1, limit: max, offset: 0 };
+    const list = async (where: SQL | undefined, max: number, asked = askedPage(c)) => {
+      const { page, limit, offset } = asked ?? { page: 1, limit: max, offset: 0 };
       const rows = await joined().where(where).orderBy(desc(supportThreads.updatedAt), desc(supportThreads.id)).limit(limit).offset(offset);
       const [total] = await db.select({ n: count() }).from(supportThreads).where(where);
       return { threads: rows.map((x) => toRow(x.t, x.u, x.preview)), total: total!.n, page, pageSize: limit } satisfies StaffSupportList;
@@ -150,7 +150,7 @@ export function supportRoutes({ db, store, notify, secret, now = Date.now }: Dep
     const by = typeof phone === "string" && phone !== "abroad" ? "phone" : q.includes("@") ? "email" : "name";
     const who = by === "phone" ? eq(users.phone, phone as string) : by === "email" ? eq(users.email, q.toLowerCase()) : ilike(users.name, `%${q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`);
     const theirs = inArray(supportThreads.userId, db.select({ id: users.id }).from(users).where(who));
-    const found = await list(status ? and(theirs, eq(supportThreads.status, status.data!)) : theirs, 20);
+    const found = await list(status ? and(theirs, eq(supportThreads.status, status.data!)) : theirs, 20, null);
     // Only ids are kept, never what was typed, so no contact stays in the log.
     await db.transaction((tx) => tx.insert(auditLog).values({ actorId: c.var.actor.id, action: "support.search", data: { by, results: found.threads.map((x) => x.id) }, at: at() }));
     return c.json(found);

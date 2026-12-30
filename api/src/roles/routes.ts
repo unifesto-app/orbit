@@ -1078,11 +1078,20 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
   // Paging is how every contact could be taken, so each HEAVY_PAGES pages one person reads in a day (India's), of the
   // list or past a search's first, tell everyone with People; nobody is stopped (owner, 17 Nov 2026: "Alert on heavy
   // paging"). Every 20th, not only the first, so two pages read at once across the line can't skip it for the rest of the day.
-  const tellHeavyPaging = async (by: string) => {
+  // A search's page read again (back from someone's page, or after a suspend) shows nobody new, so it counts once a day.
+  const tellHeavyPaging = async (by: string, results?: string[]) => {
     const dayStart = new Date(Math.floor((now() + IST) / DAY) * DAY - IST);
+    const mine = and(eq(auditLog.actorId, by), gte(auditLog.at, dayStart));
     // As jsonb, so a row whose page isn't a number is left out, never an error.
-    const paged = or(eq(auditLog.action, "people.list"), and(eq(auditLog.action, "people.search"), sql`${auditLog.data}->'page' > '1'::jsonb`));
-    const [today] = await db.select({ n: count() }).from(auditLog).where(and(eq(auditLog.actorId, by), paged, gte(auditLog.at, dayStart)));
+    const searched = and(eq(auditLog.action, "people.search"), sql`${auditLog.data}->'page' > '1'::jsonb`);
+    if (results) {
+      const [same] = await db.select({ n: count() }).from(auditLog).where(and(mine, searched, sql`${auditLog.data}->'results' = ${JSON.stringify(results)}::jsonb`));
+      if (same!.n > 1) return; // this read's own row is one
+    }
+    const [today] = await db
+      .select({ n: sql<number>`(count(*) filter (where ${auditLog.action} = 'people.list') + count(distinct ${auditLog.data}->'results') filter (where ${auditLog.action} = 'people.search'))::int` })
+      .from(auditLog)
+      .where(and(mine, or(eq(auditLog.action, "people.list"), searched)));
     if (today!.n % HEAVY_PAGES === 0) await say(await holders("users"), "staffHeavyPaging", { by, pages: today!.n });
   };
   // GET /galaxy/people?q=&page=: by exact phone or email, or by name, A to Z, 20 a page with the total (with no page,
@@ -1114,7 +1123,7 @@ export function rolesRoutes({ db, store, notify, secret, now = Date.now, codes =
     const by = exact ? (q.includes("@") ? "email" : "phone") : "name";
     await db.transaction((tx) => audit(tx, { actorId: c.var.actor.id, action: "people.search", data: { by, ...(page && { page }), results: rows.map((r) => r.id) } }));
     if (!page) return c.json(rows.map(shown) satisfies GalaxyPerson[]);
-    if (page > 1) await tellHeavyPaging(c.var.actor.id);
+    if (page > 1) await tellHeavyPaging(c.var.actor.id, rows.map((r) => r.id));
     const [total] = await db.select({ n: count() }).from(users).where(found);
     return c.json({ people: rows.map(shown), total: total!.n, page, pageSize: SEARCH_PAGE } satisfies GalaxyPeople);
   });

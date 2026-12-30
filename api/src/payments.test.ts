@@ -3156,6 +3156,9 @@ test("Galaxy Bookings pages: true totals past 100, no overlap; found by booking 
   assert.deepEqual([one.total, one.bookings[0].id, one.bookings[0].payment.status], [1, paid, "paid"]);
   assert.deepEqual(await read(`event=${randomUUID()}&page=1`), { bookings: [], total: 0, page: 1, pageSize: 50 });
   assert.equal((await as(people)("GET", "/galaxy/bookings?page=1")).status, 404);
+  const money = await join();
+  await give(money, "money");
+  assert.equal((await as(money)("GET", "/galaxy/bookings?person=bulk%20booker&page=1")).body.error, "needsPeople");
 });
 
 test("Galaxy Payments search: the event's title, the host's name, the payment's or booking's id, never the buyer's name; pages don't overlap", async () => {

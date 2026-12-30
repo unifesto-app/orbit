@@ -1693,22 +1693,26 @@ test("people: a search by name is A to Z, 20 a page with its total, logged with 
   const m = await as(s)("GET", `/galaxy/people?q=${encodeURIComponent(e164(other.p))}&page=1`);
   assert.deepEqual([m.body.total, m.body.people[0].phone], [1, `+91 ••••••${other.p.slice(-4)}`]);
   assert.equal((await as(s)("GET", "/galaxy/people?q=bulk%20searcher&page=1")).status, 400);
+  assert.deepEqual([(await read("" as any)).page, (await read("junk" as any)).page], [1, 1]); // paged, at its first
   for (const q of ["", "ab"]) assert.equal((await as(p)("GET", `/galaxy/people?q=${q}&page=1`)).status, 400);
   assert.equal((await as(nobody)("GET", "/galaxy/people?q=bulk%20searcher&page=1")).status, 404);
 });
 
-test("people: a search's pages past its first count as paging, with the list's; its first page never does", async () => {
+test("people: a search's pages past its first count as paging, with the list's, once each; its first page never does", async () => {
   const a = await join();
   await give(a, "people");
+  await t.db.insert(users).values(Array.from({ length: 230 }, () => ({ name: "Heavy Reader" })));
   const heavy = () => t.notices.filter((n) => n.kind === "staffHeavyPaging" && (n.data as any).by === a.me.id && (n.to as any).userId === a.me.id).length;
-  const search = (page?: number) => as(a)("GET", `/galaxy/people?q=riya${page ? `&page=${page}` : ""}`);
+  const search = (page?: number) => as(a)("GET", `/galaxy/people?q=heavy%20reader${page ? `&page=${page}` : ""}`);
   for (let i = 0; i < 10; i++) await as(a)("GET", "/galaxy/people?page=2");
-  for (let i = 0; i < 9; i++) await search(2);
+  for (let page = 2; page <= 10; page++) await search(page);
+  for (let i = 0; i < 5; i++) await search(2); // the same people again: nobody new
   await search(1);
   await search();
   assert.equal(heavy(), 0); // 19
-  await search(3);
+  await search(11);
   assert.equal(heavy(), 1); // the 20th, from a search
+  await search(11);
   await search(1);
   await search();
   assert.equal(heavy(), 1); // still 20, and no second alert
