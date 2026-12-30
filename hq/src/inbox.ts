@@ -38,6 +38,7 @@ const KIND: Partial<Record<NoticeKind, string>> = {
   supportReply: 'Support',
   staffNewRequest: 'Event request',
   staffVerifyAsked: 'Verify request',
+  staffOwnerAsked: 'Owner request',
   staffNewSupport: 'Support',
   staffNewReport: 'Report',
   staffPayoutAsked: 'Payouts',

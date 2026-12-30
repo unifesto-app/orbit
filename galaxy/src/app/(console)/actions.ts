@@ -124,6 +124,13 @@ export async function askChanges(_: Done, f: FormData) {
 export async function declineRequest(_: Done, f: FormData) {
   return run("POST", `/galaxy/event-requests/${path(f, "id")}/decline`, { reason: text(f, "reason") });
 }
+// A change of owner (EVENT27): give the host to the Admin who asked, or back to whoever had it.
+export async function approveOwner(_: Done, f: FormData) {
+  return run("POST", `/galaxy/event-requests/${path(f, "id")}/owner`, { reason: text(f, "reason") });
+}
+export async function undoOwner(_: Done, f: FormData) {
+  return run("POST", `/galaxy/event-requests/${path(f, "id")}/undo`, { reason: text(f, "reason") });
+}
 
 // ─── Events ───
 // Unpublish takes a published event back to draft while nobody has booked; cancel cancels its bookings. The host's Admins get the reason;

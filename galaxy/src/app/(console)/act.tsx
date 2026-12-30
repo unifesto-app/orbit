@@ -66,6 +66,7 @@ export function Act({
   note,
   keyed,
   title,
+  confirm = label,
 }: {
   label: string;
   action: (prev: Done, form: FormData) => Promise<Done>;
@@ -77,6 +78,7 @@ export function Act({
   note?: string; // what happens with the reason, when it isn't the email to the feature's holders
   keyed?: Keyed;
   title?: string; // what it acts on, where several buttons say the same: heads the open form and names both buttons
+  confirm?: string; // the words on the button that does it, when they say more than the one that opens the form
 }) {
   const box = useRef<HTMLDetailsElement>(null);
   const [state, submit, pending] = useAct(
@@ -135,7 +137,7 @@ export function Act({
         )}
         <div className={ui.row}>
           <button className={`${ui.btn} ${ui.primary}`} aria-label={title} disabled={pending}>
-            {label}
+            {confirm}
           </button>
           <button type="button" className={ui.btnLink} onClick={notNow} disabled={pending}>
             Not now

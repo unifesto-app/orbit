@@ -8,11 +8,13 @@ import { Act, Actions, Copy } from "../../act";
 import { PageLink } from "../../page-link";
 import { approveRequest, askChanges, declineRequest } from "../../actions";
 import { RequestBadge, time } from "../status";
+import { OwnerAsk } from "./owner";
 import { VerifyAsk } from "./verify";
 
 // One Event Request (Hosts flow, H1.5; API: GET /galaxy/event-requests/:id). Approve makes the host (live, Unverified)
 // and its first event as a draft; asking for changes or declining sends the reason to the requester. The API refuses
-// staff their own request, but not the platform owner. A host's ask to be verified (EVENT23) is verify.tsx's.
+// staff their own request, but not the platform owner. A host's ask to be verified (EVENT23) is verify.tsx's, a change of its
+// owner (EVENT27) owner.tsx's.
 export const metadata: Metadata = { title: "Request" };
 
 export default function RequestPage({ params }: PageProps<"/requests/[id]">) {
@@ -29,7 +31,7 @@ async function Request({ params }: Pick<PageProps<"/requests/[id]">, "params">) 
   if (!r.ok) return <Refused title="Request" back="/requests">{r.error.message}</Refused>;
   const q = r.data;
   if (q.kind === "verify") return <VerifyAsk q={q} viewer={viewer.ok ? viewer.data : null} />;
-  if (q.kind === "owner") return <Refused title="Request" back="/requests">There&apos;s no page for this kind of request yet.</Refused>;
+  if (q.kind === "owner") return <OwnerAsk q={q} viewer={viewer.ok ? viewer.data : null} />;
   const e = q.event;
   // A person's page is People's; holders of Hosts alone see the name.
   const people = viewer.ok && !!viewer.data.staff?.pages.includes("users");
