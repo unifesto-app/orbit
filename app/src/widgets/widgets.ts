@@ -6,6 +6,7 @@ import * as QuickActions from 'expo-quick-actions'; // does nothing on a build w
 import Storage from 'expo-sqlite/kv-store';
 import { Platform } from 'react-native';
 
+import { font } from '../theme';
 import type { Look } from './look';
 import { EMPTY, type Input, lockTimeline, menuFor, NONE, type Photo, photosFor, type Starts, startsNow, ticketAt, ticketTimeline, weekAt, weekTimeline } from './plan';
 
@@ -34,7 +35,7 @@ const made = quiet('not in this build', () => {
   const { look }: { look: Look } = require('./look');
   /* eslint-enable @typescript-eslint/no-require-imports */
   if (!widgetsDirectory) warn('no shared folder, is the App Group set up?');
-  return { ...it, look, dir: widgetsDirectory as string | null }; // null without the App Group
+  return { ...it, look: { ...look, face: font.num }, dir: widgetsDirectory as string | null }; // null without the App Group
 });
 
 // Each widget as last drawn this launch, so the same again costs nothing.

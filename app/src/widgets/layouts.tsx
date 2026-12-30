@@ -64,7 +64,9 @@ export const ticketLayout = ({ look, card }: TicketProps, env: WidgetEnvironment
   const picture = (uri: string, size: { minWidth: number; maxWidth: number; minHeight: number; maxHeight: number }) => (
     <Image uiImage={uri} modifiers={[resizable(), widgetAccentedRenderingMode('desaturated'), aspectRatio({ contentMode: 'fill' }), frame(size), clipped()]} />
   );
-  const root = (ground: string, to: string, pad = 16) => [padding({ all: pad }), frame({ ...all, alignment: 'topLeading' as const }), containerBackground(ground, 'widget'), widgetURL(to)];
+  // iOS 16 has no container background; nor does it say its margins, which tells it apart.
+  const before17 = (ground: string) => (env.widgetContentMargins ? [] : [background(ground)]);
+  const root = (ground: string, to: string, pad = 16) => [padding({ all: pad }), frame({ ...all, alignment: 'topLeading' as const }), containerBackground(ground, 'widget'), ...before17(ground), widgetURL(to)];
 
   if (!card) {
     const bar = (width: number, height: number) => <RoundedRectangle cornerRadius={height / 2} modifiers={[foregroundStyle(look.bar), frame({ width, height })]} />;
@@ -255,13 +257,13 @@ export const lockLayout = ({ look, card }: LockProps, env: WidgetEnvironment) =>
   );
 };
 
-export const weekLayout = ({ look, card }: WeekProps) => {
+export const weekLayout = ({ look, card }: WeekProps, env: WidgetEnvironment) => {
   'widget';
   const all = { minWidth: 0, maxWidth: 9999, minHeight: 0, maxHeight: 9999 };
   const num = (text: string, size: number, color: string, lines = 1) => (
     <Text modifiers={[font({ family: look.face, size }), foregroundStyle(color), lineLimit(lines), minimumScaleFactor(0.7)]}>{text}</Text>
   );
-  const root = (to?: string) => [padding({ all: 16 }), frame({ ...all, alignment: 'leading' as const }), containerBackground(look.ground, 'widget'), ...(to ? [widgetURL(to)] : [])];
+  const root = (to?: string) => [padding({ all: 16 }), frame({ ...all, alignment: 'leading' as const }), containerBackground(look.ground, 'widget'), ...(env.widgetContentMargins ? [] : [background(look.ground)]), ...(to ? [widgetURL(to)] : [])];
   if (card?.is === 'none') {
     return (
       <VStack alignment="leading" spacing={0} modifiers={root(card.link)}>

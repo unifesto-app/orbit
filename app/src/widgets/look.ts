@@ -15,6 +15,8 @@ export const look = {
   shade: alpha(palette.shade, 0.82), // under the words on a picture
   clear: alpha(palette.shade, 0),
   bar: alpha(palette.stone, 0.14), // the first look's
-  face: 'Inverter-Bold', // titles and numbers on iPhone (mobile/plugins/withWidgetFonts.js); Android draws its own font
+  // Titles and numbers on iPhone, from the theme in widgets.ts (mobile/plugins/withWidgetFonts.js puts it in the widgets);
+  // the first look has the phone's own, as Android always does.
+  face: '',
 };
 export type Look = typeof look;
