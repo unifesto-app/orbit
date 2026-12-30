@@ -2,7 +2,7 @@ import { CHANNELS, type Channel, type GalaxyKinds, type KillSwitch } from "@orbi
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { me, read } from "../../../api";
-import { Alert, Badge, Container, ui } from "../../ui";
+import { Alert, Badge, Container, ListTable, ui } from "../../ui";
 import { Act } from "../act";
 import { time } from "../requests/status";
 import { setSwitch } from "./actions";
@@ -10,7 +10,8 @@ import { CHANNEL_NAMES, GROUPS, kindName, NotificationsHeader } from "./tabs";
 
 // Notifications › Kinds (notifications build plan, PR 7; API: GET /galaxy/notifications/kinds, PUT …/switches): every
 // kind in the catalog by group, and Galaxy's kill switch per channel. Holders of Platform switch; People only read.
-// Must kinds have no switch of their own; the whole-channel switch stops them too.
+// Must kinds have no switch of their own; the whole-channel switch stops them too. Every button says Switch off, so an
+// open form says what it switches.
 export const metadata: Metadata = { title: "Notifications" };
 
 const LEVELS = { must: "Must", normal: "Normal", low: "Low" } as const;
@@ -34,7 +35,7 @@ async function Body() {
     <>
       <Container title="Whole channel">
         <p className={ui.secondary}>Stops every kind on that channel, Must kinds too, but never HQ staff emails. For when a provider is broken.</p>
-        <table className={ui.table}>
+        <ListTable label="Whole channel">
           <thead>
             <tr>
               {CHANNELS.map((ch) => (
@@ -51,13 +52,13 @@ async function Body() {
               ))}
             </tr>
           </tbody>
-        </table>
+        </ListTable>
       </Container>
       {GROUPS.map(([group, title]) => {
         const kinds = r.data.kinds.filter((k) => k.group === group);
         return (
           <Container key={group} title={title} count={kinds.length}>
-            <table className={ui.table}>
+            <ListTable label={title}>
               <thead>
                 <tr>
                   <th>Kind</th>
@@ -89,7 +90,7 @@ async function Body() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ListTable>
           </Container>
         );
       })}
@@ -113,6 +114,7 @@ function Switch({ kind, channel, off, can }: { kind: string; channel: Channel; o
           action={setSwitch}
           hidden={{ kind, channel, off: off ? "false" : "true" }}
           who="Everyone with Platform sees this"
+          title={`Switch ${off ? "on" : "off"} ${kind === "*" ? `every kind of ${CHANNEL_NAMES[channel]}` : `${CHANNEL_NAMES[channel]} for ${kindName(kind)}`}`}
         />
       )}
     </div>

@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import type { DeliveryLog } from "@orbit/contract";
 import { me, read } from "../../../../api";
 import { ui } from "../../../ui";
-import { NotificationsHeader } from "../tabs";
+import { NotificationsHeader, NotificationsTabs } from "../tabs";
 import { LogSearch } from "./search";
 
 // Notifications › Delivery log (notifications build plan, PR 7; API: GET /galaxy/notifications/deliveries), for holders
@@ -14,8 +14,7 @@ export const metadata: Metadata = { title: "Delivery log" };
 export default function DeliveryLogPage() {
   return (
     <div className={ui.page}>
-      <NotificationsHeader current="log" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<NotificationsHeader current="log" />}>
         <Body />
       </Suspense>
     </div>
@@ -28,5 +27,9 @@ async function Body() {
   const pages = r.ok ? (r.data.staff?.pages ?? []) : [];
   if (!pages.includes("notifications") && !pages.includes("users")) notFound();
   const sent = await read<DeliveryLog>("/galaxy/notifications/deliveries");
-  return <LogSearch people={pages.includes("users")} first={sent.ok ? { q: "", log: sent.data } : { q: "", error: sent.error.message }} />;
+  return (
+    <LogSearch people={pages.includes("users")} first={sent.ok ? { q: "", log: sent.data } : { q: "", error: sent.error.message }}>
+      <NotificationsTabs current="log" />
+    </LogSearch>
+  );
 }

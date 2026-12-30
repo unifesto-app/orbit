@@ -5,6 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, startTransition, useActionState, useRef, useState, useTransition } from "react";
 import { ui } from "../../../ui";
 import act from "../../act.module.css";
+import content from "../../app-content/content.module.css";
 import styles from "../../careers/careers.module.css";
 import { type Composed, compose, confirmBroadcast } from "./actions";
 
@@ -45,7 +46,7 @@ export function ComposeForm() {
         startTransition(() => submit(f));
       }}
     >
-      <div className={styles.fields}>
+      <div className={content.fields}>
         <Field label="Type" note={type === "notice" ? "reaches everyone, switches or not: outages and changes to terms only" : "people who switched off From Orbit don’t get it"}>
           <select name="type" className={ui.input} value={type} onChange={(e) => setType(e.currentTarget.value)}>
             <option value="news">{BROADCAST_TYPE_WORDS.news}</option>
@@ -101,12 +102,12 @@ export function ComposeForm() {
           </Field>
         )}
       </div>
-      <fieldset className={ui.row}>
+      <fieldset className={content.places}>
         <legend className={act.label}>Channels (the inbox always)</legend>
-        <label>
+        <label className={content.check}>
           <input type="checkbox" name="channels" value="push" defaultChecked /> Push
         </label>
-        <label>
+        <label className={content.check}>
           <input type="checkbox" name="channels" value="email" defaultChecked /> Email
         </label>
       </fieldset>
@@ -147,21 +148,29 @@ function Field({ label, note, children }: { label: string; note?: string; childr
   );
 }
 
-// Confirm: it goes (or waits for its time) as soon as it's pressed, so the preview says who it reaches first.
+// Confirm: it goes (or waits for its time) as soon as it's pressed, so the preview says who it reaches first,
+// on its own line over the row (Actions).
 export function Confirm({ id, preview }: { id: string; preview: string }) {
   const [pending, start] = useTransition();
   const [error, setError] = useState<string>();
   return (
-    <div className={ui.row}>
-      <span className={ui.secondary}>{preview}</span>
-      <button className={`${ui.btn} ${ui.primary}`} disabled={pending} onClick={() => start(async () => setError((await confirmBroadcast(id)).error))}>
-        Confirm and send
-      </button>
-      {error && (
-        <span role="alert" className={styles.error}>
-          {error}
-        </span>
-      )}
-    </div>
+    <>
+      <p>{preview}</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          start(async () => setError((await confirmBroadcast(id)).error));
+        }}
+      >
+        <button className={`${ui.btn} ${ui.primary}`} disabled={pending}>
+          Confirm and send
+        </button>
+        {error && (
+          <p role="alert" className={act.alert}>
+            {error}
+          </p>
+        )}
+      </form>
+    </>
   );
 }

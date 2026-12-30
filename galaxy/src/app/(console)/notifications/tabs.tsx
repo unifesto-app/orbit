@@ -1,7 +1,8 @@
 import { type GalaxyKind, KIND_GROUP_WORDS } from "@orbit/contract";
 import Link from "next/link";
-import { Suspense } from "react";
+import { type ReactNode, Suspense } from "react";
 import { me } from "../../../api";
+import { TabStrip } from "../../tab-strip";
 import { PageHeader, ui } from "../../ui";
 
 // Notifications' pages, each its own address, as the PM board's tabs. Kinds and the log open to Platform or People;
@@ -19,31 +20,31 @@ const Tab = ({ t, current }: { t: (typeof TABS)[number]; current: Key }) => (
     {t.label}
   </Link>
 );
-async function PlatformTabs({ current }: { current: Key }) {
+const Strip = ({ current, tabs }: { current: Key; tabs: readonly (typeof TABS)[number][] }) => (
+  <TabStrip label="Notifications">
+    {tabs.map((t) => (
+      <Tab key={t.key} t={t} current={current} />
+    ))}
+  </TabStrip>
+);
+async function MyTabs({ current }: { current: Key }) {
   const who = await me();
-  if (!(who.ok && who.data.staff?.pages.includes("notifications"))) return null;
-  return (
-    <>
-      <Tab t={TABS[2]} current={current} />
-      <Tab t={TABS[3]} current={current} />
-    </>
-  );
+  return <Strip current={current} tabs={who.ok && who.data.staff?.pages.includes("notifications") ? TABS : TABS.slice(0, 2)} />;
 }
 
-export function NotificationsHeader({ current }: { current: Key }) {
-  return (
-    <>
-      <PageHeader title="Notifications" />
-      <nav aria-label="Notifications" className={ui.tabs}>
-        <Tab t={TABS[0]} current={current} />
-        <Tab t={TABS[1]} current={current} />
-        <Suspense fallback={null}>
-          <PlatformTabs current={current} />
-        </Suspense>
-      </nav>
-    </>
-  );
-}
+// The strip is drawn anew once it's known who is looking, so it finds the open tab when that's one of Platform's.
+export const NotificationsTabs = ({ current }: { current: Key }) => (
+  <Suspense fallback={<Strip current={current} tabs={TABS.slice(0, 2)} />}>
+    <MyTabs current={current} />
+  </Suspense>
+);
+
+export const NotificationsHeader = ({ current, right }: { current: Key; right?: ReactNode }) => (
+  <>
+    <PageHeader title="Notifications" right={right} />
+    <NotificationsTabs current={current} />
+  </>
+);
 
 // The catalog's groups, in order, with their titles.
 export const GROUPS = Object.entries(KIND_GROUP_WORDS) as [GalaxyKind["group"], string][];

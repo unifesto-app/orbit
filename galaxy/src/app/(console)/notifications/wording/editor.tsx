@@ -73,7 +73,7 @@ export function WordingEditor({
 
   return (
     <div className={act.form}>
-      <Pairs pairs={fields.map(([f, label]) => [`In code: ${label.toLowerCase()}`, code[f] || "–"])} />
+      <Pairs pairs={fields.map(([f, label]) => [`In code: ${label.toLowerCase()}`, code[f] || "–", true])} />
       {fields.map(([f, label, max]) => {
         const props = {
           className: f === "body" ? act.reason : ui.input,
@@ -108,7 +108,7 @@ export function WordingEditor({
           Not a variable for this message: {unknown.map((n) => `{${n}}`).join(", ")}.
         </p>
       )}
-      <Pairs pairs={fields.map(([f, label]) => [`Preview: ${label.toLowerCase()}`, fillVars(draft[f], vars) || "–"])} />
+      <Pairs pairs={fields.map(([f, label]) => [`Preview: ${label.toLowerCase()}`, fillVars(draft[f], vars) || "–", true])} />
       {answer.error && (
         <p role="alert" className={ui.alert}>
           {answer.error}
@@ -136,7 +136,7 @@ export function WordingEditor({
 export function CodeOnly({ channel, code }: { channel: Channel; code: WordingChannel["code"] }) {
   return (
     <>
-      <Pairs pairs={FIELDS[channel].map(([f, label]) => [`In code: ${label.toLowerCase()}`, code[f] || "–"])} />
+      <Pairs pairs={FIELDS[channel].map(([f, label]) => [`In code: ${label.toLowerCase()}`, code[f] || "–", true])} />
       <p className={ui.secondary}>This wording changes with the situation, so it’s edited in code.</p>
     </>
   );
