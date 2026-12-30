@@ -103,8 +103,11 @@ then the event or events. The Admin's seat and the clock are read after that.
   city, online, host name and slug, status, `canLeave`, `later` (how many later dates they could also leave).
 - `DELETE /hosts/:id/shows/:eventId`, with `?rest=1` for this and later. 204.
 - `setActs` refuses a new act with a leave record unless HQ is asking.
-- `PUT /events/:id/acts` takes at most 30 new acts an hour from one host on published events, over all of them, taken off
-  again or not: 429 `tooMany`. HQ isn't counted, nor are acts put on a draft.
+- `PUT /events/:id/acts` takes at most 100 new acts an hour from one host on published events, over all of them, taken off
+  again or not, and the same act on the same event at most 3 times an India day: 429 `tooMany`. Taking one off is never
+  refused. HQ isn't counted, nor are acts put on a draft.
+- An edit that moves a published event with acts on it is taken at most 10 times an hour per event (429 `tooMany`), in
+  `PATCH /events/:id` and `/rest`; an edit of the rest counts once, on the date it's made from.
 
 **Messages**, replacing the three unused kinds:
 
@@ -112,9 +115,9 @@ then the event or events. The Admin's seat and the clock are read after that.
   another Admin. Put on: at publish, or when added to a published event. A series sends one message, not twelve.
 - `actLeft`, to the event's Admins and Event lead: "Tara Menon left Open Mic Night." It opens the event.
 
-Push, inbox and email, at the normal level, once per change. Put on and taken off are each told at most once per event,
-act and India day. Whoever left isn't sent `actLeft`, even when they're on the event's team too. An act taken off while HQ has
-the event back in draft is told so, without its title or date.
+Push, inbox and email, at the normal level, once per change. Every real change is told; the limits above
+refuse the change instead. Whoever left isn't sent `actLeft`, even when they're on the event's team too. An act taken off while HQ has
+the event back in draft is told so by the title it was told before, never the draft's own title or date.
 
 `actLeft` is written with the leave, so a restart doesn't lose it. `showUpdate` goes out after the change commits: a failed
 send never undoes the change, but a restart in the middle can lose some.

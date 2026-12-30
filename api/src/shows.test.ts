@@ -384,19 +384,20 @@ test("an act that left: its host can't put it back on that event, HQ can, and th
   assert.equal((await leave(b, act, e.id)).status, 204);
   const no = await put(a, e.id, [act.id]);
   assert.deepEqual([no.status, no.body.error, no.body.message], [409, "actLeft", `${act.name} left this event, so you can't add them again.`]);
+  t.tick(1000);
   assert.equal((await hqPut(st, e.id, [act.id])).status, 200);
   assert.equal((await leaves(act.id)).length, 0);
   const logs = async () => (await t.db.select().from(auditLog).where(and(eq(auditLog.action, "events.acts"), eq(auditLog.targetHost, h.id)))).map((l) => l.data);
   assert.deepEqual(await logs(), [{ eventId: e.id, from: [], to: [act.id], cleared: [act.id] }]);
-  // Off by the host, back by the host, on another day.
-  t.tick(DAY);
+  // Off by the host, back by the host.
+  t.tick(1000);
   assert.equal((await put(a, e.id, [])).status, 200);
   t.tick(1000);
   assert.equal((await put(a, e.id, [act.id])).status, 200);
-  // At publish, by Orbit the same day (heard once), off, on.
+  // At publish, by Orbit the same day, off, on: each heard.
   const got = await told(b, "showUpdate", 4);
   assert.deepEqual(got.map((x) => [x.change, !!x.hostName]), [["added", true], ["added", false], ["removed", true], ["added", true]]);
-  assert.equal((await rows(b, "showUpdate")).length, 3);
+  assert.equal((await rows(b, "showUpdate")).length, 4);
   // It can leave again.
   t.tick(1000);
   assert.equal((await leave(b, act, e.id)).status, 204);
@@ -408,13 +409,13 @@ test("an act that left: its host can't put it back on that event, HQ can, and th
   assert.equal((await hqPut(st, e.id, [])).status, 200);
   const last = (await told(b, "showUpdate", 6)).at(-1)!;
   assert.deepEqual([last.change, last.hostName], ["removed", undefined]);
-  assert.equal((await rows(b, "showUpdate")).filter((x) => x.fromName === "Orbit").length, 1);
+  assert.equal((await rows(b, "showUpdate")).filter((x) => x.fromName === "Orbit").length, 3); // on at once after leaving, twice, and off
   await setEvent(e.id, { status: "cancelled", cancelledAt: new Date(t.now()) });
   await t.db.insert(eventActs).values({ eventId: e.id, hostId: act.id, position: 0 });
   t.tick(DAY);
   assert.equal((await hqPut(st, e.id, [])).status, 200);
   await told(b, "showUpdate", 7);
-  assert.equal((await rows(b, "showUpdate")).filter((x) => x.fromName === "Orbit").length, 2);
+  assert.equal((await rows(b, "showUpdate")).filter((x) => x.fromName === "Orbit").length, 4);
 });
 
 test("once each: a draft tells nobody, publishing does, a republish doesn't again; only an act put on since", async () => {
@@ -536,61 +537,114 @@ test("a leave that deadlocks once is tried again; twice, it's a 500 and nothing 
   }
 });
 
-test("off and on again all day tells once each; the next day, again; a publish and a put on the same day are one", async () => {
+test("off and on again is told each time, ending true; the 4th put-on of a day is refused, taking off never, HQ never; the next day is new", async () => {
   noon();
   const { a, b, act, e } = await pair(5 * DAY);
-  const flip = async () => {
-    t.tick(60_000);
-    assert.equal((await put(a, e.id, [])).status, 200);
-    t.tick(60_000);
-    assert.equal((await put(a, e.id, [act.id])).status, 200);
-  };
+  const st = await staff();
+  const on = () => (t.tick(1000), put(a, e.id, [act.id]));
+  const off = async () => (t.tick(1000), assert.equal((await put(a, e.id, [])).status, 200));
   const heard = async (calls: number) => {
     await told(b, "showUpdate", calls);
-    return (await rows(b, "showUpdate")).map((r) => (r.text.includes(" took ") ? "off" : "on")).sort();
+    return (await t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, b.me.id), eq(inboxItems.kind, "showUpdate"))).orderBy(asc(inboxItems.createdAt))).map((r) => (r.text.includes(" took ") ? "off" : "on"));
   };
-  for (let i = 0; i < 3; i++) await flip();
-  assert.deepEqual(await heard(7), ["off", "on"]);
-  assert.equal((await t.db.select().from(deliveries).where(and(eq(deliveries.userId, b.me.id), eq(deliveries.kind, "showUpdate"), eq(deliveries.channel, "push")))).length, 2);
+  for (let i = 0; i < 3; i++) {
+    await off();
+    assert.equal((await put(a, e.id, [act.id], [act.id])).body.error, "stale"); // costs nothing
+    assert.equal((await on()).status, 200);
+  }
+  assert.deepEqual(await heard(7), ["on", "off", "on", "off", "on", "off", "on"]);
+  await off();
+  const no = await on();
+  assert.deepEqual([no.status, no.body.error, no.body.message], [429, "tooMany", "You've put the same act on this event 3 times today. Try again tomorrow."]);
+  assert.deepEqual(await actsNow(e.id), []);
+  // One over refuses the whole list, and the other act's count is given back.
+  const other = await start(await join());
+  for (let i = 0; i < 4; i++) assert.equal((await put(a, e.id, [other.id, act.id])).status, 429);
+  assert.equal((await put(a, e.id, [other.id])).status, 200);
+  assert.equal((await hqPut(st, e.id, [act.id])).status, 200);
+  await off();
+  assert.deepEqual((await heard(10)).slice(-3), ["off", "on", "off"]);
   t.tick(DAY);
-  await flip();
-  assert.deepEqual(await heard(9), ["off", "off", "on", "on"]);
+  assert.equal((await on()).status, 200);
 });
 
-test("a host puts at most 30 new acts an hour on published events, taken off again or not; a refusal costs nothing; drafts and HQ aren't counted", async () => {
-  assert.equal(ACTS_PER_HOUR, 30);
+test("a host puts at most 100 new acts an hour on published events, taken off again or not; a refusal costs nothing; drafts and HQ aren't counted", async () => {
+  assert.equal(ACTS_PER_HOUR, 100);
   const { a, h, act, e } = await pair();
   const acts: string[] = [act.id];
   for (let i = 0; i < 3; i++) {
     const u = await join();
     for (let k = 0; k < 3; k++) acts.push((await start(u)).id);
   }
-  const two = await draft(a, h.id, 3 * DAY, "Second Night");
-  await publish(a, two.id);
   assert.equal((await put(a, e.id, [])).status, 200); // put on as a draft: not counted
-  for (let i = 0; i < 2; i++) {
-    assert.equal((await put(a, e.id, acts)).status, 200);
-    assert.equal((await put(a, e.id, [])).status, 200);
-  }
-  assert.equal((await put(a, two.id, acts.slice(0, 8))).status, 200); // 28, over both events
-  assert.equal((await put(a, two.id, acts.slice(0, 8).reverse())).status, 200); // a new order adds none
-  const over = await put(a, e.id, acts.slice(0, 3));
+  const more = async () => {
+    const d = await draft(a, h.id, 3 * DAY, "Another Night");
+    await publish(a, d.id);
+    return d.id;
+  };
+  const three = [await more(), await more(), await more()];
+  for (const id of three)
+    for (let i = 0; i < 3; i++) {
+      assert.equal((await put(a, id, acts)).status, 200);
+      assert.equal((await put(a, id, [])).status, 200);
+    } // 90, over three events
+  assert.equal((await put(a, e.id, acts.slice(0, 8))).status, 200); // 98
+  assert.equal((await put(a, e.id, acts.slice(0, 8).reverse())).status, 200); // a new order adds none
+  assert.equal((await put(a, e.id, [])).status, 200);
+  const last = await more();
+  const over = await put(a, last, acts.slice(0, 3));
   assert.deepEqual([over.status, over.body.error, over.body.message], [429, "tooMany", "Too many acts added in the last hour. Try again later."]);
-  assert.deepEqual(await actsNow(e.id), []);
-  assert.equal((await put(a, e.id, acts.slice(0, 2), [ZERO])).body.error, "stale"); // refused for something else
-  assert.equal((await put(a, e.id, [h.id])).body.error, "ownAct");
-  assert.equal((await put(a, e.id, acts.slice(0, 2))).status, 200); // the 30th
-  assert.equal((await put(a, e.id, acts.slice(0, 3))).status, 429);
-  const d = await draft(a, h.id, 3 * DAY, "Third Night");
+  assert.deepEqual(await actsNow(last), []);
+  assert.equal((await put(a, last, acts.slice(0, 2), [ZERO])).body.error, "stale"); // refused for something else
+  assert.equal((await put(a, last, [h.id])).body.error, "ownAct");
+  assert.equal((await put(a, last, acts.slice(0, 2))).status, 200); // the 100th
+  assert.equal((await put(a, last, acts.slice(0, 3))).status, 429);
+  assert.equal((await put(a, last, [])).status, 200);
+  const d = await draft(a, h.id, 3 * DAY, "Not Out");
   assert.equal((await put(a, d.id, acts)).status, 200);
   assert.equal((await hqPut(await staff(), e.id, acts)).status, 200);
   const other = await pair(); // another host has its own
   assert.equal((await put(other.a, other.e.id, acts.slice(0, 5))).status, 200);
   t.tick(HOUR);
-  assert.equal((await put(a, two.id, acts)).status, 200);
+  assert.equal((await put(a, last, acts)).status, 200);
 });
 
-test("taken off while staff have it back in draft: told, without what the draft says now; one put on and off as a draft isn't", async () => {
+test("moves that tell acts: 10 an hour an event, each told; the 11th is refused, alone or with the rest; other edits, refusals and events without acts don't count", async () => {
+  const { a, b, act, d } = await weekly(3);
+  await told(b, "showUpdate", 1);
+  const at = d[0]!.startsAt!.getTime();
+  const move = (k: number, rest = false, id = d[0]!.id) => (t.tick(1000), as(a)("PATCH", `/events/${id}${rest ? "/rest" : ""}`, rest ? { place: { ...place, venue: `Hall ${k}` } } : { startsAt: new Date(at + k * 60_000).toISOString() }));
+  for (let k = 1; k <= 5; k++) assert.equal((await move(k)).status, 200);
+  for (let k = 6; k <= 9; k++) assert.equal((await move(k, true)).status, 200); // three dates, one count
+  assert.equal((await as(a)("PATCH", `/events/${d[0]!.id}`, { endsAt: iso(-HOUR) })).status, 400);
+  assert.equal((await move(5)).status, 200); // the same start as now: not a move
+  assert.equal((await as(a)("PATCH", `/events/${d[0]!.id}`, { about: "Words" })).status, 200);
+  assert.equal((await move(10)).status, 200);
+  for (const rest of [false, true]) {
+    const no = await move(11, rest);
+    assert.deepEqual([no.status, no.body.error, no.body.message], [429, "tooMany", "This event's time or place has changed too often in the last hour. Try again later."]);
+  }
+  const [row] = await t.db.select().from(events).where(eq(events.id, d[0]!.id));
+  assert.deepEqual([row!.startsAt!.getTime(), row!.venue], [at + 10 * 60_000, "Hall 9"]);
+  assert.equal((await told(b, "showUpdate", 11)).filter((x) => x.change === "moved").length, 10);
+  assert.equal((await rows(b, "showUpdate")).length, 11);
+  assert.equal((await as(a)("PATCH", `/events/${d[0]!.id}`, { about: "Still fine", title: "Renamed" })).status, 200);
+  assert.equal((await as(a)("PATCH", `/events/${d[1]!.id}`, { place: { ...place, venue: "Elsewhere" } })).status, 200); // each date its own
+  // Once nobody's on it, it moves as it likes.
+  assert.equal((await put(a, d[0]!.id, [])).status, 200);
+  for (let k = 12; k <= 23; k++) assert.equal((await move(k)).status, 200);
+  assert.equal((await put(a, d[0]!.id, [act.id])).status, 200);
+  assert.equal((await move(24)).status, 429);
+  t.tick(HOUR);
+  assert.equal((await move(24)).status, 200);
+  // All at once: never more than 10.
+  const x = await pair();
+  const rs = await Promise.all(Array.from({ length: 14 }, (_, k) => as(x.a)("PATCH", `/events/${x.e.id}`, { place: { ...place, venue: `Room ${k}` } })));
+  assert.equal(rs.filter((r) => r.status === 200).length, 10);
+  assert.equal(rs.filter((r) => r.status === 429).length, 4);
+});
+
+test("taken off while staff have it back in draft: told by the title it knew, never what the draft says now; one put on and off as a draft isn't", async () => {
   noon();
   const { a, b, act, e } = await pair(5 * DAY);
   const st = await staff(), c = await join(), f = await join();
@@ -607,11 +661,24 @@ test("taken off while staff have it back in draft: told, without what the draft 
     const said = await told(u, "showUpdate", 2);
     assert.deepEqual(said.map((x) => x.change), ["added", "removed"]);
     const row = (await rows(u, "showUpdate")).find((r) => r.text.includes(" took "))!;
-    assert.ok(row.text.endsWith(` took ${h.name} off a show that isn’t published any more.`), row.text);
+    assert.ok(row.text.endsWith(` took ${h.name} off Open Mic Night, which isn’t published any more.`), row.text);
     assert.deepEqual(row.opens, { to: "shows", host: h.id });
-    for (const x of ["Secret New Name", "Hidden Hall", "title", "start"]) assert.ok(!JSON.stringify(said[1]).includes(x), x);
+    assert.equal(said[1]!.title, "Open Mic Night");
+    for (const x of ["Secret New Name", "Hidden Hall", "start", "venue"]) assert.ok(!JSON.stringify(said[1]).includes(x), x);
   }
   assert.equal((await told(f, "showUpdate", 0)).length, 0);
+  // A later date of a series was told by its first one's title; with that message gone, no title at all.
+  for (const gone of [false, true]) {
+    const s = await weekly(3);
+    await told(s.b, "showUpdate", 1);
+    if (gone) await t.db.delete(deliveries).where(eq(deliveries.userId, s.b.me.id));
+    assert.equal((await as(st)("POST", `/galaxy/events/${s.d[1]!.id}/unpublish`, { reason: "Checked with the host" })).status, 200);
+    assert.equal((await as(s.a)("PATCH", `/events/${s.d[1]!.id}`, { title: "Secret New Name" })).status, 200);
+    assert.equal((await put(s.a, s.d[1]!.id, [])).status, 200);
+    assert.equal((await told(s.b, "showUpdate", 2))[1]!.title, gone ? undefined : "Open Mic Night");
+    const row = (await rows(s.b, "showUpdate")).find((r) => r.text.includes(" took "))!;
+    assert.ok(row.text.endsWith(gone ? "off a show that isn’t published any more." : "off Open Mic Night, which isn’t published any more."), row.text);
+  }
   // A first draft: never out, so nobody hears.
   const g = await join(), x = await start(g);
   const d = await draft(a, (await t.db.select().from(events).where(eq(events.id, e.id)))[0]!.hostId);

@@ -8,7 +8,7 @@ import {
   Repeat, type Series, SetEventActs, StopCoupon, type TeamEvent, type TicketType, type WideSaved,
 } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, coupons, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
+import { bookings, coupons, eventActs, events, eventSeries, eventSlugs, follows, hosts, noticeJobs, payments, refundRequests, refunds, stations, teamRoles, ticketTypes, users, venueAsks, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { type Coupon, dropTicket, toTeamCoupons } from "../coupons.ts";
 import { fail, invalid, isUuid, type Notify, parse, pgCode, signedIn, taken, type Env, unlinked } from "../http.ts";
@@ -47,8 +47,11 @@ const MAX_DRAFTS = 50; // drafts a host may hold at once
 const MAX_LINKS = 10; // links (slugs) an event may have had
 const MAX_TICKETS = 20; // ticket types an event may have
 // ponytail: a guess, as ASKS_PER_HOUR. New acts a host may put on its published events, whoever it takes off again: each
-// one messages another host's Admins. Acts put on a draft aren't counted, though publishing it tells them.
-export const ACTS_PER_HOUR = 30;
+// one messages another host's Admins. 3 acts on a series' 12 dates are 36. Acts put on a draft aren't counted, though
+// publishing it tells them.
+export const ACTS_PER_HOUR = 100;
+const PUT_ONS_PER_DAY = 3; // the same act on the same published event, an India day; taking one off is never refused
+const MOVES_PER_HOUR = 10; // edits of one event that tell its acts it moved
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 const closed = (c: Context) => fail(c, 409, "hostClosed", "This host can't change anything right now.");
 const venueClosed = (c: Context, name: string) => fail(c, 409, "venueClosed", `${name} isn't taking events right now.`);
@@ -254,6 +257,8 @@ class Refused extends Error {
     this.on = on;
   }
 }
+// An edit that would tell acts and hasn't been counted yet, thrown so its transaction takes it back (`counted`).
+class Uncounted extends Error {}
 // The cancel's answer to SawOther; anything else thrown goes on up.
 export const sawOther = (c: Context) => (e: unknown) => {
   if (!(e instanceof SawOther)) throw e;
@@ -670,6 +675,48 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     return no(400, "linkOnly", "This host is private, so its events are link-only.");
   };
 
+  // Limits on what messages another host's Admins (EVENT25): each count is taken from the store, and all are given back when
+  // one is over its limit (`why` says which) or, by the caller, when nothing was saved. Never under a row's lock.
+  const spend = async (counts: { key: string; ms: number; n?: number; max: number; why: string }[]) => {
+    const took: typeof counts = [];
+    const back = async () => {
+      for (const k of took.splice(0)) await store.incr(k.key, k.ms, -(k.n ?? 1)).catch(() => {}); // it runs out by itself anyway
+    };
+    for (const k of counts) {
+      const n = await store.incr(k.key, k.ms, k.n);
+      took.push(k);
+      if (n > k.max) {
+        await back();
+        return { why: k.why, back };
+      }
+    }
+    return { why: null, back };
+  };
+  const tooMany = (c: Context, why: string) => fail(c, 429, "tooMany", why);
+  // An edit of event `id` (`run`), counted when it tells acts of a move. Only the locks say whether it does, so the first
+  // run finds out: `tells` throws, the edit is taken back, and once counted it runs again. Most edits run once and never
+  // ask the store. A second run that told nobody after all (`told`) gives its count back.
+  const counted = async <T>(c: Context, id: string, run: (paid: boolean) => Promise<T>, told: (out: T) => boolean): Promise<T | Response> => {
+    try {
+      return await run(false);
+    } catch (e) {
+      if (!(e instanceof Uncounted)) throw e;
+    }
+    const s = await spend([{ key: `moves:${id}`, ms: HOUR, max: MOVES_PER_HOUR, why: "This event's time or place has changed too often in the last hour. Try again later." }]);
+    if (s.why) return tooMany(c, s.why);
+    let kept = false;
+    try {
+      const out = await run(true);
+      kept = told(out);
+      return out;
+    } finally {
+      if (!kept) await s.back();
+    }
+  };
+  const tells = async (tx: Tx, paid: boolean, moved: string[]) => {
+    if (!paid && moved.length && (await tx.$count(eventActs, inArray(eventActs.eventId, moved)))) throw new Uncounted();
+  };
+
   // PATCH /events/:id: Admins and its lead edit until it's cancelled; once an ended event has gone, its date and place
   // lock (Hosts flow).
   app.patch("/events/:id", auth, async (c) => {
@@ -680,7 +727,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     try {
-      const out = await db.transaction(async (tx) => {
+      const out = await counted(c, got.event.id, (paid) => db.transaction(async (tx) => {
         // The host, the person's seat and the event are read again under locks, the host first as everywhere else:
         // whatever landed since the first read stands. The host's lock is shared, as in POST.
         const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.host.id)).for("share");
@@ -688,8 +735,11 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
         if (!seat) return { r: { error: "gone" } } as const;
         if (!changeable(host!)) return { r: { error: "closed" } } as const;
         const [cur] = await tx.select().from(events).where(eq(events.id, got.event.id)).for("update");
-        return { r: await editOne(tx, cur!, b, seat.role, host!), host: host! };
-      });
+        const r = await editOne(tx, cur!, b, seat.role, host!);
+        await tells(tx, paid, "row" in r && r.change!.told ? [cur!.id] : []);
+        return { r, host: host! };
+      }), ({ r }) => "row" in r && r.change!.told);
+      if (out instanceof Response) return out;
       const done = out.r;
       if ("row" in done) {
         if (done.change!.told) {
@@ -1042,7 +1092,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
   // date of its series that hasn't ended and isn't cancelled (restOf, locked in order after the host). Each goes through
   // the one date's own checks (editOne); a new start or end moves each later date by as much as this one's, and its
   // agenda with it. All or nothing: a date that refuses refuses the edit, naming its day. Each changed published date
-  // tells its holders (EVENT17). Answers the changed dates, in order.
+  // tells its holders (EVENT17). To its acts it's one move, counted on this date (`counted`). Answers the changed dates, in order.
   app.patch("/events/:id/rest", auth, async (c) => {
     const b = await parse(c, EditRest);
     if (!b) return invalid(c);
@@ -1051,7 +1101,7 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     try {
-      const out = await db.transaction(async (tx) => {
+      const out = await counted(c, got.event.id, (paid) => db.transaction(async (tx) => {
         const dates = await restOf(tx, got.event, now());
         const [host] = await tx.select().from(hosts).where(eq(hosts.id, got.event.hostId)); // share-locked by restOf
         if (!changeable(host!)) throw new Refused({ error: "closed" });
@@ -1088,8 +1138,10 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
             .update(eventSeries)
             .set({ shiftMs: sql`${eventSeries.shiftMs} + ${ds ?? 0}`, lengthMs: edited.endsAt.getTime() - edited.startsAt.getTime(), updatedAt: at() })
             .where(eq(eventSeries.id, head.seriesId));
+        await tells(tx, paid, done.flatMap((d) => (d.change!.told ? [d.row!.id] : [])));
         return { done, host: host! };
-      });
+      }), ({ done }) => done.some((d) => d.change!.told));
+      if (out instanceof Response) return out;
       tellShows(db, notify, "moved", out.done.flatMap((d) => (d.change!.told ? [d.row!] : [])));
       const series = await seriesOne(db, got.event);
       const answer: TeamEvent[] = [];
@@ -1522,13 +1574,13 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
     if (!got) return nothing(c);
     if (!changeable(got.host)) return closed(c);
     // Counted before the locks, so the store is never waited for under them, and given back when nothing was saved.
-    const fresh = got.event.status === "published" ? b.hostIds.filter((id) => !b.shown.includes(id)).length : 0;
-    const spend = (n: number) => store.incr(`acts:${got.host.id}`, HOUR, n);
+    const fresh = got.event.status === "published" ? b.hostIds.filter((id) => !b.shown.includes(id)) : [];
+    const s = await spend(!fresh.length ? [] : [
+      ...fresh.map((id) => ({ key: `putOn:${got.event.id}:${id}:${indiaMidnight(now())}`, ms: DAY, max: PUT_ONS_PER_DAY, why: `You've put the same act on this event ${PUT_ONS_PER_DAY} times today. Try again tomorrow.` })),
+      { key: `acts:${got.host.id}`, ms: HOUR, n: fresh.length, max: ACTS_PER_HOUR, why: "Too many acts added in the last hour. Try again later." },
+    ]);
+    if (s.why) return tooMany(c, s.why);
     let saved = false;
-    if (fresh && (await spend(fresh)) > ACTS_PER_HOUR) {
-      await spend(-fresh);
-      return fail(c, 429, "tooMany", "Too many acts added in the last hour. Try again later.");
-    }
     try {
       // ponytail: PUT /galaxy/hosts/:id/parent locks hosts for update in id order; one racing this can rarely deadlock
       // (Postgres aborts one with 40P01, a 500; saving again works). Add a retry if it's ever seen.
@@ -1540,13 +1592,13 @@ export function eventsRoutes({ db, store, notify, secret, media, razorpay: rz, n
       });
       if (done instanceof Response) return done;
       saved = true;
-      tellActs(db, notify, done.event, done, at());
+      tellActs(db, notify, done.event, done);
       return c.json(done.acts.map(toTeamAct));
     } catch (e) {
       if (unlinked(e)) return fail(c, 400, "noHost", "One of those hosts isn't on Orbit.");
       throw e;
     } finally {
-      if (fresh && !saved) await spend(-fresh).catch(() => {}); // it runs out within the hour anyway
+      if (!saved) await s.back();
     }
   });
 

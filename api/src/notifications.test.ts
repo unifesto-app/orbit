@@ -469,6 +469,7 @@ test("wording: showUpdate says what happened to the show, from its host or Orbit
   assert.deepEqual(says({ change: "added", later: 11, venue: null })[1], "Jam Circle put Tara Menon on Open Mic Night, 5 Dec, 7:00 pm, and 11 later dates.");
   assert.deepEqual(says({ change: "added", hostName: undefined })[1], "Orbit put Tara Menon on Open Mic Night, 5 Dec, 7:00 pm at The Courtyard.");
   assert.deepEqual(says({ change: "removed" }), ["Tara Menon is off Open Mic Night", "Jam Circle took Tara Menon off Open Mic Night, 5 Dec."]);
+  assert.deepEqual(says({ change: "removed", start: undefined })[1], "Jam Circle took Tara Menon off Open Mic Night, which isn’t published any more.");
   assert.deepEqual(says({ change: "removed", title: undefined, start: undefined }), ["Tara Menon is off a show", "Jam Circle took Tara Menon off a show that isn’t published any more."]);
   assert.deepEqual(says({ change: "moved" }), ["Open Mic Night has changed", "Tara Menon’s show Open Mic Night is now 5 Dec, 7:00 pm at The Courtyard."]);
   assert.deepEqual(says({ change: "moved", later: 1 })[1], "Tara Menon’s show Open Mic Night is now 5 Dec, 7:00 pm at The Courtyard. 1 later date changed too.");

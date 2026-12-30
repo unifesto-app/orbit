@@ -175,9 +175,9 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
     const when = `${dayTime(d.start)}${d.venue ? ` at ${str(d.venue)}` : ""}`;
     switch (d.change) {
       case "removed":
-        // No title: the event is back in draft, and what it's called now is its host's.
+        // No start: the event is back in draft. The title is the one they were told, if it's still known (shows.ts saw).
         if (!title) return { subject: `${act} is off a show`, line: `${by} took ${act} off a show that isn’t published any more.` };
-        return { subject: `${act} is off ${title}`, line: `${by} took ${act} off ${title}, ${day(d.start)}.` };
+        return { subject: `${act} is off ${title}`, line: `${by} took ${act} off ${title}, ${d.start ? day(d.start) : "which isn’t published any more"}.` };
       case "moved":
         return { subject: `${title} has changed`, line: `${act}’s show ${title} is now ${when}.${Number(d.later) ? ` ${laterDates(d)} changed too.` : ""}` };
       case "cancelled":

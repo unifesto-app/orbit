@@ -287,7 +287,7 @@ export function peopleRoutes({ db, notify, secret, now = Date.now }: Deps) {
         return { ...set, event: cur! };
       });
       if (done instanceof Response) return done;
-      tellActs(db, notify, done.event, done, at(), { orbit: true });
+      tellActs(db, notify, done.event, done, { orbit: true });
     } catch (err) {
       if (unlinked(err)) return fail(c, 400, "noHost", "One of those hosts isn't on Orbit.");
       throw err;
