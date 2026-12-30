@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Container, PageHeader, ui } from "../../ui";
+import { Alert, ListTable, PageHeader, StatusTabs, ui } from "../../ui";
 import { time } from "../requests/status";
 import { appLabel, STATUS_LABELS, who } from "./status";
 
@@ -30,22 +30,20 @@ async function Body({ searchParams }: Pick<PageProps<"/support">, "searchParams"
   const r = await read<StaffSupportList>(`/galaxy/support?status=${status}`);
 
   return (
-    <>
-      <nav aria-label="Thread status" className={ui.tabs}>
-        {SUPPORT_STATUSES.map((s) => (
-          <Link key={s} href={`/support?status=${s}`} prefetch={false} className={ui.tab} aria-current={s === status ? "page" : undefined}>
-            {STATUS_LABELS[s]}
-          </Link>
-        ))}
-      </nav>
+    <div className={ui.listing}>
+      <StatusTabs
+        label="Thread status"
+        tabs={SUPPORT_STATUSES.map((s) => ({ href: `/support?status=${s}`, label: STATUS_LABELS[s], on: s === status }))}
+        count={r.ok ? r.data.threads.length : undefined}
+      />
       {!r.ok ? (
         <Alert>{r.error.message}</Alert>
       ) : (
-        <Container title={STATUS_LABELS[status]} count={r.data.threads.length}>
+        <>
           {r.data.threads.length === 0 ? (
             <p className={ui.secondary}>Nothing here.</p>
           ) : (
-            <table className={ui.table}>
+            <ListTable label="Support">
               <thead>
                 <tr>
                   <th>From</th>
@@ -68,10 +66,10 @@ async function Body({ searchParams }: Pick<PageProps<"/support">, "searchParams"
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ListTable>
           )}
-        </Container>
+        </>
       )}
-    </>
+    </div>
   );
 }

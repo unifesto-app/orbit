@@ -2,7 +2,7 @@ import type { StaffSlotAlert, StaffSlotHolds } from "@orbit/contract";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Badge, Container, PageHeader, ui } from "../../ui";
+import { Alert, Badge, Container, ListTable, PageHeader, ui } from "../../ui";
 import { Act } from "../act";
 import { time } from "../requests/status";
 import { releaseHold } from "./actions";
@@ -30,14 +30,19 @@ export default function SlotHolds() {
 
 async function Body() {
   const r = await read<StaffSlotHolds>("/galaxy/slot-holds");
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok)
+    return (
+      <div className={ui.listing}>
+        <Alert>{r.error.message}</Alert>
+      </div>
+    );
   return (
     <>
       <Container title="Holds in progress" count={r.data.holds.length}>
         {r.data.holds.length === 0 ? (
           <p className={ui.secondary}>No holds running.</p>
         ) : (
-          <table className={ui.table}>
+          <ListTable label="Holds in progress">
             <thead>
               <tr>
                 <th>Venue</th>
@@ -66,14 +71,14 @@ async function Body() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         )}
       </Container>
       <Container title="Freed-slot alerts" count={r.data.alerts.length}>
         {r.data.alerts.length === 0 ? (
           <p className={ui.secondary}>No alerts in the last 7 days.</p>
         ) : (
-          <table className={ui.table}>
+          <ListTable label="Freed-slot alerts">
             <thead>
               <tr>
                 <th>Venue</th>
@@ -106,7 +111,7 @@ async function Body() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ListTable>
         )}
       </Container>
     </>

@@ -2,7 +2,7 @@ import { HOST_STATUS_WORDS, type StaffVenue, type StaffVenues } from "@orbit/con
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { read } from "../../../api";
-import { Alert, Badge, Container, PageHeader, phone, ui } from "../../ui";
+import { Alert, Badge, ListTable, PageHeader, phone, ui } from "../../ui";
 import { PageLink } from "../page-link";
 import { time } from "../requests/status";
 
@@ -24,8 +24,7 @@ function VenueBadge({ host, venue, stations }: StaffVenue) {
 export default function Venues() {
   return (
     <div className={ui.page}>
-      <PageHeader title="Venues" />
-      <Suspense fallback={null}>
+      <Suspense fallback={<PageHeader title="Venues" />}>
         <Body />
       </Suspense>
     </div>
@@ -34,57 +33,68 @@ export default function Venues() {
 
 async function Body() {
   const r = await read<StaffVenues>("/galaxy/venues");
-  if (!r.ok) return <Alert>{r.error.message}</Alert>;
+  if (!r.ok)
+    return (
+      <>
+        <PageHeader title="Venues" />
+        <div className={ui.listing}>
+          <Alert>{r.error.message}</Alert>
+        </div>
+      </>
+    );
   const all = r.data.venues;
   return (
-    <Container title="All" count={all.length}>
-      {all.length === 0 ? (
-        <p className={ui.secondary}>No venues yet.</p>
-      ) : (
-        <table className={ui.table}>
-          <thead>
-            <tr>
-              <th>Venue</th>
-              <th>Status</th>
-              <th>Area</th>
-              <th>Desk phone</th>
-              <th>Stations</th>
-              <th>Joined</th>
-            </tr>
-          </thead>
-          <tbody>
-            {all.map((v) => {
-              const { host, venue, stations } = v;
-              return (
-                <tr key={host.id}>
-                  <td>
-                    <PageLink page="hosts" href={`/hosts/${host.id}`}>
-                      {host.name}
-                    </PageLink>
-                  </td>
-                  <td>
-                    <VenueBadge {...v} />
-                  </td>
-                  <td>{venue ? `${venue.area}, ${host.city}` : host.city}</td>
-                  <td className={venue ? "num" : undefined}>{venue ? phone(venue.deskPhone) : "–"}</td>
-                  <td>
-                    {stations.length === 0 ? (
-                      <span className={ui.secondary}>None yet</span>
-                    ) : (
-                      stations.map((s) => (
-                        <div key={s.id} className={s.archived ? ui.secondary : undefined}>
-                          {s.name} · <span className="num">{s.count}</span> {s.unit} · <span className="num">{rupees(s.pricePaise)}</span> an hour{s.archived ? " · Archived" : ""}
-                        </div>
-                      ))
-                    )}
-                  </td>
-                  <td className="num">{time(host.createdAt)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-    </Container>
+    <>
+      <PageHeader title="Venues" count={all.length} />
+      <div className={ui.listing}>
+        {all.length === 0 ? (
+          <p className={ui.secondary}>No venues yet.</p>
+        ) : (
+          <ListTable label="Venues">
+            <thead>
+              <tr>
+                <th>Venue</th>
+                <th>Status</th>
+                <th>Area</th>
+                <th>Desk phone</th>
+                <th>Stations</th>
+                <th>Joined</th>
+              </tr>
+            </thead>
+            <tbody>
+              {all.map((v) => {
+                const { host, venue, stations } = v;
+                return (
+                  <tr key={host.id}>
+                    <td>
+                      <PageLink page="hosts" href={`/hosts/${host.id}`}>
+                        {host.name}
+                      </PageLink>
+                    </td>
+                    <td>
+                      <VenueBadge {...v} />
+                    </td>
+                    <td>{venue ? `${venue.area}, ${host.city}` : host.city}</td>
+                    <td className={venue ? "num" : undefined}>{venue ? phone(venue.deskPhone) : "–"}</td>
+                    <td>
+                      {stations.length === 0 ? (
+                        <span className={ui.secondary}>None yet</span>
+                      ) : (
+                        stations.map((s) => (
+                          <div key={s.id} className={s.archived ? ui.secondary : undefined}>
+                            {s.name} · <span className="num">{s.count}</span> {s.unit} · <span className="num">{rupees(s.pricePaise)}</span> an hour{s.archived ? " · Archived" : ""}
+                          </div>
+                        ))
+                      )}
+                    </td>
+                    <td className="num">{time(host.createdAt)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </ListTable>
+        )}
+      </div>
+    </>
   );
 }
