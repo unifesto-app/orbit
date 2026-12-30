@@ -8,7 +8,7 @@ import { z } from "zod";
 // Where people write to Orbit: the legal pages, and the reply-to on every email (owner, 18 Nov 2026: "Use hello@heyorbit.in").
 export const CONTACT = "hello@heyorbit.in";
 
-export const APPS = ["orbit", "launch", "station", "crew", "hq"] as const; // people app, Orbit Event Partner, Orbit Play Partner, Orbit Crew, Orbit HQ
+export const APPS = ["orbit", "launch", "station", "hq"] as const; // people app, Orbit Event Partner, Orbit Play Partner, Orbit HQ
 export type InboxApp = (typeof APPS)[number];
 
 export const CHANNELS = ["email", "push", "inbox"] as const; // never WhatsApp: it carries sign-in codes only (owner, 26 Nov 2026)
@@ -37,8 +37,8 @@ export type KindDef = {
   push: boolean;
   inbox: boolean;
   email: "always" | "fallback" | false; // "fallback": only when the push didn't land
-  // Whose inbox it lands in; null with no inbox. "role": the role's app, from data.role (crew → crew, desk → station,
-  // anything else → launch). "launch" and "role" both go to station when data.hostKind is "venue": a Venue's team,
+  // Whose inbox it lands in; null with no inbox. "role": the role's app, from data.role (desk → station, anything
+  // else, Crew too → launch). "launch" and "role" both go to station when data.hostKind is "venue": a Venue's team,
   // Admins and Desk alike, works in Play Partner. One about an event (data.eventId) stays in Event Partner, where a
   // Venue's events are run.
   app: InboxApp | "role" | null;
@@ -46,7 +46,7 @@ export type KindDef = {
   // The screen it opens in the people app (app/src/inbox.ts Opens); the API fills the id from the data (eventId,
   // venueId, claimId, hostId) and leaves it null when that id is missing. Host-app kinds name Event Partner's screens (refund,
   // event, money, host: host/src/notices.ts pushHref), filled with the host and the event (api/src/notifications.ts
-  // opensIn) in Event Partner only; in Play Partner or Crew they open nothing, bar Play Partner's Today.
+  // opensIn) in Event Partner only; in Play Partner they open nothing, bar its Today.
   opens: Target | null;
   vars: readonly string[]; // the data keys the wording may use
   switch: PushSwitch | null; // the person's switch that governs it; null for Must kinds
@@ -252,7 +252,7 @@ export const inboxApp = (kind: NoticeKind, data?: Record<string, unknown>): Inbo
   const app: InboxApp | "role" | null = KINDS[kind].app;
   if ((app === "launch" || app === "role") && data?.hostKind === "venue" && data.eventId === undefined) return "station";
   if (app !== "role") return app;
-  return data?.role === "crew" ? "crew" : data?.role === "desk" ? "station" : "launch";
+  return data?.role === "desk" ? "station" : "launch";
 };
 
 // ---------- The person's routes (/me, build plan PR 2) ----------

@@ -17,8 +17,8 @@ import type { Store } from "./store.ts";
 
 export type ProofConfig = {
   enforce: boolean;
-  // "<team id>.<bundle id>" of every app that may prove itself: the Orbit app first, then the host apps (Orbit Launch,
-  // Station and Crew, 22 Nov 2026). roots: Apple's own unless a test swaps it.
+  // "<team id>.<bundle id>" of every app that may prove itself: the Orbit app first, then the host apps (Orbit Launch
+  // and Station, 22 Nov 2026). roots: Apple's own unless a test swaps it.
   apple: { appIds: string[]; roots?: string[] };
   // A Google Cloud service account in the project linked to Play. `packageNames`: the Android apps that may prove
   // themselves, the Orbit app first (a proof that names none is its). `certs`: signing-certificate digests, as verdicts
@@ -67,7 +67,7 @@ export function readKey(held: string, appIds: readonly string[]): { app: string 
 // The apps from APP_BUNDLE_ID (comma-separated bundle ids, the Orbit app first) under the Apple team: App Attest's app ids
 // and Play's packages (each app's Android package is its bundle id). Unset or empty: the Orbit app, the host apps, then Orbit HQ (the staff app). A list that isn't bundle ids stops
 // the API at startup, rather than refusing every phone later.
-export const DEFAULT_BUNDLES = ["in.heyorbit.app", "in.heyorbit.launch", "in.heyorbit.station", "in.heyorbit.crew", "in.heyorbit.hq"];
+export const DEFAULT_BUNDLES = ["in.heyorbit.app", "in.heyorbit.launch", "in.heyorbit.station", "in.heyorbit.hq"];
 export function appsFrom(bundleIds: string | undefined, team: string): { appIds: string[]; playPackages: string[] } {
   const listed = (bundleIds ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const bundles = listed.length ? listed : DEFAULT_BUNDLES;

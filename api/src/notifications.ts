@@ -34,7 +34,7 @@ export const quietUntil = (t: number) => {
 
 // What a row and its push open in `app`. A host kind's Event Partner target names its host (data.hostId) and, for refund
 // and event, the event (data.eventId): host/src/notices.ts pushHref opens it only on a host the person is an Admin on.
-// In Play Partner or Crew a host kind opens nothing, bar Today (opensFor's). A missing id: nothing, never half a target.
+// In Play Partner a host kind opens nothing, bar Today (opensFor's). A missing id: nothing, never half a target.
 const LAUNCH: readonly unknown[] = ["refund", "event", "money", "host"];
 export function opensIn(app: InboxApp | null, kind: NoticeKind, data: Record<string, unknown> | null | undefined, opens: unknown) {
   const def = KINDS[kind];

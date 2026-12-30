@@ -12,7 +12,7 @@ import styles from "./help.module.css";
 export const metadata: Metadata = { title: "Help and support" };
 
 // Help and support (WEB23b, docs/context/web23-console-inbox-account.md; Help.dc.html, HelpFirst, HelpCrew): the latest
-// thread from the person's app, oldest first, then Write to us. Crew only: who to ask, and no form, as in Orbit Crew.
+// thread from the person's app, oldest first, then Write to us. Crew only: who to ask, and no form.
 export default function Help({ searchParams }: PageProps<"/help">) {
   return (
     <div className={`${ui.page} ${styles.page}`}>

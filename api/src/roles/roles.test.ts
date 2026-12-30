@@ -950,7 +950,7 @@ test("event lead: invite, accept, and nothing starts until the Admin who added t
   assert.deepEqual((await as(a)("GET", `/hosts/${h.id}/team`)).body.members.map((m: any) => m.role), ["admin", "admin"]);
 });
 
-test("event Crew start on Accept and hear it in Orbit Crew, a Venue's too", async () => {
+test("event Crew start on Accept and hear it in Event Partner, a Venue's too", async () => {
   const a = await join(), b = await join();
   const h = (await as(a)("POST", "/hosts", { name: "Pixel Lounge", kind: "venue", city: "Hyderabad" })).body;
   const e = await newEvent(a, h.id, "Retro Night");
@@ -964,7 +964,7 @@ test("event Crew start on Accept and hear it in Orbit Crew, a Venue's too", asyn
     mine.map((x) => [x.key, x.data]),
     [[inv.body.id, { hostId: h.id, hostName: "Pixel Lounge", eventId: e, eventTitle: "Retro Night", role: "crew" }]],
   );
-  assert.deepEqual((await inbox("teamRoleStarted", b)).map((i) => [i.app, i.text]), [["crew", "You’re on Retro Night as Crew."]]);
+  assert.deepEqual((await inbox("teamRoleStarted", b)).map((i) => [i.app, i.text]), [["launch", "You’re on Retro Night as Crew."]]);
   assert.deepEqual((await inbox("teamAccepted", a)).map((i) => [i.app, i.text]), [["launch", "Riya Kapoor is on the door now, as Crew."]]);
 });
 
@@ -1080,7 +1080,7 @@ test("removing someone from an event: an Admin anyone, the lead Crew; off the ho
   assert.equal((await as(lead)("DELETE", `/events/${e}/team/${leadSeat}`)).status, 404);
   assert.equal((await as(lead)("DELETE", `/events/${e}/team/${crew2Seat}`)).status, 204);
   assert.equal(await roleOn(e, crew2), null);
-  assert.deepEqual((await inbox("teamRemoved", crew2)).map((i) => i.app), ["crew"]);
+  assert.deepEqual((await inbox("teamRemoved", crew2)).map((i) => i.app), ["launch"]);
   // A withdrawn invite tells whoever sent it.
   const inv = await as(lead)("POST", `/events/${e}/team`, { to: b.p, role: "crew" });
   assert.equal((await as(a)("DELETE", `/events/${e}/team/${inv.body.id}`)).status, 204);

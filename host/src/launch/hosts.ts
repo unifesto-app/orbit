@@ -27,18 +27,30 @@ export const eventSeats = (me: Pick<Me, 'teams'>): EventSeat[] =>
 // One event's door, for Crew: the scanner with its host (the door's path) and event; the title comes from the door.
 export const doorOf = (s: Pick<EventSeat, 'hostId' | 'eventId'>) => ({ pathname: '/scan' as const, params: { hostId: s.hostId, eventId: s.eventId } });
 
+// Crew and nothing more (leads sort first): the Door is their whole app, with Account on it.
+export const crewOnly = (me: Pick<Me, 'teams'>) => !adminHosts(me).length && eventSeats(me)[0]?.role === 'crew';
+
+// The doors someone who is more than Crew reaches from Account, since they land elsewhere: one per host they're Crew on,
+// for its soonest event.
+export const crewDoors = (me: Pick<Me, 'teams'>) =>
+  crewOnly(me)
+    ? []
+    : me.teams.flatMap((t) => {
+        const seat = eventSeats({ teams: [t] }).find((s) => s.role === 'crew');
+        return seat ? [{ ...seat, name: t.name }] : [];
+      });
+
 /**
- * Where a signed-in person lands. Event Partner (`launch`): an Admin on Events (the picker first with several and none
- * picked), as before; else an Event lead on their event's page; else Crew on the Scan alone; else welcome. The Crew app
- * (`crew`, for EVENT14): Crew on Scan, else null (its own screen).
+ * Where a signed-in person lands in Event Partner: an Admin on Events (the picker first with several and none picked);
+ * else an Event lead on their event's page; else Crew on the Scan alone; else welcome.
  * With several seats, the first (a lead's first; /me lists them soonest first). ponytail: no picker; add one if people
  * work several events at once.
  */
-export function landing(me: Pick<Me, 'teams'>, app: 'launch' | 'crew', picked: string | null) {
-  const hosts = app === 'launch' ? adminHosts(me) : [];
+export function landing(me: Pick<Me, 'teams'>, picked: string | null) {
+  const hosts = adminHosts(me);
   if (hosts.length) return { pathname: chosen(hosts, picked) ? ('/events' as const) : ('/pick' as const) };
-  const seat = eventSeats(me).find((s) => app === 'launch' || s.role === 'crew');
+  const seat = eventSeats(me)[0];
   if (seat?.role === 'lead') return { pathname: '/event/[id]' as const, params: { id: seat.eventId } };
   if (seat) return doorOf(seat);
-  return app === 'launch' ? { pathname: '/welcome' as const } : null;
+  return { pathname: '/welcome' as const };
 }

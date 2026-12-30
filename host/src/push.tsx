@@ -1,9 +1,9 @@
-// Push for the three host apps (Notifications PR 5), straight to Apple and Google through expo-notifications, the
+// Push for the two host apps (Notifications PR 5), straight to Apple and Google through expo-notifications, the
 // people app's way (app/src/push.tsx), with `app` = this app's word on every call. Copied, not shared: the people app's
 // module is woven through its own session, inbox store, storage and ask moments, and pulling those out would change it.
 // On a build made before the module, everything here does nothing and the inbox still fills.
 // - The ask: once per install, on the first screen a signed-in person reaches (Event Partner's Events, Play Partner's
-//   Today, Crew's screen), Orbit's line with Yes and Not now; Yes brings up the phone's own prompt. Leaving the screen
+//   Today, Crew's Door), Orbit's line with Yes and Not now; Yes brings up the phone's own prompt. Leaving the screen
 //   unanswered lets it ask the next time.
 // - The device token, read once push is allowed: at the ask, at each launch, and whenever it rolls; sent to the API
 //   (PUT /me/push-device) once per account and token a launch. Signing out sends nothing: the device row goes with the

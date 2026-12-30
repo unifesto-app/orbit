@@ -135,7 +135,7 @@ export default function Welcome() {
   }
   if (!me) return null;
   if (isStation && seats(me).length) return <Redirect href="/today" />; // an accepted seat opens Today
-  const to = isStation ? null : landing(me, 'launch', kept.get(PICKED_HOST));
+  const to = isStation ? null : landing(me, kept.get(PICKED_HOST));
   if (to && to.pathname !== '/welcome') return <Redirect href={to} />; // an Admin opens Events, a lead their event, Crew the door
 
   const first = me.name?.trim().split(/\s+/)[0];
