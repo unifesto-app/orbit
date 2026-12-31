@@ -47,7 +47,7 @@ test("the deletion screen", async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, { ...DELETION, blockers: [], dueAt: null });
   // What the sweep takes is said before they ask, tickets first.
-  for (const x of [/^Tickets for after that day.*cancelled.*come back in full/, /^Saved events, lists/, /loved.*waitlists.*alerts/, /inbox and notification settings/, /Ask Orbit.*activity/]) assert.ok(r.body.deleted.some((l: string) => x.test(l)), String(x));
+  for (const x of [/^Tickets for anything not over by that day.*cancelled.*in full unless it has started/, /^Friends' seats/, /^Saved events, lists/, /loved.*waitlists.*alerts/, /inbox and notification settings/, /Ask Orbit.*activity/]) assert.ok(r.body.deleted.some((l: string) => x.test(l)), String(x));
   assert.match(r.body.kept[0]!, /^Tickets for before that day: they still work/);
 });
 

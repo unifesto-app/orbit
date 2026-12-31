@@ -89,6 +89,17 @@ test("a ticket for one is in at the scan; the second scan says already, when and
   assert.equal(mine.checkedInAt, b.checkedInAt!.toISOString());
 });
 
+test("a ticket still lets in someone who asked to delete their account, as Delete account says", async () => {
+  const a = await join("Asha Rao"), g = await join("Meera Pillai");
+  const e = await publish(a, await newHost(a));
+  const crew = await crewOn(a, e.hostId);
+  const tk = await book(g, e);
+  assert.equal((await as(g)("POST", "/me/deletion")).status, 200);
+  assert.equal((await as(g)("GET", "/me")).status, 401); // signed out: what they have is the QR they kept
+  assert.equal((await scan(crew, e, tk.qr!)).status, 200);
+  assert.equal((await row(tk.id)).admitted, 1);
+});
+
 test("a group ticket asks; admit counts up, the same total twice changes nothing, never down, never past it", async () => {
   const a = await join(), g = await join();
   const e = await publish(a, await newHost(a));
