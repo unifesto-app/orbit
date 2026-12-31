@@ -229,8 +229,8 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
   return (
     <div className={own.stage}>
       <p className={own.when}>
-        Every device signs out now, and your account is deleted on <span className={own.nowrap}>{on}</span>. Sign in before then
-        to keep it.
+        Every device signs out now, and your account is deleted on <span className={own.nowrap}>{on}</span>. To keep it,
+        sign in before then and choose Keep my account.
       </p>
       {blocked && <List id={BLOCKERS} title="Before it can go" items={info.blockers.map(say)} />}
       <div className={own.lists}>

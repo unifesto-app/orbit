@@ -23,7 +23,7 @@ const join = async (name = "Riya Kapoor") => {
   assert.equal((await t.call("POST", "/auth/code", { to: p })).status, 200);
   const v = await t.call("POST", "/auth/code/verify", { to: p, code: t.lastCode(`+91${p}`), device });
   const s = await t.call("POST", "/auth/signup", { signup: v.body.signup, name, dob: "2000-05-01", device });
-  return { p, ...s.body } as { p: string; access: string; me: { id: string } };
+  return { p, ...s.body } as { p: string; access: string; device: string; me: { id: string } };
 };
 type P = Awaited<ReturnType<typeof join>>;
 const as = (u: P) => (m: string, path: string, body?: unknown) => t.call(m, path, body, u.access);
@@ -87,6 +87,23 @@ test("a ticket for one is in at the scan; the second scan says already, when and
   const mine = (await as(g)("GET", `/me/tickets/${tk.id}`)).body as Ticket;
   assert.equal(mine.admitted, 1);
   assert.equal(mine.checkedInAt, b.checkedInAt!.toISOString());
+});
+
+test("a ticket still lets in someone who asked to delete their account, as Delete account says", async () => {
+  const a = await join("Asha Rao"), g = await join("Meera Pillai");
+  const e = await publish(a, await newHost(a));
+  const crew = await crewOn(a, e.hostId);
+  const tk = await book(g, e);
+  assert.equal((await as(g)("POST", "/me/deletion")).status, 200);
+  assert.equal((await as(g)("GET", "/me")).status, 401); // signed out: what they have is the QR they kept
+  // Signing in again shows the ticket, and doesn't keep the account by itself.
+  t.tick(31_000);
+  assert.equal((await t.call("POST", "/auth/code", { to: g.p })).status, 200);
+  const back = (await t.call("POST", "/auth/code/verify", { to: g.p, code: t.lastCode(`+91${g.p}`), device: { ...device, id: g.device } })).body;
+  assert.equal((await t.call("GET", `/me/tickets/${tk.id}`, undefined, back.access)).body.qr, tk.qr);
+  assert.ok((await t.call("GET", "/me", undefined, back.access)).body.deletionDue);
+  assert.equal((await scan(crew, e, tk.qr!)).status, 200);
+  assert.equal((await row(tk.id)).admitted, 1);
 });
 
 test("a group ticket asks; admit counts up, the same total twice changes nothing, never down, never past it", async () => {

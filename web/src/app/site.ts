@@ -10,8 +10,8 @@ export const DESCRIPTION =
 // One address with Orbit's emails (their reply-to).
 export { CONTACT } from "@orbit/contract";
 export const LEGAL_UPDATED = "10 December 2026";
-// Both changed on 4 Dec 2026 (the waitlist removed); privacy again on 6 Dec 2026 (accounts, with sign-in on the site) 24 Dec 2026 (the site asks for location) 25 Dec 2026 (waitlists of sold-out events) and 28 Dec 2026 (Loved it is kept, and its totals shown; claim links), and 30 Dec 2026 (Crew no longer an app of its own); terms again on 10 Dec 2026 (the apps, and no tolerance for abuse, for Apple 1.2).
-export const PRIVACY_UPDATED = "30 December 2026";
+// Both changed on 4 Dec 2026 (the waitlist removed); privacy again on 6 Dec 2026 (accounts, with sign-in on the site) 24 Dec 2026 (the site asks for location) 25 Dec 2026 (waitlists of sold-out events) and 28 Dec 2026 (Loved it is kept, and its totals shown; claim links), 30 Dec 2026 (Crew no longer an app of its own) and 1 Jan 2027 (what deleting an account does to tickets, and everything that goes); terms again on 10 Dec 2026 (the apps, and no tolerance for abuse, for Apple 1.2).
+export const PRIVACY_UPDATED = "1 January 2027";
 
 // Orbit's accounts, for the footers and the structured data (owner, 18 Nov 2026: "add X account to web"); the X handle
 // also marks link previews on X as Orbit's.

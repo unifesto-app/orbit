@@ -1,5 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { DELETION } from "@orbit/contract";
 import { eq } from "drizzle-orm";
 import { testApp } from "../testkit.ts";
 import { hosts, legalAcceptances, sessions, staffGrants, teamRoles, users } from "../db/schema.ts";
@@ -44,8 +45,10 @@ test("the deletion screen", async () => {
   const a = await join();
   const r = await as(a.access)("GET", "/me/deletion");
   assert.equal(r.status, 200);
-  for (const k of ["deleted", "scrubbed", "kept"]) assert.ok(r.body[k].length > 0, k);
-  assert.deepEqual(r.body.blockers, []);
+  assert.deepEqual(r.body, { ...DELETION, blockers: [], dueAt: null });
+  // What the sweep takes is said before they ask, tickets first.
+  for (const x of [/^Tickets for anything not over by that day.*cancelled.*in full unless it has started/, /^Friends' seats/, /^Saved events, lists/, /loved.*waitlists.*alerts/, /inbox and notification settings/, /Ask Orbit.*activity/]) assert.ok(r.body.deleted.some((l: string) => x.test(l)), String(x));
+  assert.match(r.body.kept[0]!, /^Tickets for before that day: they still work/);
 });
 
 test("blockers: an owned host; the only Staff holder", async () => {
