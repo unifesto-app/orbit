@@ -361,6 +361,9 @@ test("deleting the account cancels upcoming bookings and keeps past ones", async
   const next = await publish(a, { quantity: 5 }, { startsIn: 5 * DAY, endsIn: 5 * DAY + HOUR });
   const old = (await book(b, past)).body as Ticket;
   const soon = (await book(b, next, 2)).body as Ticket;
+  // Asked for, and signed out: a ticket stands until the day the account goes, as Delete account says.
+  assert.equal((await as(b)("POST", "/me/deletion")).status, 200);
+  assert.equal((await t.call("POST", "/public/ticket", { link: soon.link })).body.qr, soon.qr);
   t.tick(3 * HOUR);
   await t.db.update(users).set({ deletionDueAt: new Date(t.now() - 1000) }).where(eq(users.id, b.me.id));
   assert.equal(await runDeletions(t.db, async () => {}, t.now()), 1);

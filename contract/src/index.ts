@@ -28,6 +28,7 @@ export * from "./liveActivities.ts";
 export * from "./venueAsk.ts";
 export * from "./soldTotal.ts";
 export * from "./user.ts";
+export * from "./deletion.ts";
 export * from "./pm.ts";
 export * from "./visit.ts";
 export * from "./saves.ts";

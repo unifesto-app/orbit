@@ -1,5 +1,6 @@
 import { and, eq, gt, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { DELETION } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { activity, askLog, bookings, deliveries, eventActLeaves, eventInterests, eventLoves, eventRequests, events, eventWaitlist, follows, hosts, identities, inboxItems, listEvents, lists, notificationPrefs, passkeys, payments, refundRequests, reports, roomMembers, saves, signatures, supportThreads, pmActivity, sessions, slotAlerts, stationClaims, staffGrants, staffInvites, teamRoles, userBlocks, users } from "../db/schema.ts";
 import { refundPaid } from "../payments/routes.ts";
@@ -40,17 +41,6 @@ export async function blockersOf(db: Db | Tx, u: User, now: number): Promise<Blo
   return out;
 }
 
-// What the one screen lists (User flow): what goes, what is scrubbed, what stays.
-const WHAT = {
-  deleted: ["Sign-in methods and passkeys", "Sessions", "Roles on hosts and staff access", "Hosts you follow", "Photo", "Requests to host, to be verified, or to own a host, that weren't approved", "Messages to Orbit support and our replies", "Room cards, connections and blocks", "Papers you were asked to sign and didn't"],
-  scrubbed: ["Name", "Phone", "Email", "Date of birth", "Gender", "City"],
-  kept: [
-    "Bookings, payments, refunds and payouts, with your details scrubbed, kept 8 years as books of account",
-    "Reports you sent, without your notes",
-    "Papers you signed, as you signed them, since they're a legal record",
-  ],
-};
-
 type Deps = { db: Db; store: Store; notify: Notify; secret: string; now?: () => number };
 
 export function deletionRoutes({ db, store, notify, secret, now = Date.now }: Deps) {
@@ -58,9 +48,9 @@ export function deletionRoutes({ db, store, notify, secret, now = Date.now }: De
   const auth = signedIn(db, secret, now);
   const at = () => new Date(now());
 
-  // GET /me/deletion: the one screen, with anything blocking it.
+  // GET /me/deletion: the one screen (User flow), with anything blocking it.
   app.get("/me/deletion", auth, async (c) =>
-    c.json({ ...WHAT, blockers: await blockersOf(db, c.var.user, now()), dueAt: c.var.user.deletionDueAt?.toISOString() ?? null }),
+    c.json({ ...DELETION, blockers: await blockersOf(db, c.var.user, now()), dueAt: c.var.user.deletionDueAt?.toISOString() ?? null }),
   );
 
   // POST /me/deletion: a fresh code, then Delete. Every session ends, this one too.
@@ -107,6 +97,7 @@ export function deletionRoutes({ db, store, notify, secret, now = Date.now }: De
 // again once it's sorted. One account failing never stops the rest.
 // Apple's tokens are revoked once the account is gone (Apple's rule for apps that offer deletion); a failed revoke is
 // logged and never undoes the deletion. Their photo's file goes too (`media`, where the server has a bucket).
+// What it does is told to people before they ask (DELETION, contract/src/deletion.ts): change them together.
 // ponytail: the server runs this hourly until the job runner arrives to run it nightly at 03:30 IST.
 export async function runDeletions(db: Db, notify: Notify, now: number, revokeApple?: (token: string) => Promise<void>, media?: Media) {
   const at = new Date(now);
