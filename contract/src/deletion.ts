@@ -1,6 +1,7 @@
 // What people read before deleting their account: what goes, what is wiped from what stays, and what stays. The one
 // copy: GET /me/deletion sends it to the apps, the Console and heyorbit.in/account, which print each list as it comes,
-// and heyorbit.in/delete-account prints it signed out. It says what the day-30 sweep does (runDeletions,
+// and heyorbit.in/delete-account and /privacy print it signed out (so a change here is one to the policy: move its date,
+// PRIVACY_UPDATED, web/src/app/site.ts). It says what the day-30 sweep does (runDeletions,
 // api/src/auth/deletion.ts), so change them together. "That day" is the day the account goes, which every screen says first.
 // The ticket lines: a ticket stays good until the sweep, but don't say "from its link": the app never shows one and a slot
 // has none. A screenshot works at every door (the QR and code never change), and signing in again shows the ticket, with

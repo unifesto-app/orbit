@@ -1,5 +1,7 @@
+import { DELETION } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { curly } from "../../(flow)/login/words";
 import { CONTACT, OPEN_GRAPH, PRIVACY_UPDATED, X_HANDLE } from "../../site";
 import { Band } from "../band";
 import { Contents } from "../contents";
@@ -11,7 +13,7 @@ import r from "../reading.module.css";
 // (orbit-plan.md, open item 17). The waitlist was removed on 4 Dec 2026, merged into matching accounts; the policy says
 // so. Accounts were added on 6 Dec 2026 with sign-in on the site (owner: "also update the privacy page for accounts"),
 // from what the API keeps: users, sessions, identities, passkeys, legal_acceptances, activity (api/src/db/schema.ts),
-// codes (auth/codes.ts) and deletion (auth/deletion.ts). The apps link here too, so the owner asked the same day to
+// codes (auth/codes.ts) and deletion (auth/deletion.ts; its lists are DELETION, contract/src/deletion.ts). The apps link here too, so the owner asked the same day to
 // "also cover app data": bookings and payments, location, saves and follows, notifications, Ask Orbit, support,
 // reports, rooms, signing, hosting, photos and the phones' permissions, from the API's tables and sweeps and the apps'
 // app.json and host/app.config.ts.
@@ -302,18 +304,24 @@ const SECTIONS = [
       <>
         <p>
           You can delete your account in the Orbit app, under Account, or at <Link href="/account">heyorbit.in/account</Link>.
-          Every device signs out at once, and the account is deleted 30 days later; sign in before then to keep it. If you
-          own a host that’s still running, or you’re the only one who can manage Orbit’s staff, that has to be handed
-          over first.
+          Every device signs out at once, and the account is deleted 30 days later. To keep it, sign in before then and
+          choose Keep my account. If you own a host that’s still running, or you’re the only one who can manage Orbit’s
+          staff, that has to be handed over first.
         </p>
-        <p>
-          When it’s deleted, these go: your sign-in methods and passkeys, devices, roles on hosts and staff access, the hosts
-          you follow, your photo, requests to host, to be verified, or to own a host, that weren’t approved, your messages to Orbit support and our replies,
-          your room cards, connections and blocks, and papers you were asked to sign and didn’t. Your name, phone, email,
-          date of birth, gender and city are wiped from what stays. We keep bookings, payments, refunds and payouts, with your details wiped, for 8 years as our books
-          of account; reports you sent, without your notes; changes of a host’s owner that went through, with your details wiped; and papers you signed, as you signed them, since they’re a legal
-          record.
-        </p>
+        <p>When it’s deleted, these go:</p>
+        <ul>
+          {DELETION.deleted.map((x) => (
+            <li key={x}>{curly(x)}</li>
+          ))}
+        </ul>
+        <p>We wipe these from what stays: {DELETION.scrubbed.join(", ").toLowerCase()}.</p>
+        <p>These stay:</p>
+        <ul>
+          {DELETION.kept.map((x) => (
+            <li key={x}>{curly(x)}</li>
+          ))}
+          <li>Changes of a host’s owner that went through, with your details wiped</li>
+        </ul>
       </>
     ),
   },
