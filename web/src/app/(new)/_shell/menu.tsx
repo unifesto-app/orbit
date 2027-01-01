@@ -5,6 +5,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import glass from "./glass.module.css";
 import { CloseIcon } from "./icons";
 import s from "./menu.module.css";
+import { NavLink } from "./nav-link";
 import bar from "./navbar.module.css";
 import { Opal } from "./opal";
 import { SignInWord } from "./sign-in";
@@ -57,12 +58,12 @@ export function Menu() {
           </button>
         </div>
         <nav aria-label="Main" className={s.links}>
-          <Link href="/explore" onClick={close}>
+          <NavLink href="/explore" onClick={close}>
             Explore
-          </Link>
-          <Link href="/for-hosts" onClick={close}>
+          </NavLink>
+          <NavLink href="/for-hosts" onClick={close}>
             For hosts
-          </Link>
+          </NavLink>
           <SignInWord onClick={close} />
           <Link href="/careers" onClick={close}>
             Careers
