@@ -50,11 +50,77 @@ const find = (name: string) => allCities.find((c) => c.name === name)!;
 // Hyderabad first, then the biggest cities. The first six are the Event Request form's city choices.
 export const popularCities: City[] = ["Hyderabad", "Mumbai", "Delhi", "Bengaluru", "Kolkata", "Chennai", "Ahmedabad", "Pune", "Surat", "Jaipur", "Lucknow", "Kanpur"].map(find);
 
-// Cities whose name or state contains the query; names that start with it come first.
+// A city's old, short and other common names, for the search only: the pickers show and keep the name in the list above.
+export const otherNames: Record<string, string[]> = {
+  Ahmedabad: ["Amdavad"],
+  Anantapur: ["Anantapuramu"],
+  Ballari: ["Bellary"],
+  Bathinda: ["Bhatinda"],
+  Belagavi: ["Belgaum"],
+  Bengaluru: ["Bangalore"],
+  Berhampur: ["Brahmapur"],
+  Chennai: ["Madras"],
+  "Chhatrapati Sambhajinagar": ["Aurangabad"],
+  Coimbatore: ["Kovai"],
+  Davanagere: ["Davangere"],
+  Delhi: ["New Delhi"],
+  Dharamshala: ["Dharamsala"],
+  Gurugram: ["Gurgaon"],
+  Guwahati: ["Gauhati"],
+  Hisar: ["Hissar"],
+  Hubballi: ["Hubli"],
+  Hyderabad: ["Secunderabad"],
+  Jabalpur: ["Jubbulpore"],
+  Jalandhar: ["Jullundur"],
+  Jamshedpur: ["Tatanagar"],
+  Kadapa: ["Cuddapah"],
+  Kalaburagi: ["Gulbarga"],
+  Kannur: ["Cannanore"],
+  Kanpur: ["Cawnpore"],
+  Kochi: ["Cochin"],
+  Kolkata: ["Calcutta"],
+  Kollam: ["Quilon"],
+  Kozhikode: ["Calicut"],
+  Machilipatnam: ["Masulipatnam"],
+  Mahabubnagar: ["Mahbubnagar"],
+  Mangaluru: ["Mangalore"],
+  Margao: ["Madgaon"],
+  Mohali: ["SAS Nagar"],
+  Mumbai: ["Bombay"],
+  Mysuru: ["Mysore"],
+  Nashik: ["Nasik"],
+  "Navi Mumbai": ["New Bombay"],
+  Palakkad: ["Palghat"],
+  Panaji: ["Panjim"],
+  "Port Blair": ["Sri Vijaya Puram"],
+  Prayagraj: ["Allahabad"],
+  Puducherry: ["Pondicherry", "Pondy"],
+  Pune: ["Poona"],
+  Rajahmundry: ["Rajamahendravaram"],
+  Shimla: ["Simla"],
+  Shivamogga: ["Shimoga"],
+  Solapur: ["Sholapur"],
+  Sonipat: ["Sonepat"],
+  Thanjavur: ["Tanjore"],
+  Thiruvananthapuram: ["Trivandrum"],
+  Thrissur: ["Trichur"],
+  Tiruchirappalli: ["Trichy", "Tiruchi"],
+  Tirunelveli: ["Nellai"],
+  Tiruppur: ["Tirupur"],
+  Tumakuru: ["Tumkur"],
+  Vadodara: ["Baroda"],
+  Varanasi: ["Banaras", "Benares", "Kashi"],
+  Vijayawada: ["Bezawada"],
+  Visakhapatnam: ["Vizag"],
+};
+
+// Cities where every typed word is in the name, another name or the state ("bangalore", "hyderabad, telangana").
+// A name or another name that starts with a typed word comes first.
 export function searchCities(query: string): City[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
-  const hits = allCities.filter((c) => c.name.toLowerCase().includes(q) || c.state.toLowerCase().includes(q));
-  const starts = (c: City) => (c.name.toLowerCase().startsWith(q) ? 0 : 1);
+  const words = query.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  if (!words.length) return [];
+  const names = (c: City) => [c.name, ...(otherNames[c.name] ?? [])].map((n) => n.toLowerCase());
+  const hits = allCities.filter((c) => words.every((w) => [...names(c), c.state.toLowerCase()].some((n) => n.includes(w))));
+  const starts = (c: City) => (names(c).some((n) => words.some((w) => n.startsWith(w))) ? 0 : 1);
   return hits.sort((a, b) => starts(a) - starts(b));
 }
