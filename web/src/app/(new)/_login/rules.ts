@@ -48,12 +48,22 @@ export function whenLine(e: Pick<EventCard, "startsAt" | "place">, now: number):
   return `${word[0]!.toUpperCase()}${word.slice(1)}, ${timeUp(e.startsAt)}, ${where}`;
 }
 
-/** One event on today, for someone who came for nothing in particular: still on or to come, with a picture, and never a
- * 21+ one, as nobody knows yet who's looking. */
+/** What stands beside the field. Anyone can open a host and put any picture on an event, and here one could say "send us
+ * your code" in Orbit's own voice: so only a verified host's picture is shown, and the others have their words alone. */
+export type Shown = { picture: string | null; poster: boolean; name: string; line: string };
+export const eventShown = (e: Pick<EventCard, "title" | "wide" | "poster" | "host">, line: string): Shown => ({
+  picture: e.host.verified ? (e.wide ?? e.poster) : null,
+  poster: !e.wide && !!e.poster,
+  name: e.title,
+  line,
+});
+
+/** One event on today, for someone who came for nothing in particular: still on or to come, with a picture that may be
+ * shown, and never a 21+ one, as nobody knows yet who's looking. */
 export const tonightsPick = (events: readonly EventCard[], now: number) =>
   events.find((e) => {
     const start = Date.parse(e.startsAt);
-    return Date.parse(e.endsAt) > now && (start <= now || indiaDate(start) === indiaDate(now)) && e.minAge !== 21 && !!(e.wide ?? e.poster);
+    return Date.parse(e.endsAt) > now && (start <= now || indiaDate(start) === indiaDate(now)) && e.minAge !== 21 && !!eventShown(e, "").picture;
   });
 
 /** "On tonight, 7 PM, Clay Corner Studio". */
@@ -66,6 +76,9 @@ export const onTonight = (e: Pick<EventCard, "startsAt" | "place">, now: number)
 
 /** Where the question stands when an answer comes: `number` is adding a WhatsApp number to a sign-in begun by email. */
 export type At = "start" | "number" | "code" | "whose" | "name" | "born" | "link" | "keep";
+/** From the page's own step. A code sent to a number on its way to an account is that number's. */
+export const atOf = (step: "start" | "phone" | "code" | "whose" | "name" | "born" | "link" | "keep" | "in" | "shut", signup: boolean): At =>
+  step === "in" || step === "shut" ? "start" : step === "phone" || (step === "code" && signup) ? "number" : step;
 /** What the actions answer with when something's in the way (actions.ts, use-send.ts). */
 export type Refusal = { error: string; code?: string; until?: string | null; opensOn?: string; retryIn?: number };
 

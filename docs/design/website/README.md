@@ -203,6 +203,7 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - "Sending…" and "Checking…" are at full strength on a glass button. Only a button that can't be used is dimmed. The ring is there whenever the field can be typed in.
 - `login-scan*` shows only with `QR_SIGN_IN=1`, on a laptop.
 - **As built** (owner, 2 January 2027): until the notice is there the date's button makes the account, so it says Create account. A date that isn't one says "Check the date. It needs a real day, month and year.", as the browser's field never tells the page what was typed. Where a drawing says one of the API's sentences another way, the drawing's is shown, for that exact sentence only (`saysOf` in `_login/rules.ts`, and its test reads the API's source).
+- Beside the field, only a verified host's picture is shown, and the others have their words alone: anyone can open a host, and a poster there could ask for the code in Orbit's voice.
 - "See your ticket" comes from a note kept in the tab (`PAYING` in `app/words.ts`), never the address. Booking and the Door leave it when someone signed out while their payment was being confirmed. Keep that when they're rebuilt.
 
 ## Rules for the account page

@@ -1,7 +1,8 @@
 import { Fragment } from "react";
 import { tall } from "../_home/rules";
 import s from "./came.module.css";
-import { type Shown, shown } from "./data";
+import { shown } from "./data";
+import type { Shown } from "./rules";
 
 /** What they came for, or one event on tonight: its picture, lifted, and its words beside it. Nothing when there's
  * nothing to show. It only says what it is: a link here would leave signing in half done. */

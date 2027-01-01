@@ -10,17 +10,19 @@ type Say = (e: string, code: "offline" | "stale") => void;
 // updated under an open page, its requests aren't known any more: only a reload helps.
 // An answer is heard (`then`) only by the page that asked. Next keeps a page that's left, hidden, and would hand it the
 // answer all the same: the next person to open it would find the last one's number, or name. `drop`: from here on,
-// nothing still on its way is heard either. `say`: for one request, where its own words go.
+// nothing still on its way is heard either. `say`: for one request, where its own words go. `unheard`: what to do with an
+// answer nobody hears.
 export function useSend(setError: Say) {
   const [busy, start] = useTransition();
   const visit = useRef(0);
   useLayoutEffect(() => () => void visit.current++, []);
-  const send = <T>(job: () => Promise<T>, then?: (answer: T) => void, say = setError) =>
+  const send = <T>(job: () => Promise<T>, then?: (answer: T) => void, say = setError, unheard?: (answer: T) => void) =>
     start(async () => {
       const asked = visit.current;
       try {
         const answer = await job();
         if (asked === visit.current) then?.(answer);
+        else unheard?.(answer);
       } catch (e) {
         unstable_rethrow(e);
         console.error(e);

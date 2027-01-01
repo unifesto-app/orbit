@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { type At, backTo, bornSays, bornShown, cameFor, onTonight, onwards, type Refusal, type Says, saysOf, SENTENCES, shutOf, sinceLine, tonightsPick, welcome, whenLine } from "./app/(new)/_login/rules.ts";
+import { type At, atOf, backTo, bornSays, bornShown, cameFor, eventShown, onTonight, onwards, type Refusal, type Says, saysOf, SENTENCES, shutOf, sinceLine, tonightsPick, welcome, whenLine } from "./app/(new)/_login/rules.ts";
 import { safeNext } from "./session.ts";
 
 // Sign-in's rules (docs/design/website/login/).
@@ -31,7 +31,7 @@ test("cameFor says what they came for from the address alone", () => {
 });
 
 const at = (d: string) => new Date(`${d}:00+05:30`).toISOString();
-const ev = (startsAt: string, endsAt: string, x: object = {}) => ({ startsAt: at(startsAt), endsAt: at(endsAt), place: { venue: "The Courtyard", area: "Jubilee Hills", city: "Hyderabad" }, minAge: null, wide: "w", poster: "p", ...x }) as never;
+const ev = (startsAt: string, endsAt: string, x: object = {}) => ({ startsAt: at(startsAt), endsAt: at(endsAt), place: { venue: "The Courtyard", area: "Jubilee Hills", city: "Hyderabad" }, minAge: null, wide: "w", poster: "p", title: "Late Laughs", host: { verified: true }, ...x }) as never;
 
 test("whenLine says the day, the hour and the place", () => {
   assert.equal(whenLine(ev("2027-01-02T21:00", "2027-01-02T23:00"), NOW), "Tonight, 9 PM, The Courtyard");
@@ -51,6 +51,20 @@ test("tonight's event is on today, not over, has a picture, and is never 21+", (
   assert.equal(tonightsPick([eighteen, poster], NOW), eighteen);
   assert.equal(tonightsPick([over, adult, bare, later], NOW), undefined);
   assert.equal(tonightsPick([], NOW), undefined);
+  const anyones = ev("2027-01-02T18:30", "2027-01-02T21:00", { host: { verified: false } });
+  assert.equal(tonightsPick([anyones, poster], NOW), poster);
+});
+
+// Anyone can open a host and put any picture on an event: beside the field one could say "send us your code" (security
+// look, 2 Jan 2027).
+test("only a verified host's picture stands beside the field", () => {
+  const day = ["2027-01-02T19:00", "2027-01-02T21:00"] as const, anyones = { host: { verified: false } };
+  assert.deepEqual(eventShown(ev(...day), "x"), { picture: "w", poster: false, name: "Late Laughs", line: "x" });
+  assert.deepEqual(eventShown(ev(...day, { wide: null }), "x"), { picture: "p", poster: true, name: "Late Laughs", line: "x" });
+  assert.equal(eventShown(ev(...day, anyones), "x").picture, null);
+  assert.equal(eventShown(ev(...day, { wide: null, ...anyones }), "x").picture, null);
+  assert.match(read("(new)/_login/data.ts"), /picture: h\.verified \? h\.banner : null/);
+  assert.doesNotMatch(read("(new)/_login/data.ts"), /\.(?:wide|poster|logo)\b/); // an event's only through eventShown
 });
 
 // Each of the API's answers, in its own words (api/src/auth/routes.ts), and what the drawings show for it.
@@ -110,6 +124,14 @@ test("an answer that failed at Is this you? never changes what its buttons do", 
 test("a question after signing in never holds anyone", () => {
   for (const at of ["link", "keep"] as const)
     for (const r of [no("late", "This question timed out. You’re signed in."), no("stale", "Reload the page and try again."), no("expired", "That took too long. Start signing in again."), no("notPending", "Nothing to keep.")]) assert.equal(saysOf(r, at, "phone").act, "on", `${r.code} at ${at}`);
+});
+
+test("atOf: each step is itself, but a number being added and its code are the number's", () => {
+  for (const at of ["start", "whose", "name", "born", "link", "keep"] as const) for (const signup of [true, false]) assert.equal(atOf(at, signup), at);
+  assert.equal(atOf("phone", true), "number");
+  assert.equal(atOf("code", true), "number");
+  assert.equal(atOf("code", false), "code");
+  for (const at of ["in", "shut"] as const) assert.equal(atOf(at, false), "start");
 });
 
 test("an answer leads back to the question it's about, and only there", () => {
@@ -204,4 +226,35 @@ test("sign-in keeps the tokens first and goes only where safeNext lets it", () =
   const page = read("(new)/_login/sign-in.tsx");
   assert.match(page, /setOnTo\(onwards\(o\.go\)\)/);
   assert.deepEqual([...page.matchAll(/setOnTo\(|router\.\w+\([^)]*\)|location\.\w+\(?/g)].map((m) => m[0]), ["router.replace(onTo)", "setOnTo(", "location.reload("]);
+});
+
+// What the browser hears of the API's no: these fields, and never the whole of it.
+test("a refusal passes on only what the page shows", () => {
+  const no = /^const no = .*$/m.exec(read("(new)/_login/actions.ts"))![0];
+  assert.deepEqual([...no.slice(no.indexOf("=> ({")).matchAll(/(\w+): e\./g)].map((m) => m[1]), ["error", "code", "until", "opensOn", "expired", "retryIn"]);
+  assert.doesNotMatch(no, /\.\.\./);
+});
+
+// ?next= is anyone's to make up, and a claim's or the Door's link is as good as the ticket.
+test("next is held to this site before anything reads it, and a link goes only in a body, as nobody", () => {
+  const page = read("(plain)/login/page.tsx");
+  assert.match(page, /const next = safeNext\(Array\.isArray\(given\) \? given\[0\] : given\);/);
+  assert.equal(page.match(/\bgiven\b/g)!.length, 4); // read once, and used nowhere else
+  const data = read("(new)/_login/data.ts");
+  assert.ok(data.indexOf("TicketLink.safeParse({ link }).success) return null") < data.indexOf("await fetch("));
+  assert.match(data, /method: "POST"/);
+  assert.match(data, /body: JSON\.stringify\(\{ link \}\)/);
+  assert.match(data, /cache: "no-store"/);
+  assert.doesNotMatch(data, /use cache|cookies\(|authorization|console\./i);
+});
+
+// Next hands a page that was left its answers all the same.
+test("a page that's left hears nothing, and keeps nothing of who was there", () => {
+  const send = read("(new)/_login/use-send.ts");
+  assert.match(send, /if \(asked === visit\.current\) then\?\.\(answer\);\s+else unheard\?\.\(answer\);/);
+  assert.ok(send.indexOf("if (asked !== visit.current) return;") < send.indexOf('say("Reload'));
+  assert.match(send, /useLayoutEffect\(\(\) => \(\) => void visit\.current\+\+, \[\]\)/);
+  const page = read("(new)/_login/sign-in.tsx");
+  const reset = page.slice(page.indexOf("  useLayoutEffect(\n    () => () => {".replaceAll("\n", page.includes("\r\n") ? "\r\n" : "\n")), page.indexOf("[setLeft, setHeld],"));
+  for (const set of ["setStep", "setTyped", "setHeard", "setWrong", "setGone", "setDate", "setWho", "setLater", "setSent"]) assert.ok(reset.includes(`${set}(`), `${set} isn't in the reset`);
 });

@@ -4,7 +4,7 @@ import { QR_PREFIX, qr, qrPath } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
 import { type ReactNode, useEffect, useEffectEvent, useState, useSyncExternalStore, useTransition } from "react";
 import glass from "../_shell/glass.module.css";
-import { claimQr, type Outcome, startQr } from "./actions";
+import { claimQr, type Outcome, signOut, startQr } from "./actions";
 import s from "./scan.module.css";
 
 // Sign in by scanning (WEB9): a code the Orbit app scans, from Sign-in and security, and says yes to. Asked about every
@@ -61,7 +61,7 @@ function Panel({ next, paused, onOutcome, children }: Props) {
           unstable_rethrow(e);
           return { qr: "lost" as const };
         });
-        if (!live) return;
+        if (!live) return void ("go" in o && o.go && signOut().catch(() => {})); // the page has gone on without it: undone
         if (!o.qr) return done(o); // signed in, with questions first; with none, the action has gone on
         if (o.qr === "over") {
           if (renewals++ < RENEWALS) return void fresh();

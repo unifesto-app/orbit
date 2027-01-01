@@ -7,9 +7,9 @@ import { initials } from "../../format";
 import { useTurnstile } from "../../turnstile";
 import { DELETED, longDay, PAYING, payingAt, showPhone } from "../../words";
 import glass from "../_shell/glass.module.css";
-import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
+import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signOut, signUp, verifyCode } from "./actions";
 import { Born, Line, Person, Still } from "./field";
-import { ASK, ASK_SHORT, type At, backTo, bornSays, CARRY_ON, onwards, type Refusal, type Says, saysOf, type Shut, shutOf, sinceLine, welcome } from "./rules";
+import { ASK, ASK_SHORT, atOf, backTo, bornSays, CARRY_ON, onwards, type Refusal, type Says, saysOf, type Shut, shutOf, sinceLine, welcome } from "./rules";
 import { Scan } from "./scan";
 import s from "./sign-in.module.css";
 import { useSend } from "./use-send";
@@ -188,7 +188,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     const shut = shutOf(r, Date.now());
     if (shut && sent) return show({ at: "shut", used: sent, shut });
     const signup = step.at === "code" || step.at === "phone" || step.at === "name" || step.at === "born" ? step.signup : undefined;
-    const at: At = step.at === "in" || step.at === "shut" ? "start" : step.at === "phone" || (step.at === "code" && signup) ? "number" : step.at;
+    const at = atOf(step.at, !!signup);
     const by = (step.at === "start" ? known?.kind : step.at === "code" && !step.to.startsWith("+") ? "email" : null) ?? "phone";
     const back = backTo(r, at, !!signup);
     if (back === "start") return restart(saysOf(r, "start", by));
@@ -238,7 +238,9 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     if (busy) return;
     setDoing(what);
     hear(null);
-    start(request, then, (error, code) => refused({ error, code }, newCode));
+    // Signed in after they'd closed the page: nothing would say so, maybe on someone else's computer. So it's undone
+    const unheard = (o: Outcome) => void (o.go && signOut().catch(() => {}));
+    start(request, then, (error, code) => refused({ error, code }, newCode), unheard);
   };
   const send = (to: string, signup?: string) => run("send", async () => sendCode(to, signup, await take()));
   const check = (code: string) => step.at === "code" && run("check", () => verifyCode(step.to, code, step.signup, next), (o) => {
@@ -332,7 +334,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
       const to = <b className={`${s.strong} ${byNumber ? s.whole : ""}`}>{byNumber ? showPhone(step.to) : step.to}</b>;
       const sentTo = <>{byNumber ? "On WhatsApp to" : "Emailed to"} {to}</>;
       const sent = <>Sent to <span className={byNumber ? s.whole : undefined}>{byNumber ? showPhone(step.to) : step.to}.</span></>;
-      const change = (label = byNumber ? "Change number" : "Change email") => <Way busy={busy} press={() => show(signup ? { at: "phone", signup } : { at: "start" })}>{label}</Way>;
+      const change = (label = byNumber ? "Change number" : "Change email") => <Way busy={busy} press={() => { setSent(""); show(signup ? { at: "phone", signup } : { at: "start" }); }}>{label}</Way>;
       const another = (
         <Way off={left > 0} busy={busy} press={resend}>
           {left > 0 ? <>Send a new code in&nbsp;<span className="num">{left}s</span></> : "Send a new code"}
@@ -475,7 +477,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
   } else if (why) beside = null;
   if (why) text = bubble = null;
   if (why && !(step.at === "born" && says && (!says.act || says.act === "again"))) small = null; // while the button still makes the account, what it agrees to stays
-  const quiet = asking && !why; // Cloudflare's own check stands where the words do
+  const quiet = asking && !why && !small; // Cloudflare's own check stands where the words do, but never for what's agreed to
   const working = busy && (doing === "send" ? "Sending…" : doing === "check" ? "Checking…" : null);
 
   const onSubmit = (e: FormEvent) => {

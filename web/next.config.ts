@@ -48,6 +48,8 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          // No other site may show it inside its own page, where what's around it could lie about what it's for
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
       },
       // The Door's QR (EVENT15), whose link takes one order: never indexed, and masked in the log too. Other sites get

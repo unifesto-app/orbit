@@ -69,7 +69,7 @@ test("only the hold action makes a hold, and only the two buttons' files name it
 // actions are never renewed by the proxy, as it has to work signed out (actions.ts, LATE).
 test("sign-in is a page of its own frame, private, and the proxy leaves it alone", async () => {
   const rule = (await config.headers!()).find((h) => h.source === "/login");
-  assert.deepEqual(Object.fromEntries(rule!.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "strict-origin-when-cross-origin", "X-Robots-Tag": "noindex, nofollow" });
+  assert.deepEqual(Object.fromEntries(rule!.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "strict-origin-when-cross-origin", "X-Robots-Tag": "noindex, nofollow", "Content-Security-Policy": "frame-ancestors 'none'" });
   const read = (f: string) => readFileSync(new URL(`./app/${f}`, import.meta.url), "utf8");
   assert.doesNotMatch(read("(new)/_shell/plain.tsx"), /<(?:Who|Navbar|MeLink)\b/);
   assert.doesNotMatch(read("(plain)/login/page.tsx"), /<(?:Who|Navbar)\b/);
