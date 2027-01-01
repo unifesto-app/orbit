@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { tall } from "../_home/rules";
 import s from "./came.module.css";
 import { type Shown, shown } from "./data";
@@ -17,7 +18,10 @@ export async function Came({ next }: { next: string }) {
         </span>
       )}
       <div className={s.words}>
-        <h2 {...tall(x.name)}>{x.name}</h2>
+        <h2 {...tall(x.name)}>
+          {/* "year-end" stays on one line */}
+          {x.name.split(/(\S+-\S+)/).map((w, i) => (i % 2 && w.length < 16 ? <span key={i}>{w}</span> : <Fragment key={i}>{w}</Fragment>))}
+        </h2>
         <p>{x.line}</p>
       </div>
     </div>

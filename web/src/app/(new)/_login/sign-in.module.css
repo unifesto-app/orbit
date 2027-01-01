@@ -20,6 +20,7 @@
   outline: none;
   color: var(--orbit-pearl);
   font-family: var(--num);
+  font-variant-numeric: tabular-nums;
   font-size: var(--s7);
   line-height: 1.04;
   white-space: nowrap;
@@ -107,6 +108,7 @@
 .gone {
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s6);
   line-height: 1.1;
   white-space: nowrap;
@@ -196,7 +198,7 @@
 
 .words {
   grid-area: words;
-  max-width: 49.375rem;
+  max-width: 55.125rem; /* the words alone, 49.375 */
   margin-top: 1.25rem;
   padding: 0.5625rem 2.5rem 0 3.25rem;
 }
@@ -218,6 +220,7 @@
   font-size: var(--s4);
   line-height: 1.2;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .text {
@@ -231,10 +234,15 @@
   margin-top: 0.25rem;
 }
 
+.whole {
+  white-space: nowrap;
+}
+
 .strong {
   color: var(--orbit-pearl);
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .small {
@@ -262,6 +270,7 @@
 .check {
   grid-area: check;
   padding-left: 3.25rem;
+  line-height: 0; /* its frame is set as a word would be: no room under it */
 }
 
 .check[data-asking] {
@@ -392,7 +401,7 @@
   }
 
   .words {
-    max-width: 27.5rem;
+    max-width: none; /* as far as the ways on let it */
     padding-left: 1.75rem;
   }
 
@@ -400,42 +409,17 @@
     padding-left: 1.75rem;
   }
 
-  /* The ways on stand one over the other, by the edge */
-  .form {
-    grid-template:
-      "title title" auto
-      "field field" auto
-      "words first" auto
-      "words rest" auto
-      "check rest" 1fr
-      / minmax(0, 1fr) auto;
-  }
-
-  .first,
-  .rest {
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0;
-    padding-right: 1.5rem;
-  }
-
-  .first + .words ~ .rest,
-  .first + .check + .rest {
-    margin: 0;
-  }
-
+  .rest,
   .form:not(:has(.rest)) .first {
     padding-right: 1.5rem;
   }
 
-  .ways {
-    flex-direction: column;
+  .named > span {
+    max-width: 9rem;
   }
 
-  .named {
+  .ways {
     flex-direction: column;
-    align-items: flex-end;
-    gap: 0;
   }
 
   .came {
@@ -551,6 +535,10 @@
     font-size: var(--s3);
   }
 
+  .bold.wide + .text {
+    margin-top: 0;
+  }
+
   .row {
     display: flex;
     align-items: center;
@@ -565,8 +553,7 @@
     overflow-wrap: anywhere;
   }
 
-  .row .change,
-  .row button {
+  .form .row button {
     font-size: var(--s3);
   }
 

@@ -12,11 +12,11 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
 | Hosts and performers | `hosts/` (37) | The drawings are final: `host-*` is `/h/<slug>` for every host but a venue, which has a page of its own, and `person-*` is `/p/<id>`. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code |
 | Venues and held slots | `venue/` (78) | The drawings are final: `venue-*` is `/h/<slug>` for a venue, `hold-*` is `/h/<slug>/book/<id>`, the hour held and then booked. Build it after Home's frame and Booking, whose payment rules it shares. It needs a short plan and the owner's yes before any code |
-| Sign in | `login/` (60) | The drawings are final: this is `/login`. Build it after Home's frame, and before or with Booking, which sends people here. It needs a short plan and the owner's yes before any code |
+| Sign in | `login/` (60) | Built: this is `/login`, all but its notice step, which waits for the owner's words |
 | Account | `account/` (40) | The drawings are final: this is `/account`. Build it after Sign in, whose code field it uses, and after Tickets and Venues, which it opens. It needs a short plan and the owner's yes before any code |
 | Company pages | `company/` (49) | The drawings are final, for eleven small pages: `app`, `for-hosts`, `careers`, `opening` (`/careers/<slug>`), `delete-account`, `refunds`, `contact`, `ordering`, `terms`, `privacy`, `not-found`. Each can be built on its own, any time after Home's frame, **except `contact`**: it has blanks only the owner can fill. Each needs a short plan and the owner's yes before any code |
 
-**What to build next is in [build-order.md](build-order.md).** Home's frame, navbar, button, sizes and footer (`web/src/app/(new)/_shell`) are what every other page uses.
+**What to build next is in [build-order.md](build-order.md).** Home's frame, navbar, button, sizes and footer (`web/src/app/(new)/_shell`) are what every other page uses. Booking, Tickets and claims, the Door and the held slot have a plainer frame, with a control in the corner and a slim footer: `_shell/plain.tsx`, as Sign in has it.
 
 The drawings change here, in `main`. Pull before every step, and if `git log docs/design/website` shows a change to something already built, tell the owner and fix that first.
 
@@ -202,6 +202,8 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - A number that's on another account is said at the number, with Change number as the way on.
 - "Sending…" and "Checking…" are at full strength on a glass button. Only a button that can't be used is dimmed. The ring is there whenever the field can be typed in.
 - `login-scan*` shows only with `QR_SIGN_IN=1`, on a laptop.
+- **As built** (owner, 2 January 2027): until the notice is there the date's button makes the account, so it says Create account. A date that isn't one says "Check the date. It needs a real day, month and year.", as the browser's field never tells the page what was typed. Where a drawing says one of the API's sentences another way, the drawing's is shown, for that exact sentence only (`saysOf` in `_login/rules.ts`, and its test reads the API's source).
+- "See your ticket" comes from a note kept in the tab (`PAYING` in `app/words.ts`), never the address. Booking and the Door leave it when someone signed out while their payment was being confirmed. Keep that when they're rebuilt.
 
 ## Rules for the account page
 
@@ -251,6 +253,12 @@ cd web && ORBIT_API_URL=http://localhost:4060 node_modules/.bin/next dev -p 3060
 ```
 
 Then open http://localhost:3060. Useful pages: `/`, `/explore`, `/h/punchline-collective`. To see a page signed in, set two cookies on localhost, `ob_a` and `ob_r`, both to `sample`.
+
+To see an answer sign-in rarely gets, tell the sample API what to say, then put it back with `{}`. It has one scene for everyone who's using it:
+
+```bash
+curl -X POST localhost:4060/__scene -d '{"rules":[{"m":"POST","p":"^/auth/code/verify$","s":400,"b":{"error":"codeExpired","message":"That code has expired. Send a new one."}}]}'
+```
 
 If you drive the page with a script in a headless browser, Next's dev client may reload it over and over. Use a production build for those checks.
 

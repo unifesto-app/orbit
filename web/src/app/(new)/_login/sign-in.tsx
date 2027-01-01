@@ -9,7 +9,7 @@ import { DELETED, longDay, PAYING, showPhone } from "../../words";
 import glass from "../_shell/glass.module.css";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import { Born, Line, Person, Still } from "./field";
-import { ASK, type At, bornSays, CARRY_ON, type Refusal, type Says, saysOf, type Shut, shutOf, sinceLine, USE_IT, welcome } from "./rules";
+import { ASK, ASK_SHORT, type At, bornSays, CARRY_ON, type Refusal, type Says, saysOf, type Shut, shutOf, sinceLine, welcome } from "./rules";
 import { Scan } from "./scan";
 import s from "./sign-in.module.css";
 import { useSend } from "./use-send";
@@ -51,10 +51,10 @@ function useCount() {
 /** A title that waits for a read: the plainest one stands till then. */
 const Late = ({ title }: { title: Promise<string> }) => use(title);
 
-/** A way on, in words. */
-function Way({ off, press, className = "", children }: { off?: boolean; press: () => void; className?: string; children: ReactNode }) {
+/** A way on, in words. `busy`: a request is running, so it waits, looking as it did. */
+function Way({ off, busy, press, className = "", children }: { off?: boolean; busy: boolean; press: () => void; className?: string; children: ReactNode }) {
   return (
-    <button type="button" className={`${glass.word} ${className}`} disabled={off} onClick={() => press()}>
+    <button type="button" className={`${glass.word} ${className}`} disabled={off} aria-disabled={busy || undefined} onClick={() => !busy && press()}>
       {children}
     </button>
   );
@@ -261,9 +261,9 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
   const isDeleted = step.at === "start" && !paying && !!deleted && !Number.isNaN(Date.parse(deleted));
   const abroad = !says && ((step.at === "start" && contact === "abroad") || (step.at === "phone" && number === "abroad"));
 
-  const byEmail = <Way off={busy} press={restart}>Use email</Way>;
-  const byPhone = <Way off={busy} press={restart}>Use phone number</Way>;
-  const notNow = <Way off={busy} press={() => advance()}>Not now</Way>;
+  const byEmail = <Way busy={busy} press={restart}>Use email</Way>;
+  const byPhone = <Way busy={busy} press={restart}>Use phone number</Way>;
+  const notNow = <Way busy={busy} press={() => advance()}>Not now</Way>;
   const lost = (
     <a href={write("Signing in to Orbit")} className={`${glass.word} ${says ? "" : s.dim}`}>
       Lost your number and email? Write to us
@@ -274,7 +274,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
   let box: ReactNode = null; // what's in the field
   let main: Main | null = null;
   let bold: string | null = null; // a word on what's typed; on a phone it stands by the button
-  let why: { bold: string; text?: ReactNode } | null = null; // what's in the way, read out at once
+  let why: { bold: string; text?: ReactNode; wide?: boolean } | null = null; // what's in the way, read out at once
   let text: ReactNode = null;
   let small: ReactNode = null;
   let row: ReactNode = null; // a phone's: words and the way to change them, in one line
@@ -294,7 +294,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
       };
       if (kind) bold = kind === "phone" ? "On WhatsApp" : "By email";
       else text = paying ? "Your payment is being confirmed. We’ll send you a code to sign in." : isDeleted ? `It will be deleted on ${longDay(deleted!)}. Sign in before then to keep it.` : HINT;
-      if (abroad) why = { bold: "Orbit takes Indian (+91) numbers only.", text: `${ASK} ${USE_IT}` };
+      if (abroad) why = { bold: "Orbit takes Indian (+91) numbers only.", text: ASK };
       if (says?.link) first = says.link === "email" ? byEmail : byPhone;
       else if (!abroad) rest = lost;
       box = <Line key="line" ref={field} label="Phone number or email" value={typed.contact} on={(contact) => type({ contact })} onFocus={rouse} autoComplete="username" autoCapitalize="none" spellCheck={false} />;
@@ -311,11 +311,12 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     }
     case "code": {
       const { signup } = step;
-      const to = <b className={`${s.strong} ${byNumber ? "num" : ""}`}>{byNumber ? showPhone(step.to) : step.to}</b>;
+      const to = <b className={`${s.strong} ${byNumber ? s.whole : ""}`}>{byNumber ? showPhone(step.to) : step.to}</b>;
       const sentTo = <>{byNumber ? "On WhatsApp to" : "Emailed to"} {to}</>;
-      const change = (label = byNumber ? "Change number" : "Change email") => <Way off={busy} press={() => show(signup ? { at: "phone", signup } : { at: "start" })}>{label}</Way>;
+      const sent = <>Sent to <span className={byNumber ? s.whole : undefined}>{byNumber ? showPhone(step.to) : step.to}.</span></>;
+      const change = (label = byNumber ? "Change number" : "Change email") => <Way busy={busy} press={() => show(signup ? { at: "phone", signup } : { at: "start" })}>{label}</Way>;
       const another = (
-        <Way off={busy || left > 0} press={resend}>
+        <Way off={left > 0} busy={busy} press={resend}>
           {left > 0 ? <>Send a new code in&nbsp;<span className="num">{left}s</span></> : "Send a new code"}
         </Way>
       );
@@ -325,13 +326,13 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
       else if (says && says.act !== "again" && says.act) first = null; // too many tries
       else first = another;
       if (says) {
-        why = { bold: says.bold, text: says.sent && <>Sent to {to}. {says.text}</> };
+        why = { bold: says.bold, text: says.sent && <>{sent} {says.text}</> };
         if (first === another) rest = says.link === "email" ? byEmail : says.link === "phone" ? byPhone : change();
       } else if (!left && !busy && !typed.code) {
         // Nothing has come. Who began by email has no other way than this number, so only its own ways on
         why = {
           bold: byNumber ? "Nothing on WhatsApp?" : "Nothing in your inbox?",
-          text: <>Sent to {to}. {!byNumber ? "Look in spam too." : signup ? "Check that it has WhatsApp." : "Check that it has WhatsApp, or use your email."}</>,
+          text: <>{sent} {!byNumber ? "Look in spam too." : signup ? "Check that it has WhatsApp." : "Check that it has WhatsApp, or use your email."}</>,
         };
         rest = !byNumber ? byPhone : signup ? change() : byEmail;
       } else {
@@ -364,7 +365,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
       head = "Is this you?";
       main = { label: "Yes, sign in", press: () => answer(true) };
       text = "If it’s yours, your tickets are in it. Starting fresh makes a new account and takes this number off the old one.";
-      first = <Way off={busy} press={() => answer(false)}>Not me, start fresh</Way>;
+      first = <Way busy={busy} press={() => answer(false)}>Not me, start fresh</Way>;
       box = <Person letters={[...step.name.trim()][0] ?? ""} name={step.name} line={<>On Orbit since {step.since}</>} />;
       break;
     }
@@ -376,7 +377,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
       break;
     case "born": {
       const name = typed.name.trim();
-      const change = (className?: string) => <Way off={busy} className={className} press={() => show({ at: "name", signup: step.signup })}>Change name</Way>;
+      const change = <Way busy={busy} press={() => show({ at: "name", signup: step.signup })}>Change name</Way>;
       head = "When were you born?";
       // The account is made here until the notice step is built (README, Rules for the sign-in page); then this is Next
       main = { label: "Create account", off: !born.ok, press: () => born.ok && run("other", () => signUp(step.signup, name, typed.dob, next)) };
@@ -391,8 +392,8 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
         </>
       );
       if (says?.act !== "restart") {
-        row = <><span>{name}</span>{change(s.change)}</>;
-        rest = <span className={`${s.wide} ${s.named}`}><span>{name}</span>{change()}</span>;
+        row = <><span>{name}</span>{change}</>;
+        rest = <span className={`${s.wide} ${s.named}`}><span>{name}</span>{change}</span>;
       }
       box = <Born ref={birthday} value={typed.dob} on={(dob, bad) => { type({ dob }); setDate({ bad, left: false }); }} onLeave={(bad) => setDate({ bad, left: true })} onCome={() => { rouse(); setDate((d) => ({ ...d, left: false })); }} now={now} />;
       break;
@@ -434,10 +435,10 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
   let beside: string | null = bold;
   if (says && main) {
     // An answer that's in the way: its words, and the one way on it has
-    const askIt = says.ask && <span className={says.act === "email" ? s.wide : undefined}>{says.text || says.sent ? " " : ""}{ASK} {USE_IT}</span>;
-    const words = says.wait ? <>Try again in <b className={`${s.strong} num`}>{held}s</b>.</> : (why?.text ?? says.text);
-    why = { bold: says.bold, text: (words || askIt) && <>{words}{askIt}</> };
-    beside = says.ask && says.act === "email" ? ASK : null;
+    const words = says.wait ? <>Try again in <b className="num">{held}s</b>.</> : (why?.text ?? says.text);
+    const short = says.ask && says.act === "email"; // on a phone the question stands beside the button that answers it
+    why = { bold: says.bold, text: says.ask ? <>{words}{words && " "}<span className={short ? s.wide : undefined}>{ASK}</span></> : words, wide: short && !words };
+    beside = short ? ASK_SHORT : null;
     const usual = main;
     const ways: Record<NonNullable<Says["act"]>, Main> = {
       email: { label: "Use email", press: restart },
@@ -507,7 +508,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
             {why ? (
               <div role="alert">
                 <p className={s.bold}>{why.bold}</p>
-                {why.text && <p className={s.text}>{why.text}</p>}
+                {why.text && <p className={`${s.text} ${why.wide ? s.wide : ""}`}>{why.text}</p>}
               </div>
             ) : (
               bold && !small && <p className={`${s.bold} ${s.wide}`}>{bold}</p>

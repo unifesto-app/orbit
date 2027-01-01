@@ -34,7 +34,7 @@ export function Line({ ref, label, value, on, places, ...rest }: LineProps) {
           })}
         </span>
       )}
-      <input key="line" ref={ref} aria-label={label} placeholder={places ? undefined : label} value={value} onChange={(e) => on(e.target.value)} className={`${s.line} ${places ? s.under : ""}`} {...rest} />
+      <input key="line" ref={ref} aria-label={label} placeholder={places ? undefined : label} value={value} onChange={(e) => on(e.target.value)} className={`${s.line} ${places ? s.under : ""}`} data-long={value.length > 34 ? "all" : value.length > 20 ? "phone" : undefined} {...rest} />
     </>
   );
 }

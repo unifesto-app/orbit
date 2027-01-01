@@ -87,8 +87,8 @@ export type Says = {
   wait?: number;
 };
 
-export const ASK = "Have an email on your account?";
-export const USE_IT = "Use it instead.";
+export const ASK = "Have an email on your account? Use it instead.";
+export const ASK_SHORT = "Email on your account?"; // a phone's, beside the button that answers it
 
 const TOO_MANY_CODES = "Too many codes sent. Try again tomorrow, or sign in another way.";
 const TOO_MANY_TRIES = "Too many tries. Wait 15 minutes, then send a new code.";
