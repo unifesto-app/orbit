@@ -9,6 +9,8 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Booking | `book/` (53) | The drawings are final. Build it after Event, as it takes over Event's ticket. It needs a short plan and the owner's yes before any code |
 | Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
 | Explore | `explore/` (26) | The drawings are final. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code; step S1 of `home-plan.md` (a day's list) is part of it |
+| Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
+| Hosts and performers | `hosts/` (37) | The drawings are final: `host-*` is `/h/<slug>` for every host but a venue, which has a page of its own, and `person-*` is `/p/<id>`. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code |
 | Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
@@ -38,24 +40,25 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 
 - **Every page has its own idea.** Share the basics below, never another page's layout, sections or shapes.
 - **Spacing first.** 144 above a section (96 on a phone), 48 under a heading (32), edges 48 (20). On a laptop the three columns start at 48, 456 and 864, each 368 wide.
-- **Ground:** charcoal `#121215`. No cuts, tear lines or rules between rows. A large photo melts into the ground with a long eased fade, and the fade ends before any text.
+- **Ground:** charcoal `#121215`. No cuts, tear lines or rules between rows. 
 - **One button:** a full pill (980px), padding 11 by 21, text 17, so 44 tall at every width, in Orbit's own colours and glass. Round ones are 44. One bright button a screen.
 - **The page you're on** shows in the navbar by colour, never an underline: its link is `#8e7ecf` on charcoal and photos, and has `aria-current="page"`. The other links stay as they are. Home has no link of its own, so nothing is coloured there.
 - **Text sizes:** laptop 15, 17, 21, 26, 36, 52, 72, 128. Phone 14, 16, 18, 21, 26, 30, 40, 64, and 17 inside buttons only.
 - **Type:** Inverter for titles and numbers, DM Sans for text, Resolution only for tonight, today and tomorrow, big initials and the wordmark. All are in the repo.
 - **Photos** are 4:3 and in full colour. People and logos are round.
+- **A photo on its own is lifted, never faded.** It stands whole with 6 px corners and Home's shadow: `inset 0 1px 0 rgba(255,255,255,.3), 0 34px 60px -12px rgba(0,0,0,.75), 0 10px 22px rgba(0,0,0,.5)`. Nothing is written on it. Only a banner (Home's), a card (Explore's, and Booking's ticket) or a run of several photos (the host's nights) may fade. Put the shadow on a plain box with the picture inside it, or the shadow darkens the words under it.
 - **Motion:** 240 or 380 ms with `cubic-bezier(.2,.8,.2,1)`, only the moves on each page's `*-motion` drawing, and none when the person asks for less motion.
 - No small label above a heading, no card inside a card, no icon inside a card, no dots between words, no rings, planets or orbit lines. Every fact once.
 
 ## Rules for the Event page
 
 - Its idea is when the event is and how close that is, so the day is the biggest thing. It becomes On now, Ended or Cancelled, and the ticket follows: Book, then the waitlist, then no ticket. `event-as-it-nears` shows one event at six moments.
-- Hosts must add a 3:4 poster, while the 4:3 photo is optional. With only a poster, the whole poster stands beside the day and its tone (`EventCard.tone`) washes into the page (`event-poster`).
-- The photo's fade ends 42 above the ticket, on the brightest photo too.
+- Hosts must add a 3:4 poster, while the 4:3 photo is optional. With only a poster, the whole poster stands where the photo would (`event-poster`).
+- **The opening** on a laptop and a tablet: the name and the photo side by side, then the day across the page, then the ticket. On a phone: the photo, the day, the hour, the name, the ticket.
 - The refund answer is `refundLine()` in `contract/src/money.ts`. A cancelled event refunds in full, fee included.
 - "Booking fee included" only where `feeIncluded` is on.
 - A ticket type that is sold out or opens later stays listed, dimmed, with why, and can't be picked. Past four types, show two and "5 more tickets".
-- On a phone the ticket has its own button. The bar at the foot comes only once that button has scrolled by, and it names the picked ticket.
+- On a phone the ticket has its own button. The bar at the foot is there whenever that button isn't on screen, from the first screen on if need be, and it names the picked ticket.
 - 18+ and 21+ both show on the ticket.
 - Sold out, closed, cancelled and ended name the host's next date with See it, from `GET /public/hosts/:slug/events`.
 - Not stored yet: performers' photos. A hackathon's round times are typed text, so the hour ruler has to read them or leave them as words.
@@ -81,9 +84,10 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 ## Rules for the ticket page
 
 - Its idea is two halves, getting there and getting in, which change places on the day (`ticket-through-the-day`). On a laptop both are always in view. On a phone the code comes first from the start's India day, or 6 hours before the start if that's earlier, until everyone is in or the event ends.
-- **The code stays lit while the door can still scan it:** 24 hours before the start to 3 hours after the end (`doorShut` in `api/src/checkin.ts`). Once everyone is in, or the door has closed, it folds to one dark line and the photo takes the whole width.
+- **The code stays lit while the door can still scan it:** 24 hours before the start to 3 hours after the end (`doorShut` in `api/src/checkin.ts`). Once everyone is in, or the door has closed, it folds to one dark line.
+- **On a laptop** the photo, the words and the code are three columns, with the host's word under the photo. With only a poster, the host's word goes below all three (`ticket-poster`).
 - **The code's size:** as wide as its own quiet border of four modules allows, so 390 on a phone with the border (306 of code) and 368 on a laptop (288). Never wider: a scanner needs that border. Always dark on Pearl. The words under it stand on the code's own edge.
-- On the day a phone shows the code, the greeting, Directions, the host's word, then the rest.
+- On the day a phone shows the code, the greeting, Directions, the host's word, the photo, then the rest. Before the day the photo comes first.
 - The greeting follows the clock: See you tomorrow, See you tonight, It's on now, 1 of 3 in, You're in, It ended at 10 PM, That was Thu 24 Dec. Straight after paying it's "Booked for 2, see you tomorrow" on a phone and "Booked, see you tomorrow" on a laptop. After a claim it's "It's yours, see you tomorrow". The link can't know those two, so Booking and Claim have to pass it on.
 - `ticket-no-signal` is new work: a ticket opened once on this device shows again without signal, and says it's a saved one. Plan how it's kept and when it's cleared, as anyone with the ticket can get in.
 - The only thing shared from this page is the event, never the ticket's own link. Keep the page out of search and send no referrer, as today.
@@ -112,6 +116,49 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - Filters keep their place and width. A picked one is lit, and pressing it again lets go.
 - **Play at:** every hour keeps its place, only the picked one grows, and a taken place says from when it's free. It's on tomorrow's, quiet and empty pages too. It opens on the next hour with something free.
 - On a phone, photos after the first card are shorter, and kinds with one event stand two to a row.
+
+## Rules for the Door page
+
+- Its idea is that the room's light says how the QR stands, so the crew can read it across a queue. The event's photo is a lifted picture whose lights have three steps:
+  - **Closed** (used, run out, sold out, cancelled): almost black, no colour.
+  - **To pay**, being checked, and already booked: dim, no colour of its own, tinted Indigo.
+  - **Paid or Booked**: full colour and a little brighter.
+- Full light is only for a booking made on this QR. Already booked stays dim. The light never stands alone: the big word says the same.
+- **One foot for every state.** The big sum or word and its button share one line, with a label and a link under it, then two lines of small print, so the button is at the same height in every state. The foot stands on what the browser really shows (`100svh`), never under its bars: see `door-short-phone` and `door-short-phone-checking` at 660 tall. The photo stands in the room that's left between the title and the foot, and gets shorter as the lines grow. Under 96 of room it goes, and the words say it alone.
+- **₹412 turns into Paid in its own place.** It stays 2 seconds or until it's tapped, then their ticket opens. Today's page leaves at once (`location.assign` in `view.tsx`).
+- The refund line (`noRefund` in `door.ts`) stands above the sum, so it's read before Pay.
+- Rupees are big and paise small beside them. Screen readers get the whole amount once.
+- While money may still land there is no Pay, only Check again, as in `door.ts`. While Razorpay's window is open the button says Waiting… and is off.
+- While a payment is checked, the light may breathe, but only a little: it must never look like Paid. It's still for people who ask for less motion.
+- A last payment that's still open can outlast this QR, so that state says to ask for a new one.
+- With questions to answer, the phone's bar with the total shows only until the sum is on screen. It leads down to the sum and never pays.
+- **An event with only a poster:** the poster itself, with the same three steps of light.
+- The Door has no navbar links and no footer: the wordmark and Close.
+
+## Rules for the host page
+
+- Its idea is that a host is their nights: everything they have coming up is one long picture, each night's photo melting into the next, with its words under its own part. No cards, no lines between, no colour per kind.
+- **The joins:** neighbours overlap by 40, and each photo is nearly dark by then, so nobody shows through anybody. Each part fades on its own with a CSS mask: read the stops from the drawing.
+- **How wide a part is** on a laptop: three nights stand on the page's columns, 408 apart. More than three are 376 apart, so the fourth looks in from the side. Two share the width, 612 apart. One isn't a run, so its photo is lifted, with its words beside it. The first and last parts run to the screen's own edges. It scrolls sideways at every width, by touch, trackpad, keys and the round arrows.
+- **Every event has a 3:4 poster and a photo is optional** (`host-posters`): the poster is as wide as its part and melts at its foot and sides, over its own blurred colours.
+- The API sends only the next date of a weekly or monthly show, so say how often it runs: `series` on the event and `repeatLabel` in `contract/src/series.ts`.
+- All N dates (from five) puts a list in the picture's place. Each month reads down its own column.
+- Price is one size everywhere. Sold out, Waitlist open and Opens Sat 9 Jan take its place, in the words of `contract/src/status.ts`.
+- "Their new events land on your Home" shows only once they follow. When Follow fails, the reason stands in the same place.
+- Followers and loved by are left out when the API sends null (under 10).
+- With nothing coming up, the host's banner stands there, lifted, with its words beside it.
+- Once Follow has scrolled away, a bar brings it back with their next night (`host-scrolled`).
+- **Hear them first:** nothing loads from YouTube, Spotify or Instagram until it's tapped, as today. Each player keeps its own shape (`host-clip-playing`), the sizes in `player.module.css`.
+
+## Rules for the performer page
+
+- Its idea is a name on a bill, like the back of a tour shirt: the nearest date is the biggest, and each after it a size smaller, 72, 52, 36, then 26 on a laptop.
+- **The nearest show has its photo**, beside its words on a laptop and a tablet and above them on a phone. It's lifted, and no words stand on it. It belongs to the show, so never put it by the performer's name: whoever is in it may be someone else. Later dates are words only.
+- The API has no photo of a performer yet, so `person-no-photo` is the page to build first. The round portrait is for when it has one.
+- `GET /public/people/:id` sends every date of a weekly show, up to 100. Show each series once, at its next date, with Every Friday. The card's `series` says how often but not which series, so either add an id to it or group by host, title and `every`; settle that in the plan.
+- The venue's name is on every row. Its area, and the host, are left out when the row above has just said them.
+- There is no Follow for a performer.
+- Can't load, not found and link copied look as they do on the host page.
 
 ## Running it with made-up events
 
