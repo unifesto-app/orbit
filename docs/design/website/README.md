@@ -9,6 +9,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Booking | `book/` (53) | The drawings are final. Build it after Event, as it takes over Event's ticket. It needs a short plan and the owner's yes before any code |
 | Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
 | Explore | `explore/` (26) | The drawings are final. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code; step S1 of `home-plan.md` (a day's list) is part of it |
+| Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
 | Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
@@ -112,6 +113,24 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - Filters keep their place and width. A picked one is lit, and pressing it again lets go.
 - **Play at:** every hour keeps its place, only the picked one grows, and a taken place says from when it's free. It's on tomorrow's, quiet and empty pages too. It opens on the next hour with something free.
 - On a phone, photos after the first card are shorter, and kinds with one event stand two to a row.
+
+## Rules for the Door page
+
+- Its idea is that the room's light says how the QR stands, so the crew can read it across a queue. The event's photo fills the screen in three steps:
+  - **Closed** (used, run out, sold out, cancelled): almost nothing, no colour.
+  - **To pay**, being checked, and already booked: dim, no colour of its own, tinted Indigo.
+  - **Paid or Booked**: full colour and a little brighter.
+- Full light is only for a booking made on this QR. Already booked stays dim. The light never stands alone: the big word says the same.
+- **One foot for every state.** The big sum or word and its button share one line, with a label and a link under it, then two lines of small print, so the button is at the same height in every state. The foot stands on what the browser really shows (`100svh`), never under its bars: see `door-short-phone` and `door-short-phone-checking` at 660 tall. Above it, lines grow upward into the photo.
+- **₹412 turns into Paid in its own place.** It stays 2 seconds or until it's tapped, then their ticket opens. Today's page leaves at once (`location.assign` in `view.tsx`).
+- The refund line (`noRefund` in `door.ts`) stands above the sum, so it's read before Pay.
+- Rupees are big and paise small beside them. Screen readers get the whole amount once.
+- While money may still land there is no Pay, only Check again, as in `door.ts`. While Razorpay's window is open the button says Waiting… and is off.
+- While a payment is checked, the light may breathe, but only a little: it must never look like Paid. It's still for people who ask for less motion.
+- A last payment that's still open can outlast this QR, so that state says to ask for a new one.
+- With questions to answer, the phone's bar with the total shows only until the sum is on screen. It leads down to the sum and never pays.
+- **An event with only a poster:** its colours, blurred, until it's paid, then the whole poster.
+- The Door has no navbar links and no footer: the wordmark and Close.
 
 ## Running it with made-up events
 
