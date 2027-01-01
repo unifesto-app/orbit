@@ -75,7 +75,7 @@ const opens = (t: TierCard, now: number) => !!t.salesStartAt && Date.parse(t.sal
 const seated = (t: TierCard) => t.left === null || t.left > 0;
 /** The ticket types someone can book now, as the book page and the API have it. The event's status alone can't say: once
  * it's on, that hides sold out and closed. */
-const onSale = (e: EventCard, now: number) => e.tiers.filter((t) => seated(t) && !opens(t, now) && !(t.salesEndAt && Date.parse(t.salesEndAt) <= now));
+export const onSale = (e: EventCard, now: number) => e.tiers.filter((t) => seated(t) && !opens(t, now) && !(t.salesEndAt && Date.parse(t.salesEndAt) <= now));
 
 /** What a pass costs: the cheapest ticket still on sale, so its button never names a price nobody can get; with none on
  * sale, the cheapest. */
