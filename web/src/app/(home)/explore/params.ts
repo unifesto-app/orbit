@@ -50,7 +50,7 @@ export const narrowed = (p: Params) => !!(p.q || p.when || p.day || p.free || p.
 
 // "Saturday 2 January", from parts: some ICU versions put a comma after the weekday. UTC, as the day is already India's.
 const DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
-const dayName = (day: string) => {
+export const dayName = (day: string) => {
   const of = Object.fromEntries(DATE.formatToParts(Date.parse(day)).map((x) => [x.type, x.value]));
   return `${of.weekday} ${of.day} ${of.month}`;
 };
@@ -82,22 +82,32 @@ export function seo(p: Params): { canonical: string; title: string; description:
   };
 }
 
+/** The heading when a search found nothing: a day's view names its day, and one gone by has no "yet". */
+export function noMatch(p: Params, now: number): string {
+  const window = p.day ? dayWindow(p.day, now) : null;
+  if (!window) return "Nothing matches yet";
+  return `Nothing matches on ${dayName(p.day!)}${window[0] < window[1] ? " yet" : ""}`;
+}
+
 /** What search shows of an answer. Web and API deploy in either order, and an API from before `day` ignores it and sends
- * everything upcoming, so a day's view keeps that day's events, by the API's rule. `total` is left out when the list may
- * be short: such an answer came back at its cap before the day was out, or a series' earlier date stood in for the day's.
+ * everything upcoming, so a day's view keeps that day's events, by the API's rule, and drops `total`, which an older API
+ * counts over every day. The list may be short when such an answer came back at its cap, with more behind it, before the
+ * day was out, or when a series' earlier date stood in for the day's.
  * Null (the page says it can't load) when a short list would be counted by the words' heading, or read as nothing on. */
 export function onDay<R extends { events: EventCard[]; total?: number }>(r: R, p: Params, now: number): R | null {
   const window = p.day ? dayWindow(p.day, now) : null;
   if (!window) return r;
   const [from, to] = window;
   const midnight = to - 86_400_000;
+  const { total, ...rest } = r;
   const events = r.events.filter((e) => {
     const start = Date.parse(e.startsAt);
     // Began earlier: only today's (from is then now, past midnight), while it runs.
     return from < to && start < to && (start >= midnight || (from > midnight && Date.parse(e.endsAt) > now));
   });
-  const capped = r.events.length >= SEARCH_EVENTS && Date.parse(r.events.at(-1)!.startsAt) < to;
+  // A total that is the list's own length: exactly the cap, and no more behind it.
+  const capped = r.events.length >= SEARCH_EVENTS && total !== r.events.length && Date.parse(r.events.at(-1)!.startsAt) < to;
   const short = from < to && r.events.some((e) => !events.includes(e) && (capped || (!!e.series && Date.parse(e.startsAt) < midnight)));
   if (short && (p.q || !events.length)) return null;
-  return { ...r, events, total: short ? undefined : events.length < SEARCH_EVENTS ? events.length : r.total };
+  return { ...rest, events } as R;
 }

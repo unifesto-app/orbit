@@ -290,6 +290,6 @@ test("dayWindow: one India day, what's left of it, and only real dates", () => {
   assert.deepEqual(dayWindow("2027-01-02", ist("2027-01-01T18:00:00")), sat);
   const [from, to] = dayWindow("2027-01-01", early)!;
   assert.ok(from >= to); // gone by
-  for (const bad of ["2027-02-30", "2027-13-01", "2027-1-2", "2027-01-02T00:00", "+010000-01-01", "tomorrow", ""]) assert.equal(dayWindow(bad, early), null, bad);
+  for (const bad of ["2027-02-30", "2027-13-01", "2027-1-2", "2027-01-02T00:00", "+010000-01-01", "+010000-01", "-000001-01", "tomorrow", ""]) assert.equal(dayWindow(bad, early), null, bad);
   assert.ok(dayWindow("2028-02-29", early));
 });

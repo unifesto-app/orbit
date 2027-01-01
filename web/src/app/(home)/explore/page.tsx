@@ -27,12 +27,13 @@ import { Figures } from "../figures";
 // search found (states.tsx) when anything narrows the list.
 
 // A category and a city are each a page search can find ("Comedy in Hyderabad", params.ts seo()). A view with words in
-// it, or with nothing on, stays out of the index; its links are still followed (8 Dec 2026).
+// it, or with nothing on, stays out of the index; its links are still followed (8 Dec 2026). A day's view stays out too,
+// and its links aren't followed: every day would multiply the filters' addresses for a crawler.
 export async function generateMetadata({ searchParams }: PageProps<"/explore">): Promise<Metadata> {
   const p = readParams(await searchParams);
   const { canonical, title, description } = seo(p);
   const [none, events] = await Promise.all([p.q ? true : empty(p), onView(exploreView(p))]);
-  const thin = !!p.q || none;
+  const thin = !!p.q || !!p.day || none;
   // The view's share image (plan NB25 WZ6), or the site's for plain Explore and when no event has a picture.
   const share = exploreShare(p, events ?? []);
   const images = share ? [{ url: SITE + share.path, width: 1200, height: 630, alt: share.alt }] : OPEN_GRAPH.images;
@@ -40,7 +41,7 @@ export async function generateMetadata({ searchParams }: PageProps<"/explore">):
     title,
     description,
     alternates: { canonical },
-    ...(thin && { robots: { index: false, follow: true } }),
+    ...(thin && { robots: { index: false, follow: !p.day } }),
     openGraph: { ...OPEN_GRAPH, url: canonical, title: `${title} · Orbit`, description, images },
     twitter: { card: "summary_large_image", site: X_HANDLE, title: `${title} · Orbit`, description, images },
   };

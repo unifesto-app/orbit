@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { EventCard } from "@orbit/contract";
 import { test } from "node:test";
-import { exploreHref, heading, narrowed, onDay, query, readParams, seo } from "./app/(home)/explore/params.ts";
+import { exploreHref, heading, narrowed, noMatch, onDay, query, readParams, seo } from "./app/(home)/explore/params.ts";
 
 test("Explore keeps only valid params, and a city in its own spelling", () => {
   assert.deepEqual(readParams({ q: "  jam ", when: "weekend", free: "1", category: "comedy", in: "hyderabad" }), {
@@ -83,7 +83,7 @@ const many = (e: EventCard, n: number) => Array.from({ length: n }, (_, i) => ({
 test("Explore keeps a day's own events from an API that ignores day", () => {
   const all = { events: [overnight, saturday, sunday], total: 3 };
   const sat = onDay(all, { day: "2027-01-02" }, NOW);
-  assert.deepEqual([ids(sat), sat?.total], [["saturday"], 1]);
+  assert.deepEqual([ids(sat), sat?.total], [["saturday"], undefined]); // the old total counted every day
   // Today: still running from yesterday counts; a day gone by has nothing.
   assert.deepEqual(ids(onDay(all, { day: "2027-01-02" }, ist("2027-01-02T01:00:00"))), ["overnight", "saturday"]);
   assert.deepEqual(ids(onDay(all, { day: "2027-01-01" }, ist("2027-01-02T01:00:00"))), []);
@@ -91,22 +91,25 @@ test("Explore keeps a day's own events from an API that ignores day", () => {
   assert.equal(onDay(all, { q: "jam" }, NOW), all);
 });
 
-test("Explore never counts a day's list that may be short", () => {
+test("Explore never counts or denies a day's list that may be short", () => {
   const p = { day: "2027-01-02" };
   // An old API's first 50 of 200, ending on Saturday: Saturday's 10 may not be all of them.
   const cut = { events: [...many(overnight, 40), ...many(saturday, 10)], total: 200 };
-  assert.deepEqual([onDay(cut, p, NOW)?.events.length, onDay(cut, p, NOW)?.total], [10, undefined]);
+  assert.equal(onDay(cut, p, NOW)?.events.length, 10); // under the date, with no number
   assert.equal(onDay(cut, { ...p, q: "jam" }, NOW), null); // its heading would count them
   // Cut before Saturday: not "nothing matches".
   assert.equal(onDay({ events: many(overnight, 50), total: 200 }, p, NOW), null);
   // The 50 reach past Saturday, so its list is whole.
   const whole = { events: [...many(saturday, 10), ...many(sunday, 40)], total: 200 };
-  assert.equal(onDay(whole, p, NOW)?.total, 10);
-  // A new API at the cap: its total.
-  assert.equal(onDay({ events: many(saturday, 50), total: 63 }, p, NOW)?.total, 63);
+  assert.equal(onDay(whole, { ...p, q: "jam" }, NOW)?.events.length, 10);
+  // Exactly 50 in all: nothing behind them.
+  assert.equal(onDay({ events: cut.events, total: 50 }, { ...p, q: "jam" }, NOW)?.events.length, 10);
+  assert.deepEqual(ids(onDay({ events: many(overnight, 50), total: 50 }, p, NOW)), []);
+  // A new API at the cap.
+  assert.equal(onDay({ events: many(saturday, 50), total: 63 }, { ...p, q: "jam" }, NOW)?.events.length, 50);
   // An old API shows a series' next date only, so a Friday date hides Saturday's.
   const daily = at("daily", "2027-01-01T20:00:00", "2027-01-01T21:00:00", { series: { every: "week" } });
-  assert.equal(onDay({ events: [daily, saturday], total: 2 }, p, NOW)?.total, undefined);
+  assert.deepEqual(ids(onDay({ events: [daily, saturday], total: 2 }, p, NOW)), ["saturday"]);
   assert.equal(onDay({ events: [daily, saturday], total: 2 }, { ...p, q: "jam" }, NOW), null);
 });
 
@@ -121,4 +124,22 @@ test("a search from the field keeps every part of the view, the day with it", ()
     assert.ok(asked.includes(`${k}: `), `the suggestions don't send ${k}`);
     assert.ok(action.includes(`${k}: str("${k}")`), `the action drops ${k}`);
   }
+});
+
+test("Explore names the day when nothing matches, with no yet once it has gone", () => {
+  assert.equal(noMatch({ q: "jam" }, NOW), "Nothing matches yet");
+  assert.equal(noMatch({ day: "2027-01-02" }, NOW), "Nothing matches on Saturday 2 January yet");
+  assert.equal(noMatch({ day: "2027-01-01" }, NOW), "Nothing matches on Friday 1 January yet");
+  assert.equal(noMatch({ day: "2026-12-31" }, NOW), "Nothing matches on Thursday 31 December");
+});
+
+// page.tsx, explore.ts and states.tsx can't run on Node either.
+test("a day's view: When drops it, search filters by it, its headings name it, and crawlers stay off", () => {
+  const read = (f: string) => readFileSync(new URL(`./app/(home)/explore/${f}`, import.meta.url), "utf8");
+  const [page, reads, states] = [read("page.tsx"), read("explore.ts"), read("states.tsx")];
+  assert.match(page, /when: p\.when === w\.id \? undefined : w\.id, day: undefined \}/);
+  assert.match(page, /const thin = !!p\.q \|\| !!p\.day \|\| none;/);
+  assert.match(page, /robots: \{ index: false, follow: !p\.day \}/);
+  assert.match(reads, /return r && onDay\(r, p, Date\.now\(\)\);/);
+  assert.ok(states.includes("on ${dayName(p.day)}") && states.includes("heading={noMatch(p, clock())}"));
 });
