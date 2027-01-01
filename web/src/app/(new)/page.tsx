@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CONTACT, DESCRIPTION, SITE, SOCIAL, STORES, STORES_LIVE } from "../site";
+import { AskCity } from "./_home/ask-city";
 import { Banner } from "./_home/banner";
 import { Big } from "./_home/big";
 import { Hosting } from "./_home/hosting";
@@ -24,6 +25,7 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(LD) }} />
 
       <h1 className="sr-only">What’s on, on Orbit</h1>
+      <AskCity />
       <Banner />
       <Tonight />
       <Play />

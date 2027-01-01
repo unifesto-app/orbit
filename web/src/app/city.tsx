@@ -81,7 +81,7 @@ export function useAskCity() {
         return true; // storage off: nothing could be kept, so it would ask on every visit
       }
     };
-    if (location.pathname !== "/" || asking || answered()) return;
+    if (asking || answered()) return;
     asking = true;
     locate().then((r) => {
       if (answered()) return;

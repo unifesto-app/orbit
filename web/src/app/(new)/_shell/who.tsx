@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { me } from "./me";
 import { heard, type Mine } from "./mine";
 
@@ -40,6 +40,18 @@ export const useKnown = () =>
     () => false,
   );
 
+// Shared by every frame: the (new) and the (home) layouts each have a Who, and a move between them swaps one for the other
+const asked = { done: false, at: 0 };
+let frames = 0;
+/** No frame is left: they've gone to a (flow) page, where someone else may sign in, so the name and the ticket go. */
+const left = () => {
+  if (frames) return;
+  asked.done = false;
+  asked.at = 0;
+  if (mine) say({ ...mine, initials: null, first: null, ticket: undefined });
+  known = false; // whoever comes back is asked about before Home says anything to them
+};
+
 const AGAIN = 60_000; // a page looked at again after this long asks again: signed out in another tab, or the day went on
 
 /** The layout's ask: once, not on each move within the site; again on the next page if it couldn't all be read, when the
@@ -47,33 +59,31 @@ const AGAIN = 60_000; // a page looked at again after this long asks again: sign
  * afresh). Leaving for those drops the name and the ticket, as someone else may come back. */
 export function Who() {
   const path = usePathname();
-  const asked = useRef({ done: false, at: 0 });
-  useEffect(
-    () => () => {
-      asked.current = { done: false, at: 0 };
-      if (mine) say({ ...mine, initials: null, first: null, ticket: undefined });
-      known = false; // whoever comes back is asked about before Home says anything to them
-    },
-    [],
-  );
+  useEffect(() => {
+    frames++;
+    return () => {
+      frames--;
+      setTimeout(left); // once the next page's own frame, if it has one, is in
+    };
+  }, []);
   useEffect(() => {
     let live = true;
     const ask = () => {
       const at = Date.now();
-      asked.current.at = at;
+      asked.at = at;
       me().then(
         (x) => {
           if (!live) return;
           const now = heard(mine, x);
-          asked.current.done = now.done;
+          asked.done = now.done;
           if (now.young !== null) document.documentElement.toggleAttribute("data-young", now.young);
           say(now.mine && { ...now.mine, at });
         },
         () => {}, // no answer: as it was, and the next page asks again
       );
     };
-    const back = () => document.visibilityState === "visible" && Date.now() - asked.current.at > AGAIN && ask();
-    if (!asked.current.done) ask();
+    const back = () => document.visibilityState === "visible" && Date.now() - asked.at > AGAIN && ask();
+    if (!asked.done) ask();
     document.addEventListener("visibilitychange", back);
     return () => {
       live = false;

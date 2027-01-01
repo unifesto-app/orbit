@@ -6,7 +6,7 @@ import { ACCESS, apiFetch, forget, keep, REFRESH, type Tokens } from "./session"
 
 // The Console's (console/src/proxy.ts), for the pages behind sign-in, /account, booking an event
 // (/event/<slug>/book) and a venue's slot (/h/<slug>/book/<claim>), and the Door's QR (/door/<link>), their Server Actions too, for an event or host page's Server Actions (Save, Follow, holding a slot) and a claim link's (Claim my ticket), and for those of Home,
-// Explore and a person's page (whether they're under 21, young-ask.ts), never
+// Explore and every other page (who's looking, for the navbar and what's 21+: _shell/me.ts), never
 // those pages themselves. Tokens are renewed here, because only a proxy or a Server Action can
 // set cookies: a page that renewed the refresh token couldn't keep the new one. Every other request skips this, so the
 // site's pages stay prerendered and cached at Cloudflare.

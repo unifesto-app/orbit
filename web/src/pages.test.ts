@@ -102,8 +102,13 @@ test("every header's sign-in link knows who is signed in", () => {
 
 // A page asks who's looking through a Server Action posted to its own address, and the proxy renews a lapsed sign-in only
 // on the addresses it lists.
-test("the proxy renews the sign-in behind the new Home's ask", () => {
-  assert.match(readFileSync(new URL("./proxy.ts", import.meta.url), "utf8"), /^\s*\{ source: "\/", has: \[\{ type: "header", key: "next-action" \}\] \}/m);
+test("the proxy renews the sign-in behind every page's ask", () => {
+  const proxy = readFileSync(new URL("./proxy.ts", import.meta.url), "utf8");
+  // Each page in the site's frame, by its folder. /account and /app are in the proxy's list whole.
+  const root = fileURLToPath(new URL("./app/", import.meta.url));
+  const pages = ["(new)", "(home)"].flatMap((g) => readdirSync(join(root, g), { recursive: true, encoding: "utf8" }).filter((f) => /(^|[\\/])page\.tsx$/.test(f)).map((f) => "/" + f.replaceAll("\\", "/").replace(/\/?page\.tsx$/, "").replace(/\[(\w+)\]/g, ":$1")));
+  assert.ok(pages.includes("/") && pages.includes("/explore") && pages.includes("/careers/:slug"), pages.join(" "));
+  for (const p of pages) if (p !== "/account" && p !== "/app") assert.ok(proxy.includes(`{ source: "${p}", has: [{ type: "header", key: "next-action" }] }`), `${p} isn't in proxy.ts's list`);
 });
 
 // Every "Get the app" goes to /#app: Home's ticket section.

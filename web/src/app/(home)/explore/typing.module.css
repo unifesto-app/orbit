@@ -3,7 +3,6 @@
 
 .wrap {
   position: relative;
-  grid-area: search;
   min-width: 0;
 }
 
