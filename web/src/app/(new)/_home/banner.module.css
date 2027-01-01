@@ -24,9 +24,10 @@
   display: block;
 }
 
-/* ---------- Today's ticket ---------- */
+/* ---------- Today's ticket, or what's theirs ---------- */
 
-.ticket {
+.ticket,
+.yours {
   position: absolute;
   inset: 0;
   display: flex;
@@ -39,11 +40,13 @@
   color: var(--orbit-ink);
 }
 
-.ticket picture {
+.ticket picture,
+.yours picture {
   display: contents; /* or it counts as one of the column's parts */
 }
 
-.ticket img {
+.ticket img,
+.yours picture img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -52,8 +55,68 @@
   object-position: 100% 100%;
 }
 
+/* On Charcoal, with the picture at the right */
+.yours {
+  background: var(--orbit-ground);
+  color: var(--orbit-pearl);
+  animation: show 240ms var(--ease);
+}
+
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}
+
+/* An event's own photo, eased into the ground on its left and under the navbar, as the drawn ones are */
+.pic {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 62%;
+}
+
+.pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 4%; /* from near its top, so a face clears the navbar over it */
+}
+
+.pic::before,
+.pic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    var(--to),
+    transparent var(--at),
+    rgb(var(--orbit-charcoal-rgb) / calc(0.067 * var(--k))) calc(var(--at) + var(--run) / 6),
+    rgb(var(--orbit-charcoal-rgb) / calc(0.25 * var(--k))) calc(var(--at) + var(--run) / 3),
+    rgb(var(--orbit-charcoal-rgb) / calc(0.5 * var(--k))) calc(var(--at) + var(--run) / 2),
+    rgb(var(--orbit-charcoal-rgb) / calc(0.75 * var(--k))) calc(var(--at) + var(--run) * 2 / 3),
+    rgb(var(--orbit-charcoal-rgb) / calc(0.933 * var(--k))) calc(var(--at) + var(--run) * 5 / 6),
+    rgb(var(--orbit-charcoal-rgb) / var(--k)) calc(var(--at) + var(--run))
+  );
+}
+
+.pic::before {
+  --to: to left;
+  --at: 40%;
+  --run: 59%;
+  --k: 1;
+}
+
+.pic::after {
+  --to: to top;
+  --at: 50%;
+  --run: 50%;
+  --k: 0.7;
+}
+
 .words,
-.ticket a {
+.ticket a,
+.yours a {
   position: relative;
 }
 
@@ -90,6 +153,19 @@
   text-wrap: balance;
 }
 
+.yours h2 {
+  -webkit-line-clamp: 2;
+}
+
+.yours h2[data-long] {
+  font-size: var(--s5);
+  line-height: 1.06;
+}
+
+.yours .words p {
+  color: var(--orbit-pearl-2);
+}
+
 @media (700px <= width < 1080px) {
   .banner {
     --box: 13.375rem;
@@ -112,6 +188,11 @@
   .words p {
     max-width: 18.75rem;
   }
+
+  /* The phone's picture, across a tablet: its people and the sun, not its foot */
+  .yours picture img {
+    object-position: 100% 50%;
+  }
 }
 
 @media (width < 700px) {
@@ -129,7 +210,8 @@
     display: none;
   }
 
-  .ticket {
+  .ticket,
+  .yours {
     justify-content: space-between;
     padding: calc(var(--bar) + 0.75rem) var(--edge) 1.125rem;
   }
@@ -151,5 +233,22 @@
     font-size: var(--s1);
     line-height: 1.4;
     text-wrap: pretty;
+  }
+
+  /* Three short lines beside the picture, and the button under them */
+  .yours h2 {
+    -webkit-line-clamp: 3;
+  }
+
+  .yours h2[data-three] + p {
+    -webkit-line-clamp: 2;
+  }
+
+  .yours h2[data-long] {
+    font-size: var(--s4);
+  }
+
+  .pic {
+    width: 78%;
   }
 }

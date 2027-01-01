@@ -9,6 +9,7 @@ import { heard, type Mine } from "./mine";
 // data-young (under 21: globals.css hides 21+ events) and data-ticket (a ticket for today).
 type Known = Mine & { at: number }; // when it was asked, which the ticket's words go by
 let mine: Known | null = null; // the last answer, so moving between pages doesn't flash Sign in
+let known = false; // whether it's been answered: null alone is also "not asked yet"
 const told = new Set<() => void>();
 const subscribe = (f: () => void) => {
   told.add(f);
@@ -16,6 +17,7 @@ const subscribe = (f: () => void) => {
 };
 const say = (x: Known | null) => {
   mine = x;
+  known = true;
   const html = document.documentElement;
   html.toggleAttribute("data-in", !!x);
   html.toggleAttribute("data-ticket", !!x?.ticket);
@@ -28,6 +30,14 @@ export const useMe = () =>
     subscribe,
     () => mine,
     () => null,
+  );
+
+/** Whether it's known who is looking, or that nobody is signed in. */
+export const useKnown = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => known,
+    () => false,
   );
 
 const AGAIN = 60_000; // a page looked at again after this long asks again: signed out in another tab, or the day went on
@@ -58,7 +68,7 @@ export function Who() {
           if (now.young !== null) document.documentElement.toggleAttribute("data-young", now.young);
           say(now.mine && { ...now.mine, at });
         },
-        () => {}, // no answer: as it was, and the next page asks again
+        () => live && !known && say(mine), // no answer: as it was, and the next page asks again
       );
     };
     const back = () => document.visibilityState === "visible" && Date.now() - asked.current.at > AGAIN && ask();
