@@ -448,7 +448,7 @@
 
 @media (700px <= width < 1080px) {
   .tonight {
-    grid-template: auto 27.875rem / 15rem minmax(0, 1fr);
+    grid-template: auto auto / 15rem minmax(0, 1fr);
     grid-template-areas:
       "rail photo"
       "stack stack";
@@ -478,6 +478,11 @@
 
   .all {
     margin: 1rem;
+  }
+
+  /* Not beside the photo here, so with fewer than five it's shorter by a pass each, never one stretched tall */
+  .stack {
+    height: calc(27.875rem - (5 - var(--n)) * 4.8125rem);
   }
 
   .tonight:has([data-none]:checked) .rail {

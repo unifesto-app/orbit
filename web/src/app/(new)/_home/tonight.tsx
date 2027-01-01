@@ -77,7 +77,7 @@ function Day({ day, all, at, now, mixed, eager }: { day: WeekDay; all: EventCard
           </div>
         ))}
       </div>
-      <ol className={s.stack}>
+      <ol className={s.stack} style={{ "--n": rows.length } as React.CSSProperties}>
         {rows.map((e, i) => (
           <Pass key={e.id} e={e} group={`pass${at}`} open={i === open} now={now} mixed={mixed} />
         ))}
