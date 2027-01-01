@@ -238,7 +238,9 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     if (busy) return;
     setDoing(what);
     hear(null);
-    // Signed in after they'd closed the page: nothing would say so, maybe on someone else's computer. So it's undone
+    // Signed in after they'd closed the page, maybe on someone else's computer, and nothing would say so: so it's undone.
+    // React holds the move to the next page until the answer's in, so this is for when it stops doing so. The API ends the
+    // session; from another page Next drops the cookies' own ending, but they open nothing by then
     const unheard = (o: Outcome) => void (o.go && signOut().catch(() => {}));
     start(request, then, (error, code) => refused({ error, code }, newCode), unheard);
   };
