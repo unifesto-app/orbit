@@ -224,16 +224,26 @@ type Cut = { startsAt: string; refundCutoffHours?: RefundCutoff };
 export const cutoffAt = (e: Cut) => new Date(Date.parse(e.startsAt) - (e.refundCutoffHours ?? REFUND_CUTOFF_DEFAULT) * HOUR);
 /** "Fri 8 Jan, 9 PM", India time; minutes only when there are some. */
 export const untilWords = (at: Date) => indiaWhen(at.toISOString()).replace(" · ", ", ").replace(":00", "");
-/** What a buyer reads before paying, on a priced event; null once it has started, as nobody can ask then. More than
- * HOST_FOR before the cut-off, an ask made now goes to Orbit sooner if the host doesn't answer, so the line says so. */
-export const refundLine = (e: Cut, host: string, now: number) => {
+/** "Can I get a refund?" on the event's page: who decides and until when, on a priced event; null once it has started, as
+ * nobody can ask then. More than HOST_FOR before the cut-off, an ask made now goes to Orbit sooner if the host doesn't
+ * answer, so it says so. */
+export const refundAnswer = (e: Cut, host: string, now: number) => {
   if (Date.parse(e.startsAt) <= now) return null;
   const left = cutoffAt(e).getTime() - now;
   const until = untilWords(cutoffAt(e));
   const who =
     left > HOST_FOR ? `${host} has 3 days to answer, until ${until} at the latest, then Orbit decides.` : left > 0 ? `${host} decides until ${until}, then Orbit does.` : "Orbit decides.";
-  return `Refunds: ask until it starts. ${who} The booking fee isn’t refunded.`;
+  return `Ask until it starts. ${who} The booking fee isn’t refunded.`;
 };
+/** The same, as a buyer reads it before paying. */
+export const refundLine = (e: Cut, host: string, now: number) => {
+  const answer = refundAnswer(e, host, now);
+  return answer && `Refunds: a${answer.slice(1)}`;
+};
+// A cancelled event's page: what comes back, and when.
+export const CANCELLED_REFUND = "Every ticket is refunded in full, back to how it was paid.";
+export const REFUND_BANK = "Your bank usually shows it in 5 to 7 working days.";
+export const NOTHING_TO_REFUND = "It was free, so there’s nothing to refund.";
 
 // POST /me/tickets/:id/refund-request: the buyer's words, which the host and Orbit read.
 export const AskRefund = z.object({ reason: z.string().trim().min(3).max(500) });

@@ -168,3 +168,15 @@ function settled(v: Verified, amountPaise?: number): Step {
   if (v.status === "failed" || v.status === "expired") return { say: FAILED_LATE, restart: true, done: true };
   return { wait: CONFIRMING };
 }
+
+/** Whether Book, kept as it was left and shown again with another ticket picked on the event's page, goes to that one: never
+ * while an answer is out or a payment is being confirmed. */
+export const turnsTo = (want: string | undefined, was: string | undefined, now: { busy: boolean; wait: boolean }): boolean =>
+  !!want && want !== was && !now.busy && !now.wait;
+
+/** The type Book opens on: `want`, the one picked on the event's page (?ticket=), or with none the first that can be booked.
+ * Null when that can't: one that has gone since is never swapped for another they didn't ask for. */
+export function openOn(tiers: readonly { id: string; min: number; off: boolean }[], want?: string): { id: string; n: number } | null {
+  const t = tiers.find((t) => t.id === want) ?? tiers.find((t) => !t.off);
+  return t && !t.off ? { id: t.id, n: t.min } : null;
+}

@@ -4,27 +4,11 @@
    and the detail pages' (band.tsx, detail.tsx); the code cells, the alert and the word buttons are sign-in's
    (login.module.css). */
 
-/* The header's monogram, 40px where Sign in was */
-.me {
-  display: block;
-  line-height: 0;
-}
-
-.me.me.me:hover {
-  text-decoration: none;
-}
-
-.small {
-  width: 40px;
-}
-
-/* Both monograms: one letter, larger than detail's two, on Ink with its 1px edge */
-.small.small > span,
+/* The monogram: one letter, larger than detail's two, on Ink with its 1px edge */
 .big.big > span {
   font-size: 42cqw;
 }
 
-.small,
 .big {
   border: 1px solid var(--orbit-ink);
 }

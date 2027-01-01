@@ -22,10 +22,10 @@ test("one that began yesterday and still runs is on today; one that's over is go
   assert.deepEqual(ids(days)[0], ["fest"]);
 });
 
-test("the soonest 3 a day, in order, and nothing past the seventh day", () => {
+test("each day's in order, and nothing past the seventh day", () => {
   const sat = ["2026-12-12T15:30:00Z", "2026-12-12T03:30:00Z", "2026-12-12T13:30:00Z", "2026-12-12T09:30:00Z"];
   const days = byDay([...sat.map((at, i) => ev(`s${i}`, at)), ev("wed", "2026-12-16T18:00:00Z"), ev("thu", "2026-12-16T18:30:00Z")], now);
-  assert.deepEqual(ids(days)[2], ["s1", "s3", "s2"]);
+  assert.deepEqual(ids(days)[2], ["s1", "s3", "s2", "s0"]);
   assert.deepEqual(ids(days)[6], ["wed"]);
   assert.equal(ids(days).flat().includes("thu"), false);
 });

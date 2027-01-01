@@ -1,0 +1,34 @@
+.word {
+  position: relative;
+  display: block;
+}
+
+.was {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  animation: out 320ms var(--ease) forwards;
+}
+
+.now {
+  animation: in 320ms var(--ease);
+}
+
+@keyframes out {
+  to {
+    clip-path: inset(0 0 0 100%);
+  }
+}
+
+@keyframes in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+/* Less motion stops the wipe, and with it the end that takes the old word away */
+@media (prefers-reduced-motion: reduce) {
+  .was {
+    display: none;
+  }
+}

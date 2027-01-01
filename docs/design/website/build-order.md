@@ -4,27 +4,11 @@ Written on 2 January 2027. The drawings of every page are final. Read [README.md
 
 ## Where it stands
 
-The new Home and the new Event page are built, in draft pull requests that wait for the owner's yes. Look at GitHub for how each one stands now.
+Home and the Event page are the new ones, at their own addresses, and the old ones' code is gone. Every page that isn't redrawn yet has the new navbar and footer, except the plain frame of booking, tickets, the door and sign-in. Their drawings bring their own.
 
-| Pull request | What it is | Sits on |
-|---|---|---|
-| [603](https://github.com/unifesto-app/orbit/pull/603) | A day's list, in the API and Explore | `main` |
-| [607](https://github.com/unifesto-app/orbit/pull/607) | A repeating event's other dates, in the API | 603 |
-| [604](https://github.com/unifesto-app/orbit/pull/604) | The new Home, hidden, with the frame every page uses | `main` |
-| [605](https://github.com/unifesto-app/orbit/pull/605) | The city sheet, for the day Home goes live | 604 |
-| [606](https://github.com/unifesto-app/orbit/pull/606) | Home goes live | 605 |
-| [608](https://github.com/unifesto-app/orbit/pull/608) | The new Event page, hidden | 606 |
-| [609](https://github.com/unifesto-app/orbit/pull/609) | Event goes live | 608 |
+**Only the new, nowhere a second one** (owner, 2 January 2027). A new page takes the real address in the pull request that builds it, and the old page's code goes in the same one. No hidden or `-next` address, and no old copy kept beside it.
 
-## First, clear the pile
-
-1. Ask the owner for their yes to merge 603, 607 and 604, in that order, once each is green on its latest commit. Say in simple words what each one changes for people. 604 changes no page people use.
-2. Then move 608 onto `main`, so the hidden Event page no longer waits for Home to go live. 605, 606 and 609 stay as go-live pull requests.
-3. Give the owner a short list of what to look at on an iPhone, for Home and for Event. Safari hasn't been checked.
-
-Don't start another page on top of these.
-
-## Then two sessions, side by side
+## Two sessions, side by side
 
 | | Session 1: signing in and paying | Session 2: looking around |
 |---|---|---|
@@ -35,15 +19,17 @@ Don't start another page on top of these.
 | 5 | Venues and held slots | |
 | 6 | Account | |
 
-Session 1 goes strictly in this order: each page uses the one before it. Session 2's pages don't need each other, and only need the frame in 604.
+Session 1 goes strictly in this order: each page uses the one before it. Session 2's pages don't need each other.
 
 ## For every page
 
 1. Read its drawings, its rules in the README, and today's page in the code.
 2. Write the owner a short plan: the steps, what the API lacks, how it goes live, and any question only they can answer. Wait for their yes.
-3. Build it at a hidden address, as `/home-next` was. Build the drawings exactly, and never redesign.
+3. Build it at its real address, in place of today's page, and delete what only the old page used. Build the drawings exactly, and never redesign.
 4. Check it beside the drawings on a phone, a tablet and a laptop. A different model from the one that wrote it reviews it. Sign in, Booking, Door, Venues and Account handle accounts and money, so they get the strongest reviewer there is.
-5. Open a draft pull request from `main`, never on top of another page. Say what you couldn't check.
+5. Open a draft pull request from `main`, never on top of another page, and keep it a draft until the page is whole. Say what you couldn't check.
+
+Before you delete a shared file, look at every page that used it: a stylesheet's missing class or picture fails no test and no type check.
 
 ## Two sessions, one repo
 
@@ -52,7 +38,7 @@ Session 1 goes strictly in this order: each page uses the one before it. Session
 
 ## Going live
 
-One page at a time, each on the owner's yes: Home, then the new navbar and footer on every other page, then Event, Explore, and the rest in the order they're built. An API change is deployed before the page that needs it.
+Merging puts nothing live: a deploy does. So a page is merged when it's whole and checked, and goes live with the next deploy. Every merge and every deploy needs the owner's yes. An API change is deployed before the page that needs it, or with it.
 
 ## Not yet
 

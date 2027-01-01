@@ -8,19 +8,6 @@
   color-scheme: dark;
 }
 
-/* The hero picture's light (hero.module.css): registered as colours, so they can fade from one picture's to the next */
-@property --light-a {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --light-b {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
 *,
 *::before,
 *::after {
@@ -79,7 +66,7 @@ input {
   white-space: nowrap;
 }
 
-/* 21+ events, once young.tsx knows the person is under 21; and what's shown in their place (age.ts) */
+/* 21+ events, once who.tsx knows the person is under 21; and what's shown in their place (age.ts) */
 html[data-young] [data-21],
 html:not([data-young]) [data-under21] {
   display: none !important;

@@ -1,4 +1,4 @@
-// Run with `pnpm --filter @orbit/web test`. Pins the nearest-city lookup behind "Use my location".
+// Run with `pnpm --filter @orbit/web test`. Pins the nearest-city lookup behind "Near me".
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { allCities } from "@orbit/contract";

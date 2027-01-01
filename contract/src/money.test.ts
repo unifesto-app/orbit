@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EditEvent, EditEventDetails } from "./events.ts";
-import { cutoffAt, EventFees, feeTerms, formatPrice, hostUntil, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, refundLine, refundSays, refundWhy, untilWords } from "./money.ts";
+import { CANCELLED_REFUND, cutoffAt, EventFees, feeTerms, formatPrice, hostUntil, NOTHING_TO_REFUND, REFUND_BANK, REFUND_CUTOFF_WORDS, REFUND_CUTOFFS, refundAnswer, refundLine, refundSays, refundWhy, untilWords } from "./money.ts";
 
 test("formatPrice", () => {
   assert.equal(formatPrice(0), "Free");
@@ -124,6 +124,22 @@ test("refundLine: the host’s 3 days while they end before the cut-off, then un
   assert.equal(refundLine(e, "Punchline", at("2027-01-08T21:00:00+05:30")), "Refunds: ask until it starts. Orbit decides. The booking fee isn’t refunded.");
   assert.match(refundLine({ ...e, refundCutoffHours: 6 }, "Punchline", at("2027-01-08T21:00:00+05:30"))!, /until Sat 9 Jan, 3 PM, then Orbit does/);
   assert.equal(refundLine(e, "Punchline", at(roast)), null);
+});
+
+test("refundAnswer is refundLine without its lead, in all three cases; a cancelled event's words", () => {
+  const e = { startsAt: roast };
+  for (const [when, who] of [
+    ["2027-01-01T09:00:00+05:30", "Punchline has 3 days to answer, until Fri 8 Jan, 9 PM at the latest, then Orbit decides."],
+    ["2027-01-07T09:00:00+05:30", "Punchline decides until Fri 8 Jan, 9 PM, then Orbit does."],
+    ["2027-01-09T09:00:00+05:30", "Orbit decides."],
+  ] as const) {
+    assert.equal(refundAnswer(e, "Punchline", at(when)), `Ask until it starts. ${who} The booking fee isn’t refunded.`);
+    assert.equal(refundLine(e, "Punchline", at(when)), `Refunds: ask until it starts. ${who} The booking fee isn’t refunded.`);
+  }
+  assert.equal(refundAnswer(e, "Punchline", at(roast)), null);
+  assert.equal(CANCELLED_REFUND, "Every ticket is refunded in full, back to how it was paid.");
+  assert.equal(REFUND_BANK, "Your bank usually shows it in 5 to 7 working days.");
+  assert.equal(NOTHING_TO_REFUND, "It was free, so there’s nothing to refund.");
 });
 
 test("EditEvent takes the five cut-offs only, and staff's kind fields none", () => {

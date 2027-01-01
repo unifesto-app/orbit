@@ -1,0 +1,791 @@
+/* Under the ticket. One part after another, far enough apart to be read one at a time. */
+.body {
+  --gap: 9rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: 6.5rem var(--edge) 2.5rem;
+}
+
+.body:empty,
+.body:not(:has(h2, p, li)) {
+  padding-top: 0;
+}
+
+.body h2,
+.body h3,
+.songs,
+.pairs li > span,
+.stage .who > :first-child,
+.what > :first-child,
+.hours li > span,
+.ruler li > span,
+.fest li > span,
+.judged {
+  font-family: var(--num);
+  font-weight: 700;
+}
+
+.body h2 {
+  max-width: 20rem;
+  font-size: var(--s6);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.body ul,
+.body ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.body li {
+  overflow-wrap: anywhere;
+}
+
+/* The heading has the first of three columns, and what it holds the other two */
+.part {
+  display: grid;
+  grid-template-columns: 23rem minmax(0, 1fr);
+  gap: 2.5rem;
+}
+
+.part > .in {
+  padding-top: 0.375rem;
+}
+
+:not(.part) > .in {
+  margin-top: var(--under);
+}
+
+.text {
+  max-width: 40rem;
+  font-size: var(--s3);
+  line-height: 1.5;
+}
+
+/* ---------- About ---------- */
+
+.about {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+  gap: 2.5rem;
+}
+
+.words {
+  max-width: 40rem;
+  overflow-wrap: anywhere;
+}
+
+.words p {
+  font-size: var(--s3);
+  line-height: 1.5;
+  white-space: pre-line;
+  text-wrap: pretty;
+}
+
+.words p + p {
+  margin-top: 1rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.about[data-alone] .facts {
+  grid-column: 1 / -1;
+  flex-flow: row wrap;
+  gap: 1.25rem 2.5rem;
+}
+
+.facts li > span {
+  display: block;
+}
+
+.facts li > :first-child {
+  font-size: var(--s3);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.facts li > :nth-child(2) {
+  margin-top: 2px;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.4;
+}
+
+@media (width >= 700px) {
+  /* On the ticket here (ticket.module.css) */
+  .facts .phone,
+  .about[data-moved] .facts,
+  .about[data-alone][data-moved],
+  :global(html[data-young]) .spare {
+    display: none;
+  }
+}
+
+/* ---------- How it goes ---------- */
+
+.ruler {
+  position: relative;
+}
+
+.ticks {
+  position: relative;
+  height: 4.75rem;
+}
+
+.ticks i {
+  position: absolute;
+  bottom: 0;
+  left: calc(var(--at) * (100% - 2px));
+  width: 2px;
+  height: 1.5rem;
+  border-radius: 2px;
+  background: var(--orbit-text-2);
+}
+
+.ticks [data-k="tall"] {
+  height: 3.25rem;
+  background: var(--orbit-text);
+}
+
+.ticks [data-k="mark"] {
+  width: 4px;
+  height: 100%;
+  background: var(--orbit-accent);
+}
+
+/* A clear strip each side of a mark, so the tick it stands on doesn't show past it */
+.ruler ol {
+  display: grid;
+  margin-top: 1.125rem;
+}
+
+.ruler li {
+  grid-area: 1 / 1;
+  width: calc((var(--to) - var(--from)) * 100% - 0.625rem);
+  margin-left: calc(var(--from) * 100%);
+}
+
+.ruler li[data-end] {
+  width: calc((var(--at) - var(--from)) * 100% + 4px);
+  text-align: right;
+}
+
+.ruler li > span {
+  display: block;
+  font-size: var(--s4);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.ruler li > span + span,
+.hours li > span + span,
+.fest li > span + span {
+  margin-top: 0.375rem;
+  color: var(--orbit-accent);
+  font-size: var(--s3);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.ruler li > span + span {
+  white-space: normal;
+}
+
+.hours {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem 2.5rem;
+}
+
+.hours li > span {
+  display: block;
+  font-size: var(--s4);
+  line-height: 1.1;
+}
+
+/* ---------- Kinds ---------- */
+
+.pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem;
+}
+
+.pairs li > span {
+  display: block;
+  font-size: var(--s5);
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.pairs p,
+.know p {
+  margin-top: 0.5rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.prizes {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.prizes li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2.5rem;
+}
+
+.prizes li > :first-child {
+  font-size: var(--s5);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.prizes li > :last-child {
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.5;
+}
+
+/* As wide as what each counts for */
+.judged {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.judged li {
+  display: flex;
+  flex: var(--w) 1 0;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 8.5rem;
+  padding: 1.25rem;
+  border-radius: 1.625rem;
+  corner-shape: squircle;
+  background: var(--orbit-iris);
+  color: var(--orbit-ground);
+}
+
+.judged li:nth-child(3n + 2) {
+  background: var(--orbit-accent);
+  color: var(--orbit-ink);
+}
+
+.judged li:nth-child(3n) {
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+}
+
+.judged li > :first-child {
+  font-size: var(--s5);
+  line-height: 1;
+}
+
+.judged li > :last-child {
+  font-size: var(--s2);
+  line-height: 1.15;
+}
+
+/* More than fit across: each its own line, as long as what it counts for */
+.judged[data-many] {
+  flex-direction: column;
+}
+
+.judged[data-many] li {
+  flex: none;
+  flex-direction: row;
+  align-items: center;
+  gap: 1rem;
+  width: max(calc(var(--w) * 1%), 16rem);
+  min-height: 0;
+  padding: 0.875rem 1.25rem;
+}
+
+.fest {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3rem 2.5rem;
+}
+
+.fest li > span {
+  display: block;
+  font-size: var(--s4);
+  line-height: 1.1;
+}
+
+.fest a {
+  display: inline-block;
+  margin-block: -0.75rem;
+  padding-block: 0.75rem; /* 44 to tap, in the line's own height */
+  text-decoration: underline 1px rgb(var(--orbit-accent-rgb) / 0.4);
+  text-underline-offset: 0.3rem;
+}
+
+.fest p {
+  margin-top: 0.375rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.5;
+}
+
+.fest p + p {
+  margin-top: 2px;
+  font-size: var(--s1);
+}
+
+.songs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 2.5rem;
+  font-size: var(--s4);
+  line-height: 1.15;
+}
+
+/* ---------- On stage ---------- */
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.stage a {
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+}
+
+.face {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 7rem;
+  height: 7rem;
+  border-radius: 50%;
+  background: var(--orbit-indigo);
+  color: var(--orbit-pearl);
+  font-size: var(--s5);
+  line-height: 1;
+}
+
+/* Whoever it's about, before any act that comes along */
+.stage li:first-child:not([data-act]) .face {
+  background: var(--orbit-ink);
+}
+
+.stage li:first-child:not([data-act], :last-child) .face {
+  color: var(--orbit-accent);
+}
+
+.who {
+  min-width: 0;
+}
+
+.who > span {
+  display: block;
+}
+
+.who > :first-child {
+  font-size: var(--s5);
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.stage li:first-child .who > :first-child {
+  font-size: var(--s6);
+}
+
+.who > :nth-child(2) {
+  margin-top: 0.25rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.4;
+}
+
+.stage a:hover .who > :first-child,
+.dates a:hover .what > :first-child {
+  text-decoration: underline 1px;
+  text-underline-offset: 0.2em;
+}
+
+/* ---------- Good to know ---------- */
+
+.know {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5rem;
+}
+
+.body h3 {
+  margin: 0;
+  font-size: var(--s3);
+  line-height: 1.2;
+}
+
+/* ---------- More dates ---------- */
+
+.dates {
+  display: flex;
+  flex-direction: column;
+  gap: 2.75rem;
+}
+
+.dates a {
+  display: grid;
+  grid-template-columns: 23rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2.5rem;
+}
+
+.dates a > :first-child {
+  font-size: var(--s5);
+  line-height: 1.1;
+}
+
+.dates a > :last-child:not(.what) {
+  font-size: var(--s3);
+  line-height: 1.12;
+}
+
+.what > span {
+  display: block;
+}
+
+.what > :first-child {
+  font-size: var(--s3);
+  line-height: 1.2;
+}
+
+.what > :last-child {
+  margin-top: 0.25rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.4;
+}
+
+/* ---------- Photos, once it has ended ---------- */
+
+.photos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: var(--under) !important;
+}
+
+/* The picture fills its tile and never sets its size */
+.photos li {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 0.375rem;
+}
+
+.photos img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* An upright one keeps its upper part, where the faces are */
+.photos [data-upright] img {
+  object-position: 50% 25%;
+}
+
+/* Large first, as it's drawn with five; the last fills what's left of its line, as tall as the rest of it */
+.photos li:first-child,
+.photos[data-n="2"] li {
+  grid-area: span 2 / span 2;
+}
+
+.photos:not([data-n="1"], [data-n="2"]) li:last-child {
+  grid-column: span var(--last);
+  aspect-ratio: auto;
+}
+
+/* Alone on its line: two tiles wide and one high */
+.photos.photos[data-n="4"] li:last-child {
+  aspect-ratio: 2.76;
+}
+
+/* These come out even as they are */
+.photos.photos:is([data-n="3"], [data-n="6"]) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.photos.photos[data-n="10"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.photos.photos.photos:is([data-n="3"], [data-n="6"], [data-n="10"]) li {
+  grid-area: auto;
+  aspect-ratio: 4 / 3;
+}
+
+@media (width < 1080px) {
+  .part,
+  .about {
+    display: block;
+  }
+
+  .part > .in {
+    margin-top: var(--under);
+    padding: 0;
+  }
+
+  .body {
+    --under: 3rem;
+  }
+
+  .body h2 {
+    max-width: none;
+  }
+
+  .words {
+    max-width: none;
+  }
+
+  .words + .facts {
+    margin-top: 2rem;
+  }
+
+  .about[data-alone] .facts {
+    flex-direction: column;
+  }
+
+  .dates a {
+    grid-template-columns: 13.75rem minmax(0, 1fr) auto;
+  }
+}
+
+/* Across there's no room for the words: an hour every 84 down the side */
+@media (width < 1080px) {
+  .ruler {
+    height: calc(var(--n) * 1.3125rem + 4px);
+    margin-top: 2.8125rem;
+  }
+
+  .ticks {
+    position: absolute;
+    inset: 0;
+    height: auto;
+  }
+
+  .ticks i {
+    top: calc(var(--at) * (100% - 4px));
+    bottom: auto;
+    left: 0;
+    width: 0.875rem;
+    height: 2px;
+  }
+
+  .ticks [data-k="tall"] {
+    width: 1.9375rem;
+    height: 2px;
+  }
+
+  .ticks [data-k="mark"] {
+    width: 2.875rem;
+    height: 4px;
+  }
+
+  .ruler ol {
+    position: absolute;
+    inset: 0 0 0 4.25rem;
+    display: block;
+    margin: 0;
+  }
+
+  .ruler li,
+  .ruler li[data-end] {
+    position: absolute;
+    top: calc(var(--at) * (100% - 4px) - 0.8125rem);
+    right: 0;
+    left: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 0.875rem;
+    width: auto;
+    margin: 0;
+    text-align: left;
+  }
+
+  .ruler li > :first-child {
+    flex: none;
+    min-width: 6.125rem;
+  }
+
+  .ruler li > span + span {
+    margin: 0;
+  }
+}
+
+@media (width < 700px) {
+  .body {
+    --gap: 6rem;
+    --under: 2rem;
+    padding: 4.5rem var(--edge) 1.5rem;
+  }
+
+  .words p + p,
+  .facts li > :nth-child(2),
+  .pairs p,
+  .know p,
+  .who > :nth-child(2),
+  .what > :last-child,
+  .prizes li > :last-child,
+  .judged li > :last-child,
+  .fest p + p {
+    font-size: var(--s2);
+  }
+
+  .facts li > :first-child,
+  .body h3 {
+    font-size: var(--s4);
+  }
+
+  .ruler li > span,
+  .hours li > span,
+  .fest li > span {
+    font-size: var(--s5);
+  }
+
+  .ruler li > span + span {
+    font-size: var(--s3);
+  }
+
+  .hours,
+  .songs,
+  .know,
+  .pairs,
+  .fest {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hours {
+    gap: 1.5rem;
+  }
+
+  .hours li > span + span,
+  .fest li > span + span {
+    font-size: var(--s4);
+  }
+
+  .pairs,
+  .know,
+  .prizes {
+    gap: 1.75rem;
+  }
+
+  .pairs li > span {
+    font-size: var(--s6);
+  }
+
+  .prizes li {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .judged:not([data-many]) li {
+    min-height: 7rem;
+    padding: 0.875rem;
+  }
+
+  .judged li > :first-child {
+    font-size: var(--s6);
+  }
+
+  .judged[data-thin] {
+    flex-direction: column;
+  }
+
+  .judged[data-thin] li {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    gap: 1rem;
+    width: max(calc(var(--w) * 1%), 16rem);
+    min-height: 0;
+    padding: 0.875rem 1.25rem;
+  }
+
+  .fest {
+    gap: 1.5rem;
+  }
+
+  .fest p {
+    font-size: var(--s3);
+  }
+
+  .songs {
+    gap: 1rem;
+  }
+
+  .stage {
+    gap: 1.5rem;
+  }
+
+  .stage a {
+    gap: 1.125rem;
+  }
+
+  .face {
+    width: 5rem;
+    height: 5rem;
+    font-size: var(--s6);
+  }
+
+  .dates {
+    gap: 2rem;
+  }
+
+  .dates a {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem 1rem;
+  }
+
+  .dates a > :first-child {
+    font-size: var(--s6);
+  }
+
+  .what {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
+  .what > :last-child {
+    margin-top: 2px;
+  }
+
+  .photos.photos.photos.photos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .photos.photos.photos.photos li {
+    grid-area: auto;
+    aspect-ratio: 4 / 3;
+  }
+
+  /* The first has the whole line, and so does an odd one left over */
+  .photos.photos.photos.photos li:is(:first-child, :last-child:nth-child(even)) {
+    grid-column: span 2;
+  }
+}

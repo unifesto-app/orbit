@@ -15,7 +15,7 @@ import s from "./book.module.css";
 import { ahead, onePage, review } from "./fee";
 import { keepCode, keptCode } from "./kept";
 import { answersOf, answerTo, type Asked, choicesOf, namesOf, others, teamNameOf, unanswered, withAnswer } from "./names";
-import { codeKept, CONFIRMING, have, moves, type Next, type Opened, pickOf, RELOAD, remember, type Said, UNREACHED, waitOn } from "./next";
+import { codeKept, CONFIRMING, have, moves, type Next, type Opened, openOn, pickOf, RELOAD, remember, type Said, turnsTo, UNREACHED, waitOn } from "./next";
 
 // Book's two steps, Tickets then Review (plan F51 W27; Book boards, Take 1, 16 Dec 2026), on the step rail, with the
 // order in a column beside them, or along the bottom on a phone. Review's column is a statement that adds up: the
@@ -43,13 +43,12 @@ import { codeKept, CONFIRMING, have, moves, type Next, type Opened, pickOf, RELO
 export type Tier = { id: string; name: string; line: string; at?: string; pricePaise: number; team: boolean; min: number; max: number; off: boolean; held?: string };
 type Me = { id: string; name: string | null; email: string | null; phone: string | null };
 
-export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me; fees: EventFees | null; aged: boolean; askNames: boolean; questions: Asked[]; coupons: boolean; host: string; refunds: string | null }) {
+export function Book(p: { eventId: string; slug: string; title: string; tiers: Tier[]; me: Me; fees: EventFees | null; aged: boolean; askNames: boolean; questions: Asked[]; coupons: boolean; host: string; refunds: string | null; want?: string }) {
   const router = useRouter();
   const path = usePathname();
   const [tiers, setTiers] = useState(p.tiers); // read again when an order ends with nothing booked (actions.ts fresh)
   const [questions, setQuestions] = useState(p.questions); // read again with them, or when the host has changed them
-  const first = tiers.find((t) => !t.off);
-  const [pick, setPick] = useState(first ? { id: first.id, n: first.min } : null);
+  const [pick, setPick] = useState(openOn(p.tiers, p.want));
   const [step, setStep] = useState<"tickets" | "review">("tickets");
   const [priced, setPriced] = useState<PayOrder | FreeByCoupon | null>(null); // Review's sums, for a paid pick
   const paying = priced && !("free" in priced) ? priced : null; // its order, none when a coupon makes it free
@@ -144,6 +143,21 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     setSay(null);
     setCodeSaid(null);
   };
+  // Here again from the event's page with another ticket picked there: Next has kept this page as it was left, so it
+  // steps back to Tickets on that one, with the types as they are now (next.ts turnsTo). What it last said stays where it
+  // is: a refund can have come while this page was out of sight.
+  const [wanted, setWanted] = useState(p.want);
+  if (p.want !== wanted) {
+    setWanted(p.want);
+    if (turnsTo(p.want, wanted, { busy, wait: !!wait })) {
+      setTiers(p.tiers);
+      setQuestions(p.questions);
+      setPick(openOn(p.tiers, p.want));
+      setStep("tickets");
+      setPriced(null);
+      setCodeSaid(null);
+    }
+  }
 
   // `coupon`: the code that's on; "apply": the one typed; "remove": none.
   const go = (coupon?: "apply" | "remove") => {

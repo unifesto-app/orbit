@@ -12,7 +12,6 @@ import { ByAge } from "../age-tag";
 import { Band } from "../band";
 import { Tile } from "../play";
 import { Card } from "../week";
-import { City } from "./city";
 import { exploreData } from "./data";
 import { whenDates } from "./dates";
 import { onView, search } from "./explore";
@@ -90,7 +89,6 @@ function Top({ p }: { p: Params }) {
   return (
     <Band title="Explore" className={s.top}>
       <Typing p={p} />
-      <City p={p} />
     </Band>
   );
 }

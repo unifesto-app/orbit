@@ -4,10 +4,9 @@ import { popularCities, searchCities } from "@orbit/contract";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { cityNamed } from "./(home)/explore/params";
 import s from "./city.module.css";
-import { Icon } from "./icons";
 
 // The city picker, shared by Home and Explore. The city is picked, or found from the browser's location (owner, 24 Dec
-// 2026): Home asks once, the sheet's "Use my location" any time. Only the city's name is kept, in this browser; the
+// 2026): Home asks once, the sheet's "Near me" any time. Only the city's name is kept, in this browser; the
 // position is never kept or sent (the privacy page says so).
 
 const KEY = "orbit.city";
@@ -72,7 +71,7 @@ const NO = {
 
 let asking = false; // one ask a page load, however often Home mounts
 
-/** Home's one ask: only with no kept city and no earlier answer. A city picked while the browser asks wins. */
+/** Home's one ask, on no other page: only with no kept city and no earlier answer. A city picked while the browser asks wins. */
 export function useAskCity() {
   useEffect(() => {
     const answered = () => {
@@ -101,7 +100,7 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
   const [finding, setFinding] = useState(false);
   const [no, setNo] = useState<keyof typeof NO>();
   const look = useRef(0); // the current lookup; shutting the sheet drops it, so a late answer never beats a pick
-  const title = useId(); // Home has two pickers (the hero, the week)
+  const title = useId(); // a page may have more than one picker
   const pressed = useRef(false); // the press began on the backdrop, not in the sheet (a text selection can end outside it)
 
   useEffect(() => dialog.current?.close(), [shutOn]);
@@ -163,35 +162,40 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
         <div className={s.inner}>
           <div className={s.head}>
             <h2 id={title}>Choose a city</h2>
-            <button type="button" className={`button ${s.close}`} aria-label="Close" onClick={close}>
-              <Icon name="close" size={18} />
+            <button type="button" className={`${s.glass} ${s.close}`} aria-label="Close" onClick={close}>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
             </button>
           </div>
-          <div className={s.field}>
-            <Icon name="search" size={20} />
-            <input ref={field} type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} aria-label="Search cities" placeholder="Search cities" />
+          <div className={`${s.glass} ${s.field}`}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="m16 16 4 4" />
+            </svg>
+            <input ref={field} type="search" value={q} onChange={(e) => {
+                setQ(e.target.value);
+                setNo(undefined);
+              }} maxLength={80} aria-label="Search cities" placeholder="Search cities" />
+            <button type="button" className={`${s.glass} ${s.near}`} aria-disabled={finding} onClick={find}>
+              {finding ? "Finding you…" : "Near me"}
+            </button>
           </div>
           {/* always there, so screen readers hear it fill */}
-          <p role="status" className={`${s.none} ${s.status}`}>
-            {no && NO[no]}
+          <p role="status" className={s.status}>
+            {no ? NO[no] : !list.length && "No city by that name yet."}
           </p>
           <div className={s.cities}>
             {!q.trim() && (
-              <>
-                <button type="button" className="button" aria-disabled={finding} onClick={find}>
-                  {finding ? "Finding you…" : "Use my location"}
-                </button>
-                <button type="button" className="button" aria-pressed={!city} onClick={() => pick(undefined)}>
-                  Any city
-                </button>
-              </>
+              <button type="button" aria-pressed={!city} onClick={() => pick(undefined)}>
+                Any city
+              </button>
             )}
             {list.map((c) => (
-              <button key={c.name} type="button" className="button" aria-pressed={c.name === city} onClick={() => pick(c.name)}>
+              <button key={c.name} type="button" aria-pressed={c.name === city} onClick={() => pick(c.name)}>
                 {c.name}
               </button>
             ))}
-            {!list.length && <p className={s.none}>No city by that name yet.</p>}
           </div>
         </div>
       </dialog>

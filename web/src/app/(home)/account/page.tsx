@@ -8,7 +8,7 @@ import { deletesOn, showPhone } from "../../(flow)/login/words";
 import { Band } from "../band";
 import { Fact, Mono, Part } from "../detail";
 import own from "./account.module.css";
-import { type Deletion, Delete, Leave, Me as Corner, NoSignIn, SignOut } from "./controls";
+import { type Deletion, Delete, Leave, SignOut } from "./controls";
 
 export const metadata: Metadata = { title: "Your account", robots: { index: false } };
 
@@ -20,7 +20,6 @@ export const metadata: Metadata = { title: "Your account", robots: { index: fals
 export default function Account() {
   return (
     <>
-      <NoSignIn />
       <Suspense fallback={null}>
         <Body />
       </Suspense>
@@ -47,10 +46,9 @@ async function Body() {
       </Band>
     );
   const m = me.data;
-  const initial = [...(m.name?.trim() ?? "")][0]; // the header's monogram and the big one, as the app's; [...]: a whole emoji
+  const initial = [...(m.name?.trim() ?? "")][0]; // the monogram, as the app's; [...]: a whole emoji
   return (
     <>
-      {initial && <Corner letter={initial} />}
       <Band
         title={m.name ?? "Your account"}
         lead={`On Orbit since ${new Date(m.since).toLocaleDateString("en-IN", { year: "numeric", timeZone: "Asia/Kolkata" })}`}

@@ -1,0 +1,283 @@
+/* The parts of an event's page that answer to whoever is looking (mine.tsx). On the ticket they stand on Pearl. */
+
+.round.round {
+  width: var(--tap);
+  padding: 0;
+}
+
+.round svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* The star fills when it's saved */
+.round .full {
+  position: absolute;
+  scale: 0;
+  transition: scale 200ms var(--ease);
+}
+
+.round[aria-pressed="true"] .full {
+  scale: 1;
+}
+
+.round:disabled,
+.row [aria-disabled],
+.join[aria-disabled] {
+  cursor: default;
+}
+
+/* At its end, not for the moment an answer takes */
+.count:not([data-busy]) [aria-disabled] {
+  opacity: 0.58;
+}
+
+.narrow {
+  display: none;
+}
+
+/* ---------- The waitlist ---------- */
+
+/* Off for good, not for the moment it takes to ask */
+.join[data-unread] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.line,
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--tap);
+}
+
+.words,
+.place,
+.name,
+.more summary {
+  font-family: var(--num);
+  font-weight: 700;
+}
+
+.words,
+.place {
+  outline: 0;
+  font-size: var(--s5);
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.place {
+  font-size: var(--s4);
+}
+
+.small {
+  margin-top: 0.5rem;
+  color: var(--orbit-ink-2);
+  font-size: var(--s1);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.small a {
+  color: var(--orbit-ink);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Your place takes the button's, as it's drawn in event-motion */
+.on {
+  animation: in 320ms var(--ease);
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem);
+  }
+}
+
+.row {
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.count {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.count > span {
+  min-width: 2.25rem;
+  font-size: var(--s3);
+  line-height: 1.12;
+  text-align: center;
+}
+
+/* ---------- The ticket types ---------- */
+
+.picks,
+.rest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: var(--tap);
+  border-radius: 0.5rem;
+}
+
+label.pick {
+  cursor: pointer;
+}
+
+.pick:has(:focus-visible) {
+  outline: 2px solid var(--orbit-ink);
+  outline-offset: 4px;
+}
+
+.dot {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--orbit-ink-2);
+  transition: box-shadow 200ms var(--ease);
+}
+
+:checked + .dot {
+  box-shadow: inset 0 0 0 0.4375rem var(--orbit-ink);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.name,
+.price {
+  font-size: var(--s3);
+  line-height: 1.15;
+}
+
+.name > span {
+  display: block;
+  color: var(--orbit-ink-2);
+  font-family: var(--text);
+  font-weight: 400;
+  font-size: var(--s1);
+  line-height: 1.35;
+}
+
+.pick[data-off][data-off] {
+  cursor: default;
+}
+
+.pick[data-off] .dot {
+  box-shadow: none;
+}
+
+.pick[data-off] :is(.name, .price) {
+  opacity: 0.58;
+}
+
+.more summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--tap);
+  font-size: var(--s2);
+  line-height: 1.2;
+  list-style: none;
+  cursor: pointer;
+}
+
+.more summary::-webkit-details-marker {
+  display: none;
+}
+
+.more svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.more summary:focus-visible {
+  outline-color: var(--orbit-ink);
+}
+
+/* Once they're all there it has nothing left to do */
+.more[open] summary {
+  display: none;
+}
+
+/* ---------- The price ---------- */
+
+.roll {
+  display: inline-grid;
+  justify-items: start;
+}
+
+.roll > span {
+  grid-area: 1 / 1;
+  transition:
+    opacity 200ms var(--ease),
+    translate 200ms var(--ease),
+    visibility 200ms;
+}
+
+.roll > :not([data-at="on"]) {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.roll > [data-at="up"] {
+  translate: 0 -0.875rem;
+}
+
+.roll > [data-at="down"] {
+  translate: 0 0.875rem;
+}
+
+@media (width < 700px) {
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: inline;
+  }
+
+  .words {
+    font-size: var(--s6);
+  }
+
+  .place {
+    font-size: var(--s5);
+  }
+
+  .small,
+  .name > span {
+    font-size: var(--s2);
+  }
+
+  .name,
+  .price,
+  .count > span {
+    font-size: var(--s4);
+  }
+
+  .more summary {
+    font-size: var(--s3);
+  }
+}

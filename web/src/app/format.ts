@@ -38,13 +38,6 @@ export function days(startsAt: string, endsAt: string): string {
   return `${month(a) === month(b) ? a.slice(0, a.lastIndexOf(" ")) : a} to ${b}`;
 }
 
-/** A fest's days: "One day, 10 am to 11 pm", or "3 days, Fri 27 to Sun 29 Nov" (India's calendar days). */
-export function festDays(startsAt: string, endsAt: string): string {
-  if (oneDay(startsAt, endsAt)) return `One day, ${time(startsAt)} to ${time(endsAt)}`;
-  const n = (at: string) => Math.floor((Date.parse(at) + 330 * 60_000) / 86_400_000);
-  return `${n(endsAt) - n(startsAt) + 1} days, ${days(startsAt, endsAt)}`;
-}
-
 /** "45 min", "90 min", "2 hours", "2.5 hours": minutes up to two hours unless it's whole hours. */
 export function runtime(startsAt: string, endsAt: string): string {
   const mins = Math.round((Date.parse(endsAt) - Date.parse(startsAt)) / 60_000);

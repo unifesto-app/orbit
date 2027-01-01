@@ -1,0 +1,201 @@
+.down {
+  padding: calc(var(--bar) + 4.5rem) var(--edge) 2.5rem;
+}
+
+.down h1 {
+  max-width: 48.5rem;
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s7);
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.down p {
+  max-width: 32.5rem;
+  margin: 1.5rem 0 2rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s3);
+  line-height: 1.5;
+}
+
+/* ---------- Loading ---------- */
+
+/* The parts' own places (hero.module.css), and about their sizes */
+.loading {
+  display: grid;
+  grid-template:
+    "words photo" auto
+    "day day" auto
+    "time time" auto
+    "ticket ticket" auto
+    / minmax(0, 1fr) auto;
+  align-content: start;
+  min-height: max(59.125rem, 100svh); /* the footer stays out of sight, or it would jump when the event comes */
+  padding: calc(var(--bar) + 1.5rem) var(--edge) 0;
+}
+
+.loading i {
+  display: block;
+  border-radius: 0.375rem;
+  background: rgb(245 238 224 / 0.12);
+}
+
+.words {
+  grid-area: words;
+}
+
+.title,
+.more {
+  width: 28.75rem;
+  height: 3.875rem;
+  margin-top: 0.375rem;
+}
+
+.more {
+  width: 21.25rem;
+  margin-top: 0.875rem;
+}
+
+.host {
+  width: 15rem;
+  height: 2.25rem;
+  margin-top: 1.875rem;
+}
+
+.acts {
+  width: 6rem;
+  height: 2.5rem;
+  margin-top: 1.375rem;
+}
+
+.photo {
+  grid-area: photo;
+  width: min(calc(32.5rem + 0.5417 * (var(--edge) - 3rem)), 37.5rem);
+  aspect-ratio: 4 / 3;
+}
+
+.day {
+  grid-area: day;
+  width: 53.25rem;
+  height: 6.25rem;
+  margin-top: 2.625rem;
+}
+
+.time {
+  grid-area: time;
+}
+
+.loading .time {
+  display: none;
+}
+
+.ticket {
+  grid-area: ticket;
+  height: 10rem;
+  margin-top: 2.875rem;
+}
+
+.loading .ticket {
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+}
+
+@media (width < 1080px) {
+  .title,
+  .more {
+    width: 15rem;
+    height: 2.75rem;
+  }
+
+  .more {
+    width: 11rem;
+  }
+
+  .host {
+    width: 12.5rem;
+    margin-top: 1.25rem;
+  }
+
+  .photo {
+    width: 22.5rem;
+  }
+
+  .day {
+    width: 100%;
+    height: 5rem;
+  }
+
+  .loading .time {
+    display: block;
+    width: 15rem;
+    height: 3rem;
+    margin-top: 1.125rem;
+  }
+
+  .ticket {
+    height: 16.75rem;
+    margin-top: 2.5rem;
+  }
+}
+
+@media (width < 700px) {
+  .down {
+    padding: calc(var(--bar) + 1.75rem) var(--edge) 1.5rem;
+  }
+
+  .down p {
+    margin: 1rem 0 1.75rem;
+  }
+
+  .loading {
+    grid-template:
+      "photo" auto
+      "day" auto
+      "time" auto
+      "words" auto
+      "ticket" auto
+      / minmax(0, 1fr);
+    min-height: max(57.25rem, 100svh);
+    padding: calc(var(--bar) + 0.5rem) var(--edge) 0;
+  }
+
+  .photo {
+    width: 100%;
+    max-height: 22.5rem;
+  }
+
+  .day {
+    width: 17.5rem;
+    max-width: 100%;
+    height: 3.25rem;
+    margin-top: 1.875rem;
+  }
+
+  .loading .time {
+    width: 9.375rem;
+    height: 2.25rem;
+    margin-top: 1rem;
+  }
+
+  .title {
+    height: 1.875rem;
+    margin-top: 1.375rem;
+  }
+
+  .loading .more,
+  .loading .acts {
+    display: none;
+  }
+
+  .host {
+    height: 2.5rem;
+    margin-top: 0.875rem;
+  }
+
+  .ticket {
+    height: 18.75rem;
+    margin-top: 1.75rem;
+  }
+}

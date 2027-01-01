@@ -5,8 +5,8 @@ import { Footer } from "./_shell/footer";
 import { Navbar } from "./_shell/navbar";
 import { Who } from "./_shell/who";
 
-// The new site's frame (docs/design/website/home-plan.md). Home is built in it at /home-next and then takes /; the other
-// pages move in after that.
+// The new site's frame (docs/design/website/home-plan.md). Home is in it; the other pages move in
+// after that.
 export default function New({ children }: { children: React.ReactNode }) {
   return (
     <div className={`${res.variable} new`}>

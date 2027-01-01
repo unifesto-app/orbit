@@ -1,15 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { useTurnstile } from "../../turnstile";
 import { resendCode, sendCode, signOut } from "../../(flow)/login/actions";
 import { Alert, Code, useSend } from "../../(flow)/login/form";
 import styles from "../../(flow)/login/login.module.css";
 import { codeTo, curly, DELETED, longDay, sentTo, showPhone } from "../../(flow)/login/words";
-import { Mono } from "../detail";
 import { confirmFresh, deleteAccount, keep } from "./actions";
 import own from "./account.module.css";
 
@@ -37,40 +34,6 @@ export function SignOut() {
         </button>
       </div>
     </>
-  );
-}
-
-// The header's Sign in, and the phone menu's, step aside while this page is on screen, and the header's #me slot shows the
-// page's monogram (Me), by a flag on <html> (shell.module.css). A flag, not CSS on the page's own markup: Next keeps a
-// page it leaves mounted and hidden (React's Activity), and hiding runs this cleanup, so Sign in comes back on the next
-// page and the slot hides with whatever is left in it.
-export function NoSignIn() {
-  useLayoutEffect(() => {
-    document.documentElement.dataset.account = "";
-    return () => void delete document.documentElement.dataset.account;
-  }, []);
-  return null;
-}
-
-const nothing = () => () => {};
-
-// Their monogram in the header, where Sign in was (Take 1): drawn into the header's empty #me slot after hydration, as
-// the header is the layout's and this is the page's.
-export function Me({ letter }: { letter: string }) {
-  // Null on the server and in hydration, the slot once mounted.
-  const slot = useSyncExternalStore(
-    nothing,
-    () => document.getElementById("me"),
-    () => null,
-  );
-  return (
-    slot &&
-    createPortal(
-      <Link href="/account" prefetch={false} aria-label="Your account" aria-current="page" className={own.me}>
-        <Mono name={letter} round className={own.small} />
-      </Link>,
-      slot,
-    )
   );
 }
 

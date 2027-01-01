@@ -7,7 +7,7 @@
   overflow: hidden;
   border-radius: var(--orbit-radius);
   background: var(--tone, var(--orbit-fill));
-  /* lit from the upper right, as the page is (light.module.css), so its shadow falls to the lower left */
+  /* lit from the upper right, so its shadow falls to the lower left */
   box-shadow: -10px 22px 44px color-mix(in srgb, var(--orbit-shadow) 70%, transparent);
 }
 
