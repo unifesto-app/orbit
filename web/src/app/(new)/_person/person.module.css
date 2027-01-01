@@ -104,6 +104,7 @@
 }
 
 .what h3 {
+  margin: 0;
   font-family: var(--num);
   font-weight: 700;
   font-size: var(--title);
@@ -130,8 +131,12 @@
   text-align: right;
 }
 
-.cost > * {
+.cost.cost > * {
   display: block;
+}
+
+.cost.cost > :not(:global(.num)) {
+  line-height: 1.4;
 }
 
 /* The nearest show, its words beside its photo */
@@ -386,6 +391,7 @@
   .cost.cost > :not(:global(.num)) {
     grid-area: note;
     color: var(--orbit-text);
+    text-align: left;
   }
 
   .photo {

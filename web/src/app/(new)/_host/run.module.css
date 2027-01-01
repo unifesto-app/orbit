@@ -242,7 +242,7 @@ li:first-child .blur {
 }
 
 .words h3 {
-  margin-top: 0.625rem;
+  margin: 0.625rem 0 0;
   font-family: var(--num);
   font-weight: 700;
   font-size: var(--s4);
@@ -492,9 +492,14 @@ a:hover > .words h3 {
     margin-top: 1.25rem;
   }
 
-  /* A small run never fills the page, so however many there are the last one ends like a photo */
+  /* Here a part is narrower than the page, so however many there are the last one ends like a photo */
+  .past li:last-child {
+    flex: none;
+  }
+
   .past li:last-child > a > .photo {
     --out: 30%;
+    right: calc(-1 * var(--over));
   }
 
   .when {

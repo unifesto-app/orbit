@@ -4,6 +4,7 @@ import { tall } from "../_home/rules";
 import s from "./dates.module.css";
 import { byMonth, dateRow } from "./rules";
 import { Costs } from "./run";
+import { Whole } from "./whole";
 
 /** All their dates, in the picture's place: each month reads down its own column. */
 export const Dates = ({ events, now, mixed }: { events: EventCard[]; now: number; mixed: boolean }) => (
@@ -19,7 +20,9 @@ export const Dates = ({ events, now, mixed }: { events: EventCard[]; now: number
                 <Link href={`/event/${e.slug}`}>
                   <span className={`num ${s.day}`}>{row.day}</span>
                   <span className={s.what}>
-                    <span {...tall(e.title)}>{e.title}</span>
+                    <span {...tall(e.title)}>
+                      <Whole text={e.title} />
+                    </span>
                     <span>{row.line}</span>
                   </span>
                   <Costs price={row.price} className={s.cost} />

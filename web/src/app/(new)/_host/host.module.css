@@ -162,6 +162,10 @@
   margin-top: 6.5rem;
 }
 
+.nothing[data-alone] > div {
+  padding: 0;
+}
+
 .nothing h2 {
   margin-bottom: 1.5rem;
   color: var(--orbit-pearl);

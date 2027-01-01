@@ -10,6 +10,7 @@ import { About } from "../_host/about";
 import { Fold } from "../_host/fold";
 import { billOf, countsLine, nameSize, nextChange, pastDay, rowsOf } from "../_host/rules";
 import { Costs, Lifted } from "../_host/run";
+import { Whole } from "../_host/whole";
 import glass from "../_shell/glass.module.css";
 import { Section } from "../_shell/section";
 import s from "./person.module.css";
@@ -76,7 +77,9 @@ function Bill({ events, now }: { events: EventCard[]; now: number }) {
                 {i === 0 && <Lifted e={e} className={s.photo} />}
                 <span className={`${s.day} ${day.res ? "res" : "num"}`}>{day.label}</span>
                 <span className={s.what}>
-                  <h3 {...tall(e.title)}>{e.title}</h3>
+                  <h3 {...tall(e.title)}>
+                    <Whole text={e.title} />
+                  </h3>
                   <span>{line}</span>
                 </span>
                 <Costs price={price} className={s.cost} />

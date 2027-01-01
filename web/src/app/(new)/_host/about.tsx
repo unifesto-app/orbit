@@ -3,6 +3,7 @@ import s from "./about.module.css";
 import { Long } from "./long";
 import { Player } from "./player";
 import { wordsOf } from "./rules";
+import { Whole } from "./whole";
 
 /** Hear them first, and what they say of themselves beside it. `banner`: a host's own picture, which is the clip's until it
  * plays, or stands there by itself. Without one the clip takes little room, and without a clip either the words stand alone. */
@@ -11,7 +12,7 @@ export function About({ player, banner, words, site, href, large }: { player: Om
   if (!player && !banner && !all.length && !site) return null;
   const lines = all.map((p, i) => (
     <p key={i} {...tall(p)}>
-      {p}
+      <Whole text={p} />
     </p>
   ));
   return (

@@ -6,6 +6,7 @@ import { Dates } from "./dates";
 import { nightOf, pastDay, type Price } from "./rules";
 import s from "./run.module.css";
 import { Walk } from "./walk";
+import { Whole } from "./whole";
 
 const LIST = 5; // from this many nights, "All 14 dates" puts a list in the picture's place
 
@@ -49,7 +50,9 @@ export const Past = ({ events, now }: { events: EventCard[]; now: number }) => (
           <Link href={`/event/${e.slug}`}>
             <Photo e={e} />
             <span className={s.words}>
-              <h3 {...tall(e.title)}>{e.title}</h3>
+              <h3 {...tall(e.title)}>
+                <Whole text={e.title} />
+              </h3>
               <span className={s.day}>{pastDay(e.startsAt, now)}</span>
             </span>
           </Link>
@@ -106,7 +109,9 @@ function Words({ e, now, mixed }: { e: EventCard; now: number; mixed: boolean })
           </>
         )}
       </span>
-      <h3 {...tall(e.title)}>{e.title}</h3>
+      <h3 {...tall(e.title)}>
+        <Whole text={e.title} />
+      </h3>
       <span className={s.where}>{n.where}</span>
       <Costs price={n.price} className={s.costs} />
     </span>
