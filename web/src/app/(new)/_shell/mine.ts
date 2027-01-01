@@ -24,7 +24,8 @@ export function mineOf(who: Me | null, tickets: Pick<MyTickets, "upcoming"> | nu
  * all of it was read, or the page should ask again. An account that couldn't be read changes nothing it already knew. */
 export function heard(before: Mine | null, x: Mine | null): { mine: Mine | null; young: boolean | null; done: boolean } {
   if (!x) return { mine: null, young: false, done: true };
-  if (x.young === null) return { mine: before ?? x, young: null, done: false };
+  // Back on the page, what it knew has lost its ticket (who.tsx), so a ticket just read isn't thrown away for it
+  if (x.young === null) return { mine: before && before.ticket !== undefined ? before : x, young: null, done: false };
   return { mine: x, young: x.young, done: x.ticket !== undefined };
 }
 
