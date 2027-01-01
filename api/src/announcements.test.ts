@@ -59,6 +59,15 @@ const book = async (u: P, e: E, quantity = 1, tier = e.tier) => {
 const rows = (u: P, kind: string) => t.db.select().from(deliveries).where(and(eq(deliveries.userId, u.me.id), eq(deliveries.kind, kind)));
 const inbox = (u: P, kind: string) => t.db.select().from(inboxItems).where(and(eq(inboxItems.userId, u.me.id), eq(inboxItems.kind, kind)));
 const tick = () => sendReminders({ db: t.db, notify: t.notify, now: t.now });
+// On by `ms`, then to the next 09:00 if that lands outside Thanks' window.
+const toThanks = (ms: number) => {
+  t.tick(ms);
+  const h = ((t.now() + IST) % DAY) / HOUR;
+  if (h < 9 || h >= 21) t.tick(((9 - h + 24) % 24) * HOUR);
+};
+const admit = (id: string, n: number) => t.db.update(bookings).set({ admitted: n, checkedInAt: new Date(t.now()) }).where(eq(bookings.id, id));
+const ASKED = "Thanks for coming to Open Mic Night. Loved it? Say so on the event page.", PLAIN = "Thanks for coming to Open Mic Night";
+const thanked = (...us: P[]) => Promise.all(us.map(async (u) => (await inbox(u, "thanksForComing")).map((i) => i.text)));
 
 test("an announcement reaches every ticket holder by push and inbox (its email row held); others hear nothing", async () => {
   const host = await join(), a = await join(), b = await join(), other = await join();
@@ -97,7 +106,6 @@ test("notCheckedIn reaches only holders with nobody admitted, and the GET counts
   const host = await join(), a = await join(), b = await join(), c = await join(), d = await join(), f = await join();
   const e = await publish(host);
   const vip = (await as(host)("POST", `/events/${e.id}/tickets`, { name: "VIP", pricePaise: 0 })).body.id as string;
-  const admit = (id: string, n: number) => t.db.update(bookings).set({ admitted: n, checkedInAt: new Date(t.now()) }).where(eq(bookings.id, id));
   await admit((await book(a, e)).id, 1); // in
   await admit((await book(b, e, 3)).id, 1); // a part-admitted group: in
   await book(c, e); // not in
@@ -172,15 +180,53 @@ test("reminders: Tomorrow, Starting soon and Thanks each once, however many tick
   assert.equal((await inbox(a, "eventStartingSoon")).length, 1);
   assert.equal((await inbox(a, "eventStartingSoon"))[0]!.text, "Open Mic Night starts in an hour.");
   assert.equal((await rows(a, "eventStartingSoon")).filter((d) => d.channel === "push").length, 1);
-  t.tick(2 * HOUR); // after the end; still inside 09:00-21:00
-  const h = ((t.now() + IST) % DAY) / HOUR;
-  if (h < 9 || h >= 21) t.tick(((9 - h + 24) % 24) * HOUR);
+  toThanks(2 * HOUR); // after the end
   await tick();
   await tick();
   assert.equal((await inbox(a, "thanksForComing")).length, 1);
-  assert.match((await inbox(a, "thanksForComing"))[0]!.text, /^Thanks for coming to Open Mic Night\./);
   assert.equal((await inbox(a, "eventTomorrow")).length, 1);
   assert.equal((await t.db.select().from(deliveries).where(like(deliveries.dedupeKey, `%:${e.id}`))).length >= 3, true);
+});
+
+test("Thanks where the door was worked: only people let in, asked if they loved it; someone let in late gets theirs then", async () => {
+  const host = await join(), a = await join(), b = await join(), c = await join(), d = await join(), f = await join();
+  const e = await publish(host, 22 * HOUR, 23 * HOUR);
+  const vip = (await as(host)("POST", `/events/${e.id}/tickets`, { name: "VIP", pricePaise: 0 })).body.id as string;
+  await admit((await book(a, e)).id, 1); // in
+  await admit((await book(b, e, 3)).id, 1); // one of a group: in
+  const late = await book(c, e); // not in
+  await admit((await book(d, e)).id, 1); // in on one of two tickets: one message
+  await book(d, e, 1, vip);
+  assert.equal((await as(f)("POST", `/me/tickets/${(await book(f, e)).id}/cancel`)).status, 200);
+  toThanks(23.5 * HOUR);
+  await tick();
+  assert.deepEqual(await thanked(a, b, c, d, f), [[ASKED], [ASKED], [], [ASKED], []]);
+  assert.equal((await rows(a, "thanksForComing")).filter((r) => r.channel === "push").length, 1);
+  assert.equal((await rows(c, "thanksForComing")).length, 0);
+  await admit(late.id, 1); // the door shuts 3 hours after the end
+  await tick();
+  assert.deepEqual(await thanked(a, c, f), [[ASKED], [ASKED], []]);
+});
+
+test("Thanks where nobody was let in: every holder, without Loved it; a cancelled booking hears nothing", async () => {
+  const host = await join(), a = await join(), f = await join();
+  const e = await publish(host, 22 * HOUR, 23 * HOUR);
+  await book(a, e);
+  assert.equal((await as(f)("POST", `/me/tickets/${(await book(f, e)).id}/cancel`)).status, 200);
+  toThanks(23.5 * HOUR);
+  await tick();
+  assert.deepEqual(await thanked(a, f), [[PLAIN], []]);
+});
+
+test("Thanks on an event that's online too: a holder nobody let in may have joined online, so a plain thanks", async () => {
+  const host = await join(), a = await join(), b = await join();
+  const e = await publish(host, 22 * HOUR, 23 * HOUR);
+  assert.equal((await as(host)("PATCH", `/events/${e.id}`, { online: true, onlineLink: "https://meet.example.com/jam" })).status, 200);
+  await admit((await book(a, e)).id, 1);
+  await book(b, e);
+  toThanks(23.5 * HOUR);
+  await tick();
+  assert.deepEqual(await thanked(a, b), [[ASKED], [PLAIN]]);
 });
 
 test("an event moved more than 2 hours gets Tomorrow again for its new start (EVENT17)", async () => {

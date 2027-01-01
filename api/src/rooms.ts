@@ -49,7 +49,7 @@ type Member = typeof roomMembers.$inferSelect;
 type Ask = typeof roomAsks.$inferSelect;
 
 // Someone let in to the event: a confirmed booking of theirs with someone checked in.
-const letIn = (userId: unknown, eventId: string) =>
+export const letIn = (userId: unknown, eventId: unknown) =>
   sql`exists (select 1 from bookings b where b.user_id = ${userId} and b.event_id = ${eventId} and b.status = 'confirmed' and b.admitted > 0)`;
 
 const askOf = (a: Ask | undefined, me: string): RoomAsk =>
