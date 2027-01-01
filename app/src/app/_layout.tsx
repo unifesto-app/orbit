@@ -43,7 +43,7 @@ export const unstable_settings = { anchor: '(tabs)' };
 // all"). The venue's is a short sheet, as tall as what's in it, with a grabber.
 // Android has no such glass, and there a modal is a plain push: the page under it stays drawn until the 450 ms
 // slide ends, so a see-through one showed both pages at once, then snapped (owner's tablet video, 24 Dec 2026).
-// In a window 600 or wider both are a card in the middle instead (src/sheetCard.tsx).
+// In a window 700 or wider both are a card in the middle instead (src/sheetCard.tsx).
 const BEHIND = { backgroundColor: Platform.OS === 'ios' ? 'transparent' : color.ground };
 const MODAL = sheet({ presentation: 'modal', contentStyle: BEHIND } as const);
 const SHEET = sheet({

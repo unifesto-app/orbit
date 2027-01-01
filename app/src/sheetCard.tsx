@@ -24,7 +24,7 @@ const isWide = (width: number) => layoutOf(width).layout !== 'phone';
 // ponytail: a few bytes per sheet opened, kept until the app closes.
 const asCard = new Map<string, boolean>();
 
-/** A sheet's options: `phone`'s, or in a window 600 or wider the card's. */
+/** A sheet's options: `phone`'s, or in a window 700 or wider the card's. */
 export const sheet =
   <T extends object>(phone: T) =>
   ({ route: { key = '' } }: { route: { key?: string } }) => {
