@@ -21,6 +21,7 @@ export function Navbar() {
           <span className={`${s.pod} ${glass.blur}`} />
           <Link href="/" aria-label="Orbit, home" className={s.mark}>
             <i className={s.letters} />
+            <span data-tap="" className={s.tap} />
           </Link>
           <span className={s.rule} />
           <City />

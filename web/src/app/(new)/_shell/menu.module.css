@@ -29,12 +29,6 @@
   position: relative;
 }
 
-.mark::after {
-  content: "";
-  position: absolute;
-  inset: -0.8125rem 0;
-}
-
 .mark img {
   display: block;
   width: 5.825rem;

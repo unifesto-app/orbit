@@ -83,7 +83,7 @@ function Day({ day, all, at, now, mixed, eager }: { day: WeekDay; all: EventCard
       <div className={`${photo.frame} ${s.photo}`}>
         {rows.map((e, i) => (
           <div key={e.id} className={s.pic}>
-            <Art e={e} alt="" lazy={!(eager && i === open)} first={eager && i === open} className={photo.pic} />
+            <Art e={e} alt="" lazy={!(eager && i === open)} first={eager && i === open} sync className={photo.pic} />
           </div>
         ))}
       </div>

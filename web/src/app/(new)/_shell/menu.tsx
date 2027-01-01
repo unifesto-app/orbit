@@ -44,6 +44,7 @@ export function Menu() {
         <div className={s.head}>
           <Link href="/" aria-label="Orbit, home" className={s.mark} onClick={close}>
             <Opal tone="white" size="s" />
+            <span data-tap="" className={bar.tap} />
           </Link>
           <button ref={shut} type="button" className={`${bar.icon} ${bar.shut} ${s.shut} ${glass.paint} ${glass.clear}`} aria-label="Close menu" onClick={close}>
             <CloseIcon />
