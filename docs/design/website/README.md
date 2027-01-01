@@ -8,6 +8,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Event | `event/` (46) | The drawings are final. It needs a short plan (steps, what the API lacks, how it goes live) and the owner's yes before any code |
 | Booking | `book/` (53) | The drawings are final. Build it after Event, as it takes over Event's ticket. It needs a short plan and the owner's yes before any code |
 | Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
+| Explore | `explore/` (26) | The drawings are final. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code; step S1 of `home-plan.md` (a day's list) is part of it |
 | Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
@@ -94,6 +95,22 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - What's in the way is said on your piece, with the way on. The words come from the API's answers in `api/src/claims.ts`.
 - The page knows the friend's first name only: no photo, no number of seats, and not whether it was paid. "Nothing to pay" is always true; "Paid for by Aarav" might not be.
 - Signed out, say that Claim signs you in first.
+
+## Rules for the Explore page
+
+- Its idea is the shape of the night: every kind is a card in a colour that is always its own, on Charcoal, and the kinds with most on are biggest and come first.
+- **Colours:** Ink for Events and Hackathons, Indigo for Sports and Gaming, Iris for Comedy and Fests, Lilac for Meetups and Run clubs, Pearl for Jams and Workshops. A card that is a day with kinds mixed on it is `#1e1e22`, which no kind uses.
+- **Who is wide** (laptop, three to a row): the kinds with most on, as many as it takes for every row to fill. Ten kinds: two. Nine: three. Eight: one. Seven: two. Six: three. Three: none. One sits left, the next right. On a tablet, two to a row, a wide card has the whole row.
+- Kinds are ordered by how many are on, never by price. With fewer than two kinds that have two events each, cards are days instead. With a kind picked, cards are its days, all in its colour.
+- **On a card:** the kind, its first event in full, two more, and All N when there are more. The words stand on the card's foot, 24 from it, and the photo takes the slack, so cards in a row line up. Down a card the gaps are 16, 24, 16, 24, 24.
+- **What opens what** (`explore-what-opens`): the photo opens the first event, the kind's name and All N open the kind, a line opens its event. The photo's link is hidden from screen readers, as the event's own link says the same.
+- How an event stands goes under its price, in the words of `contract/src/status.ts`. Sold out and Booking closed take the price's place, and the event's own words go quiet.
+- The line under the place is one fact about the event: its language, its length, how often it repeats, or when it ends. Never seats.
+- **Photos** melt into the card's colour with no edge. Every event has a 3:4 poster and a photo is optional (`explore-posters`): on a small card the poster is as wide as the card and melts at its foot, on a wide one it stands whole.
+- Counts are exact up to the 50 events a search returns. Past that say "50+ on", and don't show a kind's count that can't be known.
+- Filters keep their place and width. A picked one is lit, and pressing it again lets go.
+- **Play at:** every hour keeps its place, only the picked one grows, and a taken place says from when it's free. It's on tomorrow's, quiet and empty pages too. It opens on the next hour with something free.
+- On a phone, photos after the first card are shorter, and kinds with one event stand two to a row.
 
 ## Running it with made-up events
 
