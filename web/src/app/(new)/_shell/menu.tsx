@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import glass from "./glass.module.css";
 import { CloseIcon } from "./icons";
 import s from "./menu.module.css";
@@ -17,6 +17,12 @@ export function Menu() {
   const [open, setOpen] = useState(false);
   const id = useId();
   const close = () => dialog.current?.close();
+
+  // Shut when the page is left with it open (the browser's Back): Next keeps the page, and it would come back stuck
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    return () => el?.close();
+  }, []);
 
   // Phones only: a window grown past them shuts it
   useEffect(() => {

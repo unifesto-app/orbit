@@ -72,6 +72,11 @@
   scroll-margin-block: 7rem;
 }
 
+/* A title in a taller script (rules.ts, tall): Inverter's tight lines would cut it */
+.new [data-tall] {
+  line-height: 1.5;
+}
+
 /* Resolution: words only, never a number (numbers.test.ts) */
 .res {
   font-family: var(--font-res), system-ui, sans-serif;

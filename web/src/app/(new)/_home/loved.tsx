@@ -4,7 +4,7 @@ import { initials } from "../../format";
 import { Section } from "../_shell/section";
 import { homeNext } from "./data";
 import s from "./loved.module.css";
-import { whenShort } from "./rules";
+import { tall, whenShort } from "./rules";
 
 // Most loved this month: up to five, the most loved the largest, all standing on one line. Their initials or a host's
 // logo, never a person's photo. On a tablet and a phone the row scrolls, with the platform's own pull at its end.
@@ -38,7 +38,7 @@ export async function Loved() {
               </span>
               <span className={s.words}>
                 <span className={s.name}>
-                  <span>{l.name}</span>
+                  <span {...tall(l.name)}>{l.name}</span>
                 </span>
                 <span className={s.line}>{l.line}</span>
                 {l.next && (

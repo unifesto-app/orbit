@@ -2,6 +2,11 @@
   composes: head from "./head.module.css";
 }
 
+/* After Tonight's quiet state, which has its own room under it */
+.close {
+  padding-top: 0;
+}
+
 .venues {
   display: flex;
   flex-direction: column;
@@ -49,6 +54,8 @@
 
 .named > span {
   width: min-content;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-family: var(--font-res), system-ui, sans-serif;
   font-weight: 400;
   font-size: var(--s4);
@@ -89,12 +96,13 @@
   --lit: rgb(255 255 255 / 0.24);
   position: absolute;
   inset-block: 0;
-  left: calc(var(--from) * 100% / 7 + 2px);
+  left: min(var(--from) * 100% / 7 + 2px, 100% - var(--tap) - 2px);
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
   width: calc(var(--for) * 100% / 7 - 4px);
+  min-width: var(--tap); /* an hour on a small phone is less; the next block is at least half an hour on */
   padding: 0 1.375rem;
   border-radius: inherit;
   corner-shape: squircle;
@@ -139,7 +147,8 @@ li:nth-child(4) .block {
   line-height: 1.3;
 }
 
-.narrow {
+.narrow,
+.block[data-short] .price[data-long] .each {
   display: none;
 }
 
@@ -196,6 +205,10 @@ li:nth-child(4) .block {
 
   .block[data-short] {
     padding: 0 0.5rem;
+  }
+
+  .block[data-short] .each {
+    display: none;
   }
 
   .price {

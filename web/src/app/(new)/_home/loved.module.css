@@ -86,6 +86,11 @@
   display: block;
 }
 
+.row a:focus-visible {
+  outline-color: var(--orbit-ink);
+  outline-offset: -2px; /* the row that scrolls would cut one outside */
+}
+
 .row a:hover .name {
   color: var(--orbit-indigo);
 }
@@ -154,9 +159,8 @@
 }
 
 .name span {
-  overflow: hidden;
-  margin-bottom: -0.2em;
-  padding-bottom: 0.2em; /* so the clip spares its tails */
+  overflow-x: clip;
+  overflow-y: visible; /* a tail, or a taller script, isn't cut */
   text-overflow: ellipsis;
   white-space: nowrap;
 }
