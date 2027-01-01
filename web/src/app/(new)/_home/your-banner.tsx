@@ -18,14 +18,16 @@ export function YourBanner({ cities, young }: { cities: Record<string, Said>; yo
   const mine = useMe();
   const known = useKnown();
   const city = useKeptCity();
-  const [yours, setYours] = useState<Said | null>(); // undefined until it's answered
+  const [answer, setAnswer] = useState<{ city: string | null; said: Said | null }>();
+  const yours = answer?.city === city ? answer?.said : undefined; // undefined until it's answered, for the city chosen now
   const asks = mine !== null && mine.ticket !== undefined && !mine.ticket; // signed in, and no ticket today
   const at = mine?.at;
   useEffect(() => {
     if (!asks) return;
     let live = true;
-    const answer = (x: Said | null | undefined) => live && setYours((was) => (x === undefined ? (was ?? null) : x)); // not read: as it was
-    forYou(city).then(answer, () => answer(undefined));
+    const hear = (x: Said | null | undefined) =>
+      live && setAnswer((was) => (x !== undefined ? { city, said: x } : was?.city === city ? was : { city, said: null })); // not read: as it was
+    forYou(city).then(hear, () => hear(undefined));
     return () => {
       live = false;
     };
@@ -35,7 +37,7 @@ export function YourBanner({ cities, young }: { cities: Record<string, Said>; yo
   const [whose, setWhose] = useState(who);
   if (who !== whose) {
     setWhose(who);
-    setYours(undefined);
+    setAnswer(undefined);
   }
 
   if (!known || mine?.ticket || (asks && yours === undefined)) return null;

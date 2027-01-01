@@ -42,7 +42,7 @@ test("a host they follow: as it's drawn, and only what's known", () => {
   assert.match(followSays(friday, [friday, ev("Gone", "2027-01-09T20:00", { tiers: [tier(1, { left: 0 })] }), { ...two[1]!, status: "cancelled" }], now).line, /Stand-up/);
   // A series' list has only its next date, so how many are left is never said
   const weekly = ev("Weekly", "2027-01-02T20:00", { series: { every: "week" } });
-  assert.deepEqual(followSays(weekly, [weekly, ev("One-off", "2027-01-03T20:00", { tiers: [tier(99)] })], now), { title: "Punchline Collective is back on Saturday", line: "You follow them. Every Saturday, ₹299.", button: "Pick a night", href: "/event/weekly", pic: "p.webp" });
+  assert.deepEqual(followSays(weekly, [weekly, ev("One-off", "2027-01-03T20:00", { tiers: [tier(99)] })], now), { title: "Punchline Collective is back on Saturday", line: "You follow them. Every Saturday, ₹299.", button: "See it", href: "/event/weekly", pic: "p.webp" });
   // Two on one night are not two dates, and a morning isn't a night
   const both = followSays(friday, [friday, ev("Late one", "2027-01-02T22:00")], now);
   assert.deepEqual([both.line, both.button], ["You follow them. Two comedy shows left, ₹299.", "Pick one"]);
