@@ -185,10 +185,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     if (r.code === "phoneTaken" && signup) return show({ at: "phone", signup }, says);
     if (r.code === "notAllowed" && signup) return show({ at: "name", signup }, says);
     // A code the API read is used up, or wrong: out it goes. Not when nobody answered: it's sent again as it is
-    if (step.at === "code" && !newCode && says.act !== "again") {
-      if (r.code === "wrongCode") setWrong(typed.code);
-      setTyped((t) => ({ ...t, code: "" }));
-    }
+    if (step.at === "code" && !newCode && says.act !== "again") setTyped((t) => ({ ...t, code: "" }));
     hear(says);
   };
   const [busy, start] = useSend((error, code) => refused({ error, code }));
@@ -231,7 +228,10 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     start(async () => then(await request()), (error, code) => refused({ error, code }, newCode));
   };
   const send = (to: string, signup?: string) => run("send", async () => sendCode(to, signup, await take()));
-  const check = (code: string) => step.at === "code" && run("check", () => verifyCode(step.to, code, step.signup, next));
+  const check = (code: string) => step.at === "code" && run("check", () => verifyCode(step.to, code, step.signup, next), (o) => {
+    if (o.code === "wrongCode") setWrong(code);
+    answered(o);
+  });
   const resend = () =>
     step.at === "code" &&
     run(
