@@ -56,6 +56,10 @@ async function nextOf(q: Db | Tx, e: From, host: HostVisibility, now: number): P
   return { next: row ? toNext(row) : null, auto: !!own };
 }
 
+/** The series' next three dates still to start, soonest first: for the page of a date that hasn't ended. */
+export const datesOf = async (q: Db | Tx, e: From, host: HostVisibility, now: number) =>
+  e.seriesId ? (await following(q, e, host, now, eq(events.seriesId, e.seriesId))).slice(0, 3).map(toNext) : [];
+
 // ---------- Photos ----------
 
 const toPhoto = (p: Photo): EventPhoto => ({ id: p.id, url: p.link, ratio: p.ratio, tone: p.tone });

@@ -8,7 +8,7 @@ import { seatsTaken } from "../bookings.ts";
 import { couponWorks } from "../coupons.ts";
 import { demoHost, seesDemo } from "../auth/review.ts";
 import { type Env, fail, invalid, maybeSignedIn, type Tx } from "../http.ts";
-import { isOver, publicAfter } from "./after.ts";
+import { datesOf, isOver, publicAfter } from "./after.ts";
 import { effectiveVisibility, salesNow } from "./rules.ts";
 import { lineupOf } from "../people.ts";
 import { askNames } from "../seats.ts";
@@ -242,7 +242,10 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
     const fees: EventFees = { feePlan: found.feePlan, feeIncluded: found.feeIncluded };
     const coupons = event!.status === "published" && Date.parse(event!.endsAt) > now() && (await couponWorks(db, found.id, event!.tiers, now()));
     const after = isOver(found.over, now()) ? await publicAfter(db, found.over, found.hostVisibility, now(), photos) : {}; // EVENT26
-    return c.json({ ...event, ...after, ...(coupons && { coupons }), interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
+    // A series' later dates, until this one ends: a cancelled date's too.
+    const time = now();
+    const dates = found.over.endsAt && found.over.endsAt.getTime() > time ? await datesOf(db, found.over, found.hostVisibility, time) : [];
+    return c.json({ ...event, ...after, ...(dates.length > 0 && { dates }), ...(coupons && { coupons }), interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
   });
 
   // GET /public/events/:slug/calendar.ics: Add to calendar in the app. Published events whose page opens only; any slug
