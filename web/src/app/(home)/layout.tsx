@@ -3,7 +3,6 @@ import { res } from "../res-font";
 import { LitDefs } from "./defs";
 import { Footer } from "./footer";
 import { Header } from "./header";
-import { OffHome } from "./nav-link";
 import s from "./shell.module.css";
 import { Young } from "./young";
 
@@ -15,9 +14,7 @@ export default function Home({ children }: { children: React.ReactNode }) {
       <Suspense fallback={null}>
         <Young />
       </Suspense>
-      <OffHome>
-        <Header />
-      </OffHome>
+      <Header />
       <main>{children}</main>
       <Footer />
     </div>

@@ -31,7 +31,7 @@ export type WeekDay = {
 export function week(events: readonly EventCard[], total: number | undefined, now: number): WeekDay[] {
   const cut = total === undefined ? events.length >= SEARCH_EVENTS : total > events.length;
   const last = events.length ? indiaDate(Math.max(...events.map((e) => Date.parse(e.startsAt)))) : "";
-  return byDay(events, now, Infinity).map((d, i) => {
+  return byDay(events, now).map((d, i) => {
     const at = Date.parse(d.at);
     const date = indiaDate(at);
     const weekday = WEEKDAY.format(at);

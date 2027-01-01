@@ -15,7 +15,7 @@ test("the keep list lets the site's pages through and sends the rest to /", asyn
   const sent = (path: string) => new RegExp(`^${inner}$`).test(path.slice(1));
   for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/h/x/book/0f8fad5b-d9cb-469f-a165-70867728950e", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/door/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
     assert.equal(sent(path), false, `${path} should be kept`);
-  for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-next", "/application", "/hx", "/explore-nextx", "/share", "/door"]) assert.equal(sent(path), true, `${path} should go to /`);
+  for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/application", "/hx", "/explorer", "/share", "/door"]) assert.equal(sent(path), true, `${path} should go to /`);
 });
 
 // Next redirects before it looks in public/, so a file there that's off the list opens Home (the demo posters did, 29 Dec 2026).
@@ -28,14 +28,6 @@ test("every file in public/ is served, not sent to /", async () => {
   for (const f of files) assert.ok(!sent.test(relative(root, join(f.parentPath, f.name)).replaceAll("\\", "/")), f.name);
 });
 
-// Where the new Explore was built: Next passes the query through, so an old /explore-next?… link keeps its view.
-test("/explore-next opens /explore, before anything is sent to /", async () => {
-  const [first, ...more] = await config.redirects!();
-  const rest = more.at(-1);
-  assert.deepEqual(first, { source: "/explore-next", destination: "/explore", permanent: false });
-  assert.ok(new RegExp(`^${rest!.source.slice("/:path(".length, -1)}$`).test("explore-next"), "explore-next is off the keep list");
-});
-
 // A ticket's link is the ticket: its page sends no Referer and is never indexed, as headers from the first byte.
 test("a ticket's page goes out with no-referrer and noindex headers", async () => {
   const [rule] = await config.headers!();
@@ -46,13 +38,6 @@ test("a ticket's page goes out with no-referrer and noindex headers", async () =
 test("a claim link's page is never indexed and sends its address to no other site", async () => {
   const rule = (await config.headers!()).find((r) => r.source === "/claim/:link")!;
   assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow" });
-});
-
-test("where the new Event page was built opens the event", async () => {
-  const rules = (await config.redirects!()) as { source: string; destination: string; permanent: boolean }[];
-  const at = rules.findIndex((r) => r.source === "/event-next/:slug");
-  assert.deepEqual(rules[at], { source: "/event-next/:slug", destination: "/event/:slug", permanent: false });
-  assert.ok(at < rules.findIndex((r) => r.destination === "/"), "before the rule that sends the rest to /");
 });
 
 // As a claim's, but Razorpay hears the site's name, as it only takes payments from the website it knows (WEB53).
@@ -102,7 +87,7 @@ test("every page in the footer is one the API counts", () => {
 
 // Signed in, the header said Sign in (owner, 25 Dec 2026): each header draws the link that asks, never the words.
 test("every header's sign-in link knows who is signed in", () => {
-  for (const f of ["(home)/header", "(home)/menu", "(home)/hero", "(flow)/corner"]) {
+  for (const f of ["(home)/header", "(home)/menu", "(flow)/corner"]) {
     const src = readFileSync(new URL(`./app/${f}.tsx`, import.meta.url), "utf8");
     assert.match(src, /<MeLink\b/, f);
     assert.doesNotMatch(src, /href="\/account"/, f);
@@ -121,4 +106,10 @@ test("every header's sign-in link knows who is signed in", () => {
 // on the addresses it lists.
 test("the proxy renews the sign-in behind the new Home's ask", () => {
   assert.match(readFileSync(new URL("./proxy.ts", import.meta.url), "utf8"), /^\s*\{ source: "\/", has: \[\{ type: "header", key: "next-action" \}\] \}/m);
+});
+
+// Every "Get the app" goes to /#app: Home's ticket section.
+test("/#app is on Home", () => {
+  assert.match(readFileSync(new URL("./app/(new)/_home/ticket.tsx", import.meta.url), "utf8"), /<Section [^>]*\bid="app"/);
+  assert.match(readFileSync(new URL("./app/(new)/page.tsx", import.meta.url), "utf8"), /<Ticket \/>/);
 });

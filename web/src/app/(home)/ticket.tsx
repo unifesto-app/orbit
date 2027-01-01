@@ -24,22 +24,21 @@ const QR_PATH = qrPath(MODULES);
 // On the ticket the same code, dark on Pearl, with the board's one-module margin.
 const TICKET_BOX = `-1 -1 ${MODULES.length + 2} ${MODULES.length + 2}`;
 
-// `page`: the whole of heyorbit.in/app on a computer, so the line is the page's h1. `moved`: Home's copy, which steps out
-// of the page for the Duo's section when the scroll scene runs (hero.tsx; ticket.module.css).
-export function Ticket({ page = false, moved = false }: { page?: boolean; moved?: boolean }) {
+// The whole of heyorbit.in/app on a computer, so the line is the page's h1.
+export function Ticket() {
   return (
-    <section id="app" aria-labelledby="app-title" className={moved ? `${s.section} ${s.moved}` : s.section}>
-      <Words H={page ? "h1" : "h2"} id="app-title" />
+    <section id="app" aria-labelledby="app-title" className={s.section}>
+      <Words />
       <Art />
     </section>
   );
 }
 
 // The words, the QR and the stores.
-export function Words({ H = "h2", id }: { H?: "h1" | "h2"; id?: string }) {
+function Words() {
   return (
     <div className={s.words}>
-      <H id={id}>Your ticket lives in the app</H>
+      <h1 id="app-title">Your ticket lives in the app</h1>
       <p>Book here or in the app, and show the QR at the door.</p>
       <div className={s.get}>
         <figure className={s.qr}>
@@ -54,8 +53,8 @@ export function Words({ H = "h2", id }: { H?: "h1" | "h2"; id?: string }) {
   );
 }
 
-// The ticket and what orbits it; on Home's desktop, the shut Duo's cover.
-export function Art() {
+// The ticket and what orbits it.
+function Art() {
   return (
     <div className={s.art} style={shades}>
       <svg aria-hidden="true" viewBox="0 0 544 720" className={s.layer}>

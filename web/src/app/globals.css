@@ -8,19 +8,6 @@
   color-scheme: dark;
 }
 
-/* The hero picture's light (hero.module.css): registered as colours, so they can fade from one picture's to the next */
-@property --light-a {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
-@property --light-b {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: transparent;
-}
-
 *,
 *::before,
 *::after {

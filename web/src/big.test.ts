@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bigPrice, bigWhen, seats } from "./app/(home)/big-lines.ts";
+import { bigWhen, seats } from "./app/(home)/big-lines.ts";
 
 const tier = (quantity: number | null, pricePaise = 0) => ({ quantity, pricePaise }) as never;
 
@@ -22,11 +22,4 @@ test("bigWhen: India days under the big date", () => {
   // 19:00 UTC on 17 Dec is 12:30 am on Friday 18 Dec in India
   assert.equal(bigWhen("2026-12-17T19:00:00Z", "2026-12-17T21:00:00Z"), "Dec · Friday");
   assert.equal(bigWhen("2026-12-31T13:30:00Z", "2027-01-01T13:30:00Z"), "Dec · Thu and Fri");
-});
-
-test("bigPrice: From only when some tier costs more and the lowest isn't free", () => {
-  assert.equal(bigPrice({ pricePaise: 49900, tiers: [tier(1, 49900)] }), "₹499");
-  assert.equal(bigPrice({ pricePaise: 149900, tiers: [tier(1, 149900), tier(1, 299900)] }), "From ₹1,499");
-  assert.equal(bigPrice({ pricePaise: 0, tiers: [tier(1, 0), tier(1, 49900)] }), "Free");
-  assert.equal(bigPrice({ pricePaise: null, tiers: [] }), "Free");
 });

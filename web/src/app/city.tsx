@@ -100,7 +100,7 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
   const [finding, setFinding] = useState(false);
   const [no, setNo] = useState<keyof typeof NO>();
   const look = useRef(0); // the current lookup; shutting the sheet drops it, so a late answer never beats a pick
-  const title = useId(); // Home has two pickers (the hero, the week)
+  const title = useId(); // a page may have more than one picker
   const pressed = useRef(false); // the press began on the backdrop, not in the sheet (a text selection can end outside it)
 
   useEffect(() => dialog.current?.close(), [shutOn]);

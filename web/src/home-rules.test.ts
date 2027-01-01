@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { BigEvent, EventCard, PublicSlots, TierCard } from "@orbit/contract";
-import { byDay } from "./app/(home)/byday.ts";
 import { bigOrder, daysUnder21, dayWord, evening, firstDay, lanes, mixedCities, openPass, passAction, passNote, passPrice, placeLine, readWeek, saturday, spread, stretchLabel, type Stretch, sunDay, tall, week, whenShort, wholeDay } from "./app/(new)/_home/rules.ts";
 
 // The new Home's rules (home-plan.md, S2).
@@ -45,10 +44,9 @@ test("week: seven India days, each event on its start day, one still running on 
   assert.equal(week([], 0, ist("2027-01-01T09:00"))[0]!.label, "today");
 });
 
-test("week keeps every event of a day; today's Home still takes 3", () => {
+test("week keeps every event of a day", () => {
   const many = Array.from({ length: 8 }, (_, i) => ev(`e${i}`, `2027-01-01T${19 + (i % 4)}:00`));
   assert.equal(week(many, 8, now)[0]!.count, 8);
-  assert.equal(byDay(many, now)[0]!.events.length, 3);
 });
 
 test("week: past the read's cap, the last day reached and later have no count", () => {

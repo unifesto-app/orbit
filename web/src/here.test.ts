@@ -6,7 +6,7 @@ import { hereOf } from "./app/(new)/_shell/here.ts";
 test("hereOf: an event is under Explore; Home and the rest have no link of their own", () => {
   for (const p of ["/explore", "/event/late-laughs", "/event/book"]) assert.equal(hereOf(p), "/explore", p);
   assert.equal(hereOf("/for-hosts"), "/for-hosts");
-  for (const p of ["/", "/home-next", "/careers", "/h/explore", "/explorer", "/account"]) assert.equal(hereOf(p), null, p);
+  for (const p of ["/", "/careers", "/h/explore", "/explorer", "/account"]) assert.equal(hereOf(p), null, p);
 });
 
 // iOS 16 has no popovers, and matches() throws on a selector it doesn't know: unguarded, leaving Home crashed the page.
