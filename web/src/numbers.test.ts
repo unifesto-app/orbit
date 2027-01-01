@@ -97,8 +97,8 @@ test("the Home words check tells words from numbers", () => {
   assert.deepEqual(resolutionContents("<div className={s.res}><Link href={x({ a: 1 })} onClick={() => go()}>{c.label}</Link></div>").map((c) => c.trim()), ["{c.label}"]);
 });
 
-test("Home sets only words in Resolution; its numbers and prices are .num", () => {
-  const files = filesIn("./app/(home)", /\.(tsx|css)$/);
+test("Home, today's and the new one, sets only words in Resolution; its numbers and prices are .num", () => {
+  const files = ["./app/(home)", "./app/(new)"].flatMap((d) => filesIn(d, /\.(tsx|css)$/));
   for (const file of files.filter((f) => f.endsWith(".tsx"))) {
     for (const c of resolutionContents(readFileSync(file, "utf8"))) {
       const n = printsNumber(c);

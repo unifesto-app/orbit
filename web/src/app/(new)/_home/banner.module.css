@@ -1,0 +1,42 @@
+/* As tall as the ticket's banner at each width (the owner's third answer): 232, 214 and 208 under the navbar. The line
+   sits at the foot, as far above what follows as it's drawn; the extra height is above it. */
+.banner {
+  --box: 14.5rem;
+  display: flex;
+  align-items: flex-end;
+  min-height: calc(var(--bar) + var(--box));
+  padding: calc(var(--bar) + 1.5rem) var(--edge) 2.75rem;
+  background: var(--orbit-indigo);
+  color: var(--orbit-pearl);
+}
+
+.banner h2 {
+  font-size: var(--s7);
+  line-height: 1;
+}
+
+@media (700px <= width < 1080px) {
+  .banner {
+    --box: 13.375rem;
+  }
+
+  .banner h2 {
+    font-size: var(--s6);
+  }
+}
+
+@media (width < 700px) {
+  .banner {
+    --box: 13rem;
+    padding: calc(var(--bar) + 1rem) var(--edge) 1.75rem;
+  }
+
+  .banner h2 {
+    font-size: var(--s6);
+    line-height: 1.04;
+  }
+
+  .banner br {
+    display: none;
+  }
+}
