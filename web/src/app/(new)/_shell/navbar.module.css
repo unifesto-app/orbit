@@ -279,22 +279,37 @@
   --ring: var(--orbit-indigo);
 }
 
-:global(html):has(.real .mark:focus-visible) .painted .mark,
-:global(html):has(.real .city:focus-visible) .painted .city,
-:global(html):has(.real [data-to="explore"]:focus-visible) .painted [data-to="explore"],
-:global(html):has(.real [data-to="hosts"]:focus-visible) .painted [data-to="hosts"],
-:global(html):has(.real .find:focus-visible) .painted .find,
-:global(html):has(.real .more:focus-visible) .painted .more,
-:global(html):has(.real .sign:focus-visible) .painted .sign {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: 0.375rem;
+.painted :is(.mark, .city, [data-to]) {
+  position: relative;
+}
+
+/* Words: a ring that stays inside the glass */
+:global(html):has(.real .mark:focus-visible) .painted .mark::after,
+:global(html):has(.real .city:focus-visible) .painted .city::after,
+:global(html):has(.real [data-to="explore"]:focus-visible) .painted [data-to="explore"]::after,
+:global(html):has(.real [data-to="hosts"]:focus-visible) .painted [data-to="hosts"]::after {
+  content: "";
+  position: absolute;
+  inset: 0.4375rem -0.5rem;
+  border: 2px solid var(--ring);
+  border-radius: 0.5rem;
+}
+
+:global(html):has(.real .mark:focus-visible) .painted .mark::after {
+  inset-block: -0.3125rem;
 }
 
 :global(html):has(.real .find:focus-visible) .painted .find,
 :global(html):has(.real .more:focus-visible) .painted .more,
 :global(html):has(.real .sign:focus-visible) .painted .sign {
-  border-radius: 980px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@supports selector(:has(*)) {
+  .real :is(.mark, .city, [data-to], .find, .more, .sign):focus-visible {
+    outline-color: transparent;
+  }
 }
 
 /* ---------- The real controls ---------- */
@@ -523,5 +538,25 @@
 
   .field input::placeholder {
     color: rgb(var(--orbit-stone-rgb) / 0.72);
+  }
+}
+
+/* The smallest phones: room for "Any city" */
+@media (width < 340px) {
+  .bar {
+    gap: 0.5rem;
+  }
+
+  .mark {
+    width: 4.95rem;
+    height: 1.0625rem;
+  }
+
+  .rule {
+    margin: 0 0.5rem;
+  }
+
+  .right {
+    gap: 0.25rem;
   }
 }

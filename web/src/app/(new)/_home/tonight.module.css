@@ -154,13 +154,18 @@
   isolation: isolate; /* the wipe's order stays in here, under the stack on a phone */
 }
 
+/* Hidden by a mask of no height at its foot, not by clip-path: a browser takes a picture clipped away as out of sight and
+   doesn't load it, so the wipe would bring in a flat colour */
 .pic {
   position: absolute;
   inset: 0;
-  clip-path: inset(100% 0 0 0);
   border-radius: inherit;
+  -webkit-mask: linear-gradient(#000 0 0) 0 100% / 100% 0% no-repeat;
+  mask: linear-gradient(#000 0 0) 0 100% / 100% 0% no-repeat;
   /* The one leaving stays whole under the one arriving, then goes */
-  transition: clip-path 0s 320ms;
+  transition:
+    -webkit-mask-size 0s 320ms,
+    mask-size 0s 320ms;
 }
 
 .photo:has(+ .stack > .pass:nth-child(1) :checked) > .pic:nth-child(1),
@@ -169,8 +174,11 @@
 .photo:has(+ .stack > .pass:nth-child(4) :checked) > .pic:nth-child(4),
 .photo:has(+ .stack > .pass:nth-child(5) :checked) > .pic:nth-child(5) {
   z-index: 1;
-  clip-path: inset(0);
-  transition: clip-path 320ms var(--ease);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  transition:
+    -webkit-mask-size 320ms var(--ease),
+    mask-size 320ms var(--ease);
 }
 
 .all {
@@ -256,7 +264,7 @@
 .pass:has(.pick :focus-visible) .row,
 .pass:has(.go:focus-visible) .row {
   outline: 2px solid currentColor;
-  outline-offset: 2px;
+  outline-offset: 4px;
   border-radius: 0.75rem;
 }
 
@@ -602,7 +610,8 @@
   }
 
   .pic:first-child {
-    clip-path: none;
+    -webkit-mask: none;
+    mask: none;
   }
 
   .go {
