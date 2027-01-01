@@ -29,8 +29,8 @@ export async function setSaved(eventId: string, on: boolean): Promise<Toggle> {
 
 // The waitlist of a sold-out event (WEB6, plan NB26): how many they're waiting for, 0 when they aren't on it. `reach`:
 // how the alert would get to them, null when nothing would. `unread`: it couldn't be read, so nothing can be tapped: a join
-// would make someone's 3 tickets 1.
-export type Waiting = { out: true } | { out: false; n: number; reach?: WaitlistJoined["reach"]; error?: string; stale?: boolean; unread?: boolean };
+// would make someone's 3 tickets 1. `full`: the waitlist itself takes no more people, which only a join can tell.
+export type Waiting = { out: true } | { out: false; n: number; reach?: WaitlistJoined["reach"]; error?: string; stale?: boolean; unread?: boolean; full?: boolean };
 const UNREAD = "Couldn’t check whether you’re on the waitlist. Reload to try again.";
 
 export async function waitingNow(eventId: string): Promise<Waiting> {
@@ -43,8 +43,13 @@ export async function waitingNow(eventId: string): Promise<Waiting> {
 // On it for `n`, or off it with 0. An error keeps `was`; `stale`: the event isn't as the page shows it any more.
 export async function setWaiting(eventId: string, n: number, was: number): Promise<Waiting> {
   if (!isId(eventId) || !Number.isInteger(n) || n < 0) return { out: false, n: 0 };
+  if (n && !was) {
+    // Joined meanwhile, in the app or another tab: their place as it is, never this page's count over it
+    const has = await waitingNow(eventId);
+    if (has.out || has.n || has.unread) return has;
+  }
   const r = n ? await ask<WaitlistJoined>("PUT", `/me/waitlist/${eventId}`, { quantity: n }) : await ask<null>("DELETE", `/me/waitlist/${eventId}`);
   if (!r || isOut(r)) return { out: true };
   if (r.ok) return { out: false, n: r.data?.quantity ?? 0, reach: r.data?.reach };
-  return { out: false, n: was, error: r.error.message, stale: ["notFull", "closed", "ended", "cancelled"].includes(r.error.error) };
+  return { out: false, n: was, error: r.error.message, stale: ["notFull", "closed", "ended", "cancelled"].includes(r.error.error), full: r.error.error === "full" };
 }

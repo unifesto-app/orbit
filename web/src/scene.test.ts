@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const read = (f: string) => readFileSync(new URL(`./app/(home)/${f}`, import.meta.url), "utf8");
+const read = (f: string) => readFileSync(new URL(`./app/(home)/${f}`, import.meta.url), "utf8").replaceAll("\r\n", "\n"); // a Windows checkout's lines
 
 // Home's scroll scene is switched on in four files. If one drifts, some window gets the week, the kinds or the ticket
 // twice, or not at all.

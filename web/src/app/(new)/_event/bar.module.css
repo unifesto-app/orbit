@@ -1,0 +1,87 @@
+.bar.bar {
+  position: fixed;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 20; /* under the navbar (30) and whatever opens from it */
+  justify-content: space-between;
+  gap: 1rem;
+  width: 28.75rem;
+  height: 4rem;
+  margin-left: -14.375rem;
+  padding: 0 0.625rem 0 1.75rem;
+  background: rgb(44 43 51 / 0.97);
+  color: var(--orbit-text);
+  font-family: var(--text);
+  font-weight: 400;
+  text-align: left;
+  cursor: default;
+  visibility: hidden;
+  translate: 0 6rem;
+  transition:
+    translate 320ms var(--ease),
+    visibility 320ms;
+}
+
+.bar[data-on] {
+  visibility: visible;
+  translate: none;
+}
+
+/* The page's last line stands clear of it */
+:global(.new):has(.bar[data-on]:not([data-21])) :global(footer),
+:global(html:not([data-young]) .new):has(.bar[data-on]) :global(footer) {
+  padding-bottom: 6.5rem;
+}
+
+.words {
+  min-width: 0;
+}
+
+.top {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: var(--s1);
+  line-height: 1.5;
+}
+
+.top > :first-child {
+  flex: none;
+  font-size: var(--s3);
+  line-height: 1.15;
+}
+
+.top > :nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.when {
+  display: block;
+  overflow: hidden;
+  color: var(--orbit-text-2);
+  font-family: var(--text);
+  font-weight: 400;
+  font-size: var(--s1);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (width < 700px) {
+  .bar.bar {
+    right: var(--edge);
+    left: var(--edge);
+    width: auto;
+    margin: 0;
+  }
+
+  .top {
+    font-size: var(--s2);
+  }
+
+  .top > :first-child {
+    font-size: var(--s4);
+  }
+}

@@ -72,9 +72,11 @@
   scroll-margin-block: 7rem;
 }
 
-/* A title in a taller script (rules.ts, tall): Inverter's tight lines would cut it */
-.new [data-tall] {
+/* A title in a taller script (rules.ts, tall): Inverter's tight lines would cut it, whatever the section's own say. Its
+   marks and numbers keep their places in a line read from the right */
+.new [data-tall][data-tall] {
   line-height: 1.5;
+  unicode-bidi: plaintext;
 }
 
 /* Resolution: words only, never a number (numbers.test.ts) */

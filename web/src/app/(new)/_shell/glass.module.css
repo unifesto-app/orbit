@@ -92,7 +92,14 @@
   color: var(--orbit-ground);
 }
 
+/* On Pearl, beside the dark one: the quieter of two */
+.pale {
+  background: rgb(42 35 66 / 0.06);
+  color: var(--orbit-ink);
+}
+
 .bright,
-.light {
+.light,
+.pale {
   --rim: var(--rim-light);
 }

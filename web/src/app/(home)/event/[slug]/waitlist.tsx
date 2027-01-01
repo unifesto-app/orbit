@@ -1,56 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { createContext, use, useEffect, useRef, useState, useTransition } from "react";
+import { createContext, use } from "react";
 import { barGo } from "../../detail";
-import { setWaiting, type Waiting, waitingNow } from "./actions";
+import type { Waiting } from "./actions";
 import s from "./event.module.css";
+import { useWaits } from "./waits";
 
 // A sold-out event's waitlist (WEB6; W-A State 4's Join waitlist, then plan NB26's states). Book's place holds Join
-// waitlist; joined, it's Leave waitlist, with how many and what happens next under the buttons. It asks after the page
-// has drawn and sends the signed out to sign in and back, as Save does (toggle.ts). The page draws the button twice, by
-// Share and on a phone's bar, so Waits holds the one state both read.
+// waitlist; joined, it's Leave waitlist, with how many and what happens next under the buttons (waits.ts). The page draws the
+// button twice, by Share and on a phone's bar, so Waits holds the one state both read.
 type Held = { state: Waiting | null; busy: boolean; least: number; most: number; set: (n: number) => void };
 const Wait = createContext<Held | null>(null);
-const OFFLINE = "Can’t reach Orbit right now. Try again in a minute.";
 
 /** `least` and `most`: how many one person can ask for. `open`: whether the page has a waitlist; without one nothing is asked. */
 export function Waits({ eventId, open, least, most, children }: { eventId: string; open: boolean; least: number; most: number; children: React.ReactNode }) {
-  const [state, setState] = useState<Waiting | null>(null);
-  const [busy, start] = useTransition();
-  const router = useRouter();
-  const path = usePathname();
-  const shown = useRef(false); // this page is the one on screen (Next keeps left pages mounted and hidden)
-
-  useEffect(() => {
-    if (!open) return;
-    shown.current = true;
-    let live = true;
-    waitingNow(eventId).then(
-      (w) => live && setState(w),
-      () => live && setState({ out: false, n: 0, error: OFFLINE, unread: true }),
-    );
-    return () => {
-      live = false;
-      shown.current = false;
-      setState(null);
-    };
-  }, [eventId, open]);
-
-  const signIn = () => router.push(`/login?next=${encodeURIComponent(path)}`);
-  const set = (n: number) => {
-    if (!state) return;
-    if (state.out) return signIn();
-    const was = state.n;
-    start(async () => {
-      const r = await setWaiting(eventId, n, was).catch((): Waiting => ({ out: false, n: was, error: OFFLINE }));
-      // A refusal says nothing of how to reach them: what was known stays.
-      setState(!r.out && r.error ? { ...r, reach: state.reach } : r);
-      if (r.out && shown.current) signIn();
-      if (!r.out && r.stale) router.refresh(); // a seat freed, or it closed: the page says which
-    });
-  };
+  const { state, busy, set } = useWaits(eventId, open);
   return <Wait value={{ state, busy, least, most, set }}>{children}</Wait>;
 }
 
