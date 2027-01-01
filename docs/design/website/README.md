@@ -7,6 +7,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Home | `home/` (26) | Yes, by `home-plan.md`: 11 steps, hidden at `/home-next` until the swap |
 | Event | `event/` (46) | The drawings are final. It needs a short plan (steps, what the API lacks, how it goes live) and the owner's yes before any code |
 | Booking | `book/` (53) | The drawings are final. Build it after Event, as it takes over Event's ticket. It needs a short plan and the owner's yes before any code |
+| Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
 | Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
@@ -74,6 +75,25 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - Ticket types come in the host's own order (`sortOrder`), never by price.
 - Sold out, closed, not open yet and too young keep the event's ticket, with the ways on where Add a person was.
 - On a phone a bar carries the total until the sum is on screen. It leads down to the sum, never straight to paying.
+
+## Rules for the ticket page
+
+- Its idea is two halves, getting there and getting in, which change places on the day (`ticket-through-the-day`). On a laptop both are always in view. On a phone the code comes first from the start's India day, or 6 hours before the start if that's earlier, until everyone is in or the event ends.
+- **The code stays lit while the door can still scan it:** 24 hours before the start to 3 hours after the end (`doorShut` in `api/src/checkin.ts`). Once everyone is in, or the door has closed, it folds to one dark line and the photo takes the whole width.
+- **The code's size:** as wide as its own quiet border of four modules allows, so 390 on a phone with the border (306 of code) and 368 on a laptop (288). Never wider: a scanner needs that border. Always dark on Pearl. The words under it stand on the code's own edge.
+- On the day a phone shows the code, the greeting, Directions, the host's word, then the rest.
+- The greeting follows the clock: See you tomorrow, See you tonight, It's on now, 1 of 3 in, You're in, It ended at 10 PM, That was Thu 24 Dec. Straight after paying it's "Booked for 2, see you tomorrow" on a phone and "Booked, see you tomorrow" on a laptop. After a claim it's "It's yours, see you tomorrow". The link can't know those two, so Booking and Claim have to pass it on.
+- `ticket-no-signal` is new work: a ticket opened once on this device shows again without signal, and says it's a saved one. Plan how it's kept and when it's cleared, as anyone with the ticket can get in.
+- The only thing shared from this page is the event, never the ticket's own link. Keep the page out of search and send no referrer, as today.
+- `paidPaise` is null for a free ticket and for a claimed seat, so say "Nothing to pay", never "It was free".
+- A link stops when the booking or the event is cancelled, or a free ticket is passed on whole. The page can't tell which.
+
+## Rules for the claim page
+
+- Its idea is that a friend's ticket comes apart: their Indigo piece and a Pearl piece that says You. They stand 12 apart, with 8 px corners where they face each other. A whole ticket stays one Pearl piece.
+- What's in the way is said on your piece, with the way on. The words come from the API's answers in `api/src/claims.ts`.
+- The page knows the friend's first name only: no photo, no number of seats, and not whether it was paid. "Nothing to pay" is always true; "Paid for by Aarav" might not be.
+- Signed out, say that Claim signs you in first.
 
 ## Running it with made-up events
 
