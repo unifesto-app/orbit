@@ -481,6 +481,39 @@ test("When chips use [startsAt, endsAt): overlap, the edges, and running events 
   assert.ok(!slugsOf(await pub("/public/discover")).includes(inside.slug)); // ended
 });
 
+test("search day: the events that start on an India day; today's include ones still running; only real dates", async () => {
+  await clear();
+  anchor(THU);
+  const a = await join();
+  const h = await start(a);
+  const on = async (title: string, from: number, to: number) => {
+    const e = await publish(a, h.id, { title });
+    await setTimes(e.id, from, to);
+    return e;
+  };
+  const overnight = await on("Friday Overnight", SAT - 2 * HOUR, SAT + 4 * HOUR);
+  const first = await on("Saturday Midnight", SAT, SAT + 2 * HOUR);
+  const late = await on("Saturday Late", SAT + DAY - HOUR, SAT + DAY + HOUR);
+  await on("Sunday Midnight", SAT + DAY, SAT + DAY + HOUR);
+  const running = await on("Since Wednesday", t.now() - DAY, t.now() + 3 * DAY);
+  const day = async (q: string) => {
+    const r = await pub(`/public/search?${q}`);
+    assert.equal(r.status, 200, q);
+    assert.equal(r.body.total, r.body.events.length, q);
+    return slugsOf(r);
+  };
+  assert.deepEqual(await day("day=2026-12-05"), [first.slug, late.slug]);
+  assert.deepEqual(await day("day=2026-12-03"), [running.slug]);
+  // `day` wins over `when`.
+  assert.deepEqual(await day("day=2026-12-05&when=today"), [first.slug, late.slug]);
+  // A day gone by is empty, though Since Wednesday began on it and still runs.
+  assert.deepEqual(await day("day=2026-12-02"), []);
+  // 1 am on Saturday, still Friday in UTC: Saturday is today, and what's still running is on it.
+  anchor(SAT + HOUR);
+  assert.deepEqual(await day("day=2026-12-05"), [running.slug, overnight.slug, first.slug, late.slug]);
+  for (const bad of ["day=", "day=tomorrow", "day=2027-02-30", "day=2026-12-5", "day=2026-12-05T00:00"]) assert.equal((await pub(`/public/search?${bad}`)).status, 400, bad);
+});
+
 test("discover east-west distance and a city match in any case", async () => {
   await clear();
   const a = await join();
@@ -695,37 +728,4 @@ test("big ones: top 4 by taken, soonest on a tie; capacity never ranks; hidden e
   // With one tie gone, the full small event is third, its cancelled seats not counted, and the fifth comes in.
   await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, later.id));
   assert.deepEqual((await big()).map((e) => [e.slug, e.taken]), [[huge.slug, 70], [sooner.slug, 60], [small.slug, 52], [fifth.slug, 51]]);
-});
-
-test("search day: the events that start on an India day; today's include ones still running; only real dates", async () => {
-  await clear();
-  anchor(THU);
-  const a = await join();
-  const h = await start(a);
-  const on = async (title: string, from: number, to: number) => {
-    const e = await publish(a, h.id, { title });
-    await setTimes(e.id, from, to);
-    return e;
-  };
-  const overnight = await on("Friday Overnight", SAT - 2 * HOUR, SAT + 4 * HOUR);
-  const first = await on("Saturday Midnight", SAT, SAT + 2 * HOUR);
-  const late = await on("Saturday Late", SAT + DAY - HOUR, SAT + DAY + HOUR);
-  await on("Sunday Midnight", SAT + DAY, SAT + DAY + HOUR);
-  const running = await on("Since Wednesday", t.now() - DAY, t.now() + 3 * DAY);
-  const day = async (q: string) => {
-    const r = await pub(`/public/search?${q}`);
-    assert.equal(r.status, 200, q);
-    assert.equal(r.body.total, r.body.events.length, q);
-    return slugsOf(r);
-  };
-  assert.deepEqual(await day("day=2026-12-05"), [first.slug, late.slug]);
-  assert.deepEqual(await day("day=2026-12-03"), [running.slug]);
-  // `day` wins over `when`.
-  assert.deepEqual(await day("day=2026-12-05&when=today"), [first.slug, late.slug]);
-  // A day gone by is empty, though Since Wednesday began on it and still runs.
-  assert.deepEqual(await day("day=2026-12-02"), []);
-  // 1 am on Saturday, still Friday in UTC: Saturday is today, and what's still running is on it.
-  anchor(SAT + HOUR);
-  assert.deepEqual(await day("day=2026-12-05"), [running.slug, overnight.slug, first.slug, late.slug]);
-  for (const bad of ["day=", "day=tomorrow", "day=2027-02-30", "day=2026-12-5", "day=2026-12-05T00:00"]) assert.equal((await pub(`/public/search?${bad}`)).status, 400, bad);
 });
