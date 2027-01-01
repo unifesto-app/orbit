@@ -1,6 +1,6 @@
-/* The city picker (city.tsx), as the new Home draws it: a sheet of Ink across the window, its cities large. Today's Home and
-   Explore draw the same one, so its sizes are in px (a rem grows with the window on the new pages only). On the new pages
-   it opens under their navbar (--bar). */
+/* The city picker (city.tsx), as Home and Explore draw it: a sheet of Ink across the window, its cities large. The pages not
+   redrawn yet have the same one, so its sizes are in px (a rem grows with the window on the new pages only). It opens under
+   the navbar (--bar). */
 
 .dialog {
   top: var(--bar, 0px);

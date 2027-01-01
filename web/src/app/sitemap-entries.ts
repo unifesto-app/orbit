@@ -1,6 +1,6 @@
-import type { EventCard, PlaceCard } from "@orbit/contract";
+import { type EventCard, type PlaceCard, span } from "@orbit/contract";
 import type { MetadataRoute } from "next";
-import { query, readParams } from "./(home)/explore/params.ts";
+import { query, readParams } from "./(new)/_explore/params.ts";
 import { SITE } from "./site.ts";
 
 // The sitemap's pages from the API's lists (sitemap.ts), pure so sitemap.test.ts runs it on Node.
@@ -11,13 +11,14 @@ const explore = (qs: string) => ({ url: xml(`${SITE}/explore?${qs}`), changeFreq
 // Next writes <loc> as given (checked 8 Dec 2026, next 16.4.6), and a bare & makes the whole sitemap invalid XML.
 const xml = (url: string) => url.replaceAll("&", "&amp;");
 
-/** Each category and city with a public event, and each category in a city, is an Explore view with something on (an
+/** Each category and city with a public event this week, and each category in a city, is an Explore view with something on (an
  * empty one would be noindexed); then the events, then their hosts and every venue, each once. */
-export function entries(listed: EventCard[], places: PlaceCard[]): MetadataRoute.Sitemap {
+export function entries(listed: EventCard[], places: PlaceCard[], now: number): MetadataRoute.Sitemap {
   const events = listed.filter((e) => e.visibility === "public");
   const hosts = [...new Set([...events.map((e) => e.host.slug), ...places.map((p) => p.slug)])];
   const views = new Set<string>();
-  for (const e of events) {
+  const [, week] = span("week", now);
+  for (const e of events.filter((e) => Date.parse(e.startsAt) < week)) {
     const p = readParams({ category: e.category ?? undefined, in: e.place?.city });
     if (p.category) views.add(query({ category: p.category }));
     if (p.in) views.add(query({ in: p.in }));

@@ -20,7 +20,7 @@ export function Cards({ title, id, events, when, place }: { title: string; id: s
         {events.map((e) => {
           const st = eventStatus(statusEvent(e), now);
           return (
-            <Card key={e.id} e={e} small when={when(e)} place={place(e)}>
+            <Card key={e.id} e={e} when={when(e)} place={place(e)}>
               {isNews(st) && (
                 <span className={d.news}>
                   <Figures text={st.short} />

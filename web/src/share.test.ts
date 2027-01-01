@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { allCities, type EventCard, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
 import sharp from "sharp";
-import { readParams } from "./app/(home)/explore/params.ts";
+import { readParams } from "./app/(new)/_explore/params.ts";
 import { drawEvent, drawExplore, drawHost, drawPerson, fitShaped, shaped } from "./app/share/draw.ts";
 import { BG, cacheControl, column, cutName, mediaKey, DRAWABLE, drawable, eventShare, exploreAt, exploreShare, fitName, fitPerson, fitsIn, font, hostLayout, hostShare, INVERTER, monogram, nameBudget, nameSize, personShare, personSize, pictureWidth, scriptOf, SLOT, titleFont, titleLines, titleSize, venueLines, wrap } from "./app/share/rules.ts";
 

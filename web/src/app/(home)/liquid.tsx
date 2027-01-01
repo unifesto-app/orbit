@@ -3,7 +3,7 @@ import liquidPhone from "./hero-liquid-phone.webp";
 import liquid1x from "./hero-liquid-1x.webp";
 import liquid from "./hero-liquid.webp";
 
-/** The liquid glass, art-directed for phones; the caller's class places and masks it (Explore's band). */
+/** The liquid glass, art-directed for phones; the caller's class places and masks it (band.tsx). */
 export function Liquid({ className, later }: { className: string; later?: boolean }) {
   return (
     <picture>

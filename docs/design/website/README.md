@@ -8,7 +8,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Event | `event/` (46) | Built: this is `/event/<slug>` |
 | Booking | `book/` (53) | The drawings are final. Build it after Event, as it takes over Event's ticket. It needs a short plan and the owner's yes before any code |
 | Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
-| Explore | `explore/` (26) | The drawings are final. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code; step S1 of `home-plan.md` (a day's list) is part of it |
+| Explore | `explore/` (26) | Built: this is `/explore` |
 | Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
 | Hosts and performers | `hosts/` (37) | The drawings are final: `host-*` is `/h/<slug>` for every host but a venue, which has a page of its own, and `person-*` is `/p/<id>`. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code |
 | Venues and held slots | `venue/` (78) | The drawings are final: `venue-*` is `/h/<slug>` for a venue, `hold-*` is `/h/<slug>/book/<id>`, the hour held and then booked. Build it after Home's frame and Booking, whose payment rules it shares. It needs a short plan and the owner's yes before any code |

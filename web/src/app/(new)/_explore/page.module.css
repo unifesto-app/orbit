@@ -1,0 +1,36 @@
+/* Explore's one long section: the field starts 20 under the navbar, 12 on a tablet, 2 on a phone */
+.page {
+  padding-top: calc(var(--bar) + 1.25rem);
+  padding-bottom: 2.5rem; /* the footer's own room is the rest of it */
+}
+
+.body {
+  padding-top: 1.5rem;
+}
+
+.twin {
+  display: contents;
+}
+
+/* While a picked day is on its way (days.tsx), grey cards stand in for everything under the days */
+.page[data-going] .body {
+  display: none;
+}
+
+@media (700px <= width < 1080px) {
+  .page {
+    padding-top: calc(var(--bar) + 0.75rem);
+    padding-bottom: 0;
+  }
+
+  .body {
+    padding-top: 2rem;
+  }
+}
+
+@media (width < 700px) {
+  .page {
+    padding-top: calc(var(--bar) + 2px);
+    padding-bottom: 1.5rem;
+  }
+}

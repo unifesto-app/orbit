@@ -1,0 +1,36 @@
+/* A kind's colour, always its own: its ground, its words, its quieter words. A day with several kinds has one no kind uses. */
+.kind {
+  --c: #1e1e22;
+  --ink: var(--orbit-text);
+  --sub: var(--orbit-text-2);
+}
+
+.kind:is([data-kind="events"], [data-kind="hackathons"]) {
+  --c: var(--orbit-ink);
+  --ink: var(--orbit-pearl);
+  --sub: var(--orbit-pearl-2);
+}
+
+.kind:is([data-kind="sports"], [data-kind="gaming"]) {
+  --c: var(--orbit-indigo);
+  --ink: var(--orbit-pearl);
+  --sub: var(--orbit-pearl-2);
+}
+
+.kind:is([data-kind="comedy"], [data-kind="fests"]) {
+  --c: var(--orbit-iris);
+  --ink: var(--orbit-ground);
+  --sub: rgb(var(--orbit-charcoal-rgb) / 0.86);
+}
+
+.kind:is([data-kind="meetups"], [data-kind="run-clubs"]) {
+  --c: var(--orbit-lilac);
+  --ink: var(--orbit-ink);
+  --sub: rgb(42 35 66 / 0.84);
+}
+
+.kind:is([data-kind="jams"], [data-kind="workshops"]) {
+  --c: var(--orbit-pearl);
+  --ink: var(--orbit-ink);
+  --sub: var(--orbit-ink-2);
+}

@@ -6,6 +6,7 @@ import { Section } from "../_shell/section";
 import { Word } from "./clock";
 import s from "./hero.module.css";
 import { Save, SaveError, ShareLink } from "./mine";
+import { Opened } from "./opening";
 import { type Day, letters } from "./rules";
 
 // Only the API's own #rrggbb reaches a style.
@@ -18,11 +19,13 @@ export function Hero({ e, day, over }: { e: PublicEvent; day: Day; over: boolean
   return (
     <Section tone="ww" className={s.hero} data-pic={e.wide ? "photo" : e.poster ? "poster" : "none"} data-over={over ? "" : undefined}>
       {pic && (
+        <Opened slug={e.slug}>
         <div className={s.pic} style={{ background: hex(e.tone) }}>
           {/* The API's /media links, already sized; next/image would fetch them again through this server. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={pic} alt={e.wide ? "" : "The event’s poster"} fetchPriority="high" />
         </div>
+        </Opened>
       )}
       <h1 className={s.title} data-long={e.title.length > 48 ? "" : undefined} {...tall(e.title)}>
         {e.title}

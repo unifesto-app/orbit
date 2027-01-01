@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
-import { onView } from "../../(home)/explore/explore";
+import { onView } from "../../(new)/_explore/data";
 import { readEvent } from "../../(home)/event/[slug]/event";
 import { readHost } from "../../(home)/h/[slug]/host";
 import { readPerson } from "../../(home)/p/[id]/person";

@@ -11,7 +11,7 @@ import { entries } from "./sitemap-entries";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     { url: SITE, lastModified: "2026-12-24", changeFrequency: "weekly", priority: 1 },
-    { url: `${SITE}/explore`, lastModified: "2026-12-07", changeFrequency: "daily", priority: 0.8 },
+    { url: `${SITE}/explore`, lastModified: "2027-01-02", changeFrequency: "daily", priority: 0.8 },
     { url: `${SITE}/terms`, lastModified: "2026-12-04", changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE}/privacy`, lastModified: "2026-12-24", changeFrequency: "yearly", priority: 0.3 },
     { url: `${SITE}/careers`, lastModified: "2026-11-22", changeFrequency: "weekly", priority: 0.5 },
@@ -29,7 +29,7 @@ async function listed(): Promise<MetadataRoute.Sitemap> {
     read<{ near?: EventCard[]; elsewhere?: EventCard[] }>("/public/discover"),
     read<{ places?: PlaceCard[] }>("/public/places"),
   ]);
-  return entries([...(found?.near ?? []).slice(0, 100), ...(found?.elsewhere ?? []).slice(0, 100)], venues?.places ?? []);
+  return entries([...(found?.near ?? []).slice(0, 100), ...(found?.elsewhere ?? []).slice(0, 100)], venues?.places ?? [], Date.now());
 }
 
 async function read<T>(path: string): Promise<T | null> {
