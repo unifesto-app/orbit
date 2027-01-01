@@ -259,6 +259,21 @@
 }
 
 
+/* The page you're on, by colour and never an underline: Iris on charcoal and photos, and Indigo on light glass, where
+   Iris is too faint to read */
+.white {
+  --here: var(--orbit-iris);
+}
+
+.black {
+  --here: var(--orbit-indigo);
+}
+
+:global(html):has(.real [data-to="explore"][aria-current]) .painted [data-to="explore"],
+:global(html):has(.real [data-to="hosts"][aria-current]) .painted [data-to="hosts"] {
+  color: var(--here);
+}
+
 /* The real links sit under the paint, so the paint answers for them: Lilac on dark, Indigo on light */
 :global(html):has(.real [data-to="explore"]:hover) .painted [data-to="explore"],
 :global(html):has(.real [data-to="hosts"]:hover) .painted [data-to="hosts"] {
