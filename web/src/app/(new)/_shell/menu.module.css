@@ -1,0 +1,66 @@
+.menu {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--orbit-indigo);
+  color: var(--orbit-pearl);
+  overscroll-behavior: contain;
+}
+
+.menu[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--bar);
+  padding: 0 var(--edge);
+}
+
+.mark {
+  position: relative;
+}
+
+.mark img {
+  display: block;
+  width: 5.825rem;
+  height: 1.25rem;
+}
+
+.shut svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.links {
+  flex: 1;
+  padding: 3rem var(--edge);
+}
+
+.links a {
+  display: block;
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s8);
+  line-height: 1.18;
+}
+
+.links a:hover {
+  color: var(--orbit-accent);
+}
+
+.foot {
+  padding: 0 var(--edge) 1.75rem;
+}
+
+.foot a {
+  width: 100%;
+}

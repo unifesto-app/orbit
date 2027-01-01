@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
-const { feeTerms, slotPrice } = await import(REPO + "/contract/src/index.ts");
+const { feeTerms, slotPrice } = await import(new URL("../../../contract/src/index.ts", import.meta.url).href);
 
 const H = 3600e3, D = 24 * H, IST = 5.5 * H;
 const now = () => Date.now();

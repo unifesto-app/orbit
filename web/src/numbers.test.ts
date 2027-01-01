@@ -47,7 +47,8 @@ test("no amount or time on the detail pages is in Resolution", () => {
 // A JSX tag, its attributes' braces up to three deep (so `=>` and `>` inside them don't end it).
 const B = String.raw`\{(?:[^{}]|\{(?:[^{}]|\{[^{}]*\})*\})*\}`;
 const TAG = new RegExp(String.raw`<(/?)([A-Za-z][\w.]*)((?:\s+[^\s=>{}/]+(?:=(?:"[^"]*"|${B}))?|\s+${B})*)\s*(/?)>`, "g");
-const RES_CLASS = /\b\w+\.res\b|\[\s*["'`]res["'`]\s*\]|className=["'`{]*res\b/;
+// The last: res among other classes, now it's a global one on the new pages ("title res", `${s.h} res`).
+const RES_CLASS = /\b\w+\.res\b|\[\s*["'`]res["'`]\s*\]|className=["'`{]*res\b|className=[^>]*?(?<![\w.-])res(?![\w.-])/;
 
 /** What each element with a Resolution class holds: its children's source, tags (and their attributes) taken out. */
 function resolutionContents(src: string): string[] {
@@ -94,11 +95,13 @@ test("the Home words check tells words from numbers", () => {
   for (const c of ["48h", "Sat 20", "{time(e.startsAt)}", "{d.n}", "{formatPrice(p)}", "{dateParts(e.startsAt).date}", "{f.headline}", "{xs.map((x) => ( {time(x)} ))}"])
     assert.notEqual(printsNumber(c), null, c);
   assert.deepEqual(resolutionContents('<span className={`${s.res} ${s.n}`}>{d.n}</span><b className={s.x}>1</b>'), ["{d.n}"]);
+  for (const c of ['"title res"', "{`${s.h} res`}", '{[s.a, "res"].join(" ")}']) assert.deepEqual(resolutionContents(`<b className=${c}>₹99</b>`), ["₹99"], c);
+  assert.deepEqual(resolutionContents("<b className={s.rest}>1</b>"), []);
   assert.deepEqual(resolutionContents("<div className={s.res}><Link href={x({ a: 1 })} onClick={() => go()}>{c.label}</Link></div>").map((c) => c.trim()), ["{c.label}"]);
 });
 
-test("Home sets only words in Resolution; its numbers and prices are .num", () => {
-  const files = filesIn("./app/(home)", /\.(tsx|css)$/);
+test("Home, today's and the new one, sets only words in Resolution; its numbers and prices are .num", () => {
+  const files = ["./app/(home)", "./app/(new)"].flatMap((d) => filesIn(d, /\.(tsx|css)$/));
   for (const file of files.filter((f) => f.endsWith(".tsx"))) {
     for (const c of resolutionContents(readFileSync(file, "utf8"))) {
       const n = printsNumber(c);
@@ -136,6 +139,19 @@ test("the hero's literal digits are .num", () => {
       assert.match(attrs, /\bnum\b/, `${place}: "${text.trim()}" is not .num`);
     }
   }
+});
+
+// The new Home's rows mix words and figures in one line, so each time and price there says it's .num itself.
+test("every time and price drawn on the new Home is .num", () => {
+  let seen = 0;
+  for (const file of filesIn("./app/(new)/_home", /\.tsx$/)) {
+    const src = readFileSync(file, "utf8");
+    for (const m of src.matchAll(/<span([^>]*(?:\$\{[^}]*\}[^>]*)*)>\s*\{(?:timeUp|formatPrice|whenShort)\(/g)) {
+      seen++;
+      assert.match(m[1]!, /\bnum\b/, `${file}: ${m[0].slice(0, 80)}`);
+    }
+  }
+  assert.ok(seen >= 5, `${seen} found`);
 });
 
 test("Figures puts a date, a time or a figure in one run, never part of a word", () => {

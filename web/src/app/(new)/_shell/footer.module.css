@@ -1,0 +1,173 @@
+.footer {
+  position: relative;
+  padding: 6.5rem var(--edge) 2.5rem;
+}
+
+.top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2.5rem;
+}
+
+.logo {
+  flex: none;
+}
+
+.logo img {
+  display: block;
+  width: auto;
+  height: 9.375rem;
+}
+
+.last {
+  display: none;
+}
+
+.pages {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.pages a {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s5);
+  line-height: 1.35;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 3.5rem;
+}
+
+.copyright {
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.small {
+  display: flex;
+  align-items: center;
+  gap: 1.75rem;
+}
+
+.small a,
+.pages a {
+  white-space: nowrap;
+}
+
+.small a {
+  display: flex;
+  align-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  padding: 0.8125rem 0;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.3;
+}
+
+.social {
+  display: flex;
+  gap: 0.375rem;
+  margin-right: -0.625rem; /* the X's own edge on the page's */
+}
+
+.social a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+}
+
+.instagram {
+  width: 1.625rem;
+  height: 1.625rem;
+}
+
+.x {
+  width: 1.4375rem;
+  height: 1.4375rem;
+}
+
+.pages a:hover,
+.small a:hover,
+.social a:hover {
+  color: var(--orbit-accent);
+}
+
+@media (700px <= width < 1080px) {
+  .logo img {
+    height: min(5.75rem, 11.9vw);
+  }
+
+  /* As drawn from 768; a little closer under it, so the row still fits at 700 */
+  .small {
+    gap: clamp(1.25rem, 100vw - 46rem, 1.75rem);
+  }
+}
+
+/* A phone's column: the pages, the accounts, the small links, the logo, the © line */
+@media (width < 700px) {
+  .footer {
+    display: flex;
+    flex-direction: column;
+    gap: 2.25rem;
+    padding: 4.5rem var(--edge) 2rem;
+  }
+
+  .top,
+  .foot {
+    display: contents;
+  }
+
+  .pages {
+    order: 1;
+    align-items: stretch;
+  }
+
+  .social {
+    order: 2;
+    margin: 0 0 0 -0.4375rem;
+  }
+
+  .small {
+    order: 3;
+    gap: 1.375rem;
+  }
+
+  .small a {
+    font-size: var(--s2);
+  }
+
+  .first {
+    display: none;
+  }
+
+  .last {
+    display: block;
+    order: 4;
+    align-self: flex-start;
+  }
+
+  /* 345 wide at 390, and never wider than the page */
+  .logo img {
+    width: min(21.5625rem, 100vw - 2 * var(--edge));
+    height: auto;
+  }
+
+  .copyright {
+    order: 5;
+    white-space: normal;
+  }
+}

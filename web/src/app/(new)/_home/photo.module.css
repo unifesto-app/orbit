@@ -1,0 +1,24 @@
+/* A large picture on Home: 4:3, a small corner, lit along its top, standing off the page. Art's own shadow and corner
+   light are today's pages' and step aside. */
+/* :where, as what it frames may place itself (Big's cards), whichever file the build puts first */
+:where(.frame) {
+  position: relative;
+}
+
+.frame {
+  border-radius: 0.375rem;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 2.125rem 3.75rem -0.75rem rgb(0 0 0 / 0.75),
+    0 0.625rem 1.375rem rgb(0 0 0 / 0.5);
+}
+
+.pic.pic {
+  border-radius: inherit;
+  box-shadow: none;
+  translate: none;
+}
+
+.pic.pic::after {
+  display: none;
+}

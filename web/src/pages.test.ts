@@ -13,9 +13,9 @@ test("the keep list lets the site's pages through and sends the rest to /", asyn
   const rule = ((await config.redirects!()) as { source: string; destination: string }[]).find((r) => r.destination === "/");
   const inner = rule!.source.slice("/:path(".length, -1);
   const sent = (path: string) => new RegExp(`^${inner}$`).test(path.slice(1));
-  for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/h/x/book/0f8fad5b-d9cb-469f-a165-70867728950e", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/door/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
+  for (const path of ["/explore", "/home-next", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/h/x/book/0f8fad5b-d9cb-469f-a165-70867728950e", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/door/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
     assert.equal(sent(path), false, `${path} should be kept`);
-  for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-next", "/application", "/hx", "/explore-nextx", "/share", "/door"]) assert.equal(sent(path), true, `${path} should go to /`);
+  for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-nextx", "/application", "/hx", "/explore-nextx", "/share", "/door"]) assert.equal(sent(path), true, `${path} should go to /`);
 });
 
 // Next redirects before it looks in public/, so a file there that's off the list opens Home (the demo posters did, 29 Dec 2026).
@@ -99,4 +99,18 @@ test("every header's sign-in link knows who is signed in", () => {
     assert.match(src, /<MeLink\b/, f);
     assert.doesNotMatch(src, /href="\/account"/, f);
   }
+  // The new pages' navbar and menu: one file has the link, and it asks who's looking
+  const read = (f: string) => readFileSync(new URL(`./app/(new)/_shell/${f}.tsx`, import.meta.url), "utf8");
+  assert.equal(read("sign-in").match(/href="\/account"/g)?.length, 2);
+  assert.match(read("sign-in"), /\{useMe\(\) \? "Account" : "Sign in"\}/);
+  assert.match(read("sign-in"), /aria-label=\{mine \? "Your account" : undefined\}/);
+  assert.match(read("navbar"), /<SignIn\b/);
+  assert.match(read("menu"), /<SignInWord\b/);
+  for (const f of ["navbar", "menu", "skin"]) assert.doesNotMatch(read(f), /href="\/account"/, f);
+});
+
+// A page asks who's looking through a Server Action posted to its own address, and the proxy renews a lapsed sign-in only
+// on the addresses it lists.
+test("the proxy renews the sign-in behind the new Home's ask", () => {
+  assert.match(readFileSync(new URL("./proxy.ts", import.meta.url), "utf8"), /^\s*\{ source: "\/home-next", has: \[\{ type: "header", key: "next-action" \}\] \}/m);
 });

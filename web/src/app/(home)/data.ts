@@ -40,7 +40,7 @@ export async function homeData() {
 }
 
 /** A read and its shaping; a failure is logged and rejects, for allSettled. */
-async function read<B, T>(path: string, shape: (body: B) => T): Promise<T> {
+export async function read<B, T>(path: string, shape: (body: B) => T): Promise<T> {
   try {
     const res = await fetch(`${API_URL}${path}`, { signal: AbortSignal.timeout(3000) });
     if (!res.ok) throw new Error(`status ${res.status}`);
@@ -51,7 +51,7 @@ async function read<B, T>(path: string, shape: (body: B) => T): Promise<T> {
   }
 }
 
-const settled = <T>(r: PromiseSettledResult<T>, empty: T) => (r.status === "fulfilled" ? r.value : empty);
+export const settled = <T>(r: PromiseSettledResult<T>, empty: T) => (r.status === "fulfilled" ? r.value : empty);
 
 const same = <T>(body: T) => body;
 

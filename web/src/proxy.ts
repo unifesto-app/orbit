@@ -76,6 +76,7 @@ export const config = {
     { source: "/event/:slug", has: [{ type: "header", key: "next-action" }] },
     // The other pages that list events ask only who's signed in (the header's link, and young.tsx).
     { source: "/", has: [{ type: "header", key: "next-action" }] },
+    { source: "/home-next", has: [{ type: "header", key: "next-action" }] }, // the new Home until it takes /
     { source: "/explore", has: [{ type: "header", key: "next-action" }] },
     { source: "/p/:id", has: [{ type: "header", key: "next-action" }] },
     { source: "/h/:slug", has: [{ type: "header", key: "next-action" }] },

@@ -1,0 +1,10 @@
+/* :where keeps these weaker than a section's own class, whichever file the build puts first */
+:where(.section) {
+  position: relative;
+  padding: var(--above) var(--edge);
+}
+
+:where(.pearl) {
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+}

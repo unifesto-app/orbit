@@ -1,0 +1,98 @@
+/* The one button of the new site (home-plan.md, Corrections): a full pill of liquid glass, 44 tall, 17 text, the same at
+   every width. Every link or button with words on glass is .btn and one tint. A section picks the tint and never its
+   height, padding, corner or text size.
+   The navbar is drawn in two layers (skin.tsx), so its glass comes apart: .blur is what the real bar has, .paint what the
+   copies over it have. A .btn is both. */
+
+/* :where, as what it's on may place itself (the search popover) */
+:where(.btn, .paint) {
+  position: relative;
+}
+
+:where(.btn) {
+  display: inline-flex;
+  flex: none;
+}
+
+.btn,
+.paint {
+  box-shadow:
+    inset 0 0.625rem 0.75rem -0.5rem rgb(255 255 255 / 0.12),
+    inset 0 -0.625rem 0.75rem -0.5rem rgb(255 255 255 / 0.12);
+}
+
+.btn,
+.blur {
+  -webkit-backdrop-filter: blur(14px) saturate(1.3);
+  backdrop-filter: blur(14px) saturate(1.3);
+}
+
+.btn {
+  align-items: center;
+  justify-content: center;
+  gap: 0.625rem;
+  box-sizing: border-box;
+  min-height: var(--tap);
+  padding: 0.6875rem 1.3125rem;
+  border: 0;
+  border-radius: 980px;
+  color: var(--orbit-text);
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--btn);
+  line-height: 1.375rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The rim: a 1px line, lit at the top and the foot */
+.btn::before,
+.paint::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--rim);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+/* Tints. The drawings' own: the clear frost is .55 here, a touch more than the token's .5. */
+.clear {
+  background: rgb(30 30 34 / 0.55);
+}
+
+.dark {
+  background: rgb(var(--orbit-charcoal-rgb) / 0.66);
+}
+
+.iris {
+  background: var(--orbit-glass-tint-iris);
+}
+
+.ink {
+  background: var(--orbit-glass-tint-ink);
+}
+
+/* The page's one bright button */
+.bright {
+  background: rgb(245 238 224 / 0.94);
+  color: var(--orbit-ink);
+}
+
+/* Over a light ground: the navbar's */
+.light {
+  background: rgb(252 250 247 / 0.5);
+  color: var(--orbit-ground);
+}
+
+.bright,
+.light {
+  --rim: var(--rim-light);
+}

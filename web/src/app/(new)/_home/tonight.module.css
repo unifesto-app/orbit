@@ -1,0 +1,624 @@
+/* ---------- The week couldn't be read, or has nothing ---------- */
+
+.quiet {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+}
+
+.quiet h2 {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s6);
+  line-height: 1.08;
+}
+
+.quiet p,
+.none {
+  max-width: 27.5rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.5;
+}
+
+/* ---------- A laptop: the rail over the stack, the photo beside them, both 33rem tall ---------- */
+
+.tonight {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 44rem;
+  grid-template-areas:
+    "rail photo"
+    "stack photo";
+  column-gap: 2.5rem;
+  height: calc(33rem + 3.25rem);
+  padding: 3.25rem var(--edge) 0;
+}
+
+.panel {
+  display: none;
+}
+
+.tonight:has([data-day="0"]:checked) [data-panel="0"],
+.tonight:has([data-day="1"]:checked) [data-panel="1"],
+.tonight:has([data-day="2"]:checked) [data-panel="2"],
+.tonight:has([data-day="3"]:checked) [data-panel="3"],
+.tonight:has([data-day="4"]:checked) [data-panel="4"],
+.tonight:has([data-day="5"]:checked) [data-panel="5"],
+.tonight:has([data-day="6"]:checked) [data-panel="6"] {
+  display: contents;
+}
+
+/* ---------- The rail ---------- */
+
+.rail {
+  position: relative;
+  grid-area: rail;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  row-gap: 1px;
+  min-width: 0;
+  margin: -0.5rem 0 0.875rem;
+  padding: 0;
+  border: 0;
+  white-space: nowrap;
+}
+
+.word,
+.date {
+  display: flex;
+  align-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  line-height: 1.1;
+  cursor: pointer;
+}
+
+/* Ends the words' row, so the dates start the next */
+.rail::before {
+  content: "";
+  order: 1;
+  flex-basis: 100%;
+}
+
+.date {
+  order: 2;
+}
+
+.word {
+  color: rgb(var(--orbit-stone-rgb) / 0.5);
+  font-size: var(--s5);
+}
+
+.date {
+  justify-content: center;
+  color: var(--orbit-text-2);
+  font-size: var(--s3);
+}
+
+.date:nth-of-type(3) {
+  justify-content: flex-start;
+}
+
+.date:nth-of-type(7) {
+  justify-content: flex-end;
+}
+
+.word:has(:checked),
+.date:has(:checked) {
+  color: var(--orbit-text);
+}
+
+.date span {
+  padding-bottom: 5px;
+  border-bottom: 2px solid transparent;
+}
+
+.rail:not(:has([data-live])) .date :checked + span {
+  border-color: var(--orbit-accent);
+}
+
+.word:has(:focus-visible),
+.date:has(:focus-visible) {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+  border-radius: 0.375rem;
+}
+
+/* Glide's (glide.tsx) */
+.line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--w);
+  height: 2px;
+  background: var(--orbit-accent);
+  opacity: 0;
+  translate: var(--x) var(--y);
+  pointer-events: none;
+}
+
+.line[data-on] {
+  opacity: 1;
+  transition:
+    translate 240ms var(--ease),
+    width 240ms var(--ease);
+}
+
+/* ---------- The photo: the day's five on one place, the open pass's wiped in over the last ---------- */
+
+.photo {
+  grid-area: photo;
+  align-self: start;
+  aspect-ratio: 4 / 3;
+  isolation: isolate; /* the wipe's order stays in here, under the stack on a phone */
+}
+
+/* Hidden by a mask of no height at its foot, not by clip-path: a browser takes a picture clipped away as out of sight and
+   doesn't load it, so the wipe would bring in a flat colour */
+.pic {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  -webkit-mask: linear-gradient(#000 0 0) 0 100% / 100% 0% no-repeat;
+  mask: linear-gradient(#000 0 0) 0 100% / 100% 0% no-repeat;
+  /* The one leaving stays whole under the one arriving, then goes */
+  transition:
+    -webkit-mask-size 0s 320ms,
+    mask-size 0s 320ms;
+}
+
+.photo:has(+ .stack > .pass:nth-child(1) :checked) > .pic:nth-child(1),
+.photo:has(+ .stack > .pass:nth-child(2) :checked) > .pic:nth-child(2),
+.photo:has(+ .stack > .pass:nth-child(3) :checked) > .pic:nth-child(3),
+.photo:has(+ .stack > .pass:nth-child(4) :checked) > .pic:nth-child(4),
+.photo:has(+ .stack > .pass:nth-child(5) :checked) > .pic:nth-child(5) {
+  z-index: 1;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  transition:
+    -webkit-mask-size 320ms var(--ease),
+    mask-size 320ms var(--ease);
+}
+
+.all {
+  grid-area: photo;
+  z-index: 2;
+  align-self: end;
+  justify-self: end;
+  margin: 1.25rem;
+  background: rgb(var(--orbit-charcoal-rgb) / 0.66);
+}
+
+/* ---------- The stack ---------- */
+
+.stack {
+  grid-area: stack;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A pass: as much of it shows as its row, its foot under the next. The open one takes what's left (move 1). Its
+   colours go by place. */
+.pass {
+  --lit: rgb(255 255 255 / 0.2);
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  padding: 0.25rem 1.5rem 2.375rem;
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+  background: var(--orbit-ink);
+  box-shadow: inset 0 1px 0 var(--lit);
+  color: var(--orbit-pearl);
+  --sub: var(--orbit-pearl-2);
+  transition: flex-grow 320ms var(--ease);
+}
+
+.pass + .pass {
+  margin-top: -2.125rem;
+  box-shadow:
+    inset 0 1px 0 var(--lit),
+    0 -0.625rem 1.5rem rgb(8 6 16 / 0.34);
+}
+
+.pass:last-child {
+  padding-bottom: 0.375rem;
+}
+
+.pass:nth-child(2) {
+  background: var(--orbit-indigo);
+}
+
+.pass:nth-child(3) {
+  background: var(--orbit-iris);
+  color: var(--orbit-ground);
+  --sub: rgb(var(--orbit-charcoal-rgb) / 0.86);
+}
+
+.pass:nth-child(4) {
+  --lit: rgb(255 255 255 / 0.7);
+  background: var(--orbit-accent);
+  color: var(--orbit-ink);
+  --sub: rgb(42 35 66 / 0.84);
+}
+
+.pass:nth-child(5) {
+  --lit: rgb(255 255 255 / 0.7);
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+  --sub: var(--orbit-ink-2);
+}
+
+.pass:has(:checked) {
+  flex-grow: 1;
+}
+
+/* Round its row, as its foot is under the next pass, and in its own ink, as Lilac is lost on the lighter ones */
+.pass:has(.pick :focus-visible) .row,
+.pass:has(.go:focus-visible) .row {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 0.75rem;
+}
+
+.pick,
+.go {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.go {
+  outline: none; /* the pass wears the ring */
+  visibility: hidden;
+}
+
+.pass:has(:checked) .go {
+  visibility: visible;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 4.3125rem;
+  pointer-events: none;
+}
+
+.time {
+  font-size: var(--s4);
+  line-height: 1.12;
+  white-space: nowrap;
+}
+
+.what {
+  min-width: 0;
+}
+
+.title {
+  display: block;
+  overflow: hidden;
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s3);
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pass:has(:checked) .title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--s4);
+  white-space: normal;
+}
+
+.place {
+  display: block;
+  margin-top: 3px;
+  color: var(--sub);
+  font-size: var(--s1);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+/* The price and the button take turns in one cell; the one that's out takes no room */
+.end {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.price {
+  font-size: var(--s3);
+  line-height: 1.12;
+}
+
+.note {
+  color: var(--sub);
+  font-size: var(--s1);
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.price,
+.book {
+  transition:
+    opacity 320ms var(--ease),
+    scale 320ms var(--ease);
+}
+
+.book {
+  position: absolute;
+  top: 0;
+  right: 0;
+  opacity: 0;
+  background: rgb(245 238 224 / 0.94);
+  color: var(--orbit-ink);
+  --rim: var(--rim-light);
+  pointer-events: auto;
+  scale: 0.8;
+  visibility: hidden;
+}
+
+/* On the lighter passes the bright button would be lost, so it's Ink's */
+.pass:nth-child(n + 3) .book {
+  background: var(--orbit-glass-tint-ink);
+  color: var(--orbit-text);
+  --rim: var(--rim-dark);
+}
+
+/* One bright button a screen: with today's ticket in the banner, that one is it */
+:global(html[data-ticket]) .pass:nth-child(-n + 2) .book {
+  background: rgb(30 30 34 / 0.55);
+  color: var(--orbit-text);
+  --rim: var(--rim-dark);
+}
+
+.pass:has(:checked) .book {
+  position: relative;
+  opacity: 1;
+  scale: 1;
+  visibility: visible;
+}
+
+.pass:has(:checked) .book + .note {
+  align-self: center;
+  margin-top: 5px;
+}
+
+.pass:has(:checked):has(.book) {
+  padding-right: 0.75rem;
+}
+
+.pass:has(:checked) .price:has(+ .book) {
+  position: absolute;
+  top: 0.5rem;
+  right: 0;
+  opacity: 0;
+  scale: 0.8;
+  visibility: hidden; /* or it's read out beside the button's own */
+  transition:
+    opacity 320ms var(--ease),
+    scale 320ms var(--ease),
+    visibility 0s 320ms;
+}
+
+/* ---------- A day with nothing: the rail on one line, and a word under it ---------- */
+
+.none {
+  grid-column: 1 / -1;
+  max-width: none;
+  margin-top: 1.375rem;
+  padding: 1.375rem 0;
+  border-top: 1px solid var(--orbit-line);
+}
+
+.none a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  color: var(--orbit-text);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+@media (width >= 700px) {
+  .tonight:has([data-none=""]:checked),
+  :global(html[data-young]) .tonight:has([data-none]:checked) {
+    display: block;
+    height: auto;
+    padding-block: 3.5rem;
+  }
+
+  .tonight:has([data-none=""]:checked) .rail,
+  :global(html[data-young]) .tonight:has([data-none]:checked) .rail {
+    flex-flow: row nowrap;
+    justify-content: flex-start;
+    gap: 1.875rem;
+    margin: 0;
+  }
+
+  .tonight:has([data-none=""]:checked) .rail::before,
+  :global(html[data-young]) .tonight:has([data-none]:checked) .rail::before {
+    display: none;
+  }
+
+  .tonight:has([data-none=""]:checked) .date:nth-of-type(3),
+  :global(html[data-young]) .tonight:has([data-none]:checked) .date:nth-of-type(3) {
+    margin-left: 0.375rem;
+  }
+}
+
+@media (1080px <= width < 1280px) {
+  .pass:not(:has(:checked)) [data-area] {
+    display: none;
+  }
+}
+
+/* ---------- A tablet: the rail in a column beside the photo, the stack across under both ---------- */
+
+@media (700px <= width < 1080px) {
+  .tonight {
+    grid-template: auto auto / 15rem minmax(0, 1fr);
+    grid-template-areas:
+      "rail photo"
+      "stack stack";
+    column-gap: 1.5rem;
+    row-gap: 1.75rem;
+    height: auto;
+    padding-top: 2.75rem;
+  }
+
+  .rail {
+    flex-flow: column nowrap;
+    margin: -0.5rem 0;
+    row-gap: 0;
+  }
+
+  .rail::before {
+    display: none;
+  }
+
+  .word {
+    min-height: 2.875rem;
+  }
+
+  .date:nth-of-type(n) {
+    justify-content: flex-start;
+  }
+
+  .all {
+    margin: 1rem;
+  }
+
+  /* Not beside the photo here, so with fewer than five it's shorter by a pass each, never one stretched tall */
+  .stack {
+    height: calc(27.875rem - (5 - var(--n)) * 4.8125rem);
+  }
+
+  .tonight:has([data-none=""]:checked) .rail,
+  :global(html[data-young]) .tonight:has([data-none]:checked) .rail {
+    justify-content: space-between;
+    gap: 0;
+  }
+}
+
+/* ---------- A phone: the rail, the photo, the stack over its foot, and the rest of the day under it ---------- */
+
+@media (width < 700px) {
+  .tonight {
+    display: block;
+    height: auto;
+    padding-top: 1.75rem;
+  }
+
+  .quiet p,
+  .none {
+    font-size: var(--s3);
+  }
+
+  .rail {
+    row-gap: 2px;
+    margin: 0;
+  }
+
+  .word {
+    font-size: var(--s6);
+  }
+
+  .photo {
+    margin-top: 1rem;
+  }
+
+  .stack {
+    position: relative;
+    margin: -2.5rem -0.5rem 0;
+  }
+
+  .pass {
+    padding: 0.375rem 1.125rem 2.375rem;
+  }
+
+  .pass:has(:checked):has(.book) {
+    padding-right: 0.375rem;
+  }
+
+  .row {
+    grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+    gap: 0.625rem;
+    min-height: 4.25rem;
+    transition: min-height 320ms var(--ease);
+  }
+
+  .pass:has(:checked) .row {
+    min-height: 6.5rem;
+  }
+
+  .pass:has(:checked) .end:has(.book) {
+    margin-left: -0.375rem;
+  }
+
+  .time {
+    font-size: var(--s3);
+  }
+
+  .all {
+    width: 100%;
+    margin: 1.25rem 0 0;
+    background: rgb(30 30 34 / 0.55);
+  }
+
+  .none {
+    margin-top: 1rem;
+  }
+}
+
+/* "tonight" and "tomorrow" side by side, as drawn at 390, on the narrower phones too */
+@media (width < 385px) {
+  .word {
+    font-size: var(--s5);
+  }
+}
+
+@media (width < 340px) {
+  .word {
+    font-size: var(--s4);
+  }
+}
+
+/* A browser from before :has() (2023): the day the rail would open on, its passes as links */
+@supports not selector(:has(*)) {
+  .panel[data-first] {
+    display: contents;
+  }
+
+  .rail {
+    display: none;
+  }
+
+  .pic:first-child {
+    -webkit-mask: none;
+    mask: none;
+  }
+
+  .go {
+    visibility: visible;
+  }
+
+  .pick {
+    display: none;
+  }
+}
