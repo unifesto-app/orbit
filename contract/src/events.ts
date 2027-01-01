@@ -636,3 +636,14 @@ export function span(when: WhenChip, now: number): [number, number] {
   if (weekday === 6) return [now, today + 2 * DAY];
   return [today + (6 - weekday) * DAY, today + (8 - weekday) * DAY];
 }
+
+/** [from, to) for one India day ("2027-01-02"): what's left of it, so from >= to once it has gone by. Null for anything
+ * that isn't a real date written that way, so the API and the web refuse the same ones. */
+export function dayWindow(day: string, now: number): [number, number] | null {
+  // The shape first: a six-digit year ("+010000-01") is ten characters too, and would pass what follows.
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const date = Date.parse(`${day}T00:00:00Z`);
+  // Written back and compared: Date.parse takes 30 February as 2 March.
+  if (Number.isNaN(date) || new Date(date).toISOString().slice(0, 10) !== day) return null;
+  return [Math.max(now, date - IST), date - IST + DAY];
+}

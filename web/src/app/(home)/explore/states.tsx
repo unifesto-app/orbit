@@ -11,7 +11,7 @@ import l from "../loved.module.css";
 import { Card } from "../week";
 import { counted } from "./count";
 import { search } from "./explore";
-import { exploreHref, heading, type Params } from "./params";
+import { dayName, exploreHref, heading, noMatch, type Params } from "./params";
 import s from "./explore.module.css";
 import t from "./states.module.css";
 import { Figures } from "../figures";
@@ -30,7 +30,7 @@ export async function Narrowed({ p }: { p: Params }) {
       {r.events.length > 0 && (
         <section aria-labelledby="events" className={s.section} {...from21(...r.events)}>
           <ItemList events={r.events} />
-          <h2 id="events">{p.q ? <ByAge events={r.events}>{(shown) => counted(shown.length, "event", SEARCH_EVENTS)}</ByAge> : heading(p)}</h2>
+          <h2 id="events">{p.q ? <ByAge events={r.events}>{(shown) => `${counted(shown.length, "event", SEARCH_EVENTS)}${p.day ? ` on ${dayName(p.day)}` : ""}`}</ByAge> : heading(p)}</h2>
           <Events events={r.events} />
         </section>
       )}
@@ -43,7 +43,7 @@ export async function Narrowed({ p }: { p: Params }) {
       <ByAge events={r.events}>
         {(shown) =>
           !shown.length &&
-          !r.hosts.length && <Message heading="Nothing matches yet" line="Try another day, or another city." to={exploreHref({ in: p.in }, {})} label="Clear search" art="empty" />
+          !r.hosts.length && <Message heading={noMatch(p, clock())} line="Try another day, or another city." to={exploreHref({ in: p.in }, {})} label="Clear search" art="empty" />
         }
       </ByAge>
     </>

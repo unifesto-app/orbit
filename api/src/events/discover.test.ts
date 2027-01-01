@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import sharp from "sharp";
 import { span, TeamEvent, TicketType } from "@orbit/contract";
 import { testApp } from "../testkit.ts";
-import { bookings, eventPeople, events, hosts, persons, teamRoles, ticketTypes, users } from "../db/schema.ts";
+import { bookings, eventPeople, events, eventSeries, hosts, persons, teamRoles, ticketTypes, users } from "../db/schema.ts";
 
 // Discover slice 1: publish and cancel, ticket types, the poster, and the public reads.
 
@@ -383,6 +383,12 @@ test("search total: how many match past the cap of 50, by the same filters", asy
     const r = await s(q);
     assert.deepEqual([r.events.length, r.total], [Math.min(total, 50), total], q);
   }
+  // A day's list is capped and counted the same way: the copies all start when the first does.
+  const on = (ms: number) => new Date(ms + 5.5 * HOUR).toISOString().slice(0, 10); // India's date
+  const full = await s(`q=walrus&day=${on(row!.startsAt!.getTime())}`);
+  assert.deepEqual([full.events.length, full.total], [50, 51]);
+  const next = await s(`q=walrus&day=${on(row!.startsAt!.getTime() + DAY)}`);
+  assert.deepEqual([next.events.length, next.total], [0, 0]);
 });
 
 test("search with in: events in that city and online-only ones, hosts in it; city alone filters nothing", async () => {
@@ -479,6 +485,87 @@ test("When chips use [startsAt, endsAt): overlap, the edges, and running events 
   assert.deepEqual(await when("weekend"), [long.slug]);
   assert.deepEqual(await when("today"), [long.slug]);
   assert.ok(!slugsOf(await pub("/public/discover")).includes(inside.slug)); // ended
+});
+
+test("search day: the events that start on an India day; today's include ones still running; only real dates", async () => {
+  await clear();
+  anchor(THU);
+  const a = await join();
+  const h = await start(a);
+  const on = async (title: string, from: number, to: number) => {
+    const e = await publish(a, h.id, { title });
+    await setTimes(e.id, from, to);
+    return e;
+  };
+  const overnight = await on("Friday Overnight", SAT - 2 * HOUR, SAT + 4 * HOUR);
+  const first = await on("Saturday Midnight", SAT, SAT + 2 * HOUR);
+  const late = await on("Saturday Late", SAT + DAY - HOUR, SAT + DAY + HOUR);
+  await on("Sunday Midnight", SAT + DAY, SAT + DAY + HOUR);
+  const running = await on("Since Wednesday", t.now() - DAY, t.now() + 3 * DAY);
+  const day = async (q: string) => {
+    const r = await pub(`/public/search?${q}`);
+    assert.equal(r.status, 200, q);
+    assert.equal(r.body.total, r.body.events.length, q);
+    return slugsOf(r);
+  };
+  assert.deepEqual(await day("day=2026-12-05"), [first.slug, late.slug]);
+  assert.deepEqual(await day("day=2026-12-03"), [running.slug]);
+  // `day` wins over `when`.
+  assert.deepEqual(await day("day=2026-12-05&when=today"), [first.slug, late.slug]);
+  // A day gone by is empty, though Since Wednesday began on it and still runs.
+  assert.deepEqual(await day("day=2026-12-02"), []);
+  // 1 am on Saturday, still Friday in UTC: Saturday is today, and what's still running is on it.
+  anchor(SAT + HOUR);
+  assert.deepEqual(await day("day=2026-12-05"), [running.slug, overnight.slug, first.slug, late.slug]);
+  for (const bad of ["day=", "day=tomorrow", "day=2027-02-30", "day=2026-12-5", "day=2026-12-05T00:00", "day=%2B010000-01", "day=-000001-01"]) assert.equal((await pub(`/public/search?${bad}`)).status, 400, bad);
+});
+
+test("search day with in, category, free and words: each still narrows the day's list", async () => {
+  await clear();
+  anchor(THU);
+  const a = await join();
+  const h = await start(a);
+  const on = async (o: Parameters<typeof publish>[2], from = SAT + 10 * HOUR) => {
+    const e = await publish(a, h.id, o);
+    await setTimes(e.id, from, from + HOUR);
+    return e;
+  };
+  const here = await on({ title: "Walrus Here" });
+  const there = await on({ title: "Walrus There", place: { ...place, city: "Mumbai", lat: 19.07, lng: 72.87 } });
+  const paid = await on({ title: "Otter Paid", price: 50000, category: "jams" });
+  await on({ title: "Walrus Sunday" }, SAT + DAY + 10 * HOUR);
+  const day = async (q: string) => slugsOf(await pub(`/public/search?day=2026-12-05&${q}`)).sort();
+  assert.deepEqual(await day("q=walrus"), [here.slug, there.slug].sort());
+  assert.deepEqual(await day("in=hyderabad"), [here.slug, paid.slug].sort());
+  assert.deepEqual(await day("category=jams"), [paid.slug]);
+  assert.deepEqual(await day("free=1"), [here.slug, there.slug].sort());
+});
+
+test("search day with a series: each day lists its own date", async () => {
+  await clear();
+  anchor(THU);
+  const a = await join();
+  const h = await start(a);
+  // Two events made the two dates of one weekly series.
+  const series = async (title: string, ...times: [number, number][]) => {
+    const [row] = await t.db.insert(eventSeries).values({ hostId: h.id, every: "week", count: times.length, anchor: new Date(times[0]![0]), lengthMs: HOUR, createdBy: a.me.id }).returning({ id: eventSeries.id });
+    const dates = [];
+    for (const [i, [from, to]] of times.entries()) {
+      const e = await publish(a, h.id, { title });
+      await setTimes(e.id, from, to);
+      await t.db.update(events).set({ seriesId: row!.id, seriesIndex: i }).where(eq(events.id, e.id));
+      dates.push(e.slug);
+    }
+    return dates;
+  };
+  const day = async (d: string) => slugsOf(await pub(`/public/search?day=${d}`));
+  const [one, two] = await series("Weekly", [SAT + 10 * HOUR, SAT + 12 * HOUR], [SAT + 7 * DAY + 10 * HOUR, SAT + 7 * DAY + 12 * HOUR]);
+  assert.deepEqual(await day("2026-12-05"), [one]);
+  assert.deepEqual(await day("2026-12-12"), [two]);
+  // A Friday date that runs past midnight doesn't stand in for the one that starts on Saturday.
+  await clear();
+  const [, saturday] = await series("Late", [SAT - 2 * HOUR, SAT + 4 * HOUR], [SAT + 20 * HOUR, SAT + 22 * HOUR]);
+  assert.deepEqual(await day("2026-12-05"), [saturday]);
 });
 
 test("discover east-west distance and a city match in any case", async () => {

@@ -1,7 +1,7 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { type BigEvent, categoriesFor, isAsked, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, Language, languagesLine, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, isAsked, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, Language, languagesLine, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, dayWindow, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
 import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
@@ -171,6 +171,8 @@ const Search = z.object({
   free: z.enum(["1", "true", "0", "false"]).optional(),
   category: EventCategory.optional(),
   language: Language.optional(),
+  // One India day (the web's day view). Released apps never send it.
+  day: z.string().refine((d) => dayWindow(d, 0) !== null).optional(),
 }).and(Where).and(In);
 
 // Near (Discover D6): within 25 km of the point, plus events with no coordinates in the city, plus online-only events
@@ -188,6 +190,14 @@ export function nearTo(p: Point, city?: string): SQL | null {
 function listedIn(when: (typeof WHEN)[number]["id"], now: number, whose = visible) {
   const [from, to] = span(when, now).map((ms) => new Date(ms)) as [Date, Date];
   return and(listed(new Date(now), { from, to }, whose), lt(events.startsAt, to), gt(events.endsAt, from));
+}
+// Listed, and on one India day by the web Home's rule (web byday.ts): it starts that day, or, for today, began earlier
+// and still runs. A day gone by has nothing, not even an event that began then and hasn't ended.
+function listedOn(day: string, now: number, whose = visible) {
+  const [from, to] = dayWindow(day, now)!.map((ms) => new Date(ms)) as [Date, Date];
+  if (from >= to) return sql`false`;
+  const ahead = from.getTime() > now;
+  return and(listed(new Date(now), { from, to, starts: ahead }, whose), lt(events.startsAt, to), ahead ? gte(events.startsAt, from) : undefined);
 }
 
 export function publicEventsRoutes({ db, secret, now = Date.now, festNames, photos }: Deps) {
@@ -283,16 +293,17 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
     return c.json(body);
   });
 
-  // GET /public/search?q&when&free&category&language&lat&lng&city&in: events soonest first, hosts and people, by the app's word rule
+  // GET /public/search?q&when&day&free&category&language&lat&lng&city&in: events soonest first, hosts and people, by the app's word rule
   // (app/src/search.ts): every word somewhere in title, host name, area, or category label or search words (Discover D7, D8; F37).
   // With `in`, events in that city plus online-only ones (as /public/discover treats a city), and hosts in it.
   // People (APP14) by name and headline, only those on an event anyone can see, coming up or past (in that city or online,
   // with `in`), so a name on a draft or a private host's event isn't given away.
+  // `day` wins over `when`.
   app.get("/public/search", maybe, async (c) => {
     const whose = whoseFor(c);
     const r = Search.safeParse(c.req.query());
     if (!r.success) return invalid(c);
-    const { q = "", when, free, category, language, in: city } = r.data;
+    const { q = "", when, day, free, category, language, in: city } = r.data;
     const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const needs = words.map((w) => {
       const labelled = categoriesFor(w);
@@ -301,7 +312,7 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
     const t = ticketTypes;
     const inCity = city ? or(sameCity(events.city, city), and(eq(events.online, true), sql`${events.venue} is null`)) : undefined;
     const where = and(
-      when ? listedIn(when as (typeof WHEN)[number]["id"], now(), whose) : listed(at(), undefined, whose),
+      day ? listedOn(day, now(), whose) : when ? listedIn(when as (typeof WHEN)[number]["id"], now(), whose) : listed(at(), undefined, whose),
       ...needs,
       // Free: it has tiers and every one is price 0.
       free === "1" || free === "true"
