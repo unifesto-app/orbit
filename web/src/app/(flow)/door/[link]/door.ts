@@ -1,7 +1,7 @@
 import { type ApiError, type DoorPage, type Me, type MyTickets, oldEnough, type PayOrder, tooYoungSays, type Verified } from "@orbit/contract";
 import type { Result } from "../../../../session";
 import { afterClosed, afterPaid, have, type Next, PAY_OPEN, paise, type Said, SIGNED_OUT, type Step } from "../../event/[slug]/book/next.ts";
-import { curly } from "../../login/words.ts";
+import { curly } from "../../../words.ts";
 import { ORDER } from "../../pay.ts";
 
 // What the page the Door's QR opens shows and does (EVENT15; plan choices 1 to 13), from the API's answers: ask.ts asks,

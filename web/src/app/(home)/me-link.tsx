@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { isIn } from "../(flow)/login/actions";
+import { isIn } from "../(new)/_login/actions";
 
 // The plain frame's link (corner.tsx): Sign in, or Account once this browser is signed in. The page is the same for everyone (it's
 // cached) and no script can read the sign-in cookies, so it asks after the page has drawn, as Save and Follow do

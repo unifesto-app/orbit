@@ -9,7 +9,8 @@ import { Icon } from "../../../../icons";
 import { barGo, BuyBar } from "../../../../(home)/detail";
 import { Figures } from "../../../../(home)/figures";
 import { CHECKOUT_JS, openCheckout } from "../../../checkout";
-import f from "../../../login/login.module.css";
+import f from "../../../../(home)/account/code.module.css";
+import { PAYING, payingNote } from "../../../../words";
 import { check, fresh, order, other, register, verify } from "./actions";
 import s from "./book.module.css";
 import { ahead, onePage, review } from "./fee";
@@ -89,7 +90,10 @@ export function Book(p: { eventId: string; slug: string; title: string; tiers: T
     } catch {
       r = paid ? { wait: CONFIRMING } : { say: UNREACHED };
     }
-    if ("out" in r) return router.push(`/login?next=${encodeURIComponent(path)}`);
+    if ("out" in r) {
+      if (paid) sessionStorage.setItem(PAYING, payingNote(path, Date.now())); // sign-in then says it's about their ticket
+      return router.push(`/login?next=${encodeURIComponent(path)}`);
+    }
     if ("other" in r) return location.reload(); // the page has the last person's name and order: afresh, for who's here now
     const was = keptCode(p.me.id, p.eventId);
     keepCode(p.me.id, p.eventId, codeKept(r, was));

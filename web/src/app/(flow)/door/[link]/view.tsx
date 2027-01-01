@@ -9,6 +9,7 @@ import { day, timeUp } from "../../../format";
 import { Band } from "../../../(home)/band";
 import { barGo, BuyBar } from "../../../(home)/detail";
 import { Figures } from "../../../(home)/figures";
+import { PAYING, payingNote } from "../../../words";
 import { CHECKOUT_JS, openCheckout, type Paid } from "../../checkout";
 import { Asks, letsIn, People, Statement, Status, Who } from "../../event/[slug]/book/book";
 import s from "../../event/[slug]/book/book.module.css";
@@ -290,7 +291,7 @@ function Open({ link, v: { page: p, me, started }, onOver }: { link: string; v: 
   const said = (className: string) => <Status className={className} text={wait?.text ?? say ?? undefined} />;
   const button = (className: string, wide: boolean) =>
     !me || wait?.out ? (
-      <Link href={login(link)} prefetch={false} data-go className={`button ${className}`}>
+      <Link href={login(link)} prefetch={false} data-go className={`button ${className}`} onClick={() => wait?.paid && sessionStorage.setItem(PAYING, payingNote(`/door/${link}`, Date.now()))}>
         {me ? "Sign in" : goSays(free, false)}
       </Link>
     ) : wait ? (

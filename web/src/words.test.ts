@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { codeTo, curly, said, twoLines } from "./app/(flow)/login/words.ts";
+import { codeTo, curly, payingAt, payingNote, said, twoLines } from "./app/words.ts";
+
+// "Your payment is being confirmed" is said only soon after Booking or the Door said so, and only of that page.
+test("a payment's note names its page, for half an hour", () => {
+  const at = Date.parse("2027-01-02T12:00:00.000Z"), path = "/event/late-laughs/book";
+  assert.equal(payingAt(payingNote(path, at), at + 29 * 60_000), path);
+  assert.equal(payingAt(payingNote(path, at), at + 30 * 60_000), null);
+  for (const bad of [null, "", path, `${at}`, `${at} https://evil.example`]) assert.equal(payingAt(bad, at), null, String(bad));
+});
 
 // "Confirm it's you" before Delete: the code goes only to the account's own number or email, and a held delete tries
 // the email once, so it can't loop.

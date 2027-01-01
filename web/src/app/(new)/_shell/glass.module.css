@@ -103,3 +103,34 @@
 .pale {
   --rim: var(--rim-light);
 }
+
+/* The way beside the button, in words: its type and its height, and no glass. Doubled, to outrank .new's `a`. */
+.word.word {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--orbit-text);
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--btn);
+  line-height: 1.2;
+  text-decoration: underline 1px;
+  text-underline-offset: 5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.word:hover:not(:disabled) {
+  color: var(--orbit-lilac);
+}
+
+.word.word:disabled {
+  color: var(--orbit-text-2);
+  text-decoration: none;
+  cursor: default;
+}
