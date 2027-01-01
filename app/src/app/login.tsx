@@ -37,7 +37,7 @@ import { BROKEN, type Result } from '../api';
 import { openLink } from '../openLink';
 import { requestCode } from '../proof';
 import { Figures, Monogram } from '../rows';
-import { api, runPending, setAccount, setSuspended, signIn, thisDevice } from '../session';
+import { api, dropPending, runPending, setAccount, setSuspended, signIn, thisDevice } from '../session';
 import { Choice, Frame, GoogleMark, Phone, styles as sheet } from '../sheet';
 import { ADULT, ageOn, type Contact, readContact, readDob, sentTo, toOf, typeDob, welcomeOf } from '../signin';
 import { around, color, figures, font, radius } from '../theme';
@@ -110,8 +110,10 @@ export default function Login() {
   useEffect(
     () => () => {
       open.current = false;
+      // Closed without signing in: let go of what was tapped, so a later sign-in never does it.
+      if (!signedInHere.current) dropPending();
       // Closed (X, a swipe) at a question after signing in: still do what was tapped.
-      if (signedInHere.current && !done.current) {
+      else if (!done.current) {
         done.current = true;
         runPending();
       }

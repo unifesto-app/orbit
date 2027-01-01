@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { ageOn, maskName, readContact, readDob, readPhone, showPhone, typeDob, welcomeOf } from './signin.ts';
+import { ageOn, maskName, readContact, readDob, readPhone, showPhone, type Tapped, typeDob, waiting, welcomeOf } from './signin.ts';
 
 test('says you’re in, or welcome back, by first name', () => {
   assert.equal(welcomeOf('  Keerthi  Rao ', true), 'You’re in, Keerthi');
@@ -49,4 +49,53 @@ test('age turns on the birthday, in India', () => {
   assert.equal(ageOn('2008-11-16', now), 18);
   assert.equal(ageOn('2008-11-17', now), 17);
   assert.equal(ageOn('2004-03-12', now), 22);
+});
+
+const host: Tapped = { verb: 'follow', name: 'Charminar Founders' };
+
+test('what was tapped waits for sign-in, is done once, and then is gone', () => {
+  const w = waiting();
+  let done = 0;
+  w.hold(() => done++, host);
+  assert.deepEqual(w.tapped(), host);
+  w.run(false);
+  w.run(false);
+  assert.equal(done, 1);
+  assert.equal(w.tapped(), undefined);
+});
+
+test('an account waiting to be deleted does nothing until it’s kept', () => {
+  const w = waiting();
+  let done = 0;
+  w.hold(() => done++, host);
+  w.run(true);
+  w.run(true);
+  assert.equal(done, 0);
+  assert.deepEqual(w.tapped(), host); // still there for Keep my account
+  w.run(false);
+  assert.equal(done, 1);
+});
+
+test('closing sign-in or signing out drops it, so a later sign-in does nothing, and a second tap takes the first one’s place whole', () => {
+  const w = waiting();
+  const done: string[] = [];
+  w.hold(() => done.push('first'), host);
+  w.drop();
+  w.run(false);
+  assert.deepEqual(done, []);
+  w.hold(() => done.push('first'), host);
+  w.hold(); // Sign in, tapped on its own after closing the sheet
+  assert.equal(w.tapped(), undefined);
+  w.run(false);
+  assert.deepEqual(done, []);
+});
+
+test('what’s done can ask for an account again without being undone', () => {
+  const w = waiting();
+  const done: string[] = [];
+  w.hold(() => w.hold(() => done.push('second'), host));
+  w.run(false);
+  assert.deepEqual(w.tapped(), host);
+  w.run(false);
+  assert.deepEqual(done, ['second']);
 });

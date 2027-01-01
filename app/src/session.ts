@@ -33,6 +33,7 @@ import type { Viewer } from './home/layout';
 import { hideNote, showNote } from './note';
 import { noticesApi } from './notices';
 import { type HideKind, picksApi, picksSync, rankedOf } from './picks';
+import { type Tapped, waiting } from './signin';
 import { keptSlots, slotLive, SLOT_PREFIX, slotsApi, unpackSlot } from './slots';
 import { CACHE_PREFIX, keptUpcoming, latest, letInAt, ticketsApi, unpackTicket, upcomingOf } from './tickets';
 import { type Booked, ticketStore } from './ticketStore';
@@ -147,7 +148,7 @@ function set(next: Session | null) {
     tickets.reset(); // the ones kept for offline go with the account
     slots.reset();
     forgetKept(); // and the pages kept for it
-    pending = undefined;
+    pending.drop();
     savesRead = null;
     savesOffline = false;
     interests.reset();
@@ -434,22 +435,25 @@ export function setHostOff(hostId: string, off: boolean) {
 }
 
 // Anything that needs an account: done at once when signed in; otherwise the sign-in sheet opens over the screen and
-// `action` runs once it closes signed in. Every way into the sheet comes through here, so a sheet closed without
-// signing in leaves nothing behind that a later one could run.
-let pending: (() => void) | undefined;
-export function needsAccount(action?: () => void) {
+// `action` runs once it closes signed in. A sheet closed without signing in drops it (dropPending), as the icon's own
+// Sign in opens the sheet without coming through here and must find nothing to run.
+// `tapped` is what it was, for the sign-in screen to show (APP53 S09); leave it out and sign-in has nothing to show.
+const pending = waiting();
+export function needsAccount(action?: () => void, tapped?: Tapped) {
   if (current) return action?.();
-  pending = action;
+  pending.hold(action, tapped);
   router.push('/login');
 }
+
+/** What they were about to do when sign-in opened. */
+export const tappedNow = () => pending.tapped();
+/** Sign-in was closed without signing in: what was tapped is let go. */
+export const dropPending = () => pending.drop();
 
 // Signed in from the sheet: do what was tapped. On an account set to be deleted it waits for Keep my account (keepAccount
 // runs it), and goes with a sign-out, so nothing is booked before that's answered.
 export function runPending() {
-  if (current?.me.deletionDue) return;
-  const action = pending;
-  pending = undefined;
-  action?.();
+  pending.run(!!current?.me.deletionDue);
 }
 
 // Saving (Saved events and lists doc). Only saves of events that can still be opened count toward the 1,000: those whose
