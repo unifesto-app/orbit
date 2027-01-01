@@ -1,5 +1,17 @@
 /* The poster card (week.tsx), on Explore and the detail pages. Tokens only. One breakpoint, 768. */
 
+/* On a phone the cards are a rail; its bar stays hidden */
+.cards::-webkit-scrollbar {
+  display: none;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 48px 24px;
+  margin-top: 40px;
+}
+
 .card {
   display: flex;
   flex-direction: column;
@@ -61,6 +73,20 @@
 
 /* On a phone, where the cards are in a rail: 82% wide */
 @media (width < 768px) {
+  .cards {
+    display: flex;
+    gap: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x mandatory;
+    padding: 6px 20px;
+    scroll-padding: 0 20px;
+    margin: 26px 0 -6px;
+  }
+
+  .cards > * {
+    scroll-snap-align: start;
+  }
 
   .card {
     flex: 0 0 82%;
