@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { EventCard } from "@orbit/contract";
 import { test } from "node:test";
 import { exploreHref, heading, narrowed, onDay, query, readParams, seo } from "./app/(home)/explore/params.ts";
@@ -107,4 +108,17 @@ test("Explore never counts a day's list that may be short", () => {
   const daily = at("daily", "2027-01-01T20:00:00", "2027-01-01T21:00:00", { series: { every: "week" } });
   assert.equal(onDay({ events: [daily, saturday], total: 2 }, p, NOW)?.total, undefined);
   assert.equal(onDay({ events: [daily, saturday], total: 2 }, { ...p, q: "jam" }, NOW), null);
+});
+
+// typing.tsx and actions.ts can't run on Node (JSX, the server), so their text is read: a param one of them forgets is
+// dropped by Enter, or suggested across every day.
+test("a search from the field keeps every part of the view, the day with it", () => {
+  const read = (f: string) => readFileSync(new URL(`./app/(home)/explore/${f}`, import.meta.url), "utf8");
+  const [field, action] = [read("typing.tsx"), read("actions.ts")];
+  const asked = field.match(/ask\.run\(w, \{(.*)\}\)/)![1]!;
+  for (const k of ["when", "day", "free", "category", "language", "in"]) {
+    assert.ok(field.includes(`name="${k}"`), `the form drops ${k}`);
+    assert.ok(asked.includes(`${k}: `), `the suggestions don't send ${k}`);
+    assert.ok(action.includes(`${k}: str("${k}")`), `the action drops ${k}`);
+  }
 });

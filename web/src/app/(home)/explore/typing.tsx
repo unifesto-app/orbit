@@ -84,7 +84,7 @@ export function Typing({ p }: { p: Params }) {
       // The kinds are worked out here, so they show at once (the rows shown stay till the answer replaces them)
       const kinds = kindsIn(w);
       setShown((prev) => (kinds.length || prev ? { kinds, events: prev?.events ?? [], hosts: prev?.hosts ?? [] } : null));
-      ask.run(w, { in: p.in, when: p.when, free: p.free ? "1" : undefined, category: p.category, language: p.language });
+      ask.run(w, { in: p.in, when: p.when, day: p.day, free: p.free ? "1" : undefined, category: p.category, language: p.language });
     }, 250);
   };
 
@@ -176,6 +176,7 @@ export function Typing({ p }: { p: Params }) {
           </Link>
         )}
         {p.when && <input type="hidden" name="when" value={p.when} />}
+        {p.day && <input type="hidden" name="day" value={p.day} />}
         {p.free && <input type="hidden" name="free" value="1" />}
         {p.category && <input type="hidden" name="category" value={p.category} />}
         {p.language && <input type="hidden" name="language" value={p.language} />}
