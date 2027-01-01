@@ -11,6 +11,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Explore | `explore/` (26) | The drawings are final. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code; step S1 of `home-plan.md` (a day's list) is part of it |
 | Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
 | Hosts and performers | `hosts/` (37) | The drawings are final: `host-*` is `/h/<slug>` for every host but a venue, which has a page of its own, and `person-*` is `/p/<id>`. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code |
+| Venues and held slots | `venue/` (78) | The drawings are final: `venue-*` is `/h/<slug>` for a venue, `hold-*` is `/h/<slug>/book/<id>`, the hour held and then booked. Build it after Home's frame and Booking, whose payment rules it shares. It needs a short plan and the owner's yes before any code |
 | Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
@@ -44,7 +45,7 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - **One button:** a full pill (980px), padding 11 by 21, text 17, so 44 tall at every width, in Orbit's own colours and glass. Round ones are 44. One bright button a screen.
 - **The page you're on** shows in the navbar by colour, never an underline: its link is `#8e7ecf` on charcoal and photos, and has `aria-current="page"`. The other links stay as they are. Home has no link of its own, so nothing is coloured there.
 - **Text sizes:** laptop 15, 17, 21, 26, 36, 52, 72, 128. Phone 14, 16, 18, 21, 26, 30, 40, 64, and 17 inside buttons only.
-- **Type:** Inverter for titles and numbers, DM Sans for text, Resolution only for tonight, today and tomorrow, big initials and the wordmark. All are in the repo.
+- **Type:** Inverter for titles and numbers, DM Sans for text, Resolution only for tonight, today and tomorrow, big initials and the wordmark. Sacramento only for a name written in a venue's book. All are in the repo.
 - **Photos** are 4:3 and in full colour. People and logos are round.
 - **A photo on its own is lifted, never faded.** It stands whole with 6 px corners and Home's shadow: `inset 0 1px 0 rgba(255,255,255,.3), 0 34px 60px -12px rgba(0,0,0,.75), 0 10px 22px rgba(0,0,0,.5)`. Nothing is written on it. Only a banner (Home's), a card (Explore's, and Booking's ticket) or a run of several photos (the host's nights) may fade. Put the shadow on a plain box with the picture inside it, or the shadow darkens the words under it.
 - **Motion:** 240 or 380 ms with `cubic-bezier(.2,.8,.2,1)`, only the moves on each page's `*-motion` drawing, and none when the person asks for less motion.
@@ -159,6 +160,30 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - The venue's name is on every row. Its area, and the host, are left out when the row above has just said them.
 - There is no Follow for a performer.
 - Can't load, not found and link copied look as they do on the host page.
+
+## Rules for the venue page
+
+- Its idea is the book at the venue's desk: a page for the day, a line for every hour, and what there is to book as index tabs on its edge. The page is Pearl paper with the next pages under it. No drawn pitches or courts.
+- **A free hour is an empty line, and only a line can be tapped.** It's a start by `startsFor` in `web/src/app/(home)/slots.ts`, for the hours and how many that are picked. An hour that can't be one is grey, with no line, and says why: Taken, Only 2 left, 1 hour only.
+- How long and how many stand at the top of the page, as they decide which hours are grey.
+- **Where things stand:** on a phone and a tablet the book comes before the photo. On a laptop the photo is lifted beside it, whole, with their tops level. With no photo the book takes two columns and the words the third.
+- **Columns of hours:** one up to seven lines. More than that, two on a phone. On a laptop and a tablet, two up to fourteen and three from there. Every line is 44 tall or more.
+- Your pick is one block over its hours with You on it, in pencil. Over a column's end it goes on at the top of the next.
+- Off-peak prices stand on their own lines, and the foot says which hour costs what.
+- On a phone a bar carries the total only while the page's own Book slot isn't on screen. It leads down to it and never books.
+- When nothing was held but the pick is still good (`kept` in `refusal`), the button says Try again.
+- Not taking bookings, closed, full and couldn't load all say so inside the book, where the lines were.
+
+## Rules for the held slot and the booked one
+
+- **The name on the line says how it stands:** pencil while it's held, fainter in the last minute, ink once it's booked, rubbed out when it lapsed or was let go, crossed out when it was cancelled, refunded or a no-show. Taken stands in its place when someone else has it. The title always says the same in words, and so does the line under the name: the look is never the only way.
+- The name keeps its size and its place from pencil to ink. Once it's booked, the QR and its code join the page, right under the time on a phone.
+- **The name** is `me.name`, or You when there is none, with the email or phone under it. Sacramento has Latin letters only: a name in Telugu or Devanagari takes Noto Sans from `tokens/fonts`, in the same pencil or ink. A long one gets smaller, then takes a second line.
+- The clock is the title until something happens to the money. It runs on the API's clock (`leftMs`), never the device's.
+- While money may land there is no Pay, only Check again, as in `slot.ts`.
+- **New words, before Pay:** the cancel line also says the booking fee stays. With the fee inside the price the order doesn't name it, so no amount is given there. Change `cancelLine` and its test.
+- A failed payment says what `FAILED_LATE` says: if money left their account, their bank sends it back. Never say nothing was charged for it.
+- When the hold can't be checked, don't show a time.
 
 ## Running it with made-up events
 
