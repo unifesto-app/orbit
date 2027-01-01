@@ -293,6 +293,38 @@
   opacity: 1;
 }
 
+/* Signed in, the slot holds the person's circle, the same on either tone */
+.sign {
+  position: relative;
+}
+
+.face {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  border-radius: 50%;
+  background: var(--orbit-indigo);
+  color: var(--orbit-pearl);
+  font-size: var(--s1);
+}
+
+.face svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+:global(html[data-in]) .painted .sign {
+  visibility: hidden;
+}
+
+:global(html[data-in]) .real .sign {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* In use, the real field paints itself, whatever is behind it, and the copies' step aside */
 .real .field:is(:focus-within, :has(input:not(:placeholder-shown))) {
   background: rgb(var(--orbit-charcoal-rgb) / 0.66);

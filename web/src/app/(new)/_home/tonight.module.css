@@ -372,6 +372,13 @@
   --rim: var(--rim-dark);
 }
 
+/* One bright button a screen: with today's ticket in the banner, that one is it */
+:global(html[data-ticket]) .pass:nth-child(-n + 2) .book {
+  background: rgb(30 30 34 / 0.55);
+  color: var(--orbit-text);
+  --rim: var(--rim-dark);
+}
+
 .pass:has(:checked) .book {
   position: relative;
   opacity: 1;

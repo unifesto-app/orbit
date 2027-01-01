@@ -10,17 +10,27 @@ const files = (ext: RegExp) => readdirSync(root, { recursive: true, encoding: "u
 // The Duo's screen is a picture of the app, scaled whole, so its text keeps the app's sizes (S8).
 const SCREEN = "_home/ticket.module.css";
 
-/** The text sizes a stylesheet sets that it may not. The `font` shorthand sets one too, so only `inherit` passes. */
+/** The text sizes a stylesheet sets that it may not. The `font` shorthand sets one too, so only `inherit` passes; a name
+ * of the sheet's own passes when everything it's given there is one of the eight. */
 function strays(file: string, css: string): string[] {
-  const set = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?<![\w-])(font|font-size)\s*:\s*([^;}]+)/g)].map(([, prop, value]) => [prop, value!.trim()] as const);
+  css = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const given = (name: string) => [...css.matchAll(new RegExp(`(?<![\\w-])${name}\\s*:\\s*([^;}]+)`, "g"))].map((m) => m[1]!.trim());
+  const one = (v: string): boolean => {
+    if (/^var\(--s[1-8]\)$/.test(v)) return true;
+    const own = /^var\((--[\w-]+)\)$/.exec(v)?.[1];
+    return !!own && given(own).length > 0 && given(own).every((x) => /^var\(--s[1-8]\)$/.test(x));
+  };
+  const set = [...css.matchAll(/(?<![\w-])(font|font-size)\s*:\s*([^;}]+)/g)].map(([, prop, value]) => [prop, value!.trim()] as const);
   return set
-    .filter(([prop, v]) => (prop === "font" ? v !== "inherit" : !/^var\(--s[1-8]\)$/.test(v) && !(v === "var(--btn)" && file === "_shell/glass.module.css")))
+    .filter(([prop, v]) => (prop === "font" ? v !== "inherit" : !one(v) && !(v === "var(--btn)" && file === "_shell/glass.module.css")))
     .map(([prop, v]) => `${prop}: ${v}`);
 }
 
 test("the check catches a size of its own, in either form", () => {
   assert.deepEqual(strays("a.css", "a { font-size: var(--s1) } b { font-size:17px; } c { font: 400 1rem/1 x }"), ["font-size: 17px", "font: 400 1rem/1 x"]);
   assert.deepEqual(strays("a.css", "a { font-size: var(--btn); font-family: x; line-height: 2rem }"), ["font-size: var(--btn)"]);
+  assert.deepEqual(strays("a.css", "a { --n: var(--s1); font-size: var(--n) } b { --n: var(--s2) } c { font-size: var(--m) }"), ["font-size: var(--m)"]);
+  assert.deepEqual(strays("a.css", "a { --n: var(--s1); font-size: var(--n) } b { --n: 9px }"), ["font-size: var(--n)"]);
   assert.deepEqual(strays("_shell/glass.module.css", "a { font-size: var(--btn) }"), []);
 });
 

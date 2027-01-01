@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { MeLink } from "../../(home)/me-link";
 import glass from "./glass.module.css";
 import { CloseIcon } from "./icons";
 import s from "./menu.module.css";
 import bar from "./navbar.module.css";
 import { Opal } from "./opal";
+import { SignInWord } from "./sign-in";
 
 // The phone's menu: the whole window in Indigo, its words large. A modal <dialog> gives Esc, the focus trap and an inert
 // page natively, and draws the navbar's own row again in the same place, so Menu turns into ✕ where it was.
@@ -56,7 +56,7 @@ export function Menu() {
           <Link href="/for-hosts" onClick={close}>
             For hosts
           </Link>
-          <MeLink onClick={close} />
+          <SignInWord onClick={close} />
           <Link href="/careers" onClick={close}>
             Careers
           </Link>

@@ -36,10 +36,16 @@ export async function Tonight() {
     <Section tone="ww" aria-label="What’s on" className={s.tonight}>
       <fieldset className={s.rail}>
         <legend className="sr-only">Day</legend>
-        {week.map((d, i) => (
-          <label key={d.date} className={i < 2 ? `res ${s.word}` : s.date}>
-            <input type="radio" name="day" data-day={i} data-none={d.events.length || d.count === null ? undefined : ""} defaultChecked={i === first} autoComplete="off" className="sr-only" />
-            {i < 2 ? <span>{d.label}</span> : <span data-date="" className="num">{d.label}</span>}
+        {week.slice(0, 2).map((d, i) => (
+          <label key={d.date} className={`res ${s.word}`}>
+            <PickDay day={d} i={i} first={first} />
+            <span>{d.label}</span>
+          </label>
+        ))}
+        {week.slice(2).map((d, i) => (
+          <label key={d.date} className={s.date}>
+            <PickDay day={d} i={i + 2} first={first} />
+            <span data-date="" className="num">{d.label}</span>
           </label>
         ))}
         <Glide />
@@ -60,6 +66,10 @@ export async function Tonight() {
     </Section>
   );
 }
+
+const PickDay = ({ day, i, first }: { day: WeekDay; i: number; first: number }) => (
+  <input type="radio" name="day" data-day={i} data-none={day.events.length || day.count === null ? undefined : ""} defaultChecked={i === first} autoComplete="off" className="sr-only" />
+);
 
 /** "tonight", "tomorrow", "on Saturday". */
 const onDay = (d: WeekDay) => (d.long === d.weekday ? `on ${d.long}` : d.long);

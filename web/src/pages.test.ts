@@ -94,9 +94,21 @@ test("every page in the footer is one the API counts", () => {
 
 // Signed in, the header said Sign in (owner, 25 Dec 2026): each header draws the link that asks, never the words.
 test("every header's sign-in link knows who is signed in", () => {
-  for (const f of ["(home)/header", "(home)/menu", "(home)/hero", "(flow)/corner", "(new)/_shell/sign-in", "(new)/_shell/menu"]) {
+  for (const f of ["(home)/header", "(home)/menu", "(home)/hero", "(flow)/corner"]) {
     const src = readFileSync(new URL(`./app/${f}.tsx`, import.meta.url), "utf8");
     assert.match(src, /<MeLink\b/, f);
     assert.doesNotMatch(src, /href="\/account"/, f);
   }
+  // The new pages' navbar and menu: one file has the link, and it asks who's looking
+  const read = (f: string) => readFileSync(new URL(`./app/(new)/_shell/${f}.tsx`, import.meta.url), "utf8");
+  assert.equal(read("sign-in").match(/href="\/account"/g)?.length, read("sign-in").match(/useMe\(\)/g)?.length);
+  assert.match(read("navbar"), /<SignIn\b/);
+  assert.match(read("menu"), /<SignInWord\b/);
+  for (const f of ["navbar", "menu", "skin"]) assert.doesNotMatch(read(f), /href="\/account"/, f);
+});
+
+// A page asks who's looking through a Server Action posted to its own address, and the proxy renews a lapsed sign-in only
+// on the addresses it lists.
+test("the proxy renews the sign-in behind the new Home's ask", () => {
+  assert.match(readFileSync(new URL("./proxy.ts", import.meta.url), "utf8"), /\{ source: "\/home-next", has: \[\{ type: "header", key: "next-action" \}\] \}/);
 });
