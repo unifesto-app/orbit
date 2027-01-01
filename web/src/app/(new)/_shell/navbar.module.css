@@ -1,0 +1,440 @@
+/* The navbar, drawn twice: .real (its controls, clear ink, blur) and .painted (Skin, a copy a section). Everything about
+   size and place is shared, so the two can't part. Nothing in it moves or changes size as the page scrolls (owner, 1 Jan
+   2027): once the page has left its top (html[data-afloat], afloat.tsx), a glass capsule shows around the left part, as tall as
+   the search field and Sign in and of the same glass (owner, same day). Order, back to front: the page, .real (30), the skins (40). */
+
+.top {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 1px;
+}
+
+.skin {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  clip-path: inset(0);
+  pointer-events: none;
+}
+
+/* ---------- Size and place, both layers ---------- */
+
+.bar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: var(--bar);
+  padding: 0 var(--edge);
+}
+
+/* Not on .bar: the city's sheet is in there too */
+.city,
+.links,
+.sign {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s2);
+  /* One line height, and every height here an even number of pixels in an even bar: the logo, the city, the links and
+     the icons then share one centre line, none half a pixel off (owner, 1 Jan 2027). Inverter's capitals sit 1px above
+     their line's middle, so 2px over each word brings them down to the logo's. */
+  line-height: 1.125rem;
+}
+
+.name,
+.links > *,
+.sign {
+  padding-top: 2px;
+}
+
+.real {
+  z-index: 30;
+}
+
+.left {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+}
+
+/* The capsule: around the items, never in their flow */
+.pod {
+  position: absolute;
+  inset: calc(50% - var(--tap) / 2) -1.3125rem;
+  display: none;
+  border-radius: 980px;
+}
+
+:global(html[data-afloat]) .pod {
+  display: block;
+}
+
+/* Above the capsule. The mark is placed already, for its tap area */
+.city,
+.rule,
+.links {
+  position: relative;
+}
+
+.mark {
+  position: relative;
+  flex: none;
+  width: 6.994rem;
+  height: 1.5rem;
+}
+
+.mark img {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Its tap area, 44 tall at every width */
+.real .mark::after {
+  content: "";
+  position: absolute;
+  inset: min(-0.8125rem, -12px) 0;
+}
+
+.rule {
+  flex: none;
+  width: 2px;
+  height: 1.375rem;
+  margin: 0 1rem;
+}
+
+.city {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.name {
+  overflow: hidden;
+  padding-bottom: 0.25rem; /* so the clip for a long name spares its tails */
+  margin-bottom: -0.25rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.down {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.links {
+  display: flex;
+  flex: none;
+  gap: 1.75rem;
+  margin-left: 2.25rem;
+}
+
+.links > * {
+  display: flex;
+  align-items: center;
+  min-width: var(--tap);
+  min-height: var(--tap);
+}
+
+.right {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2.25rem;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  width: 20rem;
+  height: var(--tap);
+  padding: 0 1.375rem;
+  border-radius: 1.375rem;
+  font-size: var(--s2);
+  line-height: 1.5rem;
+}
+
+.field svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.field input,
+.over input {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none; /* the whole field wears the ring */
+  background: none;
+  appearance: none;
+}
+
+.field input::-webkit-search-cancel-button,
+.over input::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.find,
+.more {
+  display: none;
+}
+
+.sign {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: var(--tap);
+  padding-inline: 1.3125rem;
+  border-radius: 980px;
+  white-space: nowrap;
+}
+
+/* ---------- The painted copies ---------- */
+
+.white {
+  --ink: var(--orbit-text);
+  --line: var(--orbit-accent);
+  --pane: rgb(var(--orbit-charcoal-rgb) / 0.66);
+  --hint: rgb(var(--orbit-stone-rgb) / 0.72);
+  color: var(--ink);
+}
+
+.black {
+  --ink: var(--orbit-ground);
+  --line: var(--orbit-ground);
+  --pane: rgb(252 250 247 / 0.5);
+  --hint: var(--orbit-ink-2);
+  --rim: var(--rim-light);
+  color: var(--ink);
+}
+
+.painted .rule {
+  background: var(--line);
+}
+
+.painted :is(.pod, .field, .icon, .sign) {
+  background: var(--pane);
+}
+
+.painted .field span {
+  color: var(--hint);
+}
+
+
+/* The real links sit under the paint, so the paint answers for them: Lilac on dark, Indigo on light */
+:global(html):has(.real [data-to="explore"]:hover) .painted [data-to="explore"],
+:global(html):has(.real [data-to="hosts"]:hover) .painted [data-to="hosts"] {
+  color: var(--orbit-accent);
+}
+
+:global(html):has(.real [data-to="explore"]:hover) .black [data-to="explore"],
+:global(html):has(.real [data-to="hosts"]:hover) .black [data-to="hosts"] {
+  color: var(--orbit-indigo);
+}
+
+/* ---------- The real controls ---------- */
+
+.real .left,
+.real .right {
+  color: transparent;
+}
+
+/* A blur cut to the wordmark's letters, under its translucent picture */
+.letters {
+  position: absolute;
+  inset: 0;
+  -webkit-mask: url("./opal-shape.svg") center / 100% 100% no-repeat;
+  mask: url("./opal-shape.svg") center / 100% 100% no-repeat;
+  -webkit-backdrop-filter: blur(5px) saturate(1.6);
+  backdrop-filter: blur(5px) saturate(1.6);
+}
+
+.field input::placeholder {
+  color: transparent;
+  opacity: 1;
+}
+
+/* In use, the real field paints itself, whatever is behind it, and the copies' step aside */
+.real .field:is(:focus-within, :has(input:not(:placeholder-shown))) {
+  background: rgb(var(--orbit-charcoal-rgb) / 0.66);
+  color: var(--orbit-text);
+}
+
+.real .field:focus-within {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+.real .field:focus-within input::placeholder {
+  color: rgb(var(--orbit-stone-rgb) / 0.72);
+}
+
+:global(html):has(.real .field input:is(:focus, :not(:placeholder-shown))) .painted .field {
+  visibility: hidden;
+}
+
+/* ---------- Search in the navbar's place (search.tsx), on a tablet and a phone ---------- */
+
+.over {
+  position: fixed;
+  inset: calc((var(--bar) - 3.5rem) / 2) var(--edge) auto;
+  width: auto;
+  height: 3.5rem;
+  margin: 0;
+  padding: 0 0.375rem 0 1.375rem;
+  border: 0;
+  border-radius: 1.75rem;
+  color: var(--orbit-text);
+  font-size: var(--s3);
+}
+
+.over:popover-open {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.over > svg {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.over input::placeholder {
+  color: rgb(var(--orbit-stone-rgb) / 0.72);
+  opacity: 1;
+}
+
+.over:focus-within {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+.shut svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* One icon blurs into the next (move 6) */
+.shut svg,
+.painted .icon svg {
+  transition:
+    opacity 200ms var(--ease),
+    filter 200ms var(--ease),
+    transform 200ms var(--ease);
+}
+
+@starting-style {
+  .shut svg {
+    opacity: 0;
+    filter: blur(4px);
+    transform: scale(0.6);
+  }
+}
+
+@media (width >= 1080px) {
+  .over {
+    display: none !important; /* left open by a window that grew */
+  }
+}
+
+@media (700px <= width < 1080px) {
+  .field {
+    display: none;
+  }
+
+  .find {
+    display: flex;
+  }
+
+  .links,
+  .links + * {
+    margin-left: 1.75rem;
+  }
+
+  .right {
+    gap: 1.75rem;
+  }
+}
+
+@media (width < 1080px) {
+  :global(html):has(.over:popover-open) :is(.real, .painted) {
+    visibility: hidden;
+  }
+
+  :global(html):has(.over:popover-open) .painted .icon svg {
+    opacity: 0;
+    filter: blur(4px);
+    transform: scale(0.6);
+  }
+}
+
+@media (width < 700px) {
+  .field,
+  .links,
+  .sign {
+    display: none;
+  }
+
+  .find,
+  .more {
+    display: flex;
+  }
+
+  .mark {
+    width: 5.825rem;
+    height: 1.25rem;
+  }
+
+  .rule {
+    height: 1.125rem;
+    margin: 0 0.75rem;
+  }
+
+  .right {
+    gap: 0.5rem;
+  }
+
+  .pod {
+    inset-inline: -0.75rem;
+  }
+}

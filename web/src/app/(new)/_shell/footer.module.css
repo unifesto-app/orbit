@@ -20,6 +20,10 @@
   height: 9.375rem;
 }
 
+.last {
+  display: none;
+}
+
 .pages {
   display: flex;
   flex-direction: column;
@@ -47,12 +51,18 @@
   color: var(--orbit-text-2);
   font-size: var(--s1);
   line-height: 1.5;
+  white-space: nowrap;
 }
 
 .small {
   display: flex;
   align-items: center;
   gap: 1.75rem;
+}
+
+.small a,
+.pages a {
+  white-space: nowrap;
 }
 
 .small a {
@@ -98,7 +108,12 @@
 
 @media (700px <= width < 1080px) {
   .logo img {
-    height: 5.75rem;
+    height: min(5.75rem, 11.9vw);
+  }
+
+  /* As drawn from 768; a little closer under it, so the row still fits at 700 */
+  .small {
+    gap: clamp(1.25rem, 100vw - 46rem, 1.75rem);
   }
 }
 
@@ -135,16 +150,24 @@
     font-size: var(--s2);
   }
 
-  .logo {
+  .first {
+    display: none;
+  }
+
+  .last {
+    display: block;
     order: 4;
     align-self: flex-start;
   }
 
+  /* 345 wide at 390, and never wider than the page */
   .logo img {
-    height: 4.625rem;
+    width: min(21.5625rem, 100vw - 2 * var(--edge));
+    height: auto;
   }
 
   .copyright {
     order: 5;
+    white-space: normal;
   }
 }

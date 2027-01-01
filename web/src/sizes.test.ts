@@ -35,8 +35,25 @@ test("every text size on the new site is one of the eight, or the button's", () 
   for (const [f, src] of files(/\.tsx$/)) assert.doesNotMatch(src, /fontSize/, f);
 });
 
-test("every section of Home says what the navbar is drawn in over it", () => {
-  for (const [f, src] of files(/^_home\/.*\.tsx$/)) {
-    for (const [tag] of src.matchAll(/<Section\b[^>]*>/g)) assert.match(tag, /\btone=/, f);
+// The sizes themselves, in pixels at 1rem = 16: laptop and tablet, then the phone.
+test("new.css holds the two scales, and nothing else changes one", () => {
+  const scales = (css: string) => [...css.matchAll(/--s([1-8]): (?:max\(14px, )?([\d.]+)rem/g)].map((m) => Number(m[2]) * 16);
+  const all = files(/\.css$/);
+  assert.deepEqual(scales(all.find(([f]) => f === "new.css")![1]), [15, 17, 21, 26, 36, 52, 72, 128, 14, 16, 18, 21, 26, 30, 40, 64]);
+  for (const [f, src] of all) if (f !== "new.css") assert.doesNotMatch(src, /--(?:s[1-8]|btn)\s*:/, f);
+});
+
+// A bare <section> would have no navbar over it: Section asks for its tone, by type.
+test("every section of Home is a Section", () => {
+  for (const [f, src] of files(/^_home\/.*\.tsx$/)) assert.doesNotMatch(src, /<section\b/, f);
+});
+
+// new.css grows the root's size with the window, and that stays on after a move to an older page: a rem there would
+// change size by the way someone came.
+test("no older page sizes anything in rem", () => {
+  const app = fileURLToPath(new URL("./app", import.meta.url));
+  for (const f of readdirSync(app, { recursive: true, encoding: "utf8" })) {
+    if (!/\.css$/.test(f) || f.startsWith("(new)")) continue;
+    assert.doesNotMatch(readFileSync(join(app, f), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""), /\d(?:rem|rlh)\b/, f);
   }
 });

@@ -1,0 +1,72 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useId, useRef, useState } from "react";
+import { MeLink } from "../../(home)/me-link";
+import glass from "./glass.module.css";
+import { CloseIcon } from "./icons";
+import s from "./menu.module.css";
+import bar from "./navbar.module.css";
+import { Opal } from "./opal";
+
+// The phone's menu: the whole window in Indigo, its words large. A modal <dialog> gives Esc, the focus trap and an inert
+// page natively, and draws the navbar's own row again in the same place, so Menu turns into ✕ where it was.
+export function Menu() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const shut = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const close = () => dialog.current?.close();
+
+  // Phones only: a window grown past them shuts it
+  useEffect(() => {
+    const wide = matchMedia("(width >= 700px)");
+    const on = () => wide.matches && dialog.current?.close();
+    wide.addEventListener("change", on);
+    return () => wide.removeEventListener("change", on);
+  }, []);
+
+  return (
+    <>
+      <button
+        type="button"
+        className={`${bar.icon} ${bar.more} ${glass.blur}`}
+        aria-label="Menu"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => {
+          dialog.current?.showModal();
+          shut.current?.focus();
+          setOpen(true);
+        }}
+      />
+      <dialog ref={dialog} id={id} className={s.menu} aria-label="Menu" onClose={() => setOpen(false)}>
+        <div className={s.head}>
+          <Link href="/" aria-label="Orbit, home" className={s.mark} onClick={close}>
+            <Opal tone="white" size="s" />
+          </Link>
+          <button ref={shut} type="button" className={`${bar.icon} ${bar.shut} ${s.shut} ${glass.paint} ${glass.clear}`} aria-label="Close menu" onClick={close}>
+            <CloseIcon />
+          </button>
+        </div>
+        <nav aria-label="Main" className={s.links}>
+          <Link href="/explore" onClick={close}>
+            Explore
+          </Link>
+          <Link href="/for-hosts" onClick={close}>
+            For hosts
+          </Link>
+          <MeLink onClick={close} />
+          <Link href="/careers" onClick={close}>
+            Careers
+          </Link>
+        </nav>
+        <div className={s.foot}>
+          <Link href="/#app" className={`${glass.btn} ${glass.ink}`} onClick={close}>
+            Get the app
+          </Link>
+        </div>
+      </dialog>
+    </>
+  );
+}

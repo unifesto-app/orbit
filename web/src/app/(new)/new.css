@@ -24,8 +24,16 @@
   --above: 9rem; /* above a section, and under its last line */
   --under: 3rem; /* under its heading */
   --edge: max(3rem, (100vw - 74rem) / 2); /* past 1560 the content stays 74rem wide, in the middle */
-  --bar: 5.4rem; /* the navbar's height, as drawn: its links are 50.4 tall in 18 above and below. The banner runs up behind it */
+  --bar: 5.375rem; /* the navbar's height: 86.4 as drawn, made an even 86. The banner runs up behind it */
   --tap: max(44px, 2.75rem);
+
+  /* Every move is one of two lengths, on this curve; globals.css stops them all for less motion */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Glass's 1px edge, lit at the top and the foot: on dark glass, and on light */
+  --rim-dark: linear-gradient(180deg, rgb(255 255 255 / 0.36), transparent 30%, rgb(0 0 0 / 0.6) 50%, transparent 70%, rgb(255 255 255 / 0.36));
+  --rim-light: linear-gradient(180deg, rgb(255 255 255 / 0.95), transparent 30%, rgb(42 35 66 / 0.3) 50%, transparent 70%, rgb(255 255 255 / 0.95));
+  --rim: var(--rim-dark);
 
   background: var(--orbit-ground);
 }
@@ -57,6 +65,11 @@
 
 .new a {
   text-decoration: none;
+}
+
+/* What the keyboard moves to never stops under the navbar */
+.new :is(a, button, input, label) {
+  scroll-margin-block: 7rem;
 }
 
 /* Resolution: words only, never a number (numbers.test.ts) */

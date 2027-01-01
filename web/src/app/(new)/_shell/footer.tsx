@@ -3,7 +3,7 @@ import { Figures } from "../../(home)/figures";
 import { COPYRIGHT, FOOTER_LINKS, SOCIAL } from "../../site";
 import s from "./footer.module.css";
 import { Opal } from "./opal";
-import { Skin } from "./section";
+import { Skin } from "./skin";
 
 const GLYPHS: Record<(typeof SOCIAL)[number][0], React.ReactNode> = {
   Instagram: (
@@ -23,16 +23,21 @@ const GLYPHS: Record<(typeof SOCIAL)[number][0], React.ReactNode> = {
 // "Get the app" is this footer's alone: FOOTER_LINKS feeds the other footers too.
 const PAGES = [...FOOTER_LINKS.slice(0, 3), ["Get the app", "/#app"]] as const;
 
-// Two rows on the laptop and the tablet; on a phone one column in its own order, by `order` in the CSS.
+const Mark = ({ className }: { className: string }) => (
+  // No blur behind it: the ground there is flat
+  <Link href="/" aria-label="Orbit, home" className={`${s.logo} ${className}`}>
+    <Opal tone="white" size="l" lazy />
+  </Link>
+);
+
+// Two rows on the laptop and the tablet, one column on a phone. The logo leads the one and ends the other, so it's here
+// twice, one shown at a time: the keyboard and a screen reader then go the way the eye does.
 export function Footer() {
   return (
     <footer className={s.footer}>
       <Skin tone="ww" />
       <div className={s.top}>
-        {/* No blur behind it: the ground there is flat */}
-        <Link href="/" aria-label="Orbit, home" className={s.logo}>
-          <Opal tone="white" size="l" />
-        </Link>
+        <Mark className={s.first} />
         <nav aria-label="Footer" className={s.pages}>
           {PAGES.map(([name, href]) => (
             <Link key={href} href={href}>
@@ -42,6 +47,7 @@ export function Footer() {
         </nav>
       </div>
       <div className={s.foot}>
+        <Mark className={s.last} />
         <p className={s.copyright}>
           <Figures text={COPYRIGHT} />
         </p>
