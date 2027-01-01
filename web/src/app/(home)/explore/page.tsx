@@ -121,7 +121,7 @@ function Filters({ p, now }: { p: Params; now: number }) {
         <div className={s.when}>
           <div role="group" aria-label="When" className={`${s.days} ${s.pick}`}>
             {WHEN.map((w) => (
-              <Pick key={w.id} on={p.when === w.id} to={exploreHref(p, { when: p.when === w.id ? undefined : w.id })} n={dates[w.id]} label={w.label} />
+              <Pick key={w.id} on={p.when === w.id} to={exploreHref(p, { when: p.when === w.id ? undefined : w.id, day: undefined })} n={dates[w.id]} label={w.label} />
             ))}
           </div>
           <div role="group" aria-label="Price" className={`${s.free} ${s.pick}`}>

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { categories } from "./categories.ts";
-import { AFTER_KEYS, AskVenue, detailsFor, venueUnits, EditAfter, EditEvent, EditEventDetails, EditTicketType, EventDetails, EventLanguages, formatLines, languagesLine, readLanguages, toggleLanguage, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, span, TeamEvent, TicketTypeFields } from "./events.ts";
+import { AFTER_KEYS, AskVenue, detailsFor, venueUnits, EditAfter, EditEvent, EditEventDetails, EditTicketType, EventDetails, EventLanguages, formatLines, languagesLine, readLanguages, toggleLanguage, parseLines, EventCategory, EventRow, EventSlug, HostEvents, NewEvent, NewTicketType, Place, dayWindow, span, TeamEvent, TicketTypeFields } from "./events.ts";
 import { TeamName } from "./bookings.ts";
 import { DecideReport, NewReport, PHOTO_REPORT_REASONS, REPORT_REASON_LABELS, REPORT_REASONS, ReportReason } from "./reports.ts";
 
@@ -279,4 +279,17 @@ test("a photo's report: from its event only, and two reasons of its own; every r
   for (const b of [{ photo: "hide" }, { photo: "keep", seen: ["boring"] }]) bad(DecideReport, b);
   assert.equal(REPORT_REASONS.length, 6); // the pickers for events, hosts and people
   assert.deepEqual(Object.keys(REPORT_REASON_LABELS).sort(), [...ReportReason.options].sort());
+});
+
+test("dayWindow: one India day, what's left of it, and only real dates", () => {
+  const ist = (s: string) => Date.parse(`${s}+05:30`);
+  const sat = [ist("2027-01-02T00:00:00"), ist("2027-01-03T00:00:00")];
+  // 1 am on Saturday in India is still Friday in UTC: Saturday has begun all the same.
+  const early = ist("2027-01-02T01:00:00");
+  assert.deepEqual(dayWindow("2027-01-02", early), [early, sat[1]]);
+  assert.deepEqual(dayWindow("2027-01-02", ist("2027-01-01T18:00:00")), sat);
+  const [from, to] = dayWindow("2027-01-01", early)!;
+  assert.ok(from >= to); // gone by
+  for (const bad of ["2027-02-30", "2027-13-01", "2027-1-2", "2027-01-02T00:00", "+010000-01-01", "tomorrow", ""]) assert.equal(dayWindow(bad, early), null, bad);
+  assert.ok(dayWindow("2028-02-29", early));
 });
