@@ -59,8 +59,9 @@
   list-style: none;
 }
 
-/* Languages have no numbers, and there are four */
+/* Languages have no numbers, and there are four. The list ends where its own filter does, one before the last */
 .menu:has(.short) {
+  right: calc(var(--edge) + 4.75rem);
   width: 15rem;
 }
 

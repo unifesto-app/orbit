@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { cityNamed } from "./(new)/_explore/params";
 import s from "./city.module.css";
 
-// The city picker, shared by Home and Explore. The city is picked, or found from the browser's location (owner, 24 Dec
+// The city picker, in the navbar of every page. The city is picked, or found from the browser's location (owner, 24 Dec
 // 2026): Home asks once, the sheet's "Near me" any time. Only the city's name is kept, in this browser; the
 // position is never kept or sent (the privacy page says so).
 

@@ -13,7 +13,7 @@ export async function Play() {
   const { play, quiet, now, mixed } = await homeNext();
   if (!play.venues.length) return null;
   const all = (
-    <Link href="/explore" className={`${glass.btn} ${glass.clear}`}>
+    <Link href="/explore?venues=all#play" className={`${glass.btn} ${glass.clear}`}>
       All venues
     </Link>
   );

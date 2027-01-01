@@ -1,4 +1,4 @@
-/* The poster card (week.tsx), on Explore and the detail pages. Tokens only. One breakpoint, 768. */
+/* The poster card (week.tsx), on the detail pages. Tokens only. One breakpoint, 768. */
 
 /* On a phone the cards are a rail; its bar stays hidden */
 .cards::-webkit-scrollbar {
@@ -38,15 +38,10 @@
 }
 
 .time {
-  font-size: 48px;
+  font-size: 40px;
   line-height: 1;
   white-space: nowrap;
   text-transform: uppercase; /* "7 PM", as on the boards; format.ts time() says "7 pm" */
-}
-
-/* Card's small time: the Event and host pages' cards */
-.time.small {
-  font-size: 40px;
 }
 
 .price {
@@ -98,10 +93,6 @@
   }
 
   .time {
-    font-size: 40px;
-  }
-
-  .time.small {
     font-size: 32px;
   }
 

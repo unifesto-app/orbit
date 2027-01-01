@@ -331,3 +331,10 @@
     font-size: var(--s3);
   }
 }
+
+/* Seven across the smallest phones */
+@media (width < 350px) {
+  .hour {
+    min-width: 0;
+  }
+}

@@ -2,6 +2,7 @@ import type { EventCard } from "@orbit/contract";
 import Link from "next/link";
 import { Fragment } from "react";
 import { tall } from "../_home/rules";
+import { Opens } from "../_event/opening";
 import glass from "../_shell/glass.module.css";
 import s from "./cards.module.css";
 import c from "./colours.module.css";
@@ -66,13 +67,13 @@ function Photo({ e, eager }: { e: EventCard; eager: boolean }) {
   const src = e.wide ?? e.poster;
   const how = { loading: eager ? undefined : ("lazy" as const), fetchPriority: eager ? ("high" as const) : undefined, decoding: "async" as const };
   return (
-    <Link href={`/event/${e.slug}`} prefetch={false} tabIndex={-1} aria-hidden="true" className={s.photo} data-poster={src && !e.wide ? "" : undefined}>
+    <Opens slug={e.slug} src={e.wide} tabIndex={-1} aria-hidden="true" className={s.photo} data-poster={src && !e.wide ? "" : undefined}>
       {/* The API's /media links, already sized; next/image would fetch them again through this server. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src && !e.wide && <img src={src} alt="" className={s.blur} {...how} />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src && <img src={src} alt="" className={s.pic} {...how} />}
-    </Link>
+    </Opens>
   );
 }
 

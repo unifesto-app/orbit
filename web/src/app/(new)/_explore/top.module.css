@@ -77,9 +77,14 @@
     border-color 240ms var(--ease);
 }
 
-.day:hover,
 .day[aria-current] {
   color: var(--orbit-text);
+}
+
+@media (hover: hover) {
+  .day:hover {
+    color: var(--orbit-text);
+  }
 }
 
 .dates [aria-current] span {
@@ -92,6 +97,11 @@
   line-height: 1.5;
   text-align: right;
   white-space: nowrap;
+}
+
+/* It's the last day's, while the next one is on its way (days.tsx) */
+[data-going] .count {
+  visibility: hidden;
 }
 
 @media (width < 1080px) {
@@ -180,6 +190,10 @@
 @media (width < 338px) {
   .near .day {
     font-size: var(--s4);
+  }
+
+  .near .day:not([aria-current]) {
+    color: var(--orbit-text-2); /* as faint as words this small can be */
   }
 }
 
