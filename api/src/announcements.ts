@@ -1,11 +1,11 @@
-import { and, count, desc, eq, gt, gte, lte, notExists, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, lt, lte, notExists, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { ANNOUNCEMENTS_A_DAY, type Audience, type AutoMessages, AutoMessagesBody, type EventAnnouncements, NewAnnouncement, type NoticeKind } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
 import { announcements, bookings, events, hosts, inboxItems, users } from "./db/schema.ts";
 import { fail, invalid, type Notify, parse, signedIn, type Tx, type Env } from "./http.ts";
 import { changeable, eventAs } from "./roles/access.ts";
-import { CREW_TOO, type EventRole, LEAD_TOO } from "./roles/rules.ts";
+import { CREW_TOO, DOOR_CLOSES_AFTER, type EventRole, LEAD_TOO } from "./roles/rules.ts";
 import { letIn } from "./rooms.ts";
 
 // Host announcements and the automatic reminders (notifications build plan PR 10). A ticket holder is anyone with a
@@ -14,7 +14,8 @@ import { letIn } from "./rooms.ts";
 // its Event lead send and switch; its Crew, and Desk, read (B11). Anyone else gets the usual 404.
 // Thanks asks "Loved it?" only of holders who were let in, as only they can love it (loves.ts). A holder nobody let in
 // gets a plain thanks where that doesn't mean they stayed away: nobody at all was let in (a host who never scans), or the
-// event is online too, with no door to come through. Otherwise the door was worked and they didn't come: nothing.
+// event is online too, with no door to come through. Otherwise the door was worked and they didn't come: nothing. The plain
+// one waits for the door to shut (doorClosed), as it's the only one they get: someone marked in after the end is still asked.
 
 type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
 
@@ -129,11 +130,12 @@ export async function sendReminders({ db, notify, now }: { db: Db; notify: Notif
   const h = (t - istDay(t)) / HOUR;
   const came = letIn(bookings.userId, events.id);
   const doorWorked = sql`exists (select 1 from bookings b where b.event_id = ${events.id} and b.admitted > 0)`;
+  const shut = lt(events.endsAt, new Date(t - DOOR_CLOSES_AFTER));
   const runs: { kind: NoticeKind; on: keyof AutoMessages; where: ReturnType<typeof and>; byMove?: true }[] = [
     { kind: "eventTomorrow", on: "tomorrow", where: and(gt(events.startsAt, new Date(t + 20 * HOUR)), lte(events.startsAt, new Date(t + 24 * HOUR))), byMove: true },
     { kind: "eventStartingSoon", on: "startingSoon", where: and(gt(events.startsAt, new Date(t)), lte(events.startsAt, new Date(t + HOUR))), byMove: true },
   ];
-  if (h >= 9 && h < 21) runs.push({ kind: "thanksForComing", on: "thanks", where: and(lte(events.endsAt, new Date(t)), gt(events.endsAt, new Date(t - DAY)), or(came, eq(events.online, true), sql`not ${doorWorked}`)) });
+  if (h >= 9 && h < 21) runs.push({ kind: "thanksForComing", on: "thanks", where: and(lte(events.endsAt, new Date(t)), gt(events.endsAt, new Date(t - DAY)), or(came, and(shut, or(eq(events.online, true), sql`not ${doorWorked}`)))) });
   for (const r of runs) {
     const due = await db
       .selectDistinct({ userId: bookings.userId, id: events.id, title: events.title, startsAt: events.startsAt, movedAt: events.movedAt, hostName: hosts.name, letIn: sql<boolean>`${came}` })
