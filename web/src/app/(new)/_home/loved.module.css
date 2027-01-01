@@ -1,0 +1,311 @@
+.head {
+  composes: head from "./head.module.css";
+}
+
+.row {
+  display: flex;
+  align-items: flex-end;
+  gap: 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* By rank. --in and --up are where the count is cut out of the circle: from its right, and from its foot. */
+.row > li {
+  flex: none;
+  width: var(--size);
+}
+
+.row > li:nth-child(1) {
+  --lift: 0rem;
+  --size: 20rem;
+  --in: 0.125rem;
+  --up: 0.875rem;
+  --deep: 2.875rem;
+  --ground: var(--orbit-ink);
+  --ink: var(--orbit-accent);
+  --ini: var(--s8);
+  --name: var(--s5);
+  --count: var(--s4);
+}
+
+.row > li:nth-child(2) {
+  --lift: 0.125rem;
+  --size: 15.5rem;
+  --in: -0.0625rem;
+  --up: 0.6875rem;
+  --deep: 2.625rem;
+  --ground: var(--orbit-iris);
+  --ink: var(--orbit-ink);
+  --ini: var(--s7);
+  --name: var(--s4);
+  --count: var(--s3);
+}
+
+.row > li:nth-child(3) {
+  --lift: 0.1875rem;
+  --size: 13.25rem;
+  --in: -0.125rem;
+  --up: 0.625rem;
+  --deep: 2.5rem;
+  --ground: var(--orbit-indigo);
+  --ink: var(--orbit-pearl);
+  --ini: var(--s7);
+  --name: var(--s4);
+  --count: var(--s2);
+}
+
+.row > li:nth-child(4) {
+  --lift: 0.1875rem;
+  --size: 11.25rem;
+  --in: -0.1875rem;
+  --up: 0.5rem;
+  --deep: 2.4375rem;
+  --ground: var(--orbit-accent);
+  --ink: var(--orbit-ink);
+  --ini: var(--s7);
+  --name: var(--s3);
+  --count: var(--s2);
+}
+
+.row > li:nth-child(5) {
+  --lift: 0.25rem;
+  --size: 9rem;
+  --in: -0.25rem;
+  --up: 0.375rem;
+  --deep: 2.375rem;
+  --ground: var(--orbit-ink);
+  --ink: var(--orbit-pearl);
+  --ini: var(--s6);
+  --name: var(--s3);
+  --count: var(--s2);
+}
+
+.row a {
+  display: block;
+}
+
+.row a:hover .name {
+  color: var(--orbit-indigo);
+}
+
+.face {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: var(--ground);
+  color: var(--ink);
+}
+
+.face img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.ini {
+  font-size: var(--ini);
+  line-height: 1;
+}
+
+.loves {
+  position: absolute;
+  right: var(--in);
+  bottom: var(--up);
+  display: flex;
+  align-items: center;
+  gap: 0.4375rem;
+  height: var(--deep);
+  padding: 0 0.9375rem 0 0.8125rem;
+  border-radius: 980px;
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+  font-size: var(--count);
+  line-height: 1.12;
+}
+
+.loves svg {
+  flex: none;
+  width: 1.0625rem;
+  height: 1.0625rem;
+  color: var(--orbit-indigo);
+}
+
+.words {
+  display: block;
+  height: 11.75rem;
+}
+
+.name {
+  display: flex;
+  align-items: flex-end;
+  height: 3.875rem;
+  padding-bottom: var(--lift); /* so the names stand on one line, big and small */
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--name);
+  line-height: 1;
+}
+
+.name span {
+  overflow: hidden;
+  margin-bottom: -0.2em;
+  padding-bottom: 0.2em; /* so the clip spares its tails */
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.line,
+.what {
+  display: block;
+  color: var(--orbit-ink-2);
+  font-size: var(--s1);
+  line-height: 1.4;
+}
+
+.line {
+  overflow: hidden;
+  margin-top: 0.375rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.next {
+  display: block;
+  margin-top: 1rem;
+  padding-top: 0.875rem;
+  border-top: 1px solid rgb(42 35 66 / 0.18);
+}
+
+.when {
+  display: block;
+  font-size: var(--s2);
+  line-height: 1.2;
+}
+
+.what {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 2px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-wrap: balance;
+}
+
+@media (width < 1080px) {
+  .row {
+    gap: 1.75rem;
+    margin: -0.5rem calc(var(--edge) * -1) 0;
+    padding: 0.5rem var(--edge) 0;
+    overflow-x: auto;
+    scroll-padding-inline: var(--edge);
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+
+  .row > li {
+    scroll-snap-align: start;
+  }
+
+  .row > li:nth-child(1) {
+    --lift: 0rem;
+    --size: 14.75rem;
+    --in: -0.0625rem;
+    --up: 0.6875rem;
+    --deep: 2.6875rem;
+    --ini: var(--s7);
+    --count: var(--s3);
+  }
+
+  .row > li:nth-child(2) {
+    --lift: 0.0625rem;
+    --size: 11.75rem;
+    --in: -0.125rem;
+    --up: 0.5rem;
+    --deep: 2.5rem;
+    --count: var(--s2);
+  }
+
+  .row > li:nth-child(3) {
+    --lift: 0.125rem;
+    --size: 10rem;
+    --in: -0.1875rem;
+    --up: 0.4375rem;
+    --deep: 2.4375rem;
+    --name: var(--s3);
+  }
+
+  .row > li:nth-child(4) {
+    --lift: 0.125rem;
+    --size: 9.25rem;
+    --in: -0.25rem;
+    --up: 0.4375rem;
+    --deep: 2.375rem;
+  }
+
+  .row > li:nth-child(5) {
+    --lift: 0.125rem;
+    --size: 8.75rem;
+  }
+
+  .words {
+    height: 11.25rem;
+  }
+
+  .name {
+    height: 3.375rem;
+  }
+}
+
+@media (700px <= width < 1080px) {
+  .loved {
+    padding-bottom: 6rem;
+  }
+}
+
+@media (width < 700px) {
+  .row {
+    gap: 1.375rem;
+  }
+
+  .row > li:nth-child(-n + 4) {
+    --ini: var(--s8);
+  }
+
+  .row > li:nth-child(5) {
+    --ini: var(--s7);
+  }
+
+  .row > li:nth-child(1) {
+    --name: var(--s6);
+    --count: var(--s4);
+  }
+
+  .row > li:nth-child(2) {
+    --name: var(--s5);
+    --count: var(--s3);
+  }
+
+  .row > li:nth-child(3) {
+    --count: var(--s3);
+  }
+
+  .row > li:nth-child(n + 3) {
+    --name: var(--s4);
+  }
+
+  .line,
+  .what {
+    font-size: var(--s2);
+  }
+
+  .when {
+    font-size: var(--s3);
+  }
+}

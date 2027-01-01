@@ -1,0 +1,481 @@
+.head {
+  composes: head from "./head.module.css";
+}
+
+.foot {
+  display: none;
+}
+
+/* ---------- The deck: three places, all standing on one line. Each card is drawn at the front's size, and a place is a
+   shift and a scale of it, so a card moves between them by transform alone (move 3). ---------- */
+
+.cards {
+  position: relative;
+  height: 33rem;
+}
+
+.card {
+  --x: 0%;
+  --y: 0rem;
+  --k: 0.7841;
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 44rem;
+  transform: translate(var(--x), var(--y)) scale(var(--k));
+  transform-origin: 0 100%;
+  transition: transform 380ms var(--ease);
+}
+
+/* Between the two: the last of those tucked, by date */
+.card:not(:has(:checked)):last-child,
+.card:nth-last-child(2):has(+ .card :checked) {
+  --x: 34.09%;
+  --k: 0.8977;
+  z-index: 1;
+}
+
+.card.card:has(:checked) {
+  --x: 68.18%;
+  --k: 1;
+  z-index: 2;
+}
+
+/* With two the tucked one starts on the edge; one is alone on it */
+.deck[data-n="2"] .card:not(:has(:checked)),
+.deck[data-n="1"] .card.card {
+  --x: 0%;
+}
+
+.shade {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgb(var(--orbit-charcoal-rgb) / 0.36);
+  transition: opacity 380ms var(--ease);
+}
+
+.card:has(:checked) .shade {
+  opacity: 0;
+}
+
+.small,
+.large {
+  position: absolute;
+  color: var(--orbit-pearl);
+  font-variant-numeric: proportional-nums;
+  line-height: 1;
+  white-space: nowrap;
+  transition: opacity 380ms var(--ease);
+}
+
+/* Its own size whatever its card's */
+.small {
+  top: calc(1.25rem / var(--k));
+  left: calc(1.375rem / var(--k));
+  transform: scale(calc(1 / var(--k)));
+  transform-origin: 0 0;
+  font-size: var(--s6);
+}
+
+.small .label {
+  display: none;
+}
+
+.large {
+  top: 1.5rem;
+  left: 1.75rem;
+  font-size: var(--s8);
+  opacity: 0;
+}
+
+.card:has(:checked) .small {
+  opacity: 0;
+}
+
+.card:has(:checked) .large {
+  opacity: 1;
+}
+
+.pick,
+.go {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.go {
+  visibility: hidden;
+}
+
+.card:has(:checked) .go {
+  visibility: visible;
+}
+
+.card:has(.pick :focus-visible) {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- The words: the tucked ones' under what shows of them, the front one's last ---------- */
+
+.words {
+  position: relative;
+  display: flex;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.words > li {
+  flex: none;
+  width: 15rem;
+}
+
+.deck[data-n="2"] .words > li {
+  width: 30rem;
+}
+
+.front {
+  display: none;
+}
+
+.deck:has(.card:nth-child(1) :checked) .words > li:nth-child(1),
+.deck:has(.card:nth-child(2) :checked) .words > li:nth-child(2),
+.deck:has(.card:nth-child(3) :checked) .words > li:nth-child(3) {
+  order: 1;
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+
+.deck:has(.card:nth-child(1) :checked) .words > li:nth-child(1) .front,
+.deck:has(.card:nth-child(2) :checked) .words > li:nth-child(2) .front,
+.deck:has(.card:nth-child(3) :checked) .words > li:nth-child(3) .front {
+  display: block;
+}
+
+.deck:has(.card:nth-child(1) :checked) .words > li:nth-child(1) .tucked,
+.deck:has(.card:nth-child(2) :checked) .words > li:nth-child(2) .tucked,
+.deck:has(.card:nth-child(3) :checked) .words > li:nth-child(3) .tucked {
+  display: none;
+}
+
+.tucked {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  padding-right: 2rem;
+}
+
+.title,
+.front h3 {
+  margin: 0;
+  font-family: var(--num);
+  font-weight: 700;
+}
+
+.title {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: var(--s3);
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tucked:hover .title {
+  color: var(--orbit-accent);
+}
+
+.where {
+  grid-column: 1 / -1;
+  margin: 0.25rem 0 0.875rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.bar {
+  display: block;
+  grid-column: 1 / -1;
+}
+
+.bar::before {
+  content: "";
+  display: block;
+  height: 0.375rem;
+  border-radius: 0.1875rem;
+  background: linear-gradient(to right, var(--fill, rgb(var(--orbit-accent-rgb) / 0.6)) calc(var(--taken) * 100%), var(--orbit-line) 0);
+}
+
+.front .bar {
+  --fill: var(--orbit-accent);
+  margin-top: 1.375rem;
+}
+
+.taken {
+  display: block;
+  margin-top: 0.5625rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.12;
+}
+
+.price {
+  font-size: var(--s1);
+  line-height: 1.12;
+}
+
+/* Across from "304 of 400 taken", on its line */
+.bar + .price {
+  grid-column: 2;
+  margin-top: calc(var(--s1) * -1.12);
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.front h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-bottom: -0.15em;
+  padding-bottom: 0.15em; /* so the clip spares its tails */
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: var(--s5);
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.front p {
+  margin-top: 0.25rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.5;
+}
+
+.note {
+  flex: none;
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s2);
+}
+
+@media (700px <= width < 1080px) {
+  .cards {
+    height: calc((100vw - 6rem) * 0.41964);
+  }
+
+  .card {
+    --k: 0.7979;
+    width: 55.952%;
+  }
+
+  .card:not(:has(:checked)):last-child,
+  .card:nth-last-child(2):has(+ .card :checked) {
+    --x: 39.36%;
+    --k: 0.8989;
+  }
+
+  .card.card:has(:checked) {
+    --x: 78.72%;
+  }
+
+  .small {
+    top: calc(0.875rem / var(--k));
+    left: calc(0.875rem / var(--k));
+    font-size: var(--s5);
+  }
+
+  .large {
+    top: 1rem;
+    left: 1.25rem;
+    font-size: var(--s7);
+  }
+
+  .words {
+    margin-top: 1.5rem;
+  }
+
+  .words > li {
+    width: 22.024%;
+  }
+
+  .deck[data-n="2"] .words > li {
+    width: 44.05%;
+  }
+
+  .tucked {
+    display: block;
+    padding-right: 0.875rem;
+  }
+
+  .title,
+  .where {
+    display: block;
+  }
+
+  .where {
+    text-wrap: wrap;
+  }
+
+  .title {
+    white-space: normal;
+  }
+
+  .price,
+  .bar + .price {
+    display: block;
+    margin-top: 0.5rem;
+    font-size: var(--s2);
+  }
+
+  .taken {
+    white-space: nowrap;
+  }
+
+  .line {
+    gap: 1rem;
+  }
+
+  .front h3 {
+    font-size: var(--s4);
+  }
+
+  .front p {
+    font-size: var(--s1);
+    line-height: 1.4;
+  }
+
+  .front .bar {
+    margin-top: 1rem;
+  }
+}
+
+/* The deck standing up: each card under the last, 150 of it covered */
+@media (width < 700px) {
+  .head a {
+    display: none;
+  }
+
+  .deck {
+    --tall: calc((100vw - 2 * var(--edge)) * 0.75);
+    --step: calc(var(--tall) - 9.375rem);
+  }
+
+  .cards {
+    height: calc(var(--tall) + 2 * var(--step));
+  }
+
+  .deck[data-n="2"] .cards {
+    height: calc(var(--tall) + var(--step));
+  }
+
+  .deck[data-n="1"] .cards {
+    height: var(--tall);
+  }
+
+  .card.card {
+    top: 0;
+    bottom: auto;
+    width: 100%;
+    transform: translateY(var(--y)); /* one size, one under another */
+  }
+
+  .card:not(:has(:checked)):last-child,
+  .card:nth-last-child(2):has(+ .card :checked) {
+    --y: var(--step);
+  }
+
+  .deck[data-n="2"] .card:not(:has(:checked)) {
+    --y: 0rem;
+  }
+
+  .card.card:has(:checked) {
+    --y: calc(2 * var(--step));
+  }
+
+  .deck[data-n="2"] .card.card:has(:checked) {
+    --y: var(--step);
+  }
+
+  .deck[data-n="1"] .card.card {
+    --y: 0rem;
+  }
+
+  .small {
+    top: 0.875rem;
+    right: 1rem;
+    left: 1rem;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    transform: none;
+    font-size: var(--s7);
+  }
+
+  .small .label {
+    display: block;
+    overflow: hidden;
+    padding-bottom: 0.15em;
+    font-family: var(--num);
+    font-weight: 700;
+    font-size: var(--s3);
+    line-height: 1.12;
+    text-overflow: ellipsis;
+  }
+
+  .large {
+    top: 0.875rem;
+    left: 1rem;
+  }
+
+  .words {
+    display: block;
+    margin-top: 1.25rem;
+  }
+
+  .deck .words > li {
+    width: auto;
+  }
+
+  .tucked {
+    display: none;
+  }
+
+  .line {
+    gap: 0.875rem;
+  }
+
+  .front h3 {
+    line-height: 1.15;
+  }
+
+  .front p {
+    font-size: var(--s1);
+  }
+
+  .front .bar {
+    margin-top: 1.125rem;
+  }
+
+  .taken {
+    font-size: var(--s2);
+  }
+
+  .foot {
+    display: block;
+    margin-top: 1.75rem;
+  }
+
+  .foot a {
+    width: 100%;
+  }
+}
