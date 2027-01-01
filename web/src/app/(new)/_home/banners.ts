@@ -56,7 +56,7 @@ export function followSays(e: EventCard, dates: readonly EventCard[] | null, now
   const pic = pictureOf(e);
   const pick = (of: readonly EventCard[]) => (of.every((d) => dayWord(Date.parse(d.startsAt)) === "tonight") ? "Pick a night" : "Pick a day");
   // A series has its own dates on its own page, and its own price
-  if (e.series) return { title, line: say(repeatLabel(e.series.every, e.startsAt), from([e], now)), button: pick([e]), href: `/event/${e.slug}`, pic };
+  if (e.series) return { title, line: say(repeatLabel(e.series.every, e.startsAt), from([e], now)), button: "See it", href: `/event/${e.slug}`, pic };
   if (left.length > 1) {
     const price = from(left, now);
     const href = `/h/${e.host.slug}`;
