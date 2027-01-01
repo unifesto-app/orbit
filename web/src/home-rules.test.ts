@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { BigEvent, EventCard, PublicSlots, TierCard } from "@orbit/contract";
 import { byDay } from "./app/(home)/byday.ts";
-import { bigOrder, dayWord, firstDay, lanes, mixedCities, openPass, passAction, passNote, placeLine, saturday, spread, stretchLabel, sunDay, week, whenShort } from "./app/(new)/_home/rules.ts";
+import { bigOrder, dayWord, evening, firstDay, lanes, mixedCities, openPass, passAction, passNote, passPrice, placeLine, saturday, spread, stretchLabel, type Stretch, sunDay, week, whenShort, wholeDay } from "./app/(new)/_home/rules.ts";
 
 // The new Home's rules (home-plan.md, S2).
 
@@ -79,10 +79,11 @@ const waitlist = ev("wait", T, { tiers: [tier({ left: 0 })], waitlist: true });
 const opens = ev("opens", "2027-01-09T21:00", { tiers: [tier({ salesStartAt: iso("2027-01-02T10:00") })] });
 const closed = ev("closed", T, { tiers: [tier({ salesEndAt: iso("2027-01-01T12:00") })] });
 const onNow = ev("on", "2027-01-01T17:00");
+const onSold = ev("on-sold", "2027-01-01T17:00", { tiers: [tier({ left: 0 })] });
 const cancelled = ev("off", T, { status: "cancelled" });
 
 test("passNote and passAction, a status at a time", () => {
-  const book = (slug: string, label = "Book ₹999") => ({ label, href: `/event/${slug}/book` });
+  const book = (slug: string, label = "Book ₹999") => ({ kind: "book", label, href: `/event/${slug}/book` });
   const cases: [EventCard, string | null, ReturnType<typeof passAction>][] = [
     [plain, null, book("open")],
     [few, "4 left", book("few")],
@@ -90,13 +91,24 @@ test("passNote and passAction, a status at a time", () => {
     [ev("filling", T, { tiers: [tier({ left: 30 })] }), "Filling fast", book("filling")],
     [ev("new", T, { publishedAt: iso("2026-12-31T10:00") }), "Just announced", book("new")],
     [soldOut, "Sold out", null],
-    [waitlist, "Sold out", { label: "Join waitlist", href: "/event/wait" }],
+    [waitlist, "Sold out", { kind: "waitlist", label: "Join waitlist", href: "/event/wait" }],
     [opens, "Opens Sat 2 Jan", null],
     [closed, "Booking closed", null],
     [onNow, "On now", book("on")],
     [cancelled, "Cancelled", null],
     [ev("over", "2027-01-01T10:00"), null, null],
     [ev("none", T, { tiers: [] }), null, null],
+    // On now hides these from the status, and none of them can be booked
+    [onSold, "On now", null],
+    [ev("on-shut", "2027-01-01T17:00", { tiers: [tier({ salesEndAt: iso("2027-01-01T17:30") })] }), "On now", null],
+    [ev("on-soon", "2027-01-01T17:00", { tiers: [tier({ salesStartAt: iso("2027-01-01T19:00") })] }), "On now", null],
+    // One type gone and the other not open yet
+    [ev("between", T, { tiers: [tier({ pricePaise: 19900, left: 0 }), tier({ pricePaise: 29900, salesStartAt: iso("2027-01-02T10:00") })] }), "Opens Sat 2 Jan", null],
+    [ev("gone", T, { tiers: [tier({ left: 0 }), tier({ salesEndAt: iso("2027-01-01T12:00") })] }), "Booking closed", null],
+    // The price and the seats are of what's on sale
+    [ev("cheap-gone", T, { tiers: [tier({ pricePaise: 19900, quantity: 9, left: 0 }), tier({ pricePaise: 29900, left: 90 })] }), null, book("cheap-gone", "Book ₹299")],
+    [ev("free-gone", T, { tiers: [tier({ pricePaise: 0, quantity: 9, left: 0 }), tier({ pricePaise: 29900, left: 90 })] }), null, book("free-gone", "Book ₹299")],
+    [ev("seats", T, { tiers: [tier({ quantity: 20, left: 4, salesEndAt: iso("2027-01-01T12:00") }), tier({ quantity: 20, left: 3 })] }), "3 left", book("seats")],
   ];
   for (const [e, note, action] of cases) {
     assert.equal(passNote(e, now), note, e.id);
@@ -104,11 +116,20 @@ test("passNote and passAction, a status at a time", () => {
   }
 });
 
+test("passPrice: the cheapest still on sale, else the cheapest", () => {
+  const two = (left: number) => ev("two", T, { tiers: [tier({ pricePaise: 19900, left }), tier({ pricePaise: 29900, left: left && 5 })] });
+  assert.equal(passPrice(two(3), now), 19900);
+  assert.equal(passPrice(two(0), now), 19900);
+  assert.equal(passPrice(ev("x", T, { tiers: [tier({ pricePaise: 19900, left: 0 }), tier({ pricePaise: 29900 })] }), now), 29900);
+});
+
 test("openPass: the second, else the first that books, else the first", () => {
   assert.equal(openPass([plain, few, free], now), 1);
   assert.equal(openPass([soldOut, waitlist, closed, free], now), 3);
   assert.equal(openPass([plain, soldOut], now), 0);
   assert.equal(openPass([soldOut, waitlist, closed], now), 0);
+  assert.equal(openPass([plain, onSold], now), 0);
+  assert.equal(openPass([plain, { ...waitlist, slug: "book" }], now), 0); // its link ends in /book too
   assert.equal(openPass([plain], now), 0);
   assert.equal(openPass([], now), 0);
 });
@@ -149,6 +170,21 @@ test("saturday: three to five bands, the count the whole day's; under three, non
   const full = saturday(sat(9), now)!;
   assert.deepEqual([full.date, full.weekday, full.count, full.events.map((e) => e.id)], ["2027-01-02", "Saturday", 9, ["0", "2", "4", "6", "8"]]);
   assert.equal(saturday([], now), null);
+  // Read only as far as Saturday morning: its first hours aren't "sunrise to late"
+  assert.equal(saturday(week(Array.from({ length: 50 }, (_, i) => ev(`${i}`, `2027-01-02T06:${String(i).padStart(2, "0")}`)), 90, now), now), null);
+});
+
+test("wholeDay: a day read by itself gets its events and its count; an older API's answer changes nothing", () => {
+  const cut = week(Array.from({ length: 50 }, (_, i) => ev(`${i}`, "2027-01-01T20:00")), 90, now);
+  assert.deepEqual([cut[0]!.count, cut[1]!.count], [null, null]);
+  const sat = wholeDay(cut[1]!, [ev("b", "2027-01-02T20:00"), ev("a", "2027-01-02T06:00")], now);
+  assert.deepEqual([sat.count, sat.events.map((e) => e.id)], [2, ["a", "b"]]);
+  assert.equal(wholeDay(cut[1]!, [ev("fri", "2027-01-01T20:00"), ev("a", "2027-01-02T06:00")], now), cut[1]);
+  // Today's may have begun yesterday; a later day's may not
+  assert.equal(wholeDay(cut[0]!, [ev("fest", "2026-12-31T10:00"), ev("a", "2027-01-01T20:00")], now).count, 2);
+  assert.equal(wholeDay(cut[0]!, [ev("a", "2027-01-01T20:00"), ev("sat", "2027-01-02T20:00")], now), cut[0]);
+  // A full 50 may be more
+  assert.equal(wholeDay(cut[1]!, Array.from({ length: 50 }, (_, i) => ev(`${i}`, "2027-01-02T20:00")), now).count, null);
 });
 
 type Station = PublicSlots["stations"][number];
@@ -167,6 +203,32 @@ test("lanes: hours from 5 PM run together, to midnight", () => {
 
 test("lanes: half-hour steps need both halves", () => {
   assert.deepEqual(lanes(slots(station("a", 30, ["17:30", "18:00", "18:30", "20:00", "23:00", "23:30"])), morning), [span("17:30", "19:00"), span("23:00", "24:00")]);
+});
+
+test("lanes: nothing past midnight, a gap stays a gap, and time orders stations", () => {
+  const late = station("a", 60, ["23:00"]);
+  late.free.push({ at: iso("2027-01-02T00:00"), free: 1 }, { at: iso("2027-01-02T01:00"), free: 1 });
+  assert.deepEqual(lanes(slots(late), morning), [span("23:00", "24:00")]);
+  assert.deepEqual(lanes(slots(station("a", 30, ["17:00", "17:30", "18:30", "19:00"])), morning), [span("17:00", "18:00"), span("18:30", "19:30")]);
+  assert.deepEqual(lanes(slots(station("a", 60, ["21:00"]), station("b", 60, ["18:00"])), morning), [span("18:00", "19:00", "b"), span("21:00", "22:00", "a")]);
+});
+
+test("lanes: two stations free at one hour, the first's price and link, never the cheaper's", () => {
+  const dear = station("a", 60, ["19:00"]);
+  const cheap = station("b", 60, ["19:00"], { pricePaise: 90000 });
+  assert.deepEqual(lanes(slots(dear, cheap), morning), [span("19:00", "20:00", "a", 120000)]);
+  assert.deepEqual(lanes(slots(cheap, dear), morning), [span("19:00", "20:00", "b", 90000)]);
+});
+
+test("evening: four of tonight's, else tomorrow's, and a failed read is neither", async () => {
+  const v = (id: string, free = true) => ({ id, stretches: free ? [{} as Stretch] : [] });
+  const from = (days: Record<string, (ReturnType<typeof v> | null)[]>) => evening(async (day) => days[day] ?? [], now);
+  const [fri, sat] = ["2027-01-01", "2027-01-02"];
+  assert.deepEqual((await from({ [fri]: [v("a"), null, v("b", false), v("c"), v("d"), v("e"), v("f")] })).venues.map((x) => x.id), ["a", "c", "d", "e"]);
+  assert.deepEqual(await from({ [fri]: [v("a", false), null], [sat]: [v("a")] }), { tomorrow: true, venues: [v("a")] });
+  assert.deepEqual(await from({ [fri]: [v("a", false)], [sat]: [v("a", false)] }), { tomorrow: false, venues: [] });
+  assert.deepEqual(await from({}), { tomorrow: false, venues: [] });
+  await assert.rejects(from({ [fri]: [null, null], [sat]: [v("a")] }));
 });
 
 test("lanes: hours already started or full are gone", () => {
@@ -213,11 +275,24 @@ test("whenShort", () => {
   assert.equal(short("2027-01-01T18:00"), "On now");
 });
 
+/** Each sort call's source, to its closing bracket. */
+function sorts(src: string): string[] {
+  return [...src.matchAll(/\.(?:sort|toSorted)\(/g)].map((m) => {
+    let depth = 0;
+    for (let i = m.index + m[0].length - 1; i < src.length; i++) {
+      if (src[i] === "(") depth++;
+      if (src[i] === ")" && !--depth) return src.slice(m.index, i + 1);
+    }
+    return src.slice(m.index);
+  });
+}
+
 test("nothing in the new pages sorts by price", () => {
   const root = fileURLToPath(new URL("./app/(new)", import.meta.url));
   const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f));
   assert.ok(files.length > 0);
   for (const f of files) {
-    for (const line of readFileSync(join(root, f), "utf8").split("\n")) assert.ok(!(line.includes("sort(") && /price/i.test(line)), `${f}: ${line.trim()}`);
+    for (const call of sorts(readFileSync(join(root, f), "utf8"))) assert.doesNotMatch(call, /price|paise/i, `${f}: ${call}`);
   }
+  assert.deepEqual(sorts("x.sort((a, b) =>\n a.paise - b.paise).map(y); z.toSorted(byPrice)"), [".sort((a, b) =>\n a.paise - b.paise)", ".toSorted(byPrice)"]);
 });

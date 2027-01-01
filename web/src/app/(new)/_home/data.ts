@@ -1,8 +1,8 @@
 import type { BigEvent, EventCard, Loved, PlaceCard, PublicSlots } from "@orbit/contract";
 import { cacheLife } from "next/cache";
 import { read, settled } from "../../(home)/data";
-import { indiaDate, nextDay, placeCard, rotate } from "../../(home)/slots";
-import { bigOrder, lanes, mixedCities, saturday, week } from "./rules";
+import { rotate, stationLine } from "../../(home)/slots";
+import { bigOrder, evening, lanes, mixedCities, saturday, week, wholeDay } from "./rules";
 
 // The new Home's reads, kept and refreshed as homeData's are (see (home)/data.ts): cached in this server for a minute,
 // the clock read inside, each read and its shaping in one promise so a failure empties only its own section.
@@ -11,14 +11,9 @@ export async function homeNext() {
   cacheLife({ stale: 30, revalidate: 60, expire: 300 });
   const now = Date.now();
   const [days, big, play, loved] = await Promise.allSettled([
-    read("/public/search?when=week", (r: { events?: EventCard[]; total?: number }) => {
-      const events = r.events ?? [];
-      // Past 50 the later days lose their counts; a day= read per day lifts that (home-plan.md, decision b).
-      if (r.total !== undefined && r.total > events.length) console.warn(`Home: ${r.total} events this week, ${events.length} read`);
-      return week(events, r.total, now);
-    }),
+    weekRead(now),
     read("/public/big", (r: { events?: BigEvent[] }) => bigOrder(r.events ?? [])),
-    playNext(now),
+    playRead(now),
     read("/public/loved", (r: Loved) => r.items?.slice(0, 5) ?? []),
   ]);
   const shown = {
@@ -29,28 +24,43 @@ export async function homeNext() {
     loved: settled(loved, []),
   };
   const listed = [...(shown.week ?? []).flatMap((d) => d.events), ...shown.big, ...shown.loved.flatMap((l) => l.next ?? [])];
-  return { now, ...shown, saturday: saturday(shown.week ?? [], now), mixed: mixedCities(listed) };
+  return {
+    now,
+    ...shown,
+    saturday: saturday(shown.week ?? [], now),
+    mixed: mixedCities(listed, shown.play.venues),
+    // The build has no API: its page says nothing about the week, not that it couldn't be loaded
+    building: process.env.NEXT_PHASE === "phase-production-build",
+  };
 }
 
-// Play by the hour: up to four of today's six venues with an evening hour free, in their rotated order; with none, the
-// same six's tomorrow. Each day is asked by date: after midnight a venue's default is still last night's opening.
-async function playNext(now: number) {
+/** The week in one read while it's 50 events or fewer. Past that, each day the read didn't finish gets its own, so the
+ * rail's numbers and Saturday stay right. */
+async function weekRead(now: number) {
+  const { days, cut } = await read("/public/search?when=week", (r: { events?: EventCard[]; total?: number }) => {
+    const days = week(r.events ?? [], r.total, now);
+    return { days, cut: days.some((d) => d.count === null) };
+  });
+  if (!cut) return days;
+  const full = await Promise.all(
+    days.map((d) => (d.count !== null ? d : read(`/public/search?day=${d.date}`, (r: { events?: EventCard[] }) => wholeDay(d, r.events ?? [], now)).catch(() => d))),
+  );
+  const short = full.filter((d) => d.count === null).map((d) => d.date);
+  if (short.length) console.warn(`Home: no count for ${short.join(", ")}`);
+  return full;
+}
+
+// Play by the hour: today's six venues of all India's. Each day is asked by date: after midnight a venue's default is
+// still last night's opening.
+async function playRead(now: number) {
   const six = rotate(await read("/public/places", (r: { places: PlaceCard[] }) => r.places), now);
-  const on = async (day: string) => {
-    const venues = await Promise.all(
-      six.map((p) =>
-        read(`/public/venues/${p.id}/slots?day=${day}`, (r: PublicSlots) => {
-          const { id, slug, name, banner, line } = placeCard(p, r.stations);
-          // A comma, as drawn: no dots between words
-          return { id, slug, name, banner, line: line.replace(" · ", ", "), day: r.day, stretches: lanes(r, now) };
-        }).catch(() => null), // one that fails to read drops out on its own
+  return evening(
+    (day) =>
+      Promise.all(
+        six.map(({ id, slug, name, banner, area, city }) =>
+          read(`/public/venues/${id}/slots?day=${day}`, (r: PublicSlots) => ({ id, slug, name, banner, area, city, what: stationLine(r.stations, ""), day: r.day, stretches: lanes(r, now) })).catch(() => null),
+        ),
       ),
-    );
-    return venues.filter((v) => v !== null).filter((v) => v.stretches.length).slice(0, 4);
-  };
-  const today = indiaDate(now);
-  const tonight = await on(today);
-  if (tonight.length) return { tomorrow: false, venues: tonight };
-  const venues = await on(nextDay(today));
-  return { tomorrow: venues.length > 0, venues };
+    now,
+  );
 }

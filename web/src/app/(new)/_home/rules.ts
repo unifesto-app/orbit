@@ -1,7 +1,7 @@
-import { type BigEvent, bookAction, type EventCard, formatPrice, indiaDay, isNews, type PublicSlots, SEARCH_EVENTS, seatsLine, slotPrice, statusEvent } from "@orbit/contract";
+import { type BigEvent, bookAction, type EventCard, formatPrice, indiaDay, isNews, type PublicSlots, SEARCH_EVENTS, seatsLine, slotPrice, statusEvent, type TierCard } from "@orbit/contract";
 import { byDay } from "../../(home)/byday.ts";
 import { statusOf } from "../../(home)/event/[slug]/status.ts";
-import { indiaDate, startsFor } from "../../(home)/slots.ts";
+import { indiaDate, nextDay, startsFor } from "../../(home)/slots.ts";
 import { timeUp } from "../../format.ts";
 
 // The new Home's rules (docs/design/website/home-plan.md), pure so home-rules.test.ts runs them on Node. Every day and
@@ -45,38 +45,71 @@ export function week(events: readonly EventCard[], total: number | undefined, no
   });
 }
 
+/** A day past the week's 50, from a read of that day alone. An API from before `day` ignores it and sends whatever is
+ * coming up: then the day stays as it was, with no count. */
+export function wholeDay(d: WeekDay, events: readonly EventCard[], now: number): WeekDay {
+  const on = (e: EventCard) => indiaDate(Date.parse(e.startsAt));
+  const today = d.date === indiaDate(now);
+  if (events.some((e) => (today ? on(e) > d.date : on(e) !== d.date))) return d;
+  const inOrder = [...events].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  return { ...d, events: inOrder, count: events.length < SEARCH_EVENTS ? events.length : null };
+}
+
 /** The day the rail opens on: the first with anything, else today. */
 export const firstDay = (days: readonly WeekDay[]) => Math.max(days.findIndex((d) => d.events.length), 0);
 
-/** A pass's button, worded as home-hero draws it ("Book ₹999"); null when there's nothing to book or join. */
-export function passAction(e: EventCard, now: number): { label: string; href: string } | null {
-  const { status } = statusOf(e, now);
-  // No ticket types, nothing to book (as the event page)
-  if (!bookAction(status, !e.pricePaise).can || !e.tiers.length) return null;
-  if (status.kind === "waitlist") return { label: "Join waitlist", href: `/event/${e.slug}` };
-  return { label: e.pricePaise ? `Book ${formatPrice(e.pricePaise)}` : "Register", href: `/event/${e.slug}/book` };
+const opens = (t: TierCard, now: number) => !!t.salesStartAt && Date.parse(t.salesStartAt) > now;
+const seated = (t: TierCard) => t.left === null || t.left > 0;
+/** The ticket types someone can book now, as the book page and the API have it. The event's status alone can't say: once
+ * it's on, that hides sold out and closed. */
+const onSale = (e: EventCard, now: number) => e.tiers.filter((t) => seated(t) && !opens(t, now) && !(t.salesEndAt && Date.parse(t.salesEndAt) <= now));
+
+/** What a pass costs: the cheapest ticket still on sale, so its button never names a price nobody can get; with none on
+ * sale, the cheapest. */
+export function passPrice(e: EventCard, now: number): number {
+  const on = onSale(e, now);
+  return on.length ? Math.min(...on.map((t) => t.pricePaise)) : (e.pricePaise ?? 0);
 }
+
+/** A pass's button, worded as home-hero draws it ("Book ₹999"); null when there's nothing to book or join. */
+export function passAction(e: EventCard, now: number): { kind: "book" | "waitlist"; label: string; href: string } | null {
+  const { status } = statusOf(e, now);
+  const price = passPrice(e, now);
+  if (!bookAction(status, !price).can) return null;
+  if (status.kind === "waitlist") return { kind: "waitlist", label: "Join waitlist", href: `/event/${e.slug}` };
+  if (!onSale(e, now).length) return null;
+  return { kind: "book", label: price ? `Book ${formatPrice(price)}` : "Register", href: `/event/${e.slug}/book` };
+}
+
+const SELLING: readonly string[] = ["open", "justAnnounced", "fillingFast", "almostFull"];
 
 /** The line under a pass's price or button: "4 left", else the status when it's news; null for neither. */
 export function passNote(e: EventCard, now: number): string | null {
   const { status } = statusOf(e, now);
-  const seats = statusEvent(e);
-  if (seatsLine(seats, status)) return `${seats.left} left`;
   // The button beside it says Join waitlist, so the note says why
   if (status.kind === "waitlist") return "Sold out";
+  const on = onSale(e, now);
+  if (e.tiers.length && !on.length && SELLING.includes(status.kind)) {
+    // One type sold out or closed and another yet to open reads as open to the status
+    const next = e.tiers.filter((t) => seated(t) && opens(t, now)).map((t) => Date.parse(t.salesStartAt!));
+    return next.length ? `Opens ${indiaDay(new Date(Math.min(...next)).toISOString())}` : e.pricePaise ? "Booking closed" : "Registration closed";
+  }
+  const left = on.every((t) => t.left !== null) ? on.reduce((n, t) => n + t.left!, 0) : undefined;
+  if (on.length && seatsLine({ ...statusEvent(e), left }, status)) return `${left} left`;
   return isNews(status) ? status.short : null;
 }
 
 /** Which of a day's passes (the ones in its stack) starts open: the second, as drawn, when it can be booked; else the
  * first that can; else the first. A waitlist isn't a booking. */
 export function openPass(rows: readonly EventCard[], now: number): number {
-  const books = (e: EventCard) => !!passAction(e, now)?.href.endsWith("/book");
+  const books = (e: EventCard) => passAction(e, now)?.kind === "book";
   if (rows[1] && books(rows[1])) return 1;
   return Math.max(rows.findIndex(books), 0);
 }
 
-/** Whether the events listed are in more than one city, so rows have to name it. */
-export const mixedCities = (events: readonly EventCard[]) => new Set(events.flatMap((e) => e.place?.city || [])).size > 1;
+/** Whether what's listed is in more than one city, so rows have to name it: events, and Play's venues. */
+export const mixedCities = (events: readonly Pick<EventCard, "place">[], venues: readonly { city: string | null }[] = []) =>
+  new Set([...events.map((e) => e.place?.city), ...venues.map((v) => v.city)].filter(Boolean)).size > 1;
 
 export type PlaceLine = { venue: string; second: { text: string; kind: "area" | "city" } | null } | "Online";
 
@@ -105,11 +138,12 @@ export function spread<T extends Pick<EventCard, "startsAt">>(events: readonly T
 }
 
 /** The Saturday section: its day with the bands picked, five at most. Under three, there's no section (they're still
- * under that date in the rail). `count` stays the whole day's. */
+ * under that date in the rail). `count` stays the whole day's. A day only partly read has none either: its first hours
+ * would pass for the whole day. */
 export function saturday(days: readonly WeekDay[], now: number): WeekDay | null {
   const date = sunDay(now);
   const day = days.find((d) => d.date === date);
-  return day && day.events.length >= 3 ? { ...day, events: spread(day.events) } : null;
+  return day && day.count !== null && day.events.length >= 3 ? { ...day, events: spread(day.events) } : null;
 }
 
 export type Stretch = {
@@ -121,7 +155,8 @@ export type Stretch = {
 };
 
 /** A venue's free evening on the slots' own day, 5 PM to midnight: every hour still ahead that some station can take,
- * run together into stretches. */
+ * run together into stretches. Where two can take one hour it's the API's first, whose price is the one shown, as it's the
+ * one the link opens. */
 export function lanes(slots: PublicSlots, now: number): Stretch[] {
   const midnight = Date.parse(`${slots.day}T00:00:00+05:30`);
   const [opens, shuts] = [midnight + 17 * HOUR, midnight + DAY];
@@ -131,7 +166,8 @@ export function lanes(slots: PublicSlots, now: number): Stretch[] {
         .filter((x) => x.free >= 1 && x.at > now && x.at >= opens && x.at + HOUR <= shuts)
         .map((x) => ({ at: x.at, station: s.id, paise: slotPrice(s, x.at, 1) })),
     )
-    .sort((a, b) => a.at - b.at); // stable, so the API's first station leads at one time
+    .sort((a, b) => a.at - b.at) // stable, so the API's first station leads at one time
+    .filter((h, i, all) => h.at !== all[i - 1]?.at);
   const out: { from: number; to: number; station: string; pricePaise: number; vary: boolean }[] = [];
   for (const h of hours) {
     const last = out.at(-1);
@@ -142,6 +178,22 @@ export function lanes(slots: PublicSlots, now: number): Stretch[] {
     } else out.push({ from: h.at, to: h.at + HOUR, station: h.station, pricePaise: h.paise, vary: false });
   }
   return out.map((s) => ({ ...s, from: new Date(s.from).toISOString(), to: new Date(s.to).toISOString() }));
+}
+
+/** Play by the hour's evening: up to four venues with an hour free tonight, in the order read; with none, tomorrow's.
+ * `read` gets every venue's for a day, null for one that failed. All failing is a failed read, never a full night. */
+export async function evening<V extends { stretches: Stretch[] }>(read: (day: string) => Promise<(V | null)[]>, now: number): Promise<{ tomorrow: boolean; venues: V[] }> {
+  const on = async (day: string) => {
+    const all = await read(day);
+    const got = all.filter((v) => v !== null);
+    if (all.length && !got.length) throw new Error(`No venue's slots could be read for ${day}`);
+    return got.filter((v) => v.stretches.length).slice(0, 4);
+  };
+  const today = indiaDate(now);
+  const tonight = await on(today);
+  if (tonight.length) return { tomorrow: false, venues: tonight };
+  const venues = await on(nextDay(today));
+  return { tomorrow: venues.length > 0, venues };
 }
 
 /** A block's hours: "7 to 9 PM", "10 PM to 12 AM", "5:30 to 7 PM", "6 PM" for one hour. A phone's block is too narrow
