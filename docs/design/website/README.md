@@ -40,6 +40,7 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - **Spacing first.** 144 above a section (96 on a phone), 48 under a heading (32), edges 48 (20). On a laptop the three columns start at 48, 456 and 864, each 368 wide.
 - **Ground:** charcoal `#121215`. No cuts, tear lines or rules between rows. A large photo melts into the ground with a long eased fade, and the fade ends before any text.
 - **One button:** a full pill (980px), padding 11 by 21, text 17, so 44 tall at every width, in Orbit's own colours and glass. Round ones are 44. One bright button a screen.
+- **The page you're on** shows in the navbar by colour, never an underline: its link is `#8e7ecf` on charcoal and photos, and has `aria-current="page"`. The other links stay as they are. Home has no link of its own, so nothing is coloured there.
 - **Text sizes:** laptop 15, 17, 21, 26, 36, 52, 72, 128. Phone 14, 16, 18, 21, 26, 30, 40, 64, and 17 inside buttons only.
 - **Type:** Inverter for titles and numbers, DM Sans for text, Resolution only for tonight, today and tomorrow, big initials and the wordmark. All are in the repo.
 - **Photos** are 4:3 and in full colour. People and logos are round.
