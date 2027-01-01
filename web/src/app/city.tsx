@@ -173,14 +173,17 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
               <circle cx="11" cy="11" r="6.5" />
               <path d="m16 16 4 4" />
             </svg>
-            <input ref={field} type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} aria-label="Search cities" placeholder="Search cities" />
+            <input ref={field} type="search" value={q} onChange={(e) => {
+                setQ(e.target.value);
+                setNo(undefined);
+              }} maxLength={80} aria-label="Search cities" placeholder="Search cities" />
             <button type="button" className={`${s.glass} ${s.near}`} aria-disabled={finding} onClick={find}>
               {finding ? "Finding you…" : "Near me"}
             </button>
           </div>
           {/* always there, so screen readers hear it fill */}
           <p role="status" className={s.status}>
-            {list.length ? no && NO[no] : "No city by that name yet."}
+            {no ? NO[no] : !list.length && "No city by that name yet."}
           </p>
           <div className={s.cities}>
             {!q.trim() && (

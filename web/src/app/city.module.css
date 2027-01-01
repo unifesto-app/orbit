@@ -20,11 +20,18 @@
   background: color-mix(in srgb, var(--orbit-ground) 72%, transparent);
 }
 
-/* Fills the sheet, so a click that lands on the sheet itself was outside it */
+.dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Fills the sheet to its edges and its foot, so a click that lands on the sheet itself was outside it. Its words stop at
+   1347 wide, as the new pages' do. */
 .inner {
-  max-width: 1443px;
-  margin: 0 auto;
-  padding: 56px 48px 88px;
+  flex: 1 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 56px max(48px, (100% - 1347px) / 2) 88px;
 }
 
 .head {
