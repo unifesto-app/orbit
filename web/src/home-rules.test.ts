@@ -83,7 +83,7 @@ const onSold = ev("on-sold", "2027-01-01T17:00", { tiers: [tier({ left: 0 })] })
 const cancelled = ev("off", T, { status: "cancelled" });
 
 test("passNote and passAction, a status at a time", () => {
-  const book = (slug: string, label = "Book ₹999") => ({ kind: "book", label, href: `/event/${slug}/book` });
+  const book = (slug: string, label = "Book ₹999") => ({ kind: "book" as const, label, href: `/event/${slug}/book` });
   const cases: [EventCard, string | null, ReturnType<typeof passAction>][] = [
     [plain, null, book("open")],
     [few, "4 left", book("few")],
