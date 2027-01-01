@@ -10,6 +10,9 @@ const files = (ext: RegExp) => readdirSync(root, { recursive: true, encoding: "u
 // The Duo's screen is a picture of the app, scaled whole, so its text keeps the app's sizes (S8).
 const SCREEN = "_home/ticket.module.css";
 
+// The Event page's biggest word has sizes of its own where the eighth doesn't fit (the drawings' 100 and 52): on a tablet, and on a phone, where "tomorrow" is as wide as it can be and the narrowest have less of all of them.
+const WORD = { file: "_event/hero.module.css", sizes: ["var(--s8)", "min(var(--s8), calc((100vw - 2.5rem) * 0.212))", "min(6.25rem, calc((100vw - 6rem) * 0.149))", "min(3.25rem, calc((100vw - 2.5rem) * 0.148))"] };
+
 /** The text sizes a stylesheet sets that it may not. The `font` shorthand sets one too, so only `inherit` passes; a name
  * of the sheet's own passes when everything it's given there is one of the eight. */
 function strays(file: string, css: string): string[] {
@@ -22,7 +25,7 @@ function strays(file: string, css: string): string[] {
   };
   const set = [...css.matchAll(/(?<![\w-])(font|font-size)\s*:\s*([^;}]+)/g)].map(([, prop, value]) => [prop, value!.trim()] as const);
   return set
-    .filter(([prop, v]) => (prop === "font" ? v !== "inherit" : !one(v) && !(v === "var(--btn)" && file === "_shell/glass.module.css")))
+    .filter(([prop, v]) => (prop === "font" ? v !== "inherit" : !one(v) && !(v === "var(--btn)" && file === "_shell/glass.module.css") && !(v === "var(--word)" && file === WORD.file)))
     .map(([prop, v]) => `${prop}: ${v}`);
 }
 
@@ -43,6 +46,11 @@ test("every text size on the new site is one of the eight, or the button's", () 
     assert.deepEqual(strays(f, f === "new.css" ? src.replace(/html \{[^}]*\}/, "") : src), [], f);
   }
   for (const [f, src] of files(/\.tsx$/)) assert.doesNotMatch(src, /fontSize/, f);
+});
+
+test("the Event page's word is only ever one of its own sizes", () => {
+  const css = readFileSync(join(root, WORD.file), "utf8");
+  assert.deepEqual([...new Set([...css.matchAll(/--word:\s*([^;]+);/g)].map((m) => m[1]!))].sort(), [...WORD.sizes].sort());
 });
 
 // The sizes themselves, in pixels at 1rem = 16: laptop and tablet, then the phone.

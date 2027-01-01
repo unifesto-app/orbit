@@ -4,6 +4,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { ask, isOut } from "../../../../../account";
+import { isId } from "../../../../../session";
 import { day, timeUp } from "../../../../format";
 import { Band } from "../../../../(home)/band";
 import { Figures } from "../../../../(home)/figures";
@@ -21,23 +22,27 @@ import { bookOf, heldOf } from "./tiers";
 
 export const metadata: Metadata = { title: "Book", robots: { index: false, follow: false } };
 
-export default function BookScreen({ params }: PageProps<"/event/[slug]/book">) {
+export default function BookScreen({ params, searchParams }: PageProps<"/event/[slug]/book">) {
   return (
     <Suspense fallback={<div className={s.space} />}>
-      <BookPage params={params} />
+      <BookPage params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["params"] }) {
+async function BookPage({ params, searchParams }: Pick<PageProps<"/event/[slug]/book">, "params" | "searchParams">) {
   const { slug } = await params;
+  // The ticket type picked on the event's page; only an id goes on
+  const { ticket } = await searchParams;
+  const want = typeof ticket === "string" && isId(ticket) ? ticket : undefined;
+  const here = (slug: string) => `/event/${encodeURIComponent(slug)}/book${want ? `?ticket=${want}` : ""}`;
   const e = await event(slug);
-  if (!e) return <Down slug={slug} />;
+  if (!e) return <Down href={here(slug)} />;
   // Their tickets beside who they are (W31, call 12): a type they hold reads "Already yours". Unread, Book loads as before
   // and the API's "booked" at Continue still says so.
   const [me, mine] = await Promise.all([ask<Me>("GET", "/me"), ask<MyTickets>("GET", "/me/tickets").catch(() => null)]);
-  if (!me || isOut(me)) redirect(`/login?next=${encodeURIComponent(`/event/${e.slug}/book`)}`);
-  if (!me.ok) return <Down slug={e.slug} />;
+  if (!me || isOut(me)) redirect(`/login?next=${encodeURIComponent(here(e.slug))}`);
+  if (!me.ok) return <Down href={here(e.slug)} />;
   const { status, open, tiers } = bookOf(e, now(), mine && !isOut(mine) && mine.ok ? heldOf(mine.data, e.id) : {});
   const band = (
     <Band title={e.title}>
@@ -78,19 +83,19 @@ async function BookPage({ params }: { params: PageProps<"/event/[slug]/book">["p
   return (
     <>
       {band}
-      <Book eventId={e.id} slug={e.slug} title={e.title} tiers={tiers} me={{ id: me.data.id, name: me.data.name, email: me.data.email, phone: me.data.phone }} fees={feesOf(e)} aged={!!e.minAge} askNames={!!e.askNames} questions={e.questions ?? []} coupons={!!e.coupons} host={e.host.name} refunds={refundLine(e, e.host.name, now())} />
+      <Book eventId={e.id} want={want} slug={e.slug} title={e.title} tiers={tiers} me={{ id: me.data.id, name: me.data.name, email: me.data.email, phone: me.data.phone }} fees={feesOf(e)} aged={!!e.minAge} askNames={!!e.askNames} questions={e.questions ?? []} coupons={!!e.coupons} host={e.host.name} refunds={refundLine(e, e.host.name, now())} />
     </>
   );
 }
 
 // No event to show (state 9): the message is the band's h1, a line, and Try again, which loads the page afresh.
-function Down({ slug }: { slug: string }) {
+function Down({ href }: { href: string }) {
   return (
     <>
       <Band title="Booking can’t load right now" className={s.gone}>
         <p className={s.say}>Try again in a minute.</p>
         <div className={s.then}>
-          <a href={`/event/${encodeURIComponent(slug)}/book`} className={`button ${s.back}`}>
+          <a href={href} className={`button ${s.back}`}>
             Try again
           </a>
         </div>

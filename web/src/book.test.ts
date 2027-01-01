@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { couponPrice, type CouponTerms, feeTerms, formatPrice, type FreeByCoupon, type MyTickets, type PayOrder, PAYMENT_STATUSES, type Verified } from "@orbit/contract";
 import { ahead, feePercent, feesOf, onePage, review } from "./app/(flow)/event/[slug]/book/fee.ts";
 import { answersOf, answerTo, type Asked, namesOf, others, seatsOf, teamNameOf, unanswered, withAnswer } from "./app/(flow)/event/[slug]/book/names.ts";
 import { keepCode, keptCode } from "./app/(flow)/event/[slug]/book/kept.ts";
 import { bookOf, heldOf, teamLine } from "./app/(flow)/event/[slug]/book/tiers.ts";
-import { afterClosed, afterPaid, ALREADY, because, checkAfter, checkFirst, codeAfterBook, codeKept, CONFIRMING, dropsCode, FAILED_LATE, firstNext, have, keepsOrder, moves, type Next, PAY_OPEN, paise, pickOf, refunded, refusal, remember, reopen, replacing, SIGNED_OUT, UNREACHED, waitingOn, waitOn } from "./app/(flow)/event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, ALREADY, because, checkAfter, checkFirst, codeAfterBook, codeKept, CONFIRMING, dropsCode, FAILED_LATE, firstNext, have, keepsOrder, moves, type Next, PAY_OPEN, paise, openOn, pickOf, refunded, refusal, remember, reopen, replacing, SIGNED_OUT, UNREACHED, waitingOn, waitOn, turnsTo } from "./app/(flow)/event/[slug]/book/next.ts";
 
 // Book's rules for money (app/(flow)/event/[slug]/book/next.ts): once Razorpay has said paid, Pay never opens again but
 // on a bad signature, and an order someone is already paying never opens twice.
@@ -545,4 +546,29 @@ test("answers are kept as typed, sent clean, and dropped once the words or the c
   assert.deepEqual(seatsOf(id(4), id(5), 1, undefined, undefined, [])?.answers, []);
   assert.equal("answers" in seatsOf(id(4), id(5), 1, undefined)!, false);
   for (const bad of ["yes", [{ q: "x", answer: "Veg" }], [{ q: food.id, answer: "x".repeat(201) }]]) assert.equal(seatsOf(id(4), id(5), 1, undefined, undefined, bad), null);
+});
+
+test("Book opens on the ticket picked on the event's page, or with none on the first that can be booked", () => {
+  const t = (id: string, off = false, min = 1) => ({ id, name: id, line: "", pricePaise: 0, team: false, min, max: 10, off });
+  const tiers = [t("a", true), t("b"), t("c", false, 2), t("d", true)];
+  assert.deepEqual(openOn(tiers), { id: "b", n: 1 });
+  assert.deepEqual(openOn(tiers, "c"), { id: "c", n: 2 }); // a team's smallest
+  for (const gone of ["a", "d"]) assert.equal(openOn(tiers, gone), null, gone); // gone since: nothing they didn't ask for
+  assert.deepEqual(openOn(tiers, "x"), { id: "b", n: 1 }); // no type of this event
+  assert.equal(openOn([t("a", true)], "a"), null);
+  assert.equal(openOn([]), null);
+});
+
+test("Book turns to another ticket picked on the event's page, but never over an answer or a payment still out", () => {
+  const free = { busy: false, wait: false };
+  assert.equal(turnsTo("b", "a", free), true);
+  assert.equal(turnsTo("b", undefined, free), true);
+  for (const [want, was] of [["a", "a"], [undefined, "a"], [undefined, undefined]] as const) assert.equal(turnsTo(want, was, free), false);
+  assert.equal(turnsTo("b", "a", { ...free, busy: true }), false);
+  assert.equal(turnsTo("b", "a", { ...free, wait: true }), false);
+  // What it last said stays: it may be a refund that came while the page was out of sight
+  const book = readFileSync(new URL("./app/(flow)/event/[slug]/book/book.tsx", import.meta.url), "utf8");
+  const turn = book.slice(book.indexOf("if (turnsTo("), book.indexOf("setCodeSaid(null);", book.indexOf("if (turnsTo(")));
+  assert.ok(turn.includes("openOn(p.tiers, p.want)"));
+  assert.doesNotMatch(turn, /setSay|back\(/);
 });

@@ -25,12 +25,13 @@ test("every file in public/ is served, not sent to /", async () => {
   const files = readdirSync(new URL("../public", import.meta.url), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.startsWith("."));
   assert.ok(files.length > 16);
   const root = fileURLToPath(new URL("../public/", import.meta.url));
-  for (const f of files) assert.ok(!sent.test(relative(root, join(f.parentPath, f.name))), f.name);
+  for (const f of files) assert.ok(!sent.test(relative(root, join(f.parentPath, f.name)).replaceAll("\\", "/")), f.name);
 });
 
 // Where the new Explore was built: Next passes the query through, so an old /explore-next?… link keeps its view.
 test("/explore-next opens /explore, before anything is sent to /", async () => {
-  const [first, rest] = await config.redirects!();
+  const [first, ...more] = await config.redirects!();
+  const rest = more.at(-1);
   assert.deepEqual(first, { source: "/explore-next", destination: "/explore", permanent: false });
   assert.ok(new RegExp(`^${rest!.source.slice("/:path(".length, -1)}$`).test("explore-next"), "explore-next is off the keep list");
 });
@@ -45,6 +46,13 @@ test("a ticket's page goes out with no-referrer and noindex headers", async () =
 test("a claim link's page is never indexed and sends its address to no other site", async () => {
   const rule = (await config.headers!()).find((r) => r.source === "/claim/:link")!;
   assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow" });
+});
+
+test("where the new Event page was built opens the event", async () => {
+  const rules = (await config.redirects!()) as { source: string; destination: string; permanent: boolean }[];
+  const at = rules.findIndex((r) => r.source === "/event-next/:slug");
+  assert.deepEqual(rules[at], { source: "/event-next/:slug", destination: "/event/:slug", permanent: false });
+  assert.ok(at < rules.findIndex((r) => r.destination === "/"), "before the rule that sends the rest to /");
 });
 
 // As a claim's, but Razorpay hears the site's name, as it only takes payments from the website it knows (WEB53).
@@ -62,7 +70,7 @@ test("a held or booked slot's page is never indexed and sends its address to no 
 // Every hold counts toward 3 an hour and ends the one before, so a page that loads must never make one (WEB52).
 test("only the hold action makes a hold, and only the two buttons' files name it", () => {
   const app = fileURLToPath(new URL("./app/", import.meta.url));
-  const src = readdirSync(app, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f)).map((f) => [f, readFileSync(join(app, f), "utf8")] as const);
+  const src = readdirSync(app, { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f)).map((f) => [f.replaceAll("\\", "/"), readFileSync(join(app, f), "utf8")] as const);
   const who = (re: RegExp) => src.filter(([, s]) => re.test(s)).map(([f]) => f).sort();
   assert.deepEqual(who(/\/holds`/), ["(home)/h/[slug]/actions.ts"]);
   assert.deepEqual(who(/import \{[^}]*\bhold\b[^}]*\} from "[^"]*actions"/), ["(flow)/h/[slug]/book/[claim]/hold.tsx", "(home)/h/[slug]/booker.tsx"]);

@@ -82,7 +82,7 @@ function printsNumber(content: string): string | null {
       if (/\d/.test(leaf)) return leaf;
       continue;
     }
-    if (/^\/\*[\s\S]*\*\/$/.test(leaf) || /^initials\([\w.]*\)$/.test(leaf) || /^\w+\.label$/.test(leaf) || /^"[^"\d]*"$/.test(leaf)) continue;
+    if (/^\/\*[\s\S]*\*\/$/.test(leaf) || /^(?:initials|letters)\([\w.]*\)$/.test(leaf) || /^\w+\.label$/.test(leaf) || /^"[^"\d]*"$/.test(leaf)) continue;
     return leaf;
   }
   const words = content.replace(/\{[^{}]*\}/g, " ").replace(/[{}]/g, " ");

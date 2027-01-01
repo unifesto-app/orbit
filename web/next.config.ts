@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
     const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "event/", "h/", "p/", "t/", "claim/", "door/", "\\.well-known/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "demo/", "share/", "v$", "app$"];
     return [
       { source: "/explore-next", destination: "/explore", permanent: false },
+      { source: "/event-next/:slug", destination: "/event/:slug", permanent: false }, // where the new Event page was built
       { source: `/:path((?!${keep.join("|")}).+)`, destination: "/", permanent: false },
     ];
   },

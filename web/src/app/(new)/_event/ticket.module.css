@@ -1,0 +1,362 @@
+.band {
+  padding-block: 0;
+}
+
+.ticket {
+  display: grid;
+  grid-template-columns: 21rem minmax(0, 1fr) 21rem;
+  gap: 2.5rem;
+  padding: 2rem;
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+}
+
+.ticket :focus-visible {
+  outline-color: var(--orbit-ink);
+}
+
+.venue,
+.go,
+.cost,
+.words,
+.long,
+.each,
+.next p {
+  font-family: var(--num);
+  font-weight: 700;
+}
+
+/* ---------- Where ---------- */
+
+.where {
+  margin-bottom: -0.75rem; /* Directions' tap area goes under its words */
+}
+
+.over .where {
+  margin: 0;
+}
+
+.venue {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-size: var(--s4);
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.address,
+.small {
+  color: var(--orbit-ink-2);
+  font-size: var(--s1);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.address {
+  margin-top: -0.1875rem;
+}
+
+.over .address {
+  color: var(--orbit-text-2);
+}
+
+.go {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin-top: 0.125rem;
+  font-size: var(--s2);
+  line-height: 1.2;
+}
+
+.go > span {
+  padding-bottom: 2px;
+  border-bottom: 1px solid rgb(42 35 66 / 0.18);
+}
+
+.go:hover > span {
+  border-color: currentColor;
+}
+
+/* ---------- What there is to pick, or to know ---------- */
+
+.middle {
+  max-width: 19rem;
+}
+
+/* A last line of one line stands in a tap area: the card's foot is measured from its words, as the other columns' */
+.middle:not(:has(> :nth-child(2))):not(:has(label:last-child > span > span)):has(label),
+.middle:not(:has(> :nth-child(2))):not(:has(li:last-child > span > span)):has([role="group"]) {
+  margin-bottom: -0.75rem;
+}
+
+.facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.facts {
+  gap: 1rem;
+}
+
+.middle > * + .facts {
+  margin-top: 1rem;
+}
+
+.facts li {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: var(--tap);
+}
+
+.facts li > :first-child {
+  font-size: var(--s3);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.facts li > :nth-child(2) {
+  color: var(--orbit-ink-2);
+  font-size: var(--s1);
+  line-height: 1.35;
+}
+
+/* ---------- The one thing to do ---------- */
+
+.buy {
+  grid-column: 3; /* with nothing in the middle too */
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--tap);
+}
+
+.cost {
+  min-width: 0;
+  font-size: var(--s3);
+  line-height: 1.12;
+}
+
+.amount {
+  font-size: var(--s6);
+  line-height: 0.84;
+  white-space: nowrap;
+}
+
+.each {
+  color: var(--orbit-ink-2);
+}
+
+.words,
+.long {
+  font-size: var(--s5);
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.long {
+  font-size: var(--s4);
+}
+
+.lead {
+  margin: 0.5rem 0 0.125rem;
+  font-size: var(--s2);
+  line-height: 1.2;
+}
+
+.small {
+  margin-top: 0.5rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.lead + .small {
+  margin-top: 0;
+}
+
+.date {
+  white-space: nowrap;
+}
+
+/* ---------- Once it's over ---------- */
+
+.over {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: 2.5rem;
+}
+
+.refund {
+  padding-top: 0.4375rem;
+}
+
+.refund p {
+  font-size: var(--s3);
+  line-height: 1.45;
+}
+
+.refund p + p {
+  margin-top: 0.375rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.5;
+}
+
+.next {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: var(--tap);
+}
+
+.next p {
+  font-size: var(--s4);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+@media (700px <= width < 1080px) {
+  .ticket {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 2rem;
+  }
+
+  .buy {
+    grid-column: 1 / -1;
+  }
+
+  [data-plain] .buy {
+    grid-column: 2;
+  }
+
+  .middle {
+    max-width: none;
+  }
+
+  .over {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 2rem;
+  }
+
+  .next {
+    grid-column: 1 / -1;
+  }
+
+  .refund + .next {
+    justify-content: flex-start;
+  }
+}
+
+@media (width < 700px) {
+  .ticket,
+  .over {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.25rem;
+  }
+
+  .ticket {
+    padding: 0.75rem 1.5rem 1.25rem;
+  }
+
+  .over {
+    gap: 1.5rem;
+  }
+
+  .where {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 1rem;
+    margin: 0;
+  }
+
+  .venue {
+    font-size: var(--s5);
+  }
+
+  .address {
+    grid-column: 1 / -1;
+    margin: 0;
+    text-wrap: pretty;
+  }
+
+  .over .address {
+    margin-top: -0.1875rem;
+  }
+
+  .go {
+    grid-area: 1 / 2;
+    margin: 0;
+    font-size: var(--s3);
+  }
+
+  .address,
+  .small,
+  .refund p + p,
+  .facts li > :nth-child(2) {
+    font-size: var(--s2);
+  }
+
+  .middle {
+    max-width: none;
+  }
+
+  .middle {
+    margin-bottom: 0 !important;
+  }
+
+  /* These are under About here (about.tsx) */
+  .middle[data-moves],
+  .facts [data-moves] {
+    display: none;
+  }
+
+  .facts {
+    gap: 0.75rem;
+  }
+
+  .facts li {
+    min-height: 1.5rem;
+  }
+
+  .facts li > :first-child,
+  .next p {
+    font-size: var(--s4);
+  }
+
+  .amount {
+    font-size: var(--s7);
+  }
+
+  .words {
+    font-size: var(--s6);
+  }
+
+  .long {
+    font-size: var(--s5);
+  }
+
+  .lead {
+    font-size: var(--s3);
+  }
+
+  .refund {
+    padding: 0;
+  }
+}
