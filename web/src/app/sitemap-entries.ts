@@ -1,6 +1,6 @@
 import type { EventCard, PlaceCard } from "@orbit/contract";
 import type { MetadataRoute } from "next";
-import { query, readParams } from "./(home)/explore/params.ts";
+import { query, readParams } from "./(new)/_explore/params.ts";
 import { SITE } from "./site.ts";
 
 // The sitemap's pages from the API's lists (sitemap.ts), pure so sitemap.test.ts runs it on Node.

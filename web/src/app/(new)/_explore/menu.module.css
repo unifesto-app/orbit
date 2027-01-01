@@ -1,0 +1,193 @@
+/* The filters' buttons and their menus */
+.filter {
+  gap: 0.375rem;
+  padding-right: 0.875rem;
+}
+
+/* As wide as its longest word, whichever is on it */
+.word {
+  display: grid;
+  text-align: left;
+}
+
+.word::after {
+  content: attr(data-widest);
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.down {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.menu {
+  display: none; /* also where popovers aren't known */
+  position: absolute;
+  inset: calc(var(--bar) + 6rem) var(--edge) auto auto; /* under the filters, which are always there */
+  width: 27.5rem;
+  margin: 0;
+  padding: 1.25rem 1.5rem;
+  border: 0;
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+  background: #1e1e22;
+  box-shadow: 0 1.875rem 3.75rem rgb(0 0 0 / 0.6);
+  color: var(--orbit-text);
+}
+
+.menu:popover-open {
+  display: block;
+}
+
+.menu[data-open] {
+  display: block;
+}
+
+.head {
+  display: none;
+}
+
+.list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem 1.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Languages have no numbers, and there are four */
+.menu:has(.short) {
+  width: 15rem;
+}
+
+.short {
+  grid-template-columns: 1fr;
+}
+
+.list a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: max(44px, 3rem);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s3);
+  line-height: 1.2;
+}
+
+.list a:hover,
+.list a[aria-current] {
+  color: var(--orbit-accent);
+}
+
+.every {
+  grid-column: 1 / -1;
+}
+
+/* How many are on, on its kind's colour */
+.n {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 1.75rem;
+  border-radius: 980px;
+  background: var(--c);
+  color: var(--ink);
+  font-size: var(--s2);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* A sheet from the foot of a tablet or a phone */
+@media (width < 1080px) {
+  .menu,
+  .menu:has(.short) {
+    position: fixed;
+    z-index: 50; /* where it isn't a popover, over the navbar all the same */
+    inset: auto 0 0;
+    width: auto;
+    max-width: none;
+    max-height: 85dvh;
+    padding: 1.5rem var(--edge) max(1.75rem, env(safe-area-inset-bottom));
+    border-radius: 1.75rem 1.75rem 0 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .menu::backdrop {
+    background: rgb(8 6 16 / 0.6);
+  }
+
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 0.625rem;
+  }
+
+  .head h2 {
+    font-family: var(--num);
+    font-weight: 700;
+    font-size: var(--s5);
+    line-height: 1.08;
+  }
+
+  .shut {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--tap);
+    height: var(--tap);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .shut svg {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+
+  .list {
+    column-gap: 1.25rem;
+  }
+
+  .menu:popover-open {
+    transition:
+      translate 240ms var(--ease),
+      opacity 240ms var(--ease);
+  }
+
+  @starting-style {
+    .menu:popover-open {
+      opacity: 0;
+      translate: 0 2rem;
+    }
+  }
+}
+
+@media (width < 700px) {
+  .filter {
+    gap: 0.25rem;
+  }
+
+  .head h2 {
+    font-size: var(--s6);
+  }
+
+  .list a {
+    font-size: var(--s4);
+  }
+
+  .n {
+    font-size: var(--s3);
+  }
+}

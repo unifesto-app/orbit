@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import { cityNamed, exploreHref, readParams } from "../../(home)/explore/params";
+import { cityNamed, exploreHref, readParams } from "../_explore/params";
 import { CityPicker, useKeptCity } from "../../city";
 import { DownIcon } from "./icons";
 import s from "./navbar.module.css";

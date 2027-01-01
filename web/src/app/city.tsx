@@ -2,7 +2,7 @@
 
 import { popularCities, searchCities } from "@orbit/contract";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { cityNamed } from "./(home)/explore/params";
+import { cityNamed } from "./(new)/_explore/params";
 import s from "./city.module.css";
 
 // The city picker, shared by Home and Explore. The city is picked, or found from the browser's location (owner, 24 Dec
@@ -21,7 +21,8 @@ const subscribe = (on: () => void) => {
     removeEventListener(CHANGED, on);
   };
 };
-const readKept = () => {
+/** The kept city, as it's now: in the browser only. */
+export const keptCity = () => {
   try {
     return cityNamed(localStorage.getItem(KEY)) ?? null;
   } catch {
@@ -33,7 +34,8 @@ const answer = () => {
     localStorage.setItem(ASKED, "1");
   } catch {}
 };
-const keep = (city: string | undefined) => {
+/** Keeps a city for the next visit, or lets go of the one that's kept. */
+export const keepCity = (city: string | undefined) => {
   try {
     if (city) localStorage.setItem(KEY, city);
     else localStorage.removeItem(KEY);
@@ -43,7 +45,7 @@ const keep = (city: string | undefined) => {
 };
 
 /** The kept city. The server and the first render have none (no storage there), so the page hydrates as drawn. */
-export const useKeptCity = () => useSyncExternalStore(subscribe, readKept, () => null);
+export const useKeptCity = () => useSyncExternalStore(subscribe, keptCity, () => null);
 
 /** The nearest city on the list, or why there's none. The browser asks the first time. */
 const locate = () =>
@@ -85,7 +87,7 @@ export function useAskCity() {
     asking = true;
     locate().then((r) => {
       if (answered()) return;
-      if ("city" in r) keep(r.city);
+      if ("city" in r) keepCity(r.city);
       else if (r.no !== "failed") answer(); // a failed lookup may work next time
     });
   }, []);
@@ -117,7 +119,7 @@ export function CityPicker({ city, onPick, shutOn, className, children }: { city
     reset();
   };
   const pick = (name: string | undefined) => {
-    keep(name);
+    keepCity(name);
     close();
     onPick(name);
   };

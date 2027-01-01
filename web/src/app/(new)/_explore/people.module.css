@@ -1,0 +1,123 @@
+/* A host or a performer: a round picture with their name beside it */
+.face {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--face);
+  height: var(--face);
+  border-radius: 50%;
+  background: var(--orbit-iris);
+  color: var(--orbit-ink);
+  font-size: var(--letters);
+  line-height: 1;
+  object-fit: cover;
+}
+
+.people {
+  --face: 5.5rem;
+  --letters: var(--s5);
+  grid-column: 1 / -1;
+  margin-top: 3rem;
+}
+
+/* In the third column, beside one kind's wide card */
+.people[data-beside] {
+  grid-column: auto;
+  margin-top: 0;
+  padding: 1.5rem 0 0 1.75rem;
+}
+
+.people h2 {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s5);
+  line-height: 1.08;
+}
+
+.people ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.75rem 1.25rem;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people[data-beside] ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.people a {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.words {
+  min-width: 0;
+}
+
+.name {
+  display: block;
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s3);
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+.people a:hover .name {
+  color: var(--orbit-accent);
+}
+
+.line {
+  display: block;
+  margin-top: 4px;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.4;
+}
+
+/* One wide card fills a tablet's row, so they go under it */
+@media (700px <= width < 1080px) {
+  .people[data-beside] {
+    grid-column: 1 / -1;
+    margin-top: 3rem;
+    padding: 0;
+  }
+
+  .people ul,
+  .people[data-beside] ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width < 700px) {
+  .people,
+  .people[data-beside] {
+    --face: 4.5rem;
+    grid-column: 1 / -1;
+    margin-top: 2.25rem; /* and the grid's gap: 48 under the last card */
+    padding: 0;
+  }
+
+  .people h2 {
+    font-size: var(--s6);
+  }
+
+  .people ul,
+  .people[data-beside] ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+    margin-top: 1.25rem;
+  }
+
+  .name {
+    font-size: var(--s4);
+  }
+
+  .line {
+    font-size: var(--s2);
+  }
+}

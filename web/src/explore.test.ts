@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { EventCard } from "@orbit/contract";
 import { test } from "node:test";
-import { exploreHref, heading, narrowed, noMatch, onDay, query, readParams, seo } from "./app/(home)/explore/params.ts";
+import { exploreHref, narrowed, onDay, query, readParams, searching, seo } from "./app/(new)/_explore/params.ts";
 
 test("Explore keeps only valid params, and a city in its own spelling", () => {
   assert.deepEqual(readParams({ q: "  jam ", when: "weekend", free: "1", category: "comedy", in: "hyderabad" }), {
@@ -30,14 +30,8 @@ test("Explore's language: one of the four, a link that changes it alone, and it 
   assert.equal(query(readParams({ in: "Pune", language: "urdu", category: "comedy", free: "1" })), "free=1&category=comedy&language=urdu&in=Pune");
   assert.equal(exploreHref({ when: "today", language: "urdu" }, { language: undefined }), "/explore?when=today");
   assert.equal(narrowed({ language: "hindi" }), true);
-});
-
-test("Explore's heading says what's shown", () => {
-  assert.equal(heading({ category: "comedy", language: "telugu", when: "weekend" }), "Comedy, in Telugu, this weekend");
-  assert.equal(heading({ language: "urdu" }), "In Urdu");
-  assert.equal(heading({ category: "comedy", when: "weekend" }), "Comedy, this weekend");
-  assert.equal(heading({ free: true, when: "week" }), "Free, next 7 days");
-  assert.equal(heading({ q: "jam" }), "Results");
+  // The day and the city are where it looks, not what it narrows to
+  assert.equal(narrowed({ day: "2027-01-02", when: "today", in: "Pune" }), false);
 });
 
 test("Explore's category and city views are pages of their own; words, days, Free and languages point to them", () => {
@@ -60,14 +54,11 @@ test("Explore's category and city views are pages of their own; words, days, Fre
   assert.equal(seo({}).title, "Explore");
 });
 
-test("Explore's day: only a real date, wins over When, and is the heading", () => {
+test("Explore's day: only a real date, and it wins over When", () => {
   assert.deepEqual(readParams({ day: "2027-01-02", when: "today" }), { day: "2027-01-02" });
   for (const day of ["2027-02-30", "2027-1-2", "saturday", ""]) assert.deepEqual(readParams({ day, when: "today" }), { when: "today" });
   assert.equal(query({ when: "today", day: "2027-01-02", in: "Pune" }), "day=2027-01-02&in=Pune");
   assert.equal(exploreHref({ day: "2027-01-02", free: true }, { when: "weekend", day: undefined }), "/explore?when=weekend&free=1");
-  assert.equal(narrowed({ day: "2027-01-02" }), true);
-  assert.equal(heading({ day: "2027-01-02" }), "Saturday 2 January");
-  assert.equal(heading({ category: "comedy", free: true, day: "2027-01-02" }), "Comedy, free, Saturday 2 January");
   assert.equal(seo({ day: "2027-01-02" }).canonical, "/explore");
 });
 
@@ -113,11 +104,24 @@ test("Explore never counts or denies a day's list that may be short", () => {
   assert.equal(onDay({ events: [daily, saturday], total: 2 }, { ...p, q: "jam" }, NOW), null);
 });
 
-// typing.tsx and actions.ts can't run on Node (JSX, the server), so their text is read: a param one of them forgets is
-// dropped by Enter, or suggested across every day.
-test("a search from the field keeps every part of the view, the day with it", () => {
-  const read = (f: string) => readFileSync(new URL(`./app/(home)/explore/${f}`, import.meta.url), "utf8");
-  const [field, action] = [read("typing.tsx"), read("actions.ts")];
+test("every venue is listed until the next pick", () => {
+  const p = readParams({ venues: "all", in: "Pune" });
+  assert.equal(query(p), "in=Pune&venues=all");
+  assert.equal(exploreHref(p, { free: true }), "/explore?free=1&in=Pune");
+  assert.deepEqual(readParams({ venues: "1" }), {});
+});
+
+test("new words look at everything coming up; words changed on a day's results stay on it", () => {
+  assert.equal(query(searching({ when: "today", category: "comedy", in: "Pune" })), "category=comedy&in=Pune");
+  assert.equal(query(searching({ day: "2027-01-02", free: true })), "free=1");
+  assert.equal(query(searching({ q: "jam", day: "2027-01-02", language: "telugu" })), "day=2027-01-02&language=telugu");
+});
+
+// find.tsx and actions.ts can't run on Node (JSX, the server), so their text is read: a part one of them forgets is
+// dropped by Enter, or suggested across every kind.
+test("a search from the field keeps every part of the view it should", () => {
+  const read = (f: string) => readFileSync(new URL(`./app/(new)/_explore/${f}`, import.meta.url), "utf8");
+  const [field, action] = [read("find.tsx"), read("actions.ts")];
   const asked = field.match(/ask\.run\(w, \{(.*)\}\)/)![1]!;
   for (const k of ["when", "day", "free", "category", "language", "in"]) {
     assert.ok(field.includes(`name="${k}"`), `the form drops ${k}`);
@@ -126,20 +130,12 @@ test("a search from the field keeps every part of the view, the day with it", ()
   }
 });
 
-test("Explore names the day when nothing matches, with no yet once it has gone", () => {
-  assert.equal(noMatch({ q: "jam" }, NOW), "Nothing matches yet");
-  assert.equal(noMatch({ day: "2027-01-02" }, NOW), "Nothing matches on Saturday 2 January yet");
-  assert.equal(noMatch({ day: "2027-01-01" }, NOW), "Nothing matches on Friday 1 January yet");
-  assert.equal(noMatch({ day: "2026-12-31" }, NOW), "Nothing matches on Thursday 31 December");
-});
-
-// page.tsx, explore.ts and states.tsx can't run on Node either.
-test("a day's view: When drops it, search filters by it, its headings name it, and crawlers stay off", () => {
-  const read = (f: string) => readFileSync(new URL(`./app/(home)/explore/${f}`, import.meta.url), "utf8");
-  const [page, reads, states] = [read("page.tsx"), read("explore.ts"), read("states.tsx")];
-  assert.match(page, /when: p\.when === w\.id \? undefined : w\.id, day: undefined \}/);
-  assert.match(page, /const thin = !!p\.q \|\| !!p\.day \|\| none;/);
+// page.tsx and data.ts can't run on Node either.
+test("a day's view and words stay out of the index, and a day's list is only ever that day's", () => {
+  const read = (f: string) => readFileSync(new URL(`./app/(new)/${f}`, import.meta.url), "utf8");
+  const [page, reads] = [read("explore/page.tsx"), read("_explore/data.ts")];
+  assert.match(page, /const thin = !!p\.q \|\| !!p\.day \|\| empty;/);
   assert.match(page, /robots: \{ index: false, follow: !p\.day \}/);
-  assert.match(reads, /return r && onDay\(r, p, Date\.now\(\)\);/);
-  assert.ok(states.includes("on ${dayName(p.day)}") && states.includes("heading={noMatch(p, clock())}"));
+  assert.match(reads, /const on = r && onDay\(r, p, Date\.now\(\)\);/);
+  assert.match(reads, /wholeDay\(empty, r\.events \?\? \[\], now\)/);
 });
