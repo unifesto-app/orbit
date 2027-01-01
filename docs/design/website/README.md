@@ -4,8 +4,8 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 
 | Page | Drawings | Build it? |
 |---|---|---|
-| Home | `home/` (26) | Yes, by `home-plan.md`: 11 steps, hidden at `/home-next` until the swap |
-| Event | `event/` (46) | The drawings are final. It needs a short plan (steps, what the API lacks, how it goes live) and the owner's yes before any code |
+| Home | `home/` (26) | Built: this is `/` |
+| Event | `event/` (46) | Built: this is `/event/<slug>` |
 | Booking | `book/` (53) | The drawings are final. Build it after Event, as it takes over Event's ticket. It needs a short plan and the owner's yes before any code |
 | Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
 | Explore | `explore/` (26) | The drawings are final. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code; step S1 of `home-plan.md` (a day's list) is part of it |
@@ -16,7 +16,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Account | `account/` (40) | The drawings are final: this is `/account`. Build it after Sign in, whose code field it uses, and after Tickets and Venues, which it opens. It needs a short plan and the owner's yes before any code |
 | Company pages | `company/` (49) | The drawings are final, for eleven small pages: `app`, `for-hosts`, `careers`, `opening` (`/careers/<slug>`), `delete-account`, `refunds`, `contact`, `ordering`, `terms`, `privacy`, `not-found`. Each can be built on its own, any time after Home's frame, **except `contact`**: it has blanks only the owner can fill. Each needs a short plan and the owner's yes before any code |
 
-**What to build next is in [build-order.md](build-order.md).** Home comes first: its frame, navbar, button, sizes and footer are what every other page uses.
+**What to build next is in [build-order.md](build-order.md).** Home's frame, navbar, button, sizes and footer (`web/src/app/(new)/_shell`) are what every other page uses.
 
 The drawings change here, in `main`. Pull before every step, and if `git log docs/design/website` shows a change to something already built, tell the owner and fix that first.
 
