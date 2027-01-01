@@ -65,6 +65,8 @@ const toThanks = (ms: number) => {
   const h = ((t.now() + IST) % DAY) / HOUR;
   if (h < 9 || h >= 21) t.tick(((9 - h + 24) % 24) * HOUR);
 };
+// On to the next noon in India, so an end 23 hours later and the 3 hours its door stays open are inside the window.
+const toNoon = () => t.tick((36 * HOUR - ((t.now() + IST) % DAY)) % DAY);
 const admit = (id: string, n: number) => t.db.update(bookings).set({ admitted: n, checkedInAt: new Date(t.now()) }).where(eq(bookings.id, id));
 const ASKED = "Thanks for coming to Open Mic Night. Loved it? Say so on the event page.", PLAIN = "Thanks for coming to Open Mic Night";
 const thanked = (...us: P[]) => Promise.all(us.map(async (u) => (await inbox(u, "thanksForComing")).map((i) => i.text)));
@@ -180,7 +182,7 @@ test("reminders: Tomorrow, Starting soon and Thanks each once, however many tick
   assert.equal((await inbox(a, "eventStartingSoon")).length, 1);
   assert.equal((await inbox(a, "eventStartingSoon"))[0]!.text, "Open Mic Night starts in an hour.");
   assert.equal((await rows(a, "eventStartingSoon")).filter((d) => d.channel === "push").length, 1);
-  toThanks(2 * HOUR); // after the end
+  toThanks(5 * HOUR); // after the door shuts
   await tick();
   await tick();
   assert.equal((await inbox(a, "thanksForComing")).length, 1);
@@ -203,28 +205,54 @@ test("Thanks where the door was worked: only people let in, asked if they loved 
   assert.deepEqual(await thanked(a, b, c, d, f), [[ASKED], [ASKED], [], [ASKED], []]);
   assert.equal((await rows(a, "thanksForComing")).filter((r) => r.channel === "push").length, 1);
   assert.equal((await rows(c, "thanksForComing")).length, 0);
-  await admit(late.id, 1); // the door shuts 3 hours after the end
+  await admit(late.id, 1);
   await tick();
   assert.deepEqual(await thanked(a, c, f), [[ASKED], [ASKED], []]);
 });
 
-test("Thanks where nobody was let in: every holder, without Loved it; a cancelled booking hears nothing", async () => {
+test("Thanks where nobody was let in: every holder once the door shuts, without Loved it; a cancelled booking hears nothing", async () => {
+  toNoon();
   const host = await join(), a = await join(), f = await join();
   const e = await publish(host, 22 * HOUR, 23 * HOUR);
   await book(a, e);
   assert.equal((await as(f)("POST", `/me/tickets/${(await book(f, e)).id}/cancel`)).status, 200);
-  toThanks(23.5 * HOUR);
+  t.tick(23.5 * HOUR);
+  await tick();
+  assert.deepEqual(await thanked(a, f), [[], []]); // the door is still open
+  t.tick(3 * HOUR);
+  await tick();
   await tick();
   assert.deepEqual(await thanked(a, f), [[PLAIN], []]);
 });
 
-test("Thanks on an event that's online too: a holder nobody let in may have joined online, so a plain thanks", async () => {
+test("Thanks where the host marks people in only after the end: they're asked if they loved it, and nobody else hears", async () => {
+  toNoon();
+  const host = await join(), a = await join(), b = await join();
+  const e = await publish(host, 22 * HOUR, 23 * HOUR);
+  const mine = await book(a, e);
+  await book(b, e);
+  t.tick(23.5 * HOUR);
+  await tick();
+  assert.deepEqual(await thanked(a, b), [[], []]);
+  await admit(mine.id, 1);
+  await tick();
+  assert.deepEqual(await thanked(a, b), [[ASKED], []]);
+  t.tick(3 * HOUR);
+  await tick();
+  assert.deepEqual(await thanked(a, b), [[ASKED], []]);
+});
+
+test("Thanks on an event that's online too: a holder nobody let in may have joined online, so a plain thanks once the door shuts", async () => {
+  toNoon();
   const host = await join(), a = await join(), b = await join();
   const e = await publish(host, 22 * HOUR, 23 * HOUR);
   assert.equal((await as(host)("PATCH", `/events/${e.id}`, { online: true, onlineLink: "https://meet.example.com/jam" })).status, 200);
   await admit((await book(a, e)).id, 1);
   await book(b, e);
-  toThanks(23.5 * HOUR);
+  t.tick(23.5 * HOUR);
+  await tick();
+  assert.deepEqual(await thanked(a, b), [[ASKED], []]);
+  t.tick(3 * HOUR);
   await tick();
   assert.deepEqual(await thanked(a, b), [[ASKED], [PLAIN]]);
 });
