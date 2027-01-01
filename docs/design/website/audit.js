@@ -1,0 +1,22 @@
+// Paste in the console of an open page. It measures <main> at the window you have open and prints what it finds.
+{const addEventListener=(_,f)=>f();
+addEventListener("load",()=>setTimeout(()=>{const out=[];
+const rgb=s=>{const m=s.match(/[\d.]+/g)||[0,0,0,0];return [+m[0],+m[1],+m[2],m[3]===undefined?1:+m[3]]};
+const over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1);
+const lum=c=>{const f=c.slice(0,3).map(v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4});return .2126*f[0]+.7152*f[1]+.0722*f[2]};
+const cr=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+const vis=e=>{const r=e.getBoundingClientRect();return r.width>1&&r.height>1&&getComputedStyle(e).opacity!="0"};
+document.querySelectorAll(document.querySelector("[data-new]")?"[data-new]":"main").forEach((R,k)=>{const o={},P=R.getBoundingClientRect(),W=Math.round(P.width),VH=W==390?844:W==768?1024:W==1920?1080:800;o.w=W;o.h=Math.round(P.height);
+const T=[...R.querySelectorAll("*")].filter(e=>vis(e)&&[...e.childNodes].some(n=>n.nodeType==3&&n.textContent.trim()));
+const txt=R.innerText;o.signs={dot:(txt.match(/·/g)||[]).length,arrow:(txt.match(/[→↗›»]/g)||[]).length,spark:(txt.match(/[✦✨★⭐]/g)||[]).length,dash:(txt.match(/[—–]/g)||[]).length,italic:T.filter(e=>getComputedStyle(e).fontStyle=="italic").length,spacing:T.filter(e=>!["normal","0px"].includes(getComputedStyle(e).letterSpacing)).map(e=>e.textContent.slice(0,14)+getComputedStyle(e).letterSpacing).slice(0,4),caps:T.filter(e=>getComputedStyle(e).textTransform=="uppercase").length,leftline:[...R.querySelectorAll("*")].filter(e=>parseFloat(getComputedStyle(e).borderLeftWidth)>1&&parseFloat(getComputedStyle(e).borderRightWidth)==0).length};
+const act=[...R.querySelectorAll("a,button,input,[role=slider]")].filter(vis);o.act=act.length;o.first=act.filter(e=>{const r=e.getBoundingClientRect();return r.top-P.top<VH&&r.left<P.right-8&&r.left>=P.left}).length;
+o.small=act.filter(e=>{const r=(e.querySelector("[data-tap]")||e).getBoundingClientRect();return r.width&&(r.height<43.5||r.width<43.5)}).map(e=>(e.getAttribute("aria-label")||e.innerText).trim().slice(0,20)+Math.round(e.getBoundingClientRect().width)+"x"+Math.round(e.getBoundingClientRect().height));
+o.bright=[...R.querySelectorAll(".lq")].filter(e=>vis(e)&&/245, 238, 224, 0\.9/.test(getComputedStyle(e).backgroundColor)).map(e=>e.innerText.trim());
+o.fonts={};T.forEach(e=>{const f=getComputedStyle(e).fontFamily.split(",")[0];o.fonts[f]=(o.fonts[f]||0)+1});
+const low={};T.forEach(e=>{const c=getComputedStyle(e);let q=e,bg=[0,0,0,0];const st=[];while(q&&q!==document.documentElement){const b=rgb(getComputedStyle(q).backgroundColor);if(b[3]>0){st.push(b);if(b[3]>=.99)break}q=q.parentElement}let base=[18,18,21,1];if(st.length&&st[st.length-1][3]>=.99)base=st.pop();while(st.length)base=over(st.pop(),base);const fg=over(rgb(c.color),base),v=cr(fg,base),z=parseFloat(c.fontSize),need=z>=24||(z>=18.7&&+c.fontWeight>=700)?3:4.5;if(v<need)low[e.textContent.trim().slice(0,22)+" "+z+"px"]=v.toFixed(2)});o.low=low;
+o.passes=[...R.querySelectorAll("section")].map(s=>{const r=s.getBoundingClientRect(),h=s.querySelector("h2"),f=h&&h.getBoundingClientRect();const li=s.querySelector("li");const l=li&&li.getBoundingClientRect();return (h?h.innerText.replace(/\n/g," "):"-").slice(0,14)+" h"+Math.round(r.height)+(f?" top"+Math.round(f.top-r.top):"")+(l&&f?" side"+Math.round(l.top-f.bottom)+" L"+Math.round(l.left-f.left):"")+" gap"+(()=>{const a=[...s.querySelectorAll("ul>li")].slice(0,2).map(x=>x.getBoundingClientRect());return a[1]?Math.round(a[1].left-a[0].right):"-"})()}).slice(0,11);
+o.img={};[...R.querySelectorAll("img")].filter(e=>vis(e)&&e.getBoundingClientRect().width>60).forEach(e=>{const n=e.src.split("/").pop().slice(0,6);o.img[n]=(o.img[n]||0)+1});o.dup=Object.entries(o.img).filter(x=>x[1]>1);o.nimg=Object.keys(o.img).length;delete o.img;
+o.head=[...R.querySelectorAll("h1,h2,h3")].map(h=>h.tagName+":"+h.innerText.slice(0,14).replace(/\n/g," ")).slice(0,14);
+o.words=txt.split(/\s+/).length;o.sizes=[...new Set(T.map(e=>parseFloat(getComputedStyle(e).fontSize)))].sort((a,b)=>a-b);
+out.push(o)});const d=document.createElement("pre");d.id="AUD";d.textContent=JSON.stringify(out);document.body.appendChild(d)},900))
+setTimeout(()=>{const p=[...document.querySelectorAll("pre[id]")].pop();if(p){console.log(p.textContent);p.remove()}},1500)}

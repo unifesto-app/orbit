@@ -1,0 +1,83 @@
+# The new Orbit website: drawings to build from
+
+Open `index.html` in a browser. Each file is one state of one page, at 1280 and 390. `*-tablet` is 768 and `*-large-screen` is 1920.
+
+| Page | Drawings | Build it? |
+|---|---|---|
+| Home | `home/` (26) | Yes, by `home-plan.md`: 11 steps, hidden at `/home-next` until the swap |
+| Event | `event/` (46) | The drawings are final. It needs a short plan (steps, what the API lacks, how it goes live) and the owner's yes before any code |
+| Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
+
+Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
+
+The drawings change here, in `main`. Pull before every step, and if `git log docs/design/website` shows a change to something already built, tell the owner and fix that first.
+
+## What wins
+
+1. The owner's own words in your chat.
+2. The drawings. They are approved: build them exactly, never redesign, and ask the owner if one can't be built as drawn.
+3. This page, then `home-plan.md`, whose first section corrects the rest of it.
+
+## Hard limits
+
+- Every merge and every deploy needs the owner's yes, each time. Merge only when `ci` is green on the exact head commit. Don't deploy from the building laptop.
+- This repo is public. Nothing private goes in it: no keys, customer data or private notes.
+- No new dependencies. No made-up numbers, events or proof lines on the live site.
+- Never sort, group or rank anything by price.
+- Payments: while money may still be moving, the only button is Check again. Refund lines come from `contract/src/money.ts`, never typed.
+- The photos are samples, and some differ from the owner's own canvas. Real pages use the events' own pictures.
+
+## Reading a drawing
+
+Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a screenshot. `pictures/` has the photos, the opal wordmarks and the banner art by name.
+
+## The look
+
+- **Every page has its own idea.** Share the basics below, never another page's layout, sections or shapes.
+- **Spacing first.** 144 above a section (96 on a phone), 48 under a heading (32), edges 48 (20). On a laptop the three columns start at 48, 456 and 864, each 368 wide.
+- **Ground:** charcoal `#121215`. No cuts, tear lines or rules between rows. A large photo melts into the ground with a long eased fade, and the fade ends before any text.
+- **One button:** a full pill (980px), padding 11 by 21, text 17, so 44 tall at every width, in Orbit's own colours and glass. Round ones are 44. One bright button a screen.
+- **Text sizes:** laptop 15, 17, 21, 26, 36, 52, 72, 128. Phone 14, 16, 18, 21, 26, 30, 40, 64, and 17 inside buttons only.
+- **Type:** Inverter for titles and numbers, DM Sans for text, Resolution only for tonight, today and tomorrow, big initials and the wordmark. All are in the repo.
+- **Photos** are 4:3 and in full colour. People and logos are round.
+- **Motion:** 240 or 380 ms with `cubic-bezier(.2,.8,.2,1)`, only the moves on each page's `*-motion` drawing, and none when the person asks for less motion.
+- No small label above a heading, no card inside a card, no icon inside a card, no dots between words, no rings, planets or orbit lines. Every fact once.
+
+## Rules for the Event page
+
+- Its idea is when the event is and how close that is, so the day is the biggest thing. It becomes On now, Ended or Cancelled, and the ticket follows: Book, then the waitlist, then no ticket. `event-as-it-nears` shows one event at six moments.
+- Hosts must add a 3:4 poster, while the 4:3 photo is optional. With only a poster, the whole poster stands beside the day and its tone (`EventCard.tone`) washes into the page (`event-poster`).
+- The photo's fade ends 42 above the ticket, on the brightest photo too.
+- The refund answer is `refundLine()` in `contract/src/money.ts`. A cancelled event refunds in full, fee included.
+- "Booking fee included" only where `feeIncluded` is on.
+- A ticket type that is sold out or opens later stays listed, dimmed, with why, and can't be picked. Past four types, show two and "5 more tickets".
+- On a phone the ticket has its own button. The bar at the foot comes only once that button has scrolled by, and it names the picked ticket.
+- 18+ and 21+ both show on the ticket.
+- Sold out, closed, cancelled and ended name the host's next date with See it, from `GET /public/hosts/:slug/events`.
+- Not stored yet: performers' photos. A hackathon's round times are typed text, so the hour ruler has to read them or leave them as words.
+
+## Running it with made-up events
+
+The sample server has the drawings' own names. Two terminals, from the repo:
+
+```bash
+node docs/design/website/sample-api.ts
+```
+
+```bash
+cd web && ORBIT_API_URL=http://localhost:4060 node_modules/.bin/next dev -p 3060
+```
+
+Then open http://localhost:3060. Useful pages: `/`, `/explore`, `/h/punchline-collective`. To see a page signed in, set two cookies on localhost, `ob_a` and `ob_r`, both to `sample`.
+
+If you drive the page with a script in a headless browser, Next's dev client may reload it over and over. Use a production build for those checks.
+
+## Before you call a step done
+
+- At 390, 768, 1080, 1280 and 1920, put a screenshot beside the drawing and compare every line of text, size and gap.
+- Safari as well as Chrome. Keyboard only, and with less motion on.
+- Paste `audit.js` in the console: nothing under 44 to tap, no low contrast, at most eight text sizes (nine on a phone, where the button's 17 is the ninth).
+- `pnpm --filter @orbit/web test` and `pnpm --filter @orbit/web typecheck`.
+- Have a different model review the change before the owner sees it.
+- Show the owner the screenshots, say in plain words what is done and what isn't, then ask.
+- Say in the pull request what can't be built as drawn and what you suggest instead.
