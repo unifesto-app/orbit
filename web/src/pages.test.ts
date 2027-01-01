@@ -65,6 +65,18 @@ test("only the hold action makes a hold, and only the two buttons' files name it
   assert.deepEqual(who(/\b(?:look|paidFor)\(/), ["(flow)/h/[slug]/book/[claim]/actions.ts", "(flow)/h/[slug]/book/[claim]/hold.tsx", "(flow)/h/[slug]/book/[claim]/look.ts"]);
 });
 
+// Sign-in has no navbar and no Who: coming here lets go of the name the other pages had, as someone else may sign in. Its
+// actions are never renewed by the proxy, as it has to work signed out (actions.ts, LATE).
+test("sign-in is a page of its own frame, private, and the proxy leaves it alone", async () => {
+  const rule = (await config.headers!()).find((h) => h.source === "/login");
+  assert.deepEqual(Object.fromEntries(rule!.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "strict-origin-when-cross-origin", "X-Robots-Tag": "noindex, nofollow" });
+  const read = (f: string) => readFileSync(new URL(`./app/${f}`, import.meta.url), "utf8");
+  assert.doesNotMatch(read("(new)/_shell/plain.tsx"), /<(?:Who|Navbar|MeLink)\b/);
+  assert.doesNotMatch(read("(plain)/login/page.tsx"), /<(?:Who|Navbar)\b/);
+  assert.match(read("(plain)/login/page.tsx"), /robots: \{ index: false \}/);
+  assert.doesNotMatch(read("../proxy.ts"), /source: "\/login|^\s*"\/login/m);
+});
+
 // The web reports a view of every page it shows (app/visit.tsx), and the API keeps only paths in the contract's PAGES:
 // a page the footer links to but PAGES leaves out is never counted (as /delete-account wasn't, until 7 Dec 2026).
 test("visits name a page by its pattern, one the API counts, never its slug, id or link", () => {

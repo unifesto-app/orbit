@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { useTurnstile } from "../../turnstile";
-import { resendCode, sendCode, signOut } from "../../(flow)/login/actions";
-import { Alert, Code, useSend } from "../../(flow)/login/form";
-import styles from "../../(flow)/login/login.module.css";
-import { codeTo, curly, DELETED, longDay, sentTo, showPhone } from "../../(flow)/login/words";
+import { resendCode, sendCode, signOut } from "../../(new)/_login/actions";
+import { useSend } from "../../(new)/_login/use-send";
+import { codeTo, curly, DELETED, longDay, sentTo, showPhone } from "../../words";
 import { confirmFresh, deleteAccount, keep } from "./actions";
 import own from "./account.module.css";
+import { Alert, Code } from "./code";
+import styles from "./code.module.css";
 
 // Sign out, then load the homepage as a new page: Next keeps visited pages alive in the browser (React's Activity), and
 // none of this account's should outlive it on a shared computer.

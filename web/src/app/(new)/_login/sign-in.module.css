@@ -1,0 +1,628 @@
+/* Sign-in (docs/design/website/login/). One grid at each width: the title, the field, then what's said under it, with
+   the photo after. Nothing moves between steps, as the title is one line, the field has one height, and the words keep
+   their room even when there are none (the form's least height). */
+
+.form {
+  display: grid;
+  grid-template:
+    "title title title" auto
+    "field field field" auto
+    "words first rest" auto
+    "check first rest" 1fr
+    / minmax(0, 1fr) auto auto;
+  align-content: start;
+  min-height: 19.93rem; /* title 4.68, 2, field 8, 1.25, words 4.0625 */
+}
+
+.title {
+  grid-area: title;
+  margin-left: -2px;
+  outline: none;
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-size: var(--s7);
+  line-height: 1.04;
+  white-space: nowrap;
+}
+
+/* A long name's welcome: the line holds, a size down and cut at its end if it must be */
+.title[data-long] {
+  overflow-x: clip;
+  height: 4.68rem;
+  font-size: var(--s6);
+  line-height: 4.68rem;
+  text-overflow: ellipsis;
+}
+
+/* ---------- The field ---------- */
+
+.field {
+  position: relative;
+  display: flex;
+  grid-area: field;
+  align-items: center;
+  gap: 1.5rem;
+  height: 8rem;
+  margin-top: 2rem;
+  padding: 0 2.125rem 0 3.25rem;
+  color: var(--orbit-pearl);
+}
+
+.field[data-off] {
+  opacity: 0.5;
+}
+
+.field:has([data-disc]) {
+  padding-left: 1.75rem;
+}
+
+.field .glass,
+.light {
+  position: absolute;
+  inset: 0;
+  border-radius: 4rem;
+}
+
+.glass {
+  background: rgb(44 43 51 / 0.62);
+}
+
+/* On whenever the field can be typed in */
+.field[data-ring] .glass {
+  box-shadow: 0 0 0 2px var(--orbit-lilac);
+}
+
+/* Signed in: the field lights up */
+.light {
+  background: rgb(245 238 224 / 0.94);
+  animation: light 380ms var(--ease) both;
+}
+
+@keyframes light {
+  from {
+    opacity: 0;
+  }
+}
+
+.in {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+  height: 100%;
+}
+
+.box {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+}
+
+.country,
+.gone {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s6);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.country {
+  color: var(--orbit-text-2);
+}
+
+/* The next question rises into the field as the last answer leaves it. Two names for one move, so it runs again on the
+   same field */
+.in[data-turn="odd"] .box {
+  animation: rise-odd 240ms var(--ease) both;
+}
+
+.in[data-turn="even"] .box {
+  animation: rise-even 240ms var(--ease) both;
+}
+
+@keyframes rise-odd {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+@keyframes rise-even {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+.gone {
+  position: absolute;
+  max-width: 100%;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+  animation: gone 240ms var(--ease);
+}
+
+@keyframes gone {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-1rem);
+  }
+}
+
+/* A wrong code shakes its head */
+.field[data-shake] :is(.glass, .in) {
+  animation: shake 320ms ease-in-out;
+}
+
+@keyframes shake {
+  20% {
+    transform: translateX(-7px);
+  }
+
+  40% {
+    transform: translateX(6px);
+  }
+
+  60% {
+    transform: translateX(-4px);
+  }
+
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+.go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.go[aria-busy] {
+  cursor: progress;
+}
+
+/* ---------- Under it ---------- */
+
+.words {
+  grid-area: words;
+  max-width: 49.375rem;
+  margin-top: 1.25rem;
+  padding: 0.5625rem 2.5rem 0 3.25rem;
+}
+
+.words[data-look="two"] {
+  padding-top: 0;
+}
+
+.words[data-look="bold"],
+.words[data-look="said"] {
+  padding-top: 0.375rem;
+}
+
+.bold {
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s4);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.text {
+  font-size: var(--s2);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.bold + .text {
+  margin-top: 0.25rem;
+}
+
+.strong {
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+}
+
+.small {
+  margin-top: 0.25rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.5;
+}
+
+/* 44 to tap, the line's own height to the eye */
+.small a {
+  display: inline-block;
+  margin: -0.8125rem -0.375rem;
+  padding: 0.8125rem 0.375rem;
+  color: var(--orbit-text);
+  text-decoration: underline 1px;
+  text-underline-offset: 3px;
+}
+
+.small a:hover {
+  color: var(--orbit-lilac);
+}
+
+/* Cloudflare's own: it takes its room only while it asks */
+.check {
+  grid-area: check;
+  padding-left: 3.25rem;
+}
+
+.check[data-asking] {
+  margin-top: 1.25rem;
+}
+
+.first,
+.rest {
+  display: flex;
+  align-items: flex-start;
+  gap: 1.5rem;
+  margin-top: 1.25rem;
+}
+
+.first {
+  grid-area: first;
+}
+
+.rest {
+  grid-area: rest;
+  padding-right: 2.125rem;
+}
+
+.first + .words ~ .rest,
+.first + .check + .rest {
+  margin-left: 1.5rem;
+}
+
+.form:not(:has(.rest)) .first {
+  padding-right: 2.125rem;
+}
+
+.rest .dim {
+  color: var(--orbit-text-2);
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.named {
+  display: flex;
+  gap: 1.5rem;
+}
+
+.named > span {
+  overflow: hidden;
+  max-width: 16.25rem;
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s2);
+  line-height: var(--tap);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A phone's alone */
+.beside,
+.row,
+.narrow {
+  display: none;
+}
+
+/* ---------- The photo, and the message to look for ---------- */
+
+.came {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 2.5rem;
+  margin-top: 2rem;
+}
+
+.figure {
+  width: 23rem;
+  margin: 0;
+}
+
+.figure figcaption {
+  margin-bottom: 0.75rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.45;
+}
+
+.bubble {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.75rem 1.25rem 0.875rem;
+  border-radius: 1.25rem 1.25rem 1.25rem 0.375rem;
+  background: #26252d;
+  font-size: var(--s2);
+  line-height: 1.4;
+  animation: drop 380ms var(--ease) both;
+}
+
+.bubble b {
+  display: block;
+  color: var(--orbit-lilac);
+  font-family: var(--num);
+  line-height: 1.3;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-3.75rem);
+  }
+}
+
+/* ---------- A tablet ---------- */
+
+@media (700px <= width < 1080px) {
+  .form {
+    min-height: 18.93rem;
+  }
+
+  .field {
+    height: 7rem;
+  }
+
+  .field .glass,
+  .light {
+    border-radius: 3.5rem;
+  }
+
+  .words {
+    max-width: 27.5rem;
+    padding-left: 1.75rem;
+  }
+
+  .check {
+    padding-left: 1.75rem;
+  }
+
+  /* The ways on stand one over the other, by the edge */
+  .form {
+    grid-template:
+      "title title" auto
+      "field field" auto
+      "words first" auto
+      "words rest" auto
+      "check rest" 1fr
+      / minmax(0, 1fr) auto;
+  }
+
+  .first,
+  .rest {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+    padding-right: 1.5rem;
+  }
+
+  .first + .words ~ .rest,
+  .first + .check + .rest {
+    margin: 0;
+  }
+
+  .form:not(:has(.rest)) .first {
+    padding-right: 1.5rem;
+  }
+
+  .ways {
+    flex-direction: column;
+  }
+
+  .named {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+  }
+
+  .came {
+    gap: 2rem;
+  }
+}
+
+/* ---------- A phone ---------- */
+
+@media (width < 700px) {
+  /* The field comes apart: its glass and what's in it on one row, its button under them */
+  .form {
+    grid-template:
+      "title title" auto
+      "field field" auto
+      "first go" auto
+      "words words" auto
+      "check check" auto
+      "rest rest" auto
+      / minmax(0, 1fr) auto;
+    min-height: 24.35rem; /* title 2.6, 1.25, field 5.25, 1, words 14.25 */
+  }
+
+  .title[data-long] {
+    height: 2.6rem;
+    line-height: 2.6rem;
+  }
+
+  .field {
+    display: contents;
+  }
+
+  .field .glass,
+  .light,
+  .in {
+    position: relative;
+    grid-area: field;
+    inset: auto;
+    height: 5.25rem;
+    margin-top: 1.25rem;
+    border-radius: 2.625rem;
+  }
+
+  .field[data-off] > * {
+    opacity: 0.5;
+  }
+
+  .in {
+    gap: 0.625rem;
+    padding: 0 1.5rem 0 1.75rem;
+    color: var(--orbit-pearl);
+  }
+
+  .in[data-disc] {
+    padding-left: 1rem;
+  }
+
+  .go {
+    grid-area: go;
+    justify-self: end;
+    margin-top: 1rem;
+  }
+
+  .first {
+    align-items: center;
+    min-width: 0;
+    min-height: var(--tap);
+    margin-top: 1rem;
+    padding-right: 1rem;
+  }
+
+  .form:not(:has(.rest)) .first {
+    padding-right: 1rem;
+  }
+
+  .beside {
+    display: block;
+    overflow: hidden;
+    color: var(--orbit-pearl);
+    font-family: var(--num);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-size: var(--s4);
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .words,
+  .words[data-look="two"],
+  .words[data-look="said"] {
+    max-width: none;
+    margin-top: 1rem;
+    padding: 0;
+  }
+
+  /* The word stands by the button */
+  .words[data-look="bold"],
+  .wide {
+    display: none;
+  }
+
+  .words[data-row] {
+    margin-top: 0.25rem;
+  }
+
+  /* With no button over them, and no word by it, they start where it would be */
+  .form:not(:has(.go, .first)) .words {
+    margin-top: 1rem;
+  }
+
+  .text {
+    font-size: var(--s3);
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    font-size: var(--s3);
+    line-height: 1.45;
+  }
+
+  .row > span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .row .change,
+  .row button {
+    font-size: var(--s3);
+  }
+
+  .row + .text {
+    margin-top: 0.125rem;
+  }
+
+  .small {
+    margin-top: 0.625rem;
+    font-size: var(--s2);
+  }
+
+  .narrow {
+    display: block;
+    margin-top: 0.625rem;
+  }
+
+  .bubble {
+    font-size: var(--s3);
+  }
+
+  .check {
+    padding-left: 0;
+  }
+
+  .check[data-asking] {
+    margin-top: 1rem;
+  }
+
+  .rest {
+    flex-wrap: wrap;
+    gap: 0 1.5rem;
+    margin-top: 0.5rem;
+    padding: 0;
+  }
+
+  .first + .words ~ .rest,
+  .first + .check + .rest {
+    margin-left: 0;
+  }
+
+  .rest:has(> .wide:only-child) {
+    display: none;
+  }
+
+  .came {
+    display: block;
+    margin-top: 0;
+  }
+}
+
+/* The narrowest phones: each title still has its one line */
+@media (width < 375px) {
+  .title {
+    height: 2.6rem;
+    font-size: var(--s6);
+    line-height: 2.6rem;
+  }
+}

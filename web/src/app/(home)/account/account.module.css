@@ -2,7 +2,7 @@
    AccountDown, at 1280 and 390, 16 Dec 2026; W42, Delete's States 8 to 11: AccountSure, AccountFresh, AccountHeld,
    AccountBlocked, AccountDue). Tokens only. One breakpoint, 768. The band, facts and section are Home's
    and the detail pages' (band.tsx, detail.tsx); the code cells, the alert and the word buttons are sign-in's
-   (login.module.css). */
+   (code.module.css). */
 
 /* The monogram: one letter, larger than detail's two, on Ink with its 1px edge */
 .big.big > span {

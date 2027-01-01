@@ -2,16 +2,17 @@
 
 import { QR_PREFIX, qr, qrPath } from "@orbit/contract";
 import { unstable_rethrow } from "next/navigation";
-import { useEffect, useEffectEvent, useState, useSyncExternalStore, useTransition } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState, useSyncExternalStore, useTransition } from "react";
+import glass from "../_shell/glass.module.css";
 import { claimQr, type Outcome, startQr } from "./actions";
-import styles from "./login.module.css";
+import s from "./scan.module.css";
 
 // Sign in by scanning (WEB9): a code the Orbit app scans, from Sign-in and security, and says yes to. Asked about every
 // 2 seconds while the page is in view. A code lasts 2 minutes and is replaced by itself 4 times; then the page stops
-// asking until someone wants a new one.
+// asking until someone wants a new one. It stands where the photo does; with no code to show, the photo's there.
 const EVERY = 2000;
 const RENEWALS = 4;
-const WIDE = "(min-width: 768px)"; // as `.scan`'s: a phone would be scanning itself
+const WIDE = "(min-width: 768px)"; // a phone would be scanning itself
 
 const wide = {
   subscribe(f: () => void) {
@@ -23,11 +24,18 @@ const wide = {
 };
 
 type At = { scan: string; state: "waiting" | "scanned" | "no" | "stopped" };
-type Props = { next: string; paused: boolean; onOutcome: (o: Outcome) => void };
+type Props = { next: string; paused: boolean; onOutcome: (o: Outcome) => void; children: ReactNode };
 
-export const Scan = (p: Props) => useSyncExternalStore(wide.subscribe, wide.get, () => false) && <Panel {...p} />;
+const SAYS: Record<At["state"], [string, string]> = {
+  waiting: ["Or scan with Orbit", "In the app: Account, Sign-in and security, Sign in a browser."],
+  scanned: ["Say yes on your phone", "Orbit is asking you there."],
+  no: ["You said no", "This browser wasn’t signed in."],
+  stopped: ["That code ran out", "Get a new one to scan."],
+};
 
-function Panel({ next, paused, onOutcome }: Props) {
+export const Scan = (p: Props) => (useSyncExternalStore(wide.subscribe, wide.get, () => false) ? <Panel {...p} /> : p.children);
+
+function Panel({ next, paused, onOutcome, children }: Props) {
   const [at, setAt] = useState<At | null>(null);
   const [round, setRound] = useState(0); // a new one starts over: "New code", or coming back to the page
   const [, start] = useTransition(); // signed in, the action itself moves on, which needs a transition
@@ -60,7 +68,7 @@ function Panel({ next, paused, onOutcome }: Props) {
           return setAt((a) => a && { ...a, state: "stopped" });
         }
         if (o.qr === "refused") {
-          done(o); // the API's word why, by the field
+          done(o); // the API's word why, under the field
           return setAt((a) => a && { ...a, state: "stopped" });
         }
         if (o.qr === "no") return setAt((a) => a && { ...a, state: "no" });
@@ -76,24 +84,23 @@ function Panel({ next, paused, onOutcome }: Props) {
     };
   }, [round]);
 
-  if (!at) return null; // no code (the API can't be reached, or doesn't have it yet): the field is enough
+  if (!at) return children; // no code (the API can't be reached, or doesn't have it yet): the field is enough
   const m = qr(QR_PREFIX + at.scan);
   const over = at.state === "no" || at.state === "stopped";
+  const [title, line] = SAYS[at.state];
   return (
-    <section aria-label="Sign in with your phone" className={styles.scan}>
-      <div className={styles.code} data-dim={at.state === "waiting" ? undefined : ""}>
-        <svg role="img" aria-label="Code to scan with the Orbit app" viewBox={`-4 -4 ${m.length + 8} ${m.length + 8}`} shapeRendering="crispEdges">
-          <path d={qrPath(m)} />
-        </svg>
+    <section aria-label="Sign in with your phone" className={s.scan}>
+      <svg role="img" aria-label="Code to scan with the Orbit app" viewBox={`-4 -4 ${m.length + 8} ${m.length + 8}`} shapeRendering="crispEdges" className={s.code}>
+        <path d={qrPath(m)} data-dim={at.state !== "waiting" || undefined} />
+      </svg>
+      <div role="status" className={s.words}>
+        <h2>{title}</h2>
+        <p>{line}</p>
         {over && (
-          <button type="button" className="button" onClick={() => setRound((n) => n + 1)}>
+          <button type="button" className={`${glass.btn} ${glass.clear}`} onClick={() => setRound((n) => n + 1)}>
             New code
           </button>
         )}
-      </div>
-      <div role="status">
-        <p className={styles.bold}>{at.state === "scanned" ? "Say yes on your phone" : at.state === "no" ? "You said no" : "Or scan with Orbit"}</p>
-        <p className={styles.quiet}>{at.state === "scanned" ? "Orbit is asking you there." : at.state === "no" ? "This browser wasn’t signed in." : "In the app: Account, Sign-in and security, Sign in a browser."}</p>
       </div>
     </section>
   );
