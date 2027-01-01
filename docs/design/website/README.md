@@ -12,6 +12,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
 | Hosts and performers | `hosts/` (37) | The drawings are final: `host-*` is `/h/<slug>` for every host but a venue, which has a page of its own, and `person-*` is `/p/<id>`. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code |
 | Venues and held slots | `venue/` (78) | The drawings are final: `venue-*` is `/h/<slug>` for a venue, `hold-*` is `/h/<slug>/book/<id>`, the hour held and then booked. Build it after Home's frame and Booking, whose payment rules it shares. It needs a short plan and the owner's yes before any code |
+| Sign in | `login/` (59) | The drawings are final: this is `/login`. Build it after Home's frame, and before or with Booking, which sends people here. It needs a short plan and the owner's yes before any code |
 | Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
@@ -184,6 +185,21 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - **New words, before Pay:** the cancel line also says the booking fee stays. With the fee inside the price the order doesn't name it, so no amount is given there. Change `cancelLine` and its test.
 - A failed payment says what `FAILED_LATE` says: if money left their account, their bank sends it back. Never say nothing was charged for it.
 - When the hold can't be checked, don't show a time.
+
+## Rules for the sign-in page
+
+- Its idea is one big field that never moves. The phone number or email, the code, the name and the date of birth are each asked and answered in it, and the question turns into the answer. Signed in, it turns Pearl with their name for about a second, then the page goes on.
+- **Nothing moves between steps.** The field is 128 tall and starts at 219 (84 and 142 on a phone). The photo starts at 464 (470 on a phone). So every line stands under the field, never over it, and a title is one line on a phone. Keep the height of the words under the field, even when there are none.
+- **Only what's shown changes.** The steps, their order, `actions.ts`, the cookies, `safeNext` and the Turnstile check stay as they are. Errors are the API's own words, through `said()`.
+- **What they came for** comes from `next`, read on the server: the event, venue, host or ticket, with its photo, name and time. Show only what that page already shows someone signed out. When there's nothing to show, it's one event on tonight, and no photo if there is none. Suspended, closed, under 18 and a deleted account have no photo.
+- **The code** is one real field under six places, so pasting and the phone's own offer work. The sixth digit sends it. A refused code clears itself, keeps the field ready to type in, and still says where it was sent. The message shown beside it has dots: never a made-up code.
+- Nothing is said about an account until its code is proved.
+- **Name, then date of birth,** one at a time. The API still takes both together (`signUp`), so the page keeps the name, shows it on the second step with Change name, and goes back to the name when the API refuses it. The date is the browser's own date field.
+- **Is this you?** comes up the first time a number signs in on a new browser, so many people see it. Show the name as the API sends it, hidden or "An account". Say that starting fresh takes the number off the old account.
+- Never promise that email works: it only helps when the account has one. The words are "Have an email on your account? Use it instead."
+- A number that's on another account is said at the number, with Change number as the way on.
+- "Sending…" and "Checking…" are at full strength on a glass button. Only a button that can't be used is dimmed. The ring is there whenever the field can be typed in.
+- `login-scan*` shows only with `QR_SIGN_IN=1`, on a laptop.
 
 ## Running it with made-up events
 
