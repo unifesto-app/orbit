@@ -10,6 +10,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
 | Explore | `explore/` (26) | The drawings are final. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code; step S1 of `home-plan.md` (a day's list) is part of it |
 | Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
+| Hosts and performers | `hosts/` (37) | The drawings are final: `host-*` is `/h/<slug>` for every host but a venue, which has a page of its own, and `person-*` is `/p/<id>`. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code |
 | Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
@@ -131,6 +132,31 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - With questions to answer, the phone's bar with the total shows only until the sum is on screen. It leads down to the sum and never pays.
 - **An event with only a poster:** its colours, blurred, until it's paid, then the whole poster.
 - The Door has no navbar links and no footer: the wordmark and Close.
+
+## Rules for the host page
+
+- Its idea is that a host is their nights: everything they have coming up is one long picture, each night's photo melting into the next, with its words under its own part. No cards, no lines between, no colour per kind.
+- **The joins:** neighbours overlap by 40, and each photo is nearly dark by then, so nobody shows through anybody. Each part fades on its own with a CSS mask: read the stops from the drawing.
+- **How wide a part is** on a laptop: three nights stand on the page's columns, 408 apart. More than three are 376 apart, so the fourth looks in from the side. Two share the width, 612 apart. One has a big picture with its words beside it. The first and last parts run to the screen's own edges. It scrolls sideways at every width, by touch, trackpad, keys and the round arrows.
+- **Every event has a 3:4 poster and a photo is optional** (`host-posters`): the poster is as wide as its part and melts at its foot and sides, over its own blurred colours.
+- The API sends only the next date of a weekly or monthly show, so say how often it runs: `series` on the event and `repeatLabel` in `contract/src/series.ts`.
+- All N dates (from five) puts a list in the picture's place. Each month reads down its own column.
+- Price is one size everywhere. Sold out, Waitlist open and Opens Sat 9 Jan take its place, in the words of `contract/src/status.ts`.
+- "Their new events land on your Home" shows only once they follow. When Follow fails, the reason stands in the same place.
+- Followers and loved by are left out when the API sends null (under 10).
+- With nothing coming up, the host's banner takes the picture's place.
+- Once Follow has scrolled away, a bar brings it back with their next night (`host-scrolled`).
+- **Hear them first:** nothing loads from YouTube, Spotify or Instagram until it's tapped, as today. Each player keeps its own shape (`host-clip-playing`), the sizes in `player.module.css`.
+
+## Rules for the performer page
+
+- Its idea is a name on a bill, like the back of a tour shirt: the nearest date is the biggest, and each after it a size smaller, 72, 52, 36, then 26 on a laptop.
+- **The nearest show has its photo**, beside its words on a laptop and a tablet and above them on a phone. Words never stand on the bright part of it. It belongs to the show, so never put it by the performer's name: whoever is in it may be someone else. Later dates are words only.
+- The API has no photo of a performer yet, so `person-no-photo` is the page to build first. The round portrait is for when it has one.
+- `GET /public/people/:id` sends every date of a weekly show, up to 100. Show each series once, at its next date, with Every Friday. The card's `series` says how often but not which series, so either add an id to it or group by host, title and `every`; settle that in the plan.
+- The venue's name is on every row. Its area, and the host, are left out when the row above has just said them.
+- There is no Follow for a performer.
+- Can't load, not found and link copied look as they do on the host page.
 
 ## Running it with made-up events
 
