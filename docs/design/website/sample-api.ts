@@ -21,7 +21,7 @@ type TierCard = any;
 // A stand-in Orbit API on 127.0.0.1:4060 with invented Hyderabad data, for screenshots only.
 import http from "node:http";
 import { fileURLToPath } from "node:url";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const { feeTerms, slotPrice } = await import(new URL("../../../contract/src/index.ts", import.meta.url).href);
@@ -32,7 +32,9 @@ const today = () => Math.floor((now() + IST) / D) * D - IST; // India's midnight
 const at = (d: number, h: number) => new Date(today() + d * D + h * H).toISOString();
 const dayOf = (d: number) => new Date(today() + d * D + IST).toISOString().slice(0, 10);
 const id = (n: number, k = "e") => `00000000-0000-4000-8000-${k.charCodeAt(0).toString(16)}${String(n).padStart(10, "0")}`;
-const HERO = REPO + "/web/src/app/(home)/_hero/";
+// A kind's picture is the drawings' own, from pictures/
+const PICTURES = new URL("./pictures/", import.meta.url);
+const KIND: Record<string, string> = { comedy: "face-comedy", events: "now-events", hackathons: "now-hackathons", meetups: "now-meetups", sports: "site-sports" };
 const pic = (k: string) => `http://localhost:4060/img/${k}.webp`;
 
 // ---------- Hosts ----------
@@ -370,7 +372,7 @@ function answer(m: string, path: string, q: URLSearchParams, b: any, signed: boo
 
 http.createServer(async (q, r) => {
   const u = new URL(q.url!, "http://x");
-  if (u.pathname.startsWith("/img/")) { const f = u.pathname.slice(5); if (!/^[a-z-]+\.webp$/.test(f)) return void r.writeHead(404).end(); r.writeHead(200, { "content-type": "image/webp", "cache-control": "max-age=600" }); return void r.end(readFileSync(HERO + f)); }
+  if (u.pathname.startsWith("/img/")) { const k = /^([a-z0-9-]+)\.webp$/.exec(u.pathname.slice(5))?.[1], f = k && new URL(`${KIND[k] ?? k}.webp`, PICTURES); if (!f || !existsSync(f)) return void r.writeHead(404).end(); r.writeHead(200, { "content-type": "image/webp", "cache-control": "max-age=600" }); return void r.end(readFileSync(f)); }
   const b: any = await read(q);
   if (u.pathname === "/__scene") { scene = b; r.writeHead(200).end("ok"); return; }
   if (u.pathname === "/__ids") { r.writeHead(200, { "content-type": "application/json" }); r.end(JSON.stringify({ events: Object.fromEntries(FULL.map((e) => [e.slug, { id: e.id, tiers: e.tiers.map((t) => t.id) }])), hosts: Object.fromEntries(Object.entries(hosts).map(([k, h]) => [k, h.id])), sat: dayOf(2), tomorrow: dayOf(1) })); return; }
