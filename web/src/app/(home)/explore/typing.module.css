@@ -1,5 +1,5 @@
 /* Explore's field and its suggestions panel (plan F48 W17; ExploreTyping boards at 1280 and 390, approved 11 Dec 2026).
-   The field is explore.module.css's .search; the panel spans it, not the city pill. Tokens only; one breakpoint, 768. */
+   The field is explore.module.css's .search; the panel spans it. Tokens only; one breakpoint, 768. */
 
 .wrap {
   position: relative;
