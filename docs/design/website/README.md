@@ -12,9 +12,9 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
 | Hosts and performers | `hosts/` (37) | The drawings are final: `host-*` is `/h/<slug>` for every host but a venue, which has a page of its own, and `person-*` is `/p/<id>`. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code |
 | Venues and held slots | `venue/` (78) | The drawings are final: `venue-*` is `/h/<slug>` for a venue, `hold-*` is `/h/<slug>/book/<id>`, the hour held and then booked. Build it after Home's frame and Booking, whose payment rules it shares. It needs a short plan and the owner's yes before any code |
-| Sign in | `login/` (59) | The drawings are final: this is `/login`. Build it after Home's frame, and before or with Booking, which sends people here. It needs a short plan and the owner's yes before any code |
+| Sign in | `login/` (60) | The drawings are final: this is `/login`. Build it after Home's frame, and before or with Booking, which sends people here. It needs a short plan and the owner's yes before any code |
 | Account | `account/` (40) | The drawings are final: this is `/account`. Build it after Sign in, whose code field it uses, and after Tickets and Venues, which it opens. It needs a short plan and the owner's yes before any code |
-| Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
+| Company pages | `company/` (49) | The drawings are final, for eleven small pages: `app`, `for-hosts`, `careers`, `opening` (`/careers/<slug>`), `delete-account`, `refunds`, `contact`, `ordering`, `terms`, `privacy`, `not-found`. Each can be built on its own, any time after Home's frame, **except `contact`**: it has blanks only the owner can fill. Each needs a short plan and the owner's yes before any code |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
 
@@ -196,6 +196,7 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - **The code** is one real field under six places, so pasting and the phone's own offer work. The sixth digit sends it. A refused code clears itself, keeps the field ready to type in, and still says where it was sent. The message shown beside it has dots: never a made-up code.
 - Nothing is said about an account until its code is proved.
 - **Name, then date of birth,** one at a time. The API still takes both together (`signUp`), so the page keeps the name, shows it on the second step with Change name, and goes back to the name when the API refuses it. The date is the browser's own date field.
+- **Then the notice,** "What we keep, and why" (`login-notice`), a step of its own before any account is made. Agree and join is the only thing that runs `signUp`; the date's button is Next. What's agreed is kept as a row of its own in `legal_acceptances`, beside the Terms'. Its words are the owner's to settle: ask before building, and for the other languages its link promises. A refusal that comes after it (`login-just-taken`) is said on it; a refused name still goes back to the name.
 - **Is this you?** comes up the first time a number signs in on a new browser, so many people see it. Show the name as the API sends it, hidden or "An account". Say that starting fresh takes the number off the old account.
 - Never promise that email works: it only helps when the account has one. The words are "Have an email on your account? Use it instead."
 - A number that's on another account is said at the number, with Change number as the way on.
@@ -224,6 +225,18 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - Keep it is the bright button, and the way to delete is always there beside it, in plain words.
 - Someone held for signing in on a new phone, with no email, is sent to the app, which can confirm them with Google, Apple or a passkey (`account-delete-held-no-email`).
 - While a request runs, Keep my account says "Keeping it…" and Cancel is off.
+
+## Rules for the company pages
+
+- **Get the app** (`/app`): three real phones, each doing something only the app does. Before it goes live, the app in both stores must do all three: open a ticket with no signal, pass a seat on, and send the push. The QR is today's app link.
+- **For hosts:** the sum opens the page. What's typed goes through `feeTerms()` in `contract/src/money.ts`, for both plans at once, with Indian commas. The phones show an example, and say so: no counts, and no made-up numbers anywhere.
+- **Careers:** the roles come in right under the headline, by city, A to Z. An opening has no photo, so none is shown for it.
+- **An opening:** you apply by finishing a letter. Every blank is a real field with its own label and autofill. Bright ones are needed (name, email, résumé) and quiet ones aren't. An error stands under its own blank, the page moves to it, and one line says it again beside Send. Once it's sent, the letter reads as plain sentences.
+- **Delete account** (`/delete-account`) is the app stores' link and must never move. The three lists are `contract/src/deletion.ts`, as they come. The steps in each app must match the apps.
+- **Refunds, Contact and How Orbit orders events** are new: `refunds`, `contact` and `ordering`. Their paths and their last words are the owner's to settle. Every rule on them is the code's, so when one changes, change the page with it: `REFUND_CUTOFFS`, `HOST_FOR`, `MOVE`, `CHANGE_REFUND_FOR`, a venue's `cutoffMinutes`, `/public/big` and `/public/loved`. "Hosts can't pay for it" is true only while staff set Promoted (`contract/src/content.ts`).
+- **Terms and Privacy:** the words are the ones in today's pages, and stay there. Only how they read changes. The contents list scrolls by itself on a laptop and in its sheet on a phone, and keeps the section you're in, in view.
+- **Not found:** what's on tonight, else tomorrow, else the days after, and never more than there is (`not-found-quiet-night`). When something broke on Orbit's side, it lists nothing.
+- The footer will need links to the new pages. It's on every page, so ask the owner first.
 
 ## Running it with made-up events
 
