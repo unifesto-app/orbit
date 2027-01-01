@@ -6,8 +6,7 @@ import { setWaiting, type Waiting, waitingNow } from "./actions";
 
 const OFFLINE = "Can’t reach Orbit right now. Try again in a minute.";
 
-// A sold-out event's waitlist (WEB6; W-A State 4's Join waitlist, then plan NB26's states), for the two pages that draw it
-// (waitlist.tsx and the new one, _event/mine.tsx). It asks after the page has drawn and sends the signed out to sign in
+// A sold-out event's waitlist (WEB6; W-A State 4's Join waitlist, then plan NB26's states), drawn by _event/mine.tsx. It asks after the page has drawn and sends the signed out to sign in
 // and back, as Save does (toggle.ts). `open`: whether the page has a waitlist; without one nothing is asked.
 export function useWaits(eventId: string, open: boolean) {
   const [state, setState] = useState<Waiting | null>(null);

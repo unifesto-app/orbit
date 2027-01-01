@@ -17,9 +17,10 @@ const nextConfig: NextConfig = {
   // tools read files there as JSON or text, so one the site doesn't have answers 404, not Home's HTML (PageSpeed, 9 Dec
   // 2026: "ARD manifest is invalid"). Regex: dots escaped.
   async redirects() {
-    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "home-next$", "event/", "event-next/", "h/", "p/", "t/", "claim/", "door/", "\\.well-known/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "demo/", "share/", "v$", "app$"];
+    const keep = ["terms$", "privacy$", "careers$", "careers/", "login$", "account$", "delete-account$", "for-hosts$", "explore$", "home-next$", "event/", "h/", "p/", "t/", "claim/", "door/", "\\.well-known/", "_next/", "__nextjs", "robots\\.txt", "sitemap\\.xml", "llms\\.txt", "icon\\.svg", "apple-icon", "favicon\\.ico", "opengraph-image", "twitter-image", "email/", "demo/", "share/", "v$", "app$"];
     return [
       { source: "/explore-next", destination: "/explore", permanent: false },
+      { source: "/event-next/:slug", destination: "/event/:slug", permanent: false }, // where the new Event page was built
       { source: `/:path((?!${keep.join("|")}).+)`, destination: "/", permanent: false },
     ];
   },
@@ -53,8 +54,6 @@ const nextConfig: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
-      // The new Event page before it takes /event/<slug>: search has the real one.
-      { source: "/event-next/:slug", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
       // Someone's own hold or booking (WEB52): signed in only. Other sites get heyorbit.in and never the address, as they do
       // from event Book: Razorpay only takes payments from the website it knows (WEB53).
       {

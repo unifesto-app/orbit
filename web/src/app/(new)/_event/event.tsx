@@ -15,8 +15,8 @@ import { dayOf, factsOf, moreDates, nextDate, tick, ticketOf, waitFor, whenLine 
 import { Book, BUY, Ticket } from "./ticket";
 
 /** An event's page (docs/design/website/event/): when it is, the ticket, then whatever the host has said of it. Every word
- * and number is of this request, and Clock asks again when one of them changes. `found`: whether search may find it here. */
-export async function EventPage({ slug, found }: { slug: string; found: boolean }) {
+ * and number is of this request, and Clock asks again when one of them changes. */
+export async function EventPage({ slug }: { slug: string }) {
   const read = await eventPage(slug);
   const at = now();
   // Couldn't read it: the message is the page's h1, and Try again opens the same address. It tries again itself each
@@ -39,7 +39,7 @@ export async function EventPage({ slug, found }: { slug: string; found: boolean 
   const waiting = ticket?.act.kind === "waitlist";
   return (
     <Mine key={e.id} eventId={e.id} first={ticket?.picked ?? null} open={ticket?.picks.filter((p) => !p.off).map((p) => p.id) ?? []} waiting={waiting} {...waitFor(e, at)}>
-      {found && e.visibility === "public" && <JsonLd e={e} open={bookAction(status, false).can} />}
+      {e.visibility === "public" && <JsonLd e={e} open={bookAction(status, false).can} />}
       <Clock at={tick(e, at, next?.at)} now={at} />
       <Hero e={e} day={day} over={!ticket} />
       <Ticket e={e} ticket={ticket} facts={facts.ticket} spare={facts.about.find((f) => f.moves) ?? null} next={next} />

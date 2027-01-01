@@ -13,7 +13,7 @@ test("the keep list lets the site's pages through and sends the rest to /", asyn
   const rule = ((await config.redirects!()) as { source: string; destination: string }[]).find((r) => r.destination === "/");
   const inner = rule!.source.slice("/:path(".length, -1);
   const sent = (path: string) => new RegExp(`^${inner}$`).test(path.slice(1));
-  for (const path of ["/explore", "/home-next", "/for-hosts", "/privacy", "/event/x", "/event-next/x", "/event/x/book", "/h/x", "/h/x/book/0f8fad5b-d9cb-469f-a165-70867728950e", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/door/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
+  for (const path of ["/explore", "/home-next", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/h/x/book/0f8fad5b-d9cb-469f-a165-70867728950e", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/door/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
     assert.equal(sent(path), false, `${path} should be kept`);
   for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/home-nextx", "/application", "/hx", "/explore-nextx", "/share", "/door"]) assert.equal(sent(path), true, `${path} should go to /`);
 });
@@ -30,7 +30,8 @@ test("every file in public/ is served, not sent to /", async () => {
 
 // Where the new Explore was built: Next passes the query through, so an old /explore-next?… link keeps its view.
 test("/explore-next opens /explore, before anything is sent to /", async () => {
-  const [first, rest] = await config.redirects!();
+  const [first, ...more] = await config.redirects!();
+  const rest = more.at(-1);
   assert.deepEqual(first, { source: "/explore-next", destination: "/explore", permanent: false });
   assert.ok(new RegExp(`^${rest!.source.slice("/:path(".length, -1)}$`).test("explore-next"), "explore-next is off the keep list");
 });
@@ -47,9 +48,11 @@ test("a claim link's page is never indexed and sends its address to no other sit
   assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow" });
 });
 
-test("the new Event page's own address is never indexed while it has one", async () => {
-  const rule = (await config.headers!()).find((r) => r.source === "/event-next/:slug")!;
-  assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "X-Robots-Tag": "noindex, nofollow" });
+test("where the new Event page was built opens the event", async () => {
+  const rules = (await config.redirects!()) as { source: string; destination: string; permanent: boolean }[];
+  const at = rules.findIndex((r) => r.source === "/event-next/:slug");
+  assert.deepEqual(rules[at], { source: "/event-next/:slug", destination: "/event/:slug", permanent: false });
+  assert.ok(at < rules.findIndex((r) => r.destination === "/"), "before the rule that sends the rest to /");
 });
 
 // As a claim's, but Razorpay hears the site's name, as it only takes payments from the website it knows (WEB53).
