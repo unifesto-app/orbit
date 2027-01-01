@@ -605,7 +605,7 @@ export type PublicEvent = EventCard & EventFees & {
   coupons?: true; // EVENT19: a coupon works on it now, so show the code field; absent otherwise. Never which, or how many
   // EVENT26: only once it has ended, and only what isn't empty.
   photos?: EventPhoto[]; setlist?: string[]; winners?: EventWinner[]; next?: NextDate;
-  // Its series' next three dates still to start, soonest first. On this read only, while this date hasn't ended. Optional:
+  // Its series' next three public dates still to start, soonest first. On this read only, while this date hasn't ended. Optional:
   // absent with none, and older APIs don't send it.
   dates?: NextDate[];
 };

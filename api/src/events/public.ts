@@ -242,7 +242,7 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
     const fees: EventFees = { feePlan: found.feePlan, feeIncluded: found.feeIncluded };
     const coupons = event!.status === "published" && Date.parse(event!.endsAt) > now() && (await couponWorks(db, found.id, event!.tiers, now()));
     const after = isOver(found.over, now()) ? await publicAfter(db, found.over, found.hostVisibility, now(), photos) : {}; // EVENT26
-    // A series' later dates, until this one ends: a cancelled date's too.
+    // A series' other dates to come, until this one ends: a cancelled date's too.
     const time = now();
     const dates = found.over.endsAt && found.over.endsAt.getTime() > time ? await datesOf(db, found.over, found.hostVisibility, time) : [];
     return c.json({ ...event, ...after, ...(dates.length > 0 && { dates }), ...(coupons && { coupons }), interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);

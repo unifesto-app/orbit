@@ -698,7 +698,7 @@ test("PHOTOS off: none added, shown or reported; removing, the setlist and staff
   assert.deepEqual(filesOf(e.id), []);
 });
 
-// A series' later dates, on the page of a date that hasn't ended.
+// A series' other dates to come, on the page of a date that hasn't ended.
 const weekly = async (u: P, hostId: string, days: number[], o: O = {}) => {
   const [s] = await t.db.insert(eventSeries).values({ hostId, every: "week", count: 10, anchor: at(days[0]! * DAY).startsAt, lengthMs: 2 * HOUR, createdBy: u.me.id }).returning();
   const made = [];
@@ -740,7 +740,7 @@ test("a series date that hasn't ended sends the next three still to start; one t
   assert.deepEqual([over.next?.id, "dates" in over], [e!.id, false]);
 });
 
-test("a series' later dates leave out cancelled, draft, ended and started ones, and follow a moved date's new start", async () => {
+test("a series' other dates leave out cancelled, draft, ended and started ones, and follow a moved date's new start", async () => {
   const host = await join();
   const hostId = await start(host);
   const { dates: [a, b, c, d, e, f, g] } = await weekly(host, hostId, [1, 8, 15, 22, 29, 36, 43]);
@@ -758,7 +758,7 @@ test("a series' later dates leave out cancelled, draft, ended and started ones, 
   assert.equal(await datesOn(b!), undefined);
 });
 
-test("a series' later dates show what `next` would: a link-only date from a link-only page or a private host alone", async () => {
+test("a series' other dates are public ones only, whichever page they're on, and a private host sends none", async () => {
   const host = await join();
   const hostId = await start(host);
   const { dates: [a, b, c] } = await weekly(host, hostId, [1, 8, 15]);
@@ -768,5 +768,5 @@ test("a series' later dates show what `next` would: a link-only date from a link
   await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, c!.id));
   assert.ok(!("dates" in (await page(a!.slug))));
   await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, hostId));
-  assert.deepEqual(await datesOn(a!), ids(b!, c!));
+  for (const x of [a!, b!, c!]) assert.ok(!("dates" in (await page(x.slug))));
 });
