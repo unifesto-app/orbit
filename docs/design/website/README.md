@@ -6,6 +6,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 |---|---|---|
 | Home | `home/` (26) | Yes, by `home-plan.md`: 11 steps, hidden at `/home-next` until the swap |
 | Event | `event/` (46) | The drawings are final. It needs a short plan (steps, what the API lacks, how it goes live) and the owner's yes before any code |
+| Booking | `book/` (53) | The drawings are final. Build it after Event, as it takes over Event's ticket. It needs a short plan and the owner's yes before any code |
 | Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
@@ -55,6 +56,24 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - 18+ and 21+ both show on the ticket.
 - Sold out, closed, cancelled and ended name the host's next date with See it, from `GET /public/hosts/:slug/events`.
 - Not stored yet: performers' photos. A hackathon's round times are typed text, so the hour ruler has to read them or leave them as words.
+
+## Rules for the Booking page
+
+- Its idea is that everyone who's coming is a number on the ticket.
+- **The ticket** says the event, who's coming and the ticket type, each once, and never a price. On a laptop it's 240 tall. It's 776 wide for one and two people, so it ends where the second column does, then 102 wider for each person, and 1184 from six. From seven the numbers stand in two rows, at 52 instead of 72. Adding a person never moves the button that did it.
+- A poster stays whole over its own blurred colours, which melt into the ticket.
+- **The sum** keeps room for three rows (the ticket, Add a coupon, the booking fee), so the total and Pay stay at one height whatever is picked. With no ticket picked it says ₹0, with Pay off.
+- The sum stands in the column right after what comes before it, so a page with less to ask has no hole in its middle.
+- Pay that's off always has the reason under it as a link, which goes to the thing that's missing.
+- While money may still be moving, the only button is Check again. A payment's news is the page's title.
+- A refund's amount is in the title only. A cancelled event's ticket is dimmed and says Cancelled.
+- A failed payment names its amount. If the hold has ended too, say the seat was let go.
+- "Ask about this payment" is new: an email to `CONTACT` in `contract/src/notifications.ts`, with the payment's number already in the subject.
+- Don't say nothing was charged unless the API says so. Don't promise when a bank will return a failed payment.
+- A fest that asks for names (`askNames`) has a list of its own under the ticket, and the ticket prints each name.
+- Ticket types come in the host's own order (`sortOrder`), never by price.
+- Sold out, closed, not open yet and too young keep the event's ticket, with the ways on where Add a person was.
+- On a phone a bar carries the total until the sum is on screen. It leads down to the sum, never straight to paying.
 
 ## Running it with made-up events
 
