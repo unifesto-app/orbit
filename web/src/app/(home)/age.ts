@@ -1,7 +1,7 @@
 import type { EventCard } from "@orbit/contract";
 
 // 21+ events on the site (APP17, Discover d19). The pages are the same for everyone, so they carry every event; once
-// young.tsx has marked <html data-young>, globals.css hides whatever has `data-21`, and shows what has `data-under21`
+// who.tsx has marked <html data-young>, globals.css hides whatever has `data-21`, and shows what has `data-under21`
 // in its place. Pure, so age.test.ts runs it on Node.
 
 type Aged = Pick<EventCard, "minAge">;

@@ -50,7 +50,7 @@
 
 .app {
   min-width: 0;
-  scroll-margin-top: 24px;
+  scroll-margin-top: calc(var(--bar) + 8px);
 }
 
 .name {

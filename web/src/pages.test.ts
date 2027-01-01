@@ -87,12 +87,10 @@ test("every page in the footer is one the API counts", () => {
 
 // Signed in, the header said Sign in (owner, 25 Dec 2026): each header draws the link that asks, never the words.
 test("every header's sign-in link knows who is signed in", () => {
-  for (const f of ["(home)/header", "(home)/menu", "(flow)/corner"]) {
-    const src = readFileSync(new URL(`./app/${f}.tsx`, import.meta.url), "utf8");
-    assert.match(src, /<MeLink\b/, f);
-    assert.doesNotMatch(src, /href="\/account"/, f);
-  }
-  // The new pages' navbar and menu: one file has the link, and it asks who's looking
+  const src = readFileSync(new URL("./app/(flow)/corner.tsx", import.meta.url), "utf8");
+  assert.match(src, /<MeLink\b/);
+  assert.doesNotMatch(src, /href="\/account"/);
+  // The navbar and its menu: one file has the link, and it asks who's looking
   const read = (f: string) => readFileSync(new URL(`./app/(new)/_shell/${f}.tsx`, import.meta.url), "utf8");
   assert.equal(read("sign-in").match(/href="\/account"/g)?.length, 2);
   assert.match(read("sign-in"), /\{useMe\(\) \? "Account" : "Sign in"\}/);

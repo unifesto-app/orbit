@@ -74,11 +74,17 @@ export const config = {
     // Only a Server Action carries next-action (Save, Follow); a signed-out one runs without a token (above) and the
     // button says to sign in.
     { source: "/event/:slug", has: [{ type: "header", key: "next-action" }] },
-    // The other pages that list events ask only who's signed in (the header's link, and young.tsx).
+    // Every other page asks only who's signed in (the navbar, and what someone under 21 isn't shown: who.tsx).
     { source: "/", has: [{ type: "header", key: "next-action" }] },
     { source: "/explore", has: [{ type: "header", key: "next-action" }] },
     { source: "/p/:id", has: [{ type: "header", key: "next-action" }] },
     { source: "/h/:slug", has: [{ type: "header", key: "next-action" }] },
     { source: "/claim/:link", has: [{ type: "header", key: "next-action" }] },
+    { source: "/for-hosts", has: [{ type: "header", key: "next-action" }] },
+    { source: "/careers", has: [{ type: "header", key: "next-action" }] },
+    { source: "/careers/:slug", has: [{ type: "header", key: "next-action" }] },
+    { source: "/delete-account", has: [{ type: "header", key: "next-action" }] },
+    { source: "/terms", has: [{ type: "header", key: "next-action" }] },
+    { source: "/privacy", has: [{ type: "header", key: "next-action" }] },
   ],
 };

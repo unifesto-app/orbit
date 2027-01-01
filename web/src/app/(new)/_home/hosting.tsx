@@ -1,8 +1,8 @@
 import Link from "next/link";
-import jams from "../../(home)/_hero/jams.webp";
-import jamsM from "../../(home)/_hero/jams-m.avif";
-import sports from "../../(home)/_hero/sports.webp";
-import sportsM from "../../(home)/_hero/sports-m.avif";
+import jams from "./hosting-jams.webp";
+import jamsM from "./hosting-jams-m.avif";
+import sports from "./hosting-sports.webp";
+import sportsM from "./hosting-sports-m.avif";
 import glass from "../_shell/glass.module.css";
 import { Section } from "../_shell/section";
 import s from "./hosting.module.css";

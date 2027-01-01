@@ -217,7 +217,7 @@
 /* Why a tap held nothing (state 4), over the starts still drawn; brought into view clear of a phone's bar */
 .said {
   margin-bottom: 24px;
-  scroll-margin: 24px 0 112px;
+  scroll-margin: calc(var(--bar) + 8px) 0 112px;
 }
 
 .again.again {

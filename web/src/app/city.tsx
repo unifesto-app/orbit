@@ -71,7 +71,7 @@ const NO = {
 
 let asking = false; // one ask a page load, however often Home mounts
 
-/** Home's one ask: only with no kept city and no earlier answer. A city picked while the browser asks wins. */
+/** Home's one ask, on no other page: only with no kept city and no earlier answer. A city picked while the browser asks wins. */
 export function useAskCity() {
   useEffect(() => {
     const answered = () => {
@@ -81,7 +81,7 @@ export function useAskCity() {
         return true; // storage off: nothing could be kept, so it would ask on every visit
       }
     };
-    if (asking || answered()) return;
+    if (location.pathname !== "/" || asking || answered()) return;
     asking = true;
     locate().then((r) => {
       if (answered()) return;
