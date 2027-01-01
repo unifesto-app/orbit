@@ -1,0 +1,117 @@
+.follow {
+  transition:
+    background-color 240ms var(--ease),
+    color 240ms var(--ease);
+}
+
+.follow svg {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+/* The tick is drawn when they press it, not when the page finds they followed long ago */
+.follow[data-tapped] svg {
+  animation: in 240ms var(--ease);
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+    scale: 0.4;
+  }
+}
+
+.says {
+  max-width: 17.5rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.35;
+  text-align: right;
+}
+
+.says.error {
+  color: var(--orbit-text);
+  font-family: var(--num);
+  font-weight: 700;
+}
+
+/* ---------- The bar at the foot ---------- */
+
+.bar.bar {
+  position: fixed;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom));
+  left: 50%;
+  z-index: 20; /* under the navbar (30) and whatever opens from it */
+  justify-content: space-between;
+  gap: 1rem;
+  width: 28.75rem;
+  height: 4rem;
+  margin-left: -14.375rem;
+  padding: 0 0.625rem 0 1.75rem;
+  background: rgb(44 43 51 / 0.97);
+  font-family: var(--text);
+  font-weight: 400;
+  text-align: left;
+  cursor: default;
+  visibility: hidden;
+  translate: 0 6rem;
+  transition:
+    translate 240ms var(--ease),
+    visibility 240ms;
+}
+
+.bar[data-on] {
+  visibility: visible;
+  translate: none;
+}
+
+/* The page's last line stands clear of it */
+:global(.new):has(.bar[data-on]) :global(footer) {
+  padding-bottom: 6.5rem;
+}
+
+.words {
+  min-width: 0;
+}
+
+.name,
+.next {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s3);
+  line-height: 1.15;
+}
+
+.next {
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.3;
+}
+
+@media (width < 1080px) {
+  .says {
+    max-width: 10.625rem;
+  }
+}
+
+@media (width < 700px) {
+  .says {
+    max-width: none;
+    font-size: var(--s2);
+    text-align: left;
+  }
+
+  .bar.bar {
+    right: var(--edge);
+    left: var(--edge);
+    width: auto;
+    margin: 0;
+  }
+}

@@ -1,0 +1,139 @@
+.dates {
+  display: none;
+}
+
+[data-open] > .dates {
+  display: block;
+  columns: 3;
+  column-gap: 2.5rem;
+  margin: 2.5rem var(--edge) 0;
+  animation: unfold 240ms var(--ease);
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    translate: 0 -1rem;
+  }
+}
+
+.dates section {
+  break-inside: avoid;
+}
+
+.dates section + section {
+  margin-top: 3.5rem;
+}
+
+.dates h3 {
+  color: var(--orbit-pearl);
+  font-size: var(--s5);
+  line-height: 1;
+}
+
+.dates ol {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dates a {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-height: var(--tap);
+}
+
+.day {
+  flex: none;
+  width: 4.25rem;
+  font-size: var(--s3);
+  line-height: 1.12;
+  white-space: nowrap;
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+}
+
+.what > span {
+  display: block;
+}
+
+.what > :first-child {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s3);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.dates a:hover .what > :first-child {
+  color: var(--orbit-accent);
+}
+
+.what > :last-child {
+  margin-top: 2px;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.4;
+}
+
+/* Beside the title there's a line for each */
+.cost.cost {
+  display: block;
+  flex: none;
+  text-align: right;
+}
+
+.cost > * {
+  display: block;
+}
+
+@media (width < 1080px) {
+  [data-open] > .dates {
+    columns: 2;
+  }
+}
+
+@media (width < 700px) {
+  [data-open] > .dates {
+    columns: 1;
+    margin-top: 1.5rem;
+  }
+
+  .dates section + section {
+    margin-top: 3rem;
+  }
+
+  .dates h3 {
+    font-size: var(--s6);
+  }
+
+  .dates ol {
+    gap: 1.25rem;
+    margin-top: 1.25rem;
+  }
+
+  .day {
+    width: 3.75rem;
+    font-size: var(--s4);
+  }
+
+  .what > :first-child {
+    font-size: var(--s4);
+  }
+
+  .what > :last-child {
+    font-size: var(--s2);
+  }
+
+  .cost > :first-child {
+    font-size: var(--s4);
+  }
+}

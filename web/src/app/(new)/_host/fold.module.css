@@ -1,0 +1,15 @@
+.fold:not([data-open]) :global([data-rest]) {
+  display: none;
+}
+
+/* The rest unfold as they come (host-motion) */
+.fold[data-open] :global([data-rest]) {
+  animation: unfold 240ms var(--ease);
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    translate: 0 -1rem;
+  }
+}

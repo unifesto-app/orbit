@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PublicHost, PublicSlots, Week } from "@orbit/contract";
-import { cardDay, errorLines, siteLabel } from "./app/(home)/h/[slug]/parts.ts";
+import { cardDay, siteLabel } from "./app/(home)/h/[slug]/parts.ts";
 import { hostDescription, hostLd, hoursLd } from "./app/(home)/h/[slug]/seo.ts";
 
-// A host's page (/h/<slug>, plan F52 W34): the website's pill, Follow's error in two lines, and a card's day.
+// A host's page (/h/<slug>, plan F52 W34): the website's name, and a card's day.
 test("siteLabel drops https:// and www, and draws only https", () => {
   assert.equal(siteLabel("https://www.theatticcollective.in/"), "theatticcollective.in");
   assert.equal(siteLabel("HTTPS://attic.in/shows"), "attic.in/shows");
@@ -15,12 +15,6 @@ test("siteLabel drops https:// and www, and draws only https", () => {
   assert.equal(siteLabel("https://attic.in/#top"), "attic.in");
   assert.equal(siteLabel("https://user:pw@www.attic.in/"), "attic.in");
   for (const bad of [null, "", "http://attic.in", "javascript:alert(1)", "https://", "https://www.", "https://www./", "//attic.in"]) assert.equal(siteLabel(bad), null, String(bad));
-});
-
-test("errorLines cuts at the first full stop; one sentence stays one line", () => {
-  assert.deepEqual(errorLines("Can’t reach Orbit right now. Try again in a minute."), ["Can’t reach Orbit right now.", "Try again in a minute."]);
-  assert.deepEqual(errorLines("Can't reach Orbit right now. Try again in a minute."), ["Can't reach Orbit right now.", "Try again in a minute."]);
-  assert.deepEqual(errorLines("That host isn’t taking followers."), ["That host isn’t taking followers."]);
 });
 
 test("cardDay adds the month outside this one, in India's time", () => {

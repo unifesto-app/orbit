@@ -16,18 +16,18 @@ const dayNo = (at: number) => Math.floor((at + IST) / DAY);
 const hourOf = (at: number) => new Date(at + IST).getUTCHours();
 
 // An end at 12 AM is the midnight that closes the day before, not the start of the next.
-const atMidnight = (e: PublicEvent) => (Date.parse(e.endsAt) + IST) % DAY === 0;
-const lastMoment = (e: PublicEvent) => new Date(Date.parse(e.endsAt) - (atMidnight(e) ? 1 : 0)).toISOString();
-const endTime = (e: PublicEvent) => (atMidnight(e) ? "midnight" : timeUp(e.endsAt));
+const atMidnight = (e: EventCard) => (Date.parse(e.endsAt) + IST) % DAY === 0;
+const lastMoment = (e: EventCard) => new Date(Date.parse(e.endsAt) - (atMidnight(e) ? 1 : 0)).toISOString();
+const endTime = (e: EventCard) => (atMidnight(e) ? "midnight" : timeUp(e.endsAt));
 /** Which night a moment is in: one runs to 6 the next morning. */
 const nightNo = (at: number) => dayNo(at - 6 * HOUR);
 /** Whether it ends on the day of `from`, or in that night's small hours. */
-const sameNight = (e: PublicEvent, from: number) => {
+const sameNight = (e: EventCard, from: number) => {
   const last = Date.parse(lastMoment(e));
   return dayNo(last) === dayNo(from) || nightNo(last) === nightNo(from);
 };
 /** "10 PM", "9 PM on Sunday", "Mon 25 Jan": the end, as seen from the moment `from`. */
-function endWords(e: PublicEvent, from: number): string {
+function endWords(e: EventCard, from: number): string {
   if (sameNight(e, from)) return endTime(e);
   const last = lastMoment(e);
   return dayNo(Date.parse(last)) - dayNo(from) === 1 ? `${endTime(e)} on ${WEEKDAY.format(Date.parse(last))}` : indiaDay(last);
@@ -43,7 +43,7 @@ function wordFor(at: string, now: number): { word: string; near: boolean } {
 
 export type Moment = "ahead" | "onNow" | "ended" | "cancelled";
 
-function momentOf(e: PublicEvent, now: number): Moment {
+function momentOf(e: EventCard, now: number): Moment {
   const { kind } = statusOf(e, now).status;
   return kind === "cancelled" || kind === "ended" || kind === "onNow" ? kind : "ahead";
 }
@@ -51,7 +51,7 @@ function momentOf(e: PublicEvent, now: number): Moment {
 // The biggest thing on the page. `res`: the word is one of today, tonight, tomorrow, drawn in Resolution and lower case.
 export type Day = { moment: Moment; word: string; res: boolean; time: string; note: string };
 
-export function dayOf(e: PublicEvent, now: number): Day {
+export function dayOf(e: EventCard, now: number): Day {
   const moment = momentOf(e, now);
   const start = Date.parse(e.startsAt);
   const { word, near } = wordFor(e.startsAt, now);

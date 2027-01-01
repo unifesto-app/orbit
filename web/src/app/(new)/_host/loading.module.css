@@ -1,0 +1,221 @@
+.loading {
+  overflow: hidden;
+  min-height: max(56rem, 100svh); /* the footer stays out of sight, or it would jump when the page comes */
+  padding: calc(var(--bar) + 2rem) var(--edge) 0;
+}
+
+.loading i {
+  display: block;
+  border-radius: 0.375rem;
+  background: var(--orbit-pearl);
+  opacity: 0.1;
+}
+
+.name {
+  width: 56.25rem;
+  max-width: 100%;
+  height: 6.5rem;
+  margin-top: 0.625rem;
+}
+
+.line {
+  width: 15rem;
+  height: 1.25rem;
+  margin-top: 1.875rem;
+}
+
+.less {
+  width: 12.5rem;
+  height: 1rem;
+  margin-top: 0.5rem;
+}
+
+/* The picture's own height and fades (run.module.css) */
+.loading .band {
+  height: 22rem;
+  margin: 2.25rem calc(-1 * var(--edge)) 0;
+  border-radius: 0;
+  opacity: 0.07;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 46%, transparent 92%);
+  mask-image: linear-gradient(to bottom, transparent, #000 14%, #000 46%, transparent 92%);
+}
+
+/* ---------- A performer's ---------- */
+
+.person .name {
+  width: 32.5rem;
+}
+
+.person .line {
+  width: 21.25rem;
+  margin-top: 1rem;
+}
+
+.person .less {
+  width: 6.875rem;
+  margin-top: 0.625rem;
+}
+
+.loading .acts {
+  width: 12.5rem;
+  height: 2.75rem;
+  margin-top: 1.5rem;
+  border-radius: 1.375rem;
+}
+
+.show {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.75rem;
+  margin-top: 3rem;
+}
+
+.day {
+  width: 21.25rem;
+  height: 3.5rem;
+}
+
+.title {
+  width: 18.75rem;
+  height: 2.75rem;
+  margin-top: 1.5rem;
+}
+
+.more {
+  width: 22.5rem;
+  height: 2.75rem;
+  margin-top: 0.75rem;
+}
+
+.where {
+  width: 26.25rem;
+  height: 1.125rem;
+  margin-top: 1rem;
+}
+
+.price {
+  width: 3.75rem;
+  height: 1.25rem;
+  margin-top: 1rem;
+}
+
+.show > div > i {
+  max-width: 100%;
+}
+
+.show > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.photo {
+  flex: none;
+  width: 35rem;
+  height: 26.25rem;
+}
+
+.next {
+  display: flex;
+  gap: 2.5rem;
+  margin-top: 3rem;
+}
+
+.next i {
+  width: 21.25rem;
+  height: 2.625rem;
+}
+
+.next i + i {
+  width: 18.75rem;
+  height: 2.25rem;
+}
+
+@media (width < 1080px) {
+  .name {
+    height: 3.75rem;
+  }
+
+  .loading .band {
+    height: 18.125rem;
+  }
+
+  .photo {
+    width: 19.5rem;
+    height: 14.625rem;
+  }
+}
+
+@media (width < 700px) {
+  .loading {
+    min-height: max(54rem, 100svh);
+    padding: calc(var(--bar) + 0.75rem) var(--edge) 0;
+  }
+
+  .name {
+    width: 78%;
+    height: 3.25rem;
+    margin-top: 0.25rem;
+  }
+
+  .loading .band {
+    height: 17.5rem;
+  }
+
+  .person .name {
+    width: 70%;
+    margin-top: 0.625rem;
+  }
+
+  .person .line {
+    width: 15rem;
+  }
+
+  .show {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    gap: 1.5rem;
+    margin-top: 1.75rem;
+  }
+
+  .photo {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 350 / 262;
+  }
+
+  .day {
+    width: 11.875rem;
+    height: 2.25rem;
+  }
+
+  .title {
+    width: 88%;
+    height: 1.75rem;
+    margin-top: 0.75rem;
+  }
+
+  .loading .more,
+  .loading .price {
+    display: none;
+  }
+
+  .where {
+    width: 78%;
+    height: 1rem;
+    margin-top: 0.75rem;
+  }
+
+  .next {
+    margin-top: 2.25rem;
+  }
+
+  .next i {
+    width: 11.875rem;
+    height: 1.875rem;
+  }
+
+  .next i + i {
+    display: none;
+  }
+}

@@ -1,10 +1,6 @@
-import type { EventCard } from "@orbit/contract";
 import Link from "next/link";
-import { Art } from "../cards";
 import { initials } from "../format";
 import { Icon } from "../icons";
-import { from21 } from "./age";
-import { Tag21 } from "./age-tag";
 import { Band } from "./band";
 import d from "./detail.module.css";
 
@@ -80,23 +76,6 @@ export const Out = ({ href, children, className }: { href: string; children: Rea
     {children}
     <Icon name="external" size={16} />
   </a>
-);
-
-/** Rows of ended events: a small 4:3 picture, the title, and `line` (the day, or the day and whose). */
-export const Past = ({ events, line }: { events: EventCard[]; line: (e: EventCard) => React.ReactNode }) => (
-  <ul role="list" className={d.past}>
-    {events.map((e) => (
-      <li key={e.id} {...from21(e)}>
-        <Link href={`/event/${e.slug}`} className={d.row}>
-          <Art e={e} alt="" lazy className={d.thumb} />
-          <span className={d.rowText}>
-            <span className={d.rowTitle}>{e.title}</span>
-            <span className={d.label}>{line(e)}<Tag21 e={e} /></span>
-          </span>
-        </Link>
-      </li>
-    ))}
-  </ul>
 );
 
 /** A page with nothing to show (W37; HostDown, HostGone): the message as the band's h1, one grey line, one glass link,
