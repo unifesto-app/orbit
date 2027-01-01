@@ -13,6 +13,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Hosts and performers | `hosts/` (37) | The drawings are final: `host-*` is `/h/<slug>` for every host but a venue, which has a page of its own, and `person-*` is `/p/<id>`. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code |
 | Venues and held slots | `venue/` (78) | The drawings are final: `venue-*` is `/h/<slug>` for a venue, `hold-*` is `/h/<slug>/book/<id>`, the hour held and then booked. Build it after Home's frame and Booking, whose payment rules it shares. It needs a short plan and the owner's yes before any code |
 | Sign in | `login/` (59) | The drawings are final: this is `/login`. Build it after Home's frame, and before or with Booking, which sends people here. It needs a short plan and the owner's yes before any code |
+| Account | `account/` (40) | The drawings are final: this is `/account`. Build it after Sign in, whose code field it uses, and after Tickets and Venues, which it opens. It needs a short plan and the owner's yes before any code |
 | Every other page | not here yet | Being redrawn. Don't plan or build it until its drawings are in this folder |
 
 Build Home first: its frame, navbar, button, sizes and footer are what every other page uses.
@@ -200,6 +201,29 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - A number that's on another account is said at the number, with Change number as the way on.
 - "Sending…" and "Checking…" are at full strength on a glass button. Only a button that can't be used is dimmed. The ring is there whenever the field can be typed in.
 - `login-scan*` shows only with `QR_SIGN_IN=1`, on a laptop.
+
+## Rules for the account page
+
+- Its idea is your calendar, opened at your next plan. Each plan's photo sits on its day, one picture runs across a fest's days, and an empty week is only a line of numbers. It shows this week and the next four, then only weeks with something in them (`account-many-tickets`).
+- **Where it comes from:** `GET /me/tickets`, `GET /me/slots` and `GET /me/saves`. The website's account shows none of them today. Slots come only while they're ahead, so Past tickets has none.
+- **The open plan** is the next one to start, unless a day is picked. On a laptop it's the first column and the calendar takes the other two. On a phone it opens under its own week, with the time, the name and Open ticket before the photo, so the button is on the first screen whatever else the page says. The one exception is a laptop while the account is set to go: Keep my account comes first.
+- Open ticket leads to `/t/<link>`, and for a slot to `/h/<slug>/book/<id>`.
+- A day with a plan can be tapped, by its photo or its number. The open day has a Pearl pill. Today is the word Today over its column. Lilac is for the day an account goes and nothing else in the calendar.
+- **A moved event:** the API doesn't send the old date, so never show one. `changeRefund` has what comes back and until when.
+- A day pass shows across all the fest's days, as the API doesn't say which day it's for.
+- **Nothing booked:** the big photo is the nearest event they saved, and the list below has the others. Only someone with nothing saved sees one of Orbit's.
+- The star takes a saved event off, with Undo in its place (`/me/saves/remove`, `/me/saves/restore`).
+- Sign out stands by the name, on every size.
+
+## Rules for deleting an account
+
+- It's the same calendar, and the day the account goes is lit on it. That day comes from the API (`GRACE_DAYS`, `dueAt`).
+- The three lists are `contract/src/deletion.ts`, printed as they come. Never shorten or reword them.
+- **Their own tickets are named above the lists:** the ones before that day still work, one after it will be cancelled that day with everything back, and one already under way that day is cancelled with nothing back (`account-delete-under-way`). Say "will be", as nothing is cancelled before that day, and keeping the account keeps the ticket.
+- The last button says Delete account, and the date stands right under the code. Here the sixth digit doesn't send by itself: only the button does.
+- Keep it is the bright button, and the way to delete is always there beside it, in plain words.
+- Someone held for signing in on a new phone, with no email, is sent to the app, which can confirm them with Google, Apple or a passkey (`account-delete-held-no-email`).
+- While a request runs, Keep my account says "Keeping it…" and Cancel is off.
 
 ## Running it with made-up events
 
