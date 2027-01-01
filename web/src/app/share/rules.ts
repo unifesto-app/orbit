@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { allCities, categories, type EventCard, formatPrice, HOST_KINDS, type PublicEvent, type PublicHost, type PublicPerson } from "@orbit/contract";
-import { type Params, seo } from "../(home)/explore/params.ts";
+import { type Params, seo } from "../(new)/_explore/params.ts";
 import { priceRange, when } from "../format.ts";
 
 // What a page's link-preview image says and where its parts go: an event's, a host's, a performer's and Explore's (plan

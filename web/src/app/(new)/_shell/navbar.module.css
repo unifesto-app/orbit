@@ -327,6 +327,12 @@
   }
 }
 
+/* Explore has the page's own field, so the navbar has none there, at any width. Next keeps a page it left in the DOM, out of
+   sight, and that one doesn't count. */
+:global(html):has(:global([data-explore]:not([style*="display: none"]))) :is(.field, .find) {
+  display: none;
+}
+
 /* ---------- The real controls ---------- */
 
 .real .left,

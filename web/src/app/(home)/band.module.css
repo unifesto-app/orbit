@@ -1,4 +1,4 @@
-/* The page top (band.tsx; plan F48 W19, boards Take 1, 11 Dec 2026), lifted from W15's Explore. Tokens only. One
+/* The page top (band.tsx; plan F48 W19, boards Take 1, 11 Dec 2026). Tokens only. One
    breakpoint, 768. Selectors stay single-class so a page's descendant selectors win. */
 
 .band {

@@ -1,6 +1,6 @@
 import s from "./play.module.css";
 
-/** A place's 4:3 tile: its banner, else its name in Resolution on Ink. Explore sizes it with `className` (plan F48 W15). */
+/** A place's 4:3 tile: its banner, else its name in Resolution on Ink. The venue page sizes it with `className`. */
 export function Tile({ name, banner, className }: { name: string; banner: string | null; className?: string }) {
   const more = className ? ` ${className}` : "";
   return banner ? (

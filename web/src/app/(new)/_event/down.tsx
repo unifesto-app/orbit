@@ -1,5 +1,6 @@
 import { Section } from "../_shell/section";
 import s from "./down.module.css";
+import { Opening } from "./opening";
 
 /** A page with nothing to show but why, and the one way on. */
 export function Down({ title, line, children }: { title: string; line: string; children: React.ReactNode }) {
@@ -25,7 +26,7 @@ export function Loading() {
         <i className={s.host} />
         <i className={s.acts} />
       </div>
-      <i className={s.photo} />
+      <Opening className={s.photo!} />
       <i className={s.day} />
       <i className={s.time} />
       <i className={s.ticket} />

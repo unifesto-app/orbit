@@ -1,9 +1,11 @@
 import { allCities, categories, type CategorySlug, dayWindow, type EventCard, LANGUAGES, type LanguageSlug, MAX_QUERY, SEARCH_EVENTS, WHEN, type WhenChip } from "@orbit/contract";
 
-// Explore's URL: what it reads, the links that change one part of it, and the heading for what it shows. Anything that
-// isn't valid is dropped, so the API only ever gets what it takes. Pure, so explore.test.ts runs it on Node.
+// Explore's URL: what it reads and the links that change one part of it. Anything that isn't valid is dropped, so the API
+// only ever gets what it takes. Pure, so explore.test.ts runs it on Node; and small, as the navbar on every page reads it.
+// What a view shows is view.ts.
 
-export type Params = { q?: string; when?: WhenChip; day?: string; free?: true; category?: CategorySlug; language?: LanguageSlug; in?: string };
+/** `venues`: every venue is listed under Play at, not four. */
+export type Params = { q?: string; when?: WhenChip; day?: string; free?: true; category?: CategorySlug; language?: LanguageSlug; in?: string; venues?: true };
 type Raw = Record<string, string | string[] | undefined>;
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -23,7 +25,7 @@ export function readParams(raw: Raw): Params {
   const category = categories.find((c) => c.slug === one(raw.category))?.slug;
   const language = LANGUAGES.find((l) => l.slug === one(raw.language))?.slug;
   const city = cityNamed(one(raw.in));
-  return { ...(q && { q }), ...(when && { when }), ...(day && { day }), ...(one(raw.free) === "1" && { free: true as const }), ...(category && { category }), ...(language && { language }), ...(city && { in: city }) };
+  return { ...(q && { q }), ...(when && { when }), ...(day && { day }), ...(one(raw.free) === "1" && { free: true as const }), ...(category && { category }), ...(language && { language }), ...(city && { in: city }), ...(one(raw.venues) === "all" && { venues: true as const }) };
 }
 
 /** The query string, in one order, without the empty parts ("" when there are none). */
@@ -36,17 +38,22 @@ export function query(p: Params): string {
   if (p.category) s.set("category", p.category);
   if (p.language) s.set("language", p.language);
   if (p.in) s.set("in", p.in);
+  if (p.venues) s.set("venues", "all");
   return s.toString();
 }
 
-/** /explore with some parts changed (undefined drops one). */
+/** /explore with some parts changed (undefined drops one). Every venue is listed only until the next pick. */
 export const exploreHref = (p: Params, change: Partial<Record<keyof Params, unknown>>) => {
-  const qs = query({ ...p, ...change } as Params);
+  const qs = query({ ...p, venues: undefined, ...change } as Params);
   return qs ? `/explore?${qs}` : "/explore";
 };
 
-/** Whether anything narrows the list: then Explore shows one results grid instead of This weekend and Places. */
-export const narrowed = (p: Params) => !!(p.q || p.when || p.day || p.free || p.category || p.language);
+/** Whether anything but the day and the city narrows the page. Then it opens on the whole week, as drawn, not on tonight. */
+export const narrowed = (p: Params) => !!(p.q || p.free || p.category || p.language);
+
+/** What a search from the field keeps of the view. New words look at everything coming up, so the day goes; words changed
+ * on a day's results stay on that day. */
+export const searching = ({ q, when, day, free, category, language, in: city }: Params): Params => ({ ...(q && { when, day }), free, category, language, in: city });
 
 // "Saturday 2 January", from parts: some ICU versions put a comma after the weekday. UTC, as the day is already India's.
 const DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
@@ -55,20 +62,12 @@ export const dayName = (day: string) => {
   return `${of.weekday} ${of.day} ${of.month}`;
 };
 
-/** "Comedy, in Telugu, this weekend", "Free, Saturday 2 January", or "Results" for a plain query. */
-export function heading(p: Params): string {
-  const language = LANGUAGES.find((l) => l.slug === p.language)?.label;
-  const parts = [categories.find((c) => c.slug === p.category)?.label, p.free && "Free", language && `In ${language}`, WHEN.find((w) => w.id === p.when)?.label].filter(
-    (x): x is string => !!x,
-  );
-  const words = parts.map((x, i) => (i ? x[0]!.toLowerCase() + x.slice(1) : x));
-  if (p.day) words.push(dayName(p.day)); // last, so its capital stays
-  return words.length ? words.join(", ") : "Results";
-}
+export const kindLabel = (slug: CategorySlug) => categories.find((c) => c.slug === slug)!.label;
+export const languageLabel = (slug: LanguageSlug) => LANGUAGES.find((l) => l.slug === slug)!.label;
 
 // What search reads of a view (8 Dec 2026): a category and a city make a page of their own ("Comedy in Hyderabad"), with
 // its own canonical, title and description; the words, the day, Free and the language are ways of looking at one, and point to it.
-export const DESCRIPTION = "What’s on this weekend, by category and city, and places to play by the hour, on Orbit.";
+export const DESCRIPTION = "What’s on tonight and this week, by kind and city, and places to play by the hour, on Orbit.";
 
 /** The canonical path, the title (the root adds " · Orbit") and the description for a view. */
 export function seo(p: Params): { canonical: string; title: string; description: string } {
@@ -80,13 +79,6 @@ export function seo(p: Params): { canonical: string; title: string; description:
     title: label ? (city ? `${label} in ${city}` : label) : `What’s on in ${city}`,
     description: `Dates, places and ticket prices for ${label?.toLowerCase() ?? "events"}${city ? ` in ${city}` : ""}, on Orbit.`,
   };
-}
-
-/** The heading when a search found nothing: a day's view names its day, and one gone by has no "yet". */
-export function noMatch(p: Params, now: number): string {
-  const window = p.day ? dayWindow(p.day, now) : null;
-  if (!window) return "Nothing matches yet";
-  return `Nothing matches on ${dayName(p.day!)}${window[0] < window[1] ? " yet" : ""}`;
 }
 
 /** What search shows of an answer. Web and API deploy in either order, and an API from before `day` ignores it and sends

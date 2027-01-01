@@ -1,0 +1,71 @@
+/* Nothing to show: why, in the page's largest words, and the ways on */
+.say {
+  padding-top: 3rem;
+}
+
+.say h2 {
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s6);
+  line-height: 1.05;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.say p {
+  max-width: 35rem;
+  margin: 0.625rem 0 1.75rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s3);
+  line-height: 1.5;
+  text-wrap: balance;
+}
+
+.say div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.elsewhere {
+  padding-top: 6rem;
+}
+
+.elsewhere > h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.875rem;
+  margin-bottom: 1.75rem;
+  font-weight: 400;
+  font-size: var(--s5);
+  line-height: 1.1;
+}
+
+.where {
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+}
+
+@media (width < 700px) {
+  .say {
+    padding-top: 1.5rem;
+  }
+
+  .say h2 {
+    font-size: var(--s7);
+  }
+
+  .elsewhere {
+    padding-top: 4rem;
+  }
+
+  .elsewhere > h2 {
+    margin-bottom: 1.25rem;
+    font-size: var(--s6);
+  }
+
+  .where {
+    font-size: var(--s3);
+  }
+}

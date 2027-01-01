@@ -1,0 +1,631 @@
+/* Explore's cards. Where a card stands and how many columns it has go by the window; how it looks goes by its own width, so
+   a wide, a small and a phone's half-width card are each drawn once for every screen. */
+.cards,
+.coming {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+/* New cards, and then their photos (photos.tsx), come in over what was there */
+.cards {
+  line-height: 1.5rem; /* the lines' own height grows with the window, as their words do */
+  animation: in 240ms var(--ease);
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+  }
+}
+
+.coming {
+  display: none;
+  margin-top: 1.5rem;
+}
+
+[data-going] > .coming {
+  display: grid;
+}
+
+.card {
+  position: relative;
+  display: grid;
+  container-type: inline-size;
+  overflow: hidden;
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+  background: var(--c);
+  color: var(--ink);
+}
+
+.card[data-size="row"] {
+  grid-column: 1 / -1;
+  overflow: clip; /* and not hidden, which would hold its photo still */
+}
+
+.card[data-size="wide"] {
+  grid-column: span 2;
+}
+
+.in {
+  /* Text sizes, by what they're for; a phone has its own */
+  --name: var(--s5);
+  --title: var(--s3);
+  --text: var(--s2);
+  --small: var(--s1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* ---------- Small: the photo over the words ---------- */
+
+.photo {
+  position: relative;
+  display: block;
+  flex: 1 0 14.75rem;
+  overflow: hidden;
+}
+
+.photo[data-poster] {
+  flex-basis: 17.875rem;
+}
+
+.pic {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 32%;
+  -webkit-mask-image: linear-gradient(to bottom, #000 30%, rgb(0 0 0 / 0.983) 35.6%, rgb(0 0 0 / 0.933) 41.2%, rgb(0 0 0 / 0.854) 46.8%, rgb(0 0 0 / 0.75) 52.3%, rgb(0 0 0 / 0.629) 57.9%, rgb(0 0 0 / 0.5) 63.5%, rgb(0 0 0 / 0.371) 69.1%, rgb(0 0 0 / 0.25) 74.7%, rgb(0 0 0 / 0.146) 80.2%, rgb(0 0 0 / 0.067) 85.8%, rgb(0 0 0 / 0.017) 91.4%, transparent 97%);
+  mask-image: linear-gradient(to bottom, #000 30%, rgb(0 0 0 / 0.983) 35.6%, rgb(0 0 0 / 0.933) 41.2%, rgb(0 0 0 / 0.854) 46.8%, rgb(0 0 0 / 0.75) 52.3%, rgb(0 0 0 / 0.629) 57.9%, rgb(0 0 0 / 0.5) 63.5%, rgb(0 0 0 / 0.371) 69.1%, rgb(0 0 0 / 0.25) 74.7%, rgb(0 0 0 / 0.146) 80.2%, rgb(0 0 0 / 0.067) 85.8%, rgb(0 0 0 / 0.017) 91.4%, transparent 97%);
+  transition:
+    transform 380ms var(--ease),
+    filter 380ms var(--ease),
+    opacity 240ms var(--ease);
+}
+
+/* A poster is as wide as the card, its top first, and melts at its foot */
+[data-poster] .pic {
+  object-position: 50% 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 56%, rgb(0 0 0 / 0.983) 59.4%, rgb(0 0 0 / 0.933) 62.8%, rgb(0 0 0 / 0.854) 66.2%, rgb(0 0 0 / 0.75) 69.7%, rgb(0 0 0 / 0.629) 73.1%, rgb(0 0 0 / 0.5) 76.5%, rgb(0 0 0 / 0.371) 79.9%, rgb(0 0 0 / 0.25) 83.3%, rgb(0 0 0 / 0.146) 86.8%, rgb(0 0 0 / 0.067) 90.2%, rgb(0 0 0 / 0.017) 93.6%, transparent 97%);
+  mask-image: linear-gradient(to bottom, #000 56%, rgb(0 0 0 / 0.983) 59.4%, rgb(0 0 0 / 0.933) 62.8%, rgb(0 0 0 / 0.854) 66.2%, rgb(0 0 0 / 0.75) 69.7%, rgb(0 0 0 / 0.629) 73.1%, rgb(0 0 0 / 0.5) 76.5%, rgb(0 0 0 / 0.371) 79.9%, rgb(0 0 0 / 0.25) 83.3%, rgb(0 0 0 / 0.146) 86.8%, rgb(0 0 0 / 0.067) 90.2%, rgb(0 0 0 / 0.017) 93.6%, transparent 97%);
+}
+
+.blur {
+  display: none;
+}
+
+/* Still on its way (photos.tsx): the colour holds its place */
+.pic[data-wait] {
+  opacity: 0;
+}
+
+.words {
+  position: relative;
+  margin-top: -3.25rem;
+  padding: 0 1.5rem 1.5rem;
+}
+
+.name {
+  font-size: var(--name);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Tonight and tomorrow are a size down from a kind's name */
+.name[data-word] {
+  font-size: var(--s4);
+  line-height: 1.1;
+}
+
+.name a {
+  display: inline-block;
+  min-width: var(--tap);
+  margin: -0.5rem 0;
+  padding: 0.5rem 0;
+}
+
+.lines {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cost {
+  float: right;
+  margin-left: 0.75rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.price,
+.note {
+  display: block;
+}
+
+.price {
+  font-size: var(--text);
+  line-height: 1.25;
+}
+
+.first .price {
+  font-size: var(--s3);
+}
+
+.note {
+  font-size: var(--small);
+  line-height: 1.35;
+}
+
+.first,
+.line .what {
+  display: block;
+}
+
+/* So the next line starts clear of a price with two notes under it */
+.first::after,
+.line .what::after {
+  content: "";
+  display: block;
+  clear: both;
+}
+
+.title {
+  display: block;
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--text);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.first .title {
+  font-size: var(--title);
+  line-height: 1.2;
+}
+
+.whole {
+  white-space: nowrap;
+}
+
+.when {
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.time {
+  font-size: var(--text);
+  white-space: nowrap;
+}
+
+.when .time {
+  margin-right: 0.25rem; /* and the space between them: 8 */
+  line-height: 1.12;
+}
+
+.place {
+  color: var(--sub);
+  font-size: var(--small);
+  line-height: 1.4;
+}
+
+.fact {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--small);
+  line-height: 1.4;
+}
+
+.more {
+  margin-top: 1rem;
+}
+
+.more:nth-child(2) {
+  margin-top: 1.5rem;
+}
+
+.line {
+  display: flex;
+  gap: 0.625rem;
+  min-height: var(--tap);
+  margin-bottom: -0.125rem;
+}
+
+/* One column of hours, as wide as what it has to hold */
+.line .time {
+  flex: none;
+  width: 3rem;
+  line-height: 1.25;
+}
+
+[data-hours="half"] .line .time {
+  width: 4.75rem;
+}
+
+[data-hours="day"] .line .time {
+  width: 6.75rem;
+}
+
+[data-hours="day half"] .line .time {
+  width: 8.25rem;
+}
+
+.what {
+  flex: 1;
+  min-width: 0;
+}
+
+.line .place {
+  display: block;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+/* Nothing to book: its words step back, and the reason stays */
+[data-quiet] :is(.title, .time, .fact) {
+  color: var(--sub);
+}
+
+.all {
+  margin-top: 1.5rem;
+}
+
+/* The glass on a card takes the card's ink: clear on a dark one, light on Iris, faint Ink on Lilac and Pearl */
+.card .all {
+  background: rgb(30 30 34 / 0.55);
+}
+
+.card:is([data-kind="comedy"], [data-kind="fests"]) .all {
+  --rim: var(--rim-light);
+  background: rgb(252 250 247 / 0.5);
+  color: var(--orbit-ground);
+}
+
+.card:is([data-kind="meetups"], [data-kind="run-clubs"], [data-kind="jams"], [data-kind="workshops"]) .all {
+  --rim: var(--rim-light);
+  background: rgb(42 35 66 / 0.06);
+  color: var(--orbit-ink);
+}
+
+/* What a link opens lights up: the photo with its event's name, the kind's name, a line's name */
+.card a:focus-visible {
+  outline-color: currentColor; /* Lilac is lost on the light cards */
+}
+
+@media (hover: hover) {
+  .in:has(.photo:hover, .first:hover) .pic {
+    filter: brightness(1.18);
+    transform: scale(1.05);
+  }
+
+  .in:has(.photo:hover) .first .title,
+  .first:hover .title,
+  .line:hover .title,
+  .name a:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+  }
+}
+
+/* ---------- Where they stand ---------- */
+
+@media (width < 1080px) {
+  .cards {
+    reading-flow: grid-order;
+  }
+
+  .card {
+    order: var(--o);
+  }
+}
+
+@media (700px <= width < 1080px) {
+  .cards,
+  .coming {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .card[data-size] {
+    grid-column: auto;
+  }
+
+  .card[data-tablet="row"] {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (width < 700px) {
+  .cards,
+  .coming {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+  }
+
+  .card[data-size] {
+    grid-column: 1 / -1;
+  }
+
+  .card[data-pair] {
+    grid-column: auto;
+  }
+
+  .in {
+    --name: var(--s6);
+    --title: var(--s4);
+    --text: var(--s3);
+    --small: var(--s2);
+  }
+
+  .name[data-word] {
+    font-size: var(--s5);
+  }
+
+  .first .price {
+    font-size: var(--s4);
+  }
+
+  [data-hours="day"] .line .time {
+    width: 6.5rem;
+  }
+
+  .words {
+    margin-top: -2.875rem;
+  }
+
+  /* Shorter after the one the page opens on */
+  .photo {
+    flex-basis: 9.375rem;
+  }
+
+  .photo[data-poster] {
+    flex-basis: 16.25rem;
+  }
+
+  [data-first]:not([data-pair]) .photo {
+    flex-basis: 13.125rem;
+  }
+
+  [data-first]:not([data-pair]) .photo[data-poster] {
+    flex-basis: 20rem;
+  }
+}
+
+/* ---------- Wide: the photo at the left, the words beside it, standing on the same foot ---------- */
+
+@container (width >= 560px) {
+  .in {
+    --name: var(--s6);
+    --title: var(--s4);
+    flex-direction: row;
+    align-items: flex-end;
+    min-height: 27.5rem;
+  }
+
+  .name[data-word] {
+    font-size: var(--s5);
+  }
+
+  .photo {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 56%;
+  }
+
+  .pic {
+    -webkit-mask-image: linear-gradient(to right, #000 40%, rgb(0 0 0 / 0.983) 44.8%, rgb(0 0 0 / 0.933) 49.7%, rgb(0 0 0 / 0.854) 54.5%, rgb(0 0 0 / 0.75) 59.3%, rgb(0 0 0 / 0.629) 64.2%, rgb(0 0 0 / 0.5) 69%, rgb(0 0 0 / 0.371) 73.8%, rgb(0 0 0 / 0.25) 78.7%, rgb(0 0 0 / 0.146) 83.5%, rgb(0 0 0 / 0.067) 88.3%, rgb(0 0 0 / 0.017) 93.2%, transparent 98%);
+    mask-image: linear-gradient(to right, #000 40%, rgb(0 0 0 / 0.983) 44.8%, rgb(0 0 0 / 0.933) 49.7%, rgb(0 0 0 / 0.854) 54.5%, rgb(0 0 0 / 0.75) 59.3%, rgb(0 0 0 / 0.629) 64.2%, rgb(0 0 0 / 0.5) 69%, rgb(0 0 0 / 0.371) 73.8%, rgb(0 0 0 / 0.25) 78.7%, rgb(0 0 0 / 0.146) 83.5%, rgb(0 0 0 / 0.067) 88.3%, rgb(0 0 0 / 0.017) 93.2%, transparent 98%);
+  }
+
+  /* The whole poster, over its own colours, which melt into the card */
+  [data-poster] .blur {
+    position: absolute;
+    top: -2.5rem;
+    left: -2.5rem;
+    display: block;
+    width: calc(100% + 5rem);
+    height: calc(100% + 5rem);
+    max-height: 37.5rem;
+    object-fit: cover;
+    filter: blur(34px);
+    /* gone at the poster's own foot, which a tall card goes on below */
+    -webkit-mask-image: linear-gradient(to right, #000 46%, rgb(0 0 0 / 0.933) 55%, rgb(0 0 0 / 0.75) 64%, rgb(0 0 0 / 0.5) 73%, rgb(0 0 0 / 0.25) 82%, rgb(0 0 0 / 0.067) 91%, transparent 95%), linear-gradient(to bottom, #000 70%, transparent 92%);
+    mask-image: linear-gradient(to right, #000 46%, rgb(0 0 0 / 0.933) 55%, rgb(0 0 0 / 0.75) 64%, rgb(0 0 0 / 0.5) 73%, rgb(0 0 0 / 0.25) 82%, rgb(0 0 0 / 0.067) 91%, transparent 95%), linear-gradient(to bottom, #000 70%, transparent 92%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
+  [data-poster] .pic {
+    right: auto;
+    width: auto;
+    max-height: 32.5rem;
+    aspect-ratio: 3 / 4;
+    -webkit-mask-image: linear-gradient(to right, #000 86%, transparent), linear-gradient(to bottom, #000 92%, transparent);
+    mask-image: linear-gradient(to right, #000 86%, transparent), linear-gradient(to bottom, #000 92%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
+  .words {
+    flex: 1;
+    min-width: 0;
+    margin: 0 0 0 50%;
+    padding: 1.5rem 1.5rem 1.5rem 0.5rem;
+  }
+
+  /* A long list is taller than a photo should be: the photo melts at its foot too, and stays in view beside the list */
+  .card[data-every] .words {
+    margin-left: 0;
+  }
+
+  .card[data-every] .photo {
+    position: sticky;
+    top: var(--bar);
+    flex: none;
+    align-self: flex-start;
+    height: 40rem;
+    max-height: 100%;
+    margin-right: -6%;
+    -webkit-mask-image: linear-gradient(to bottom, #000 62%, rgb(0 0 0 / 0.75) 74%, rgb(0 0 0 / 0.25) 88%, transparent);
+    mask-image: linear-gradient(to bottom, #000 62%, rgb(0 0 0 / 0.75) 74%, rgb(0 0 0 / 0.25) 88%, transparent);
+  }
+}
+
+/* ---------- Two to a row on a phone: the price last, and no room for more ---------- */
+
+@container (width < 260px) {
+  .in {
+    --name: var(--s4);
+    --title: var(--s3);
+  }
+
+  .card .photo {
+    flex-basis: 7.5rem;
+  }
+
+  .words {
+    margin-top: -1.875rem;
+    padding: 0 1rem 1.125rem;
+  }
+
+  .name a {
+    margin: -0.75rem 0;
+    padding: 0.75rem 0;
+  }
+
+  .lines {
+    margin-top: 0.625rem;
+  }
+
+  .first {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .first .cost {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+    align-items: baseline;
+    order: 1;
+    float: none;
+    margin: 0.5rem 0 0;
+  }
+
+  .first .price {
+    font-size: var(--text);
+    line-height: 1.12;
+  }
+
+  .note {
+    line-height: 1.5;
+  }
+
+  .when .time {
+    display: block;
+    margin: 0;
+  }
+}
+
+/* A tablet's whole row is narrower than a laptop's two columns */
+@media (700px <= width < 1080px) {
+  @container (width >= 560px) {
+    .words {
+      margin-left: 46%;
+    }
+  }
+}
+
+/* ---------- On their way ---------- */
+
+.coming > div {
+  display: flex;
+  align-items: flex-end;
+  height: 33.75rem;
+  padding: 1.5rem;
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+  background: rgb(var(--orbit-stone-rgb) / 0.06);
+}
+
+.coming > div > div {
+  width: 100%;
+}
+
+.coming > [data-size="wide"] {
+  grid-column: span 2;
+  justify-content: flex-end;
+}
+
+.coming > [data-size="wide"] > div {
+  width: 49%;
+}
+
+.coming i {
+  display: block;
+  width: 100%;
+  height: 2.375rem;
+  border-radius: 0.375rem;
+  background: var(--orbit-pearl);
+  opacity: 0.12;
+}
+
+.coming i:nth-child(1) {
+  width: 45%;
+  height: 2.125rem;
+}
+
+.coming i:nth-child(2) {
+  width: 80%;
+  height: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+.coming i:nth-child(3) {
+  width: 60%;
+  height: 0.875rem;
+  margin-top: 0.625rem;
+}
+
+.coming i:nth-child(4) {
+  width: 40%;
+  height: 0.875rem;
+  margin-top: 0.5rem;
+}
+
+.coming i:nth-child(5) {
+  margin-top: 1.625rem;
+}
+
+.coming i:nth-child(6) {
+  margin-top: 1.125rem;
+}
+
+.coming i:nth-child(7) {
+  width: 4.3125rem;
+  height: 2.75rem;
+  margin-top: 1.5rem;
+}
+
+@media (width < 700px) {
+  .coming > div[data-size] {
+    grid-column: 1 / -1;
+    height: 29.375rem;
+  }
+
+  .coming > div:first-child {
+    height: 33.125rem;
+  }
+
+  .coming > div:nth-child(n + 3) {
+    display: none;
+  }
+
+  .coming > div[data-size] > div {
+    width: 100%;
+  }
+}
