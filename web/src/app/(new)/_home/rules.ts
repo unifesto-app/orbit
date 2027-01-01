@@ -94,7 +94,7 @@ export function placeLine(e: Pick<EventCard, "place">, mixed: boolean): PlaceLin
 /** The Saturday section's date: the coming Saturday; on a Saturday, Sunday; on a Sunday, six days on. */
 export function sunDay(now: number): string {
   const weekday = new Date(now + IST).getUTCDay(); // 0 Sunday … 6 Saturday
-  return indiaDate(now + (weekday === 6 ? 1 : 6 - weekday || 6) * DAY);
+  return indiaDate(now + (weekday === 6 ? 1 : 6 - weekday) * DAY);
 }
 
 /** k of the day's events, evenly through it by time, the first and last among them; the whole day when it's that short. */
@@ -102,6 +102,14 @@ export function spread<T extends Pick<EventCard, "startsAt">>(events: readonly T
   const inOrder = [...events].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   if (inOrder.length <= k) return inOrder;
   return Array.from({ length: k }, (_, i) => inOrder[Math.round((i * (inOrder.length - 1)) / (k - 1))]!);
+}
+
+/** The Saturday section: its day with the bands picked, five at most. Under three, there's no section (they're still
+ * under that date in the rail). `count` stays the whole day's. */
+export function saturday(days: readonly WeekDay[], now: number): WeekDay | null {
+  const date = sunDay(now);
+  const day = days.find((d) => d.date === date);
+  return day && day.events.length >= 3 ? { ...day, events: spread(day.events) } : null;
 }
 
 export type Stretch = {

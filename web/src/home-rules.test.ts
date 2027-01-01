@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { BigEvent, EventCard, PublicSlots, TierCard } from "@orbit/contract";
 import { byDay } from "./app/(home)/byday.ts";
-import { bigOrder, dayWord, firstDay, lanes, mixedCities, openPass, passAction, passNote, placeLine, spread, stretchLabel, sunDay, week, whenShort } from "./app/(new)/_home/rules.ts";
+import { bigOrder, dayWord, firstDay, lanes, mixedCities, openPass, passAction, passNote, placeLine, saturday, spread, stretchLabel, sunDay, week, whenShort } from "./app/(new)/_home/rules.ts";
 
 // The new Home's rules (home-plan.md, S2).
 
@@ -140,6 +140,15 @@ test("spread: by time, evenly, the first and last kept", () => {
   assert.deepEqual(spread(day).map((e) => e.id), ["0", "2", "5", "7", "9"]);
   assert.deepEqual(spread(day.slice(0, 3)).map((e) => e.id), ["0", "5", "9"]);
   assert.equal(spread(day.slice(0, 5)).length, 5);
+});
+
+test("saturday: three to five bands, the count the whole day's; under three, none", () => {
+  const sat = (n: number) => week(Array.from({ length: n }, (_, i) => ev(`${i}`, `2027-01-02T${10 + i}:00`)), n, now);
+  assert.equal(saturday(sat(2), now), null);
+  assert.equal(saturday(sat(3), now)!.events.length, 3);
+  const full = saturday(sat(9), now)!;
+  assert.deepEqual([full.date, full.weekday, full.count, full.events.map((e) => e.id)], ["2027-01-02", "Saturday", 9, ["0", "2", "4", "6", "8"]]);
+  assert.equal(saturday([], now), null);
 });
 
 type Station = PublicSlots["stations"][number];

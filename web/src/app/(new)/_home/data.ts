@@ -2,7 +2,7 @@ import type { BigEvent, EventCard, Loved, PlaceCard, PublicSlots } from "@orbit/
 import { cacheLife } from "next/cache";
 import { read, settled } from "../../(home)/data";
 import { indiaDate, nextDay, placeCard, rotate } from "../../(home)/slots";
-import { bigOrder, lanes, mixedCities, week } from "./rules";
+import { bigOrder, lanes, mixedCities, saturday, week } from "./rules";
 
 // The new Home's reads, kept and refreshed as homeData's are (see (home)/data.ts): cached in this server for a minute,
 // the clock read inside, each read and its shaping in one promise so a failure empties only its own section.
@@ -29,7 +29,7 @@ export async function homeNext() {
     loved: settled(loved, []),
   };
   const listed = [...(shown.week ?? []).flatMap((d) => d.events), ...shown.big, ...shown.loved.flatMap((l) => l.next ?? [])];
-  return { now, ...shown, mixed: mixedCities(listed) };
+  return { now, ...shown, saturday: saturday(shown.week ?? [], now), mixed: mixedCities(listed) };
 }
 
 // Play by the hour: up to four of today's six venues with an evening hour free, in their rotated order; with none, the
