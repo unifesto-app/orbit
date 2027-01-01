@@ -96,9 +96,8 @@
   height: 100%;
 }
 
-/* Its tap area, 44 tall at every width */
-.real .mark::after {
-  content: "";
+/* The logo's tap area, 44 tall at every width */
+.tap {
   position: absolute;
   inset: min(-0.8125rem, -12px) 0;
 }
