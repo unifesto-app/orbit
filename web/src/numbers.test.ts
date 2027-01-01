@@ -141,6 +141,19 @@ test("the hero's literal digits are .num", () => {
   }
 });
 
+// The new Home's rows mix words and figures in one line, so each time and price there says it's .num itself.
+test("every time and price drawn on the new Home is .num", () => {
+  let seen = 0;
+  for (const file of filesIn("./app/(new)/_home", /\.tsx$/)) {
+    const src = readFileSync(file, "utf8");
+    for (const m of src.matchAll(/<span([^>]*(?:\$\{[^}]*\}[^>]*)*)>\s*\{(?:timeUp|formatPrice|whenShort)\(/g)) {
+      seen++;
+      assert.match(m[1]!, /\bnum\b/, `${file}: ${m[0].slice(0, 80)}`);
+    }
+  }
+  assert.ok(seen >= 5, `${seen} found`);
+});
+
 test("Figures puts a date, a time or a figure in one run, never part of a word", () => {
   const runs = (s: string) => figureParts(s).filter((_, i) => i % 2);
   assert.deepEqual(runs("Sat 20"), ["Sat 20"]);

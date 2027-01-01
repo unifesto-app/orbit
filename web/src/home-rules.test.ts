@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import type { BigEvent, EventCard, PublicSlots, TierCard } from "@orbit/contract";
 import { byDay } from "./app/(home)/byday.ts";
-import { bigOrder, dayWord, evening, firstDay, lanes, mixedCities, openPass, passAction, passNote, passPrice, placeLine, saturday, spread, stretchLabel, type Stretch, sunDay, week, whenShort, wholeDay } from "./app/(new)/_home/rules.ts";
+import { bigOrder, daysUnder21, dayWord, evening, firstDay, lanes, mixedCities, openPass, passAction, passNote, passPrice, placeLine, readWeek, saturday, spread, stretchLabel, type Stretch, sunDay, tall, week, whenShort, wholeDay } from "./app/(new)/_home/rules.ts";
 
 // The new Home's rules (home-plan.md, S2).
 
@@ -255,6 +255,8 @@ test("stretchLabel", () => {
   assert.equal(label("22:00", "24:00", true), "From 10 PM");
   assert.equal(label("21:00", "23:00", true), "9 to 11 PM");
   assert.equal(label("23:00", "24:00", true), "11 PM");
+  assert.equal(label("22:30", "23:30", true), "10:30"); // no room for its PM on a phone's hour
+  assert.equal(label("22:30", "23:30"), "10:30 PM");
 });
 
 test("bigOrder: the three most taken, in date order", () => {
@@ -295,4 +297,40 @@ test("nothing in the new pages sorts by price", () => {
     for (const call of sorts(readFileSync(join(root, f), "utf8"))) assert.doesNotMatch(call, /price|paise/i, `${f}: ${call}`);
   }
   assert.deepEqual(sorts("x.sort((a, b) =>\n a.paise - b.paise).map(y); z.toSorted(byPrice)"), [".sort((a, b) =>\n a.paise - b.paise)", ".toSorted(byPrice)"]);
+});
+
+test("readWeek: one read when it reached the end, else one more for each day it didn't; a failed one leaves its day", async () => {
+  const many = Array.from({ length: 50 }, (_, i) => ev(`${i}`, i < 41 ? "2027-01-01T20:00" : "2027-01-02T06:00"));
+  const asked: string[] = [];
+  const read = (all: EventCard[], total: number) => async (q: string) => {
+    asked.push(q);
+    if (q === "when=week") return { events: all, total };
+    if (q === "day=2027-01-03") throw new Error("down");
+    return { events: q === "day=2027-01-02" ? Array.from({ length: 38 }, (_, i) => ev(`s${i}`, "2027-01-02T10:00")) : [], total: 0 };
+  };
+  const days = await readWeek(read(many, 90), now);
+  assert.deepEqual(days.map((d) => d.count), [41, 38, null, 0, 0, 0, 0]);
+  assert.equal(asked.length, 7); // tonight was read whole
+  asked.length = 0;
+  await readWeek(read(many.slice(0, 3), 3), now);
+  assert.deepEqual(asked, ["when=week"]);
+});
+
+test("a Saturday with more than one read holds keeps its bands, with no number", () => {
+  const cut = week(Array.from({ length: 50 }, (_, i) => ev(`${i}`, "2027-01-01T20:00")), 200, now);
+  const full = cut.map((d) => wholeDay(d, d.date === "2027-01-02" ? Array.from({ length: 50 }, (_, i) => ev(`${i}`, `2027-01-02T${String(6 + Math.floor(i / 4)).padStart(2, "0")}:00`)) : [], now));
+  assert.deepEqual([saturday(full, now)?.events.length, saturday(full, now)?.count], [5, null]);
+});
+
+test("daysUnder21: no 21+ events in a day or its number, and no Saturday left with under three", () => {
+  const sat = ["10", "12", "14", "20"].map((h, i) => ev(h, `2027-01-02T${h}:00`, { minAge: i < 2 ? 21 : null }));
+  const days = week(sat, 4, now);
+  assert.deepEqual([daysUnder21(days)[1]!.count, daysUnder21(days)[1]!.events.map((e) => e.id)], [2, ["14", "20"]]);
+  assert.equal(saturday(days, now)?.events.length, 4);
+  assert.equal(saturday(daysUnder21(days), now), null);
+});
+
+test("tall: a title in a script taller than Inverter is marked", () => {
+  for (const t of ["మ్యూజిక్ నైట్", "संगीत की शाम", "محفل", "Jam: సంగీతం"]) assert.deepEqual(tall(t), { "data-tall": "" }, t);
+  for (const t of ["The Midnight Jam", "Café ₹99"]) assert.deepEqual(tall(t), {}, t);
 });

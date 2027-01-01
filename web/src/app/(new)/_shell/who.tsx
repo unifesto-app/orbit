@@ -2,15 +2,24 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { type Mine, me } from "./me";
+import { me } from "./me";
+import { heard, type Mine } from "./mine";
 
 // Who is looking, kept for every part of the page that says so, and marked on <html> for the CSS: data-in (signed in),
 // data-young (under 21: globals.css hides 21+ events) and data-ticket (a ticket for today).
-let mine: Mine | null = null; // the last answer, so moving between pages doesn't flash Sign in
+type Known = Mine & { at: number }; // when it was asked, which the ticket's words go by
+let mine: Known | null = null; // the last answer, so moving between pages doesn't flash Sign in
 const told = new Set<() => void>();
 const subscribe = (f: () => void) => {
   told.add(f);
   return () => void told.delete(f);
+};
+const say = (x: Known | null) => {
+  mine = x;
+  const html = document.documentElement;
+  html.toggleAttribute("data-in", !!x);
+  html.toggleAttribute("data-ticket", !!x?.ticket);
+  for (const f of told) f();
 };
 
 /** Null until it's known, and when signed out. */
@@ -21,35 +30,43 @@ export const useMe = () =>
     () => null,
   );
 
-/** The layout's one ask. Once, not on each move within the site; again on the way back from the (flow) pages, where
- * signing in happens (signing out loads the page afresh), and on the next page if it couldn't all be read. */
+const AGAIN = 60_000; // a page looked at again after this long asks again: signed out in another tab, or the day went on
+
+/** The layout's ask: once, not on each move within the site; again on the next page if it couldn't all be read, when the
+ * page is looked at again, and on the way back from the (flow) pages, where signing in happens (signing out loads the page
+ * afresh). Leaving for those drops the name and the ticket, as someone else may come back. */
 export function Who() {
   const path = usePathname();
-  const done = useRef(false);
+  const asked = useRef({ done: false, at: 0 });
   useEffect(
     () => () => {
-      done.current = false;
+      asked.current = { done: false, at: 0 };
+      if (mine) say({ ...mine, initials: null, first: null, ticket: undefined });
     },
     [],
   );
   useEffect(() => {
-    if (done.current) return;
     let live = true;
-    me().then(
-      (x) => {
-        if (!live) return;
-        done.current = x?.young !== null;
-        mine = x;
-        const html = document.documentElement;
-        html.toggleAttribute("data-in", !!x);
-        html.toggleAttribute("data-ticket", !!x?.ticket);
-        if (x?.young !== null) html.toggleAttribute("data-young", !!x?.young); // unread: as it was
-        for (const f of told) f();
-      },
-      () => {}, // no answer: as it was, and the next page asks again
-    );
+    const ask = () => {
+      const at = Date.now();
+      asked.current.at = at;
+      me().then(
+        (x) => {
+          if (!live) return;
+          const now = heard(mine, x);
+          asked.current.done = now.done;
+          if (now.young !== null) document.documentElement.toggleAttribute("data-young", now.young);
+          say(now.mine && { ...now.mine, at });
+        },
+        () => {}, // no answer: as it was, and the next page asks again
+      );
+    };
+    const back = () => document.visibilityState === "visible" && Date.now() - asked.current.at > AGAIN && ask();
+    if (!asked.current.done) ask();
+    document.addEventListener("visibilitychange", back);
     return () => {
       live = false;
+      document.removeEventListener("visibilitychange", back);
     };
   }, [path]);
   return null;

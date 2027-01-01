@@ -9,6 +9,11 @@
   padding: 0 var(--edge) var(--under);
 }
 
+/* With no Play by the hour before it, its room is its own; on the head, so the navbar's look covers it */
+.first {
+  padding-top: var(--above);
+}
+
 /* As tall as its words and a 4:3 photo a band wide */
 .strip {
   position: relative;
@@ -80,6 +85,7 @@
 }
 
 .strip a:focus-visible {
+  outline-color: currentColor; /* Lilac is lost on the morning's bands */
   outline-offset: -4px;
 }
 
@@ -105,7 +111,8 @@
   --in: clamp(1.5rem, 3rem - (var(--edge) - 3rem) * 999, 3rem);
 }
 
-.art.art {
+/* Plain, under the pointer too: Art's own corner, shadow and lift are today's cards' */
+.strip a > .art.art {
   border-radius: 0;
   box-shadow: none;
   translate: none;
@@ -118,8 +125,6 @@
 .title {
   display: -webkit-box;
   overflow: hidden;
-  margin-bottom: -0.15em;
-  padding-bottom: 0.15em; /* so the clip spares its tails */
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   font-family: var(--num);

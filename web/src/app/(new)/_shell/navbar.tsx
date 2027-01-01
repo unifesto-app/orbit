@@ -6,7 +6,7 @@ import glass from "./glass.module.css";
 import { SearchIcon } from "./icons";
 import { Menu } from "./menu";
 import s from "./navbar.module.css";
-import { Search } from "./search";
+import { Search, SearchButton } from "./search";
 import { SignIn } from "./sign-in";
 
 // The navbar (home-plan.md, decision d). These are the only real controls. They hold their places and blur what's behind
@@ -39,7 +39,7 @@ export function Navbar() {
             <SearchIcon />
             <input type="search" name="q" maxLength={MAX_QUERY} aria-label="Search Orbit" placeholder="Search what’s on" />
           </form>
-          <button type="button" popoverTarget="find" aria-label="Search" className={`${s.icon} ${s.find} ${glass.blur}`} />
+          <SearchButton id="find" className={`${s.icon} ${s.find} ${glass.blur}`} />
           <SignIn className={`${s.sign} ${glass.blur}`} />
           <Menu />
         </div>

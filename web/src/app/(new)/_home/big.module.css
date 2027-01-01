@@ -6,12 +6,18 @@
   display: none;
 }
 
+/* After a section with its own room under it, on the same ground */
+.close {
+  padding-top: 0;
+}
+
 /* ---------- The deck: three places, all standing on one line. Each card is drawn at the front's size, and a place is a
    shift and a scale of it, so a card moves between them by transform alone (move 3). ---------- */
 
 .cards {
   position: relative;
   height: 33rem;
+  isolation: isolate; /* the deck's order stays in it, so its shadows fall under the words, not over them */
 }
 
 .card {
@@ -244,8 +250,6 @@
 .front h3 {
   display: -webkit-box;
   overflow: hidden;
-  margin-bottom: -0.15em;
-  padding-bottom: 0.15em; /* so the clip spares its tails */
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   font-size: var(--s5);

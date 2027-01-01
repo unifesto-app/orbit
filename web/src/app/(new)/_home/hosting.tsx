@@ -80,9 +80,8 @@ export function Hosting() {
                 <h3>{d.name}</h3>
                 <p>{d.line}</p>
               </div>
-              <Link href={d.href} aria-label={`Get ${d.name}`} className={`${glass.btn} ${glass.iris}`}>
-                Get <span className={s.full}>{d.name}</span>
-                <span className={s.it}>it</span>
+              <Link href={d.href} className={`${glass.btn} ${glass.iris}`}>
+                Get <span className={s.it}>it</span> <span className={s.full}>{d.name}</span>
               </Link>
             </div>
           </div>
