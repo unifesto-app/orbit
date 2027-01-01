@@ -5,6 +5,7 @@ import { City } from "./city-name";
 import glass from "./glass.module.css";
 import { SearchIcon } from "./icons";
 import { Menu } from "./menu";
+import { NavLink } from "./nav-link";
 import s from "./navbar.module.css";
 import { Search, SearchButton } from "./search";
 import { SignIn } from "./sign-in";
@@ -26,12 +27,12 @@ export function Navbar() {
           <span className={s.rule} />
           <City />
           <nav aria-label="Main" className={s.links}>
-            <Link href="/explore" data-to="explore">
+            <NavLink href="/explore" data-to="explore">
               Explore
-            </Link>
-            <Link href="/for-hosts" data-to="hosts">
+            </NavLink>
+            <NavLink href="/for-hosts" data-to="hosts">
               For hosts
-            </Link>
+            </NavLink>
           </nav>
         </div>
         <div className={s.right}>
