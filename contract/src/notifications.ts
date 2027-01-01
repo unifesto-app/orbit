@@ -168,7 +168,7 @@ export const KINDS = {
   eventChanged: ev("must", "PIE", "announcement", ["eventId", "title", "hostName", "startsAt", "was", "venue", "refundUntil"]),
   eventCancelled: ev("must", "PIE", "announcement"),
   hostAnnouncement: ev("normal", "PIE", "announcement", ["eventId", "title", "hostName", "text"]),
-  thanksForComing: ev("normal", "PIe", "thanks", ["eventId", "title", "hostName", "startsAt"]),
+  thanksForComing: ev("normal", "PIe", "thanks", ["eventId", "title", "hostName", "startsAt", "letIn"]),
   inRoomAsk: ev("normal", "PI", "inRoom", ["eventId", "title"]), // never email (Feature 3)
   inRoomConnected: ev("normal", "PI", "inRoom", ["eventId", "title"]),
   inRoomRemoved: ev("normal", "I", "inRoom", ["eventId", "title"]),

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, gte, lte, notExists, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, lte, notExists, or, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { ANNOUNCEMENTS_A_DAY, type Audience, type AutoMessages, AutoMessagesBody, type EventAnnouncements, NewAnnouncement, type NoticeKind } from "@orbit/contract";
 import type { Db } from "./db/index.ts";
@@ -6,12 +6,15 @@ import { announcements, bookings, events, hosts, inboxItems, users } from "./db/
 import { fail, invalid, type Notify, parse, signedIn, type Tx, type Env } from "./http.ts";
 import { changeable, eventAs } from "./roles/access.ts";
 import { CREW_TOO, type EventRole, LEAD_TOO } from "./roles/rules.ts";
+import { letIn } from "./rooms.ts";
 
 // Host announcements and the automatic reminders (notifications build plan PR 10). A ticket holder is anyone with a
 // confirmed booking on the event; a holder is "not in" while nobody on any of their tickets for the event is admitted
 // (bookings.admitted, checkin.ts). The GET's notIn is exactly who a notCheckedIn send reaches. Its host's Admins and
 // its Event lead send and switch; its Crew, and Desk, read (B11). Anyone else gets the usual 404.
-// ponytail: Thanks goes to every holder, admitted or not.
+// Thanks asks "Loved it?" only of holders who were let in, as only they can love it (loves.ts). A holder nobody let in
+// gets a plain thanks where that doesn't mean they stayed away: nobody at all was let in (a host who never scans), or the
+// event is online too, with no door to come through. Otherwise the door was worked and they didn't come: nothing.
 
 type Deps = { db: Db; notify: Notify; secret: string; now?: () => number };
 
@@ -114,24 +117,26 @@ export function announcementsRoutes({ db, notify, secret, now = Date.now }: Deps
 
 // The minute tick: Tomorrow (20 to 24 hours before the start), Starting soon (within the hour before it) and Thanks
 // (after the end, 09:00 to 21:00 India time, up to a day on) to each published event's ticket holders, where the host
-// is live and left that switch on. Keyed by the event, so a second tick (or box), or a start nudged inside the window,
-// sends nothing again; Tomorrow and Starting soon also by its movedAt once it has one, so a far move or a new place
-// (EVENT17) gets them again for the new start. Holders who already have the item are left out by the query. Quiet hours, caps and the
-// person's switches are notify's.
+// is live and left that switch on (which holders Thanks reaches: the note at the top). Keyed by the event, so a second
+// tick (or box), or a start nudged inside the window, sends nothing again; Tomorrow and Starting soon also by its movedAt
+// once it has one, so a far move or a new place (EVENT17) gets them again for the new start. Holders who already have the
+// item are left out by the query. Quiet hours, caps and the person's switches are notify's.
 // ponytail: Tomorrow goes on the first tick inside 20 to 24 hours, so in practice at exactly 24 hours before; a
 // different moment needs only the window moved.
 // ponytail: the 09:00 to 21:00 window is India time; per-city time zones when Orbit runs in the UAE.
 export async function sendReminders({ db, notify, now }: { db: Db; notify: Notify; now: () => number }) {
   const t = now();
   const h = (t - istDay(t)) / HOUR;
+  const came = letIn(bookings.userId, events.id);
+  const doorWorked = sql`exists (select 1 from bookings b where b.event_id = ${events.id} and b.admitted > 0)`;
   const runs: { kind: NoticeKind; on: keyof AutoMessages; where: ReturnType<typeof and>; byMove?: true }[] = [
     { kind: "eventTomorrow", on: "tomorrow", where: and(gt(events.startsAt, new Date(t + 20 * HOUR)), lte(events.startsAt, new Date(t + 24 * HOUR))), byMove: true },
     { kind: "eventStartingSoon", on: "startingSoon", where: and(gt(events.startsAt, new Date(t)), lte(events.startsAt, new Date(t + HOUR))), byMove: true },
   ];
-  if (h >= 9 && h < 21) runs.push({ kind: "thanksForComing", on: "thanks", where: and(lte(events.endsAt, new Date(t)), gt(events.endsAt, new Date(t - DAY))) });
+  if (h >= 9 && h < 21) runs.push({ kind: "thanksForComing", on: "thanks", where: and(lte(events.endsAt, new Date(t)), gt(events.endsAt, new Date(t - DAY)), or(came, eq(events.online, true), sql`not ${doorWorked}`)) });
   for (const r of runs) {
     const due = await db
-      .selectDistinct({ userId: bookings.userId, id: events.id, title: events.title, startsAt: events.startsAt, movedAt: events.movedAt, hostName: hosts.name })
+      .selectDistinct({ userId: bookings.userId, id: events.id, title: events.title, startsAt: events.startsAt, movedAt: events.movedAt, hostName: hosts.name, letIn: sql<boolean>`${came}` })
       .from(events)
       .innerJoin(hosts, eq(hosts.id, events.hostId))
       .innerJoin(bookings, and(eq(bookings.eventId, events.id), eq(bookings.status, "confirmed")))
@@ -150,7 +155,7 @@ export async function sendReminders({ db, notify, now }: { db: Db; notify: Notif
         ),
       );
     for (const e of due) {
-      const data = { eventId: e.id, title: e.title, hostName: e.hostName, startsAt: e.startsAt?.toISOString() };
+      const data = { eventId: e.id, title: e.title, hostName: e.hostName, startsAt: e.startsAt?.toISOString(), ...(r.on === "thanks" && { letIn: e.letIn }) };
       await notify({ to: { userId: e.userId }, kind: r.kind, data, key: r.byMove && e.movedAt ? `${e.id}:${e.movedAt.getTime()}` : e.id });
     }
   }

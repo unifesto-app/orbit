@@ -272,7 +272,8 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   hostAnnouncement: (d) => ({ subject: `${str(d.hostName) || "The host"} about ${str(d.title)}`, line: str(d.text) }),
   eventTomorrow: (d) => ({ subject: `Coming up: ${str(d.title)}`, line: `${str(d.title)} starts tomorrow at ${time(d.startsAt)}.` }),
   eventStartingSoon: (d) => ({ subject: `${str(d.title)} starts soon`, line: `${str(d.title)} starts in an hour.` }),
-  thanksForComing: (d) => ({ subject: `Thanks for coming to ${str(d.title)}`, line: `Thanks for coming to ${str(d.title)}. Loved it? Say so on the event page.` }),
+  // `letIn`: only someone let in can love it (announcements.ts); anyone else reads the thanks alone.
+  thanksForComing: (d) => ({ subject: `Thanks for coming to ${str(d.title)}`, ...(d.letIn === true && { line: `Thanks for coming to ${str(d.title)}. Loved it? Say so on the event page.` }) }),
   // inRoom (rooms.ts): never the other person's name, which the room shows once it's opened.
   inRoomAsk: (d) => ({ subject: "Someone wants to connect", line: `Someone at ${str(d.title)} asked to connect. Open the room to answer.` }),
   inRoomConnected: (d) => ({ subject: "You’re connected", line: `Someone at ${str(d.title)} said yes. Open the room to see how to reach them.` }),
@@ -407,7 +408,7 @@ export const VARS: Partial<Record<NoticeKind, Record<string, Var>>> = {
   hostAnnouncement: { ...H, ...T, text: ["Doors open at 6:30, half an hour early."] },
   eventTomorrow: { ...T, startsAt: [SOON, time] },
   eventStartingSoon: T,
-  thanksForComing: T,
+  thanksForComing: { ...T, letIn: [true] },
   inRoomAsk: T,
   inRoomConnected: T,
   inRoomRemoved: T,
@@ -469,6 +470,7 @@ const BRANCHES: Partial<Record<NoticeKind, readonly Channel[]>> = {
   staffRefundFailed: ALL, // with a title or not
   staffDispute: ALL, // each step has its own words
   eventCancelled: ALL, // money coming back or not
+  thanksForComing: ALL, // let in, or not known to be
   eventChanged: ALL, // a place or none, a refund or none
   showUpdate: ALL, // put on, taken off, moved, cancelled or left
   takenOff: ALL, // a photo, or the winners

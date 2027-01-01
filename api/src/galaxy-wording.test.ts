@@ -180,6 +180,7 @@ test("wording that branches on the data is code only: GET editable false, PUT an
     ["PUT", `${T}/teamAccepted/inbox`], // Desk or Admin
     ["PUT", `${T}/teamInvite/email`], // to a host or an event
     ["PUT", `${T}/hostAnnouncement/email`],
+    ["PUT", `${T}/thanksForComing/inbox`], // let in or not
   ] as const) {
     const r = await as(st)(m, path, { subject: "S", body: "B", readAt: null });
     assert.deepEqual([r.status, r.body.error], [400, "branches"], path);
