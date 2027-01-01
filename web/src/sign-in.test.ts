@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { type At, bornSays, bornShown, cameFor, onTonight, type Refusal, type Says, saysOf, shutOf, sinceLine, tonightsPick, welcome, whenLine } from "./app/(new)/_login/rules.ts";
+import { type At, backTo, bornSays, bornShown, cameFor, onTonight, onwards, type Refusal, type Says, saysOf, SENTENCES, shutOf, sinceLine, tonightsPick, welcome, whenLine } from "./app/(new)/_login/rules.ts";
 import { safeNext } from "./session.ts";
 
 // Sign-in's rules (docs/design/website/login/).
@@ -90,11 +90,35 @@ test("saysOf shows the drawn words, and the way on, for every answer", () => {
     [no("emailTaken", "That email signs in to another Orbit account."), "link", "phone", { bold: "That email signs in to another Orbit account.", text: "You’re signed in with your number.", act: "on" }],
     [no("late", "This question timed out. You’re signed in."), "keep", "phone", { bold: "This question timed out.", text: "You’re signed in. You can still keep your account from its page.", act: "on" }],
     [no("late", "This question timed out. You’re signed in."), "link", "phone", { bold: "This question timed out.", text: "You’re signed in. You can add the email in the app.", act: "on" }],
+    [no("late", "This question timed out. You’re signed in."), "keep", "phone", { bold: "This question timed out.", text: "You’re signed in. You can still keep your account from its page.", act: "on" }],
+    [no("server", "Something went wrong on our side. Try again in a minute."), "born", "phone", { bold: "Something went wrong on our side.", text: "Try again in a minute.", act: "again" }],
+    [no("stale", "Reload the page and try again."), "code", "phone", { bold: "Reload the page and try again.", text: undefined, act: "reload", still: true }],
     // An answer nobody drew is the API's words, and the button still sends
     [no("invalid", "Enter a 10-digit mobile number or an email address."), "start", "phone", { bold: "Enter a 10-digit mobile number or an email address.", text: undefined }],
     [no("expired", "That took too long. Start signing in again."), "link", "phone", { bold: "That took too long.", text: "Start signing in again.", act: "on" }],
   ];
   for (const [r, where, to, want] of cases) assert.deepEqual(saysOf(r, where, to), want, `${r.code} at ${where} by ${to}`);
+});
+
+// "Is this you?" has two answers on its two buttons, and yes opens someone's account. If either couldn't be sent, neither
+// button may come to stand for the other (review, 2 Jan 2027: a failed "Not me" left a Try again that said yes).
+test("an answer that failed at Is this you? never changes what its buttons do", () => {
+  for (const r of [no("offline", "Can’t reach Orbit right now. Check your connection and try again."), no("server", "Something went wrong on our side. Try again in a minute.")]) assert.equal(saysOf(r, "whose", "phone").act, undefined, r.code);
+});
+
+// Signed in, with a question left: whatever happens to it, they go on. A reload would only ask them to sign in again.
+test("a question after signing in never holds anyone", () => {
+  for (const at of ["link", "keep"] as const)
+    for (const r of [no("late", "This question timed out. You’re signed in."), no("stale", "Reload the page and try again."), no("expired", "That took too long. Start signing in again."), no("notPending", "Nothing to keep.")]) assert.equal(saysOf(r, at, "phone").act, "on", `${r.code} at ${at}`);
+});
+
+test("an answer leads back to the question it's about, and only there", () => {
+  const all = ["start", "number", "code", "whose", "name", "born", "link", "keep"] as const;
+  for (const at of all) assert.equal(backTo(no("expired", "x"), at, true), at === "link" || at === "keep" ? null : "start", at);
+  assert.equal(backTo(no("phoneTaken", "x"), "number", true), "phone");
+  assert.equal(backTo(no("phoneTaken", "x"), "code", false), null);
+  assert.equal(backTo(no("notAllowed", "x"), "born", true), "name");
+  for (const code of ["wrongCode", "offline", "server", "taken", "tooMany"]) for (const at of all) assert.equal(backTo(no(code, "x"), at, true), null, `${code} at ${at}`);
 });
 
 // The last code may still work: the field and Continue stay, whatever happened to the new one.
@@ -111,7 +135,11 @@ test("a new code that couldn't be sent never takes the field away", () => {
 // reads the API's source, and a change there is a change to make here.
 test("the API still says what the drawn words stand in for", () => {
   const api = ["auth/routes.ts", "words.ts", "http.ts"].map((f) => readFileSync(new URL(`../../api/src/${f}`, import.meta.url), "utf8")).join("\n");
-  for (const r of [TOO_MANY, PAUSED, TRIES, DOWN, UNSENT]) assert.ok(api.includes(`"${r.error}"`), r.error);
+  for (const s of Object.values(SENTENCES)) assert.ok(api.includes(`"${s}"`), s);
+  for (const r of [TOO_MANY, PAUSED, TRIES, DOWN, UNSENT]) assert.ok((Object.values(SENTENCES) as string[]).includes(r.error), r.error);
+  // "A code lasts 10 minutes." and "Try again in a minute."
+  assert.match(readFileSync(new URL("../../api/src/auth/codes.ts", import.meta.url), "utf8"), /CODE_TTL = 10 \* MIN;/);
+  assert.match(api, /"tryLater", "A lot of codes are going out right now\. Try again in a minute\.", \{ retryIn: 60 \}/);
   for (const code of ["wrongCode", "codeExpired", "unproven", "notOpen", "tryLater", "phoneTaken", "notAllowed", "taken", "emailTaken", "under18", "suspended"]) assert.ok(api.includes(`"${code}"`), code);
 });
 
@@ -155,7 +183,15 @@ test("sign-in's form posts, and its fields have no names", () => {
   const src = readdirSync(new URL("./app/(new)/_login/", import.meta.url)).filter((f) => f.endsWith(".tsx")).map((f) => read(`(new)/_login/${f}`)).join("\n");
   const forms = src.match(/<form\b[^>]*/g) ?? [];
   for (const f of forms) assert.match(f, /method="post"/);
-  for (const i of src.match(/<input\b[\s\S]*?\/>/g) ?? []) assert.doesNotMatch(i, /\sname=/);
+  const fields = src.match(/<(?:input|Line|Born)\b[\s\S]*?\/>/g) ?? [];
+  assert.ok(forms.length === 1 && fields.length >= 6, `${forms.length} forms, ${fields.length} fields`);
+  for (const i of fields) assert.doesNotMatch(i, /\sname=/);
+});
+
+// From here to here would never leave; anything else is the server's word, already held to this site.
+test("onwards never leads back to sign-in", () => {
+  for (const go of ["/login", "/login/", "/login//", "/login?next=%2Fevent%2Fx", "", undefined]) assert.equal(onwards(go), "/account", String(go));
+  for (const go of ["/", "/event/x/book?ticket=1", "/login-help", "/h/login"]) assert.equal(onwards(go), go);
 });
 
 // Signed in, the tokens are kept before anything goes back to the page, which goes only where the server says.
@@ -165,4 +201,7 @@ test("sign-in keeps the tokens first and goes only where safeNext lets it", () =
   assert.ok(finish.indexOf("keep(jar, step)") > 0 && finish.indexOf("keep(jar, step)") < finish.indexOf("return { questions"));
   assert.match(finish, /return \{ questions, go: safeNext\(next\), me:/);
   assert.doesNotMatch(src, /access: step|refresh: step/);
+  const page = read("(new)/_login/sign-in.tsx");
+  assert.match(page, /setOnTo\(onwards\(o\.go\)\)/);
+  assert.deepEqual([...page.matchAll(/setOnTo\(|router\.\w+\([^)]*\)|location\.\w+\(?/g)].map((m) => m[0]), ["router.replace(onTo)", "setOnTo(", "location.reload("]);
 });

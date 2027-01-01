@@ -45,11 +45,15 @@ export function useTurnstile(siteKey?: string, theme?: "dark") {
       appearance: "interaction-only",
       ...(theme && { theme }),
       callback: (t) => {
+        setAsking(false);
         token.current = t;
         waiting.current?.(t);
       },
       "expired-callback": () => (token.current = null),
-      "error-callback": () => waiting.current?.(), // send without one now; the API decides
+      "error-callback": () => {
+        setAsking(false);
+        waiting.current?.(); // send without one now; the API decides
+      },
       "before-interactive-callback": () => setAsking(true),
       "after-interactive-callback": () => setAsking(false),
     });

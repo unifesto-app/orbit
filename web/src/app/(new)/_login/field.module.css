@@ -103,7 +103,8 @@
   background: var(--orbit-text-2);
 }
 
-.place i[data-here] {
+/* The cursor, while the line under them has it */
+.places:has(~ input:focus) i[data-here] {
   width: 3px;
   height: 4rem;
   background: var(--orbit-lilac);
@@ -271,7 +272,7 @@
     width: 1.125rem;
   }
 
-  .place i[data-here] {
+  .places:has(~ input:focus) i[data-here] {
     height: 2rem;
   }
 
@@ -303,9 +304,29 @@
   }
 }
 
-/* The narrowest phones: the whole prompt still shows */
+/* Where a size down is what shows the whole prompt: the narrowest phones, and a tablet's narrowest */
 @media (width < 360px) {
   .line::placeholder {
     font-size: var(--s4);
+  }
+}
+
+@media (700px <= width < 760px) {
+  .line::placeholder {
+    font-size: var(--s5);
+  }
+}
+
+/* Someone's own colours: the line itself shows, as its places may not */
+@media (forced-colors: active) {
+  .places {
+    display: none;
+  }
+
+  .under {
+    position: static;
+    color: FieldText;
+    caret-color: auto;
+    -webkit-text-fill-color: FieldText;
   }
 }

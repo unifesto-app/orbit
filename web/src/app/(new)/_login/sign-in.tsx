@@ -2,14 +2,14 @@
 
 import { CONTACT, readContact, readPhone } from "@orbit/contract";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type ReactNode, Suspense, use, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type ReactNode, Suspense, use, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { initials } from "../../format";
 import { useTurnstile } from "../../turnstile";
-import { DELETED, longDay, PAYING, showPhone } from "../../words";
+import { DELETED, longDay, PAYING, payingAt, showPhone } from "../../words";
 import glass from "../_shell/glass.module.css";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signUp, verifyCode } from "./actions";
 import { Born, Line, Person, Still } from "./field";
-import { ASK, ASK_SHORT, type At, bornSays, CARRY_ON, type Refusal, type Says, saysOf, type Shut, shutOf, sinceLine, welcome } from "./rules";
+import { ASK, ASK_SHORT, type At, backTo, bornSays, CARRY_ON, onwards, type Refusal, type Says, saysOf, type Shut, shutOf, sinceLine, welcome } from "./rules";
 import { Scan } from "./scan";
 import s from "./sign-in.module.css";
 import { useSend } from "./use-send";
@@ -35,17 +35,28 @@ const write = (about: string) => `mailto:${CONTACT}?subject=${encodeURIComponent
 
 // What this tab was told before it came here, never the address: anyone could put it in a link.
 const none = () => () => {};
-const useNote = (key: string) => useSyncExternalStore(none, () => sessionStorage.getItem(key), () => null);
+const useNote = (read: () => string | null) => useSyncExternalStore(none, read, () => null);
+const deletedOn = () => sessionStorage.getItem(DELETED);
+const payingFor = () => payingAt(sessionStorage.getItem(PAYING), Date.now());
 
-/** Seconds left, counted down. */
+/** Seconds left, counted down to a moment, so a phone that was in WhatsApp meanwhile comes back to the right number. */
 function useCount() {
+  const [until, setUntil] = useState(0);
   const [left, setLeft] = useState(0);
   useEffect(() => {
-    if (left <= 0) return;
-    const t = setTimeout(() => setLeft((n) => n - 1), 1000);
-    return () => clearTimeout(t);
-  }, [left]);
-  return [left, setLeft] as const;
+    if (!until) return;
+    const t = setInterval(() => {
+      const n = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      setLeft(n);
+      if (!n) clearInterval(t);
+    }, 500);
+    return () => clearInterval(t);
+  }, [until]);
+  const count = useCallback((seconds: number) => {
+    setLeft(seconds);
+    setUntil(seconds > 0 ? Date.now() + seconds * 1000 : 0);
+  }, []);
+  return [left, count] as const;
 }
 
 /** A title that waits for a read: the plainest one stands till then. */
@@ -73,8 +84,8 @@ type Props = {
 export function SignIn({ next, title, done, turnstile, scan, children }: Props) {
   const router = useRouter();
   const { take, widget, asking } = useTurnstile(turnstile, "dark");
-  const deleted = useNote(DELETED); // the day their account goes, when Delete on the account page just sent them here
-  const paying = useNote(PAYING) === next; // their payment was being confirmed when they were sent here
+  const deleted = useNote(deletedOn); // the day their account goes, when Delete on the account page just sent them here
+  const paying = useNote(payingFor) === next; // their payment was being confirmed when they were sent here
   const [step, setStep] = useState<Step>({ at: "start" });
   const [typed, setTyped] = useState(BLANK);
   const [heard, setHeard] = useState<Says | null>(null); // what the last answer says
@@ -88,6 +99,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
   const [now, setNow] = useState(0); // the step's moment
   const [who, setWho] = useState<Outcome["me"]>();
   const [doing, setDoing] = useState<"send" | "check" | "other">("other");
+  const [anew, setAnew] = useState(0); // new codes sent: each gives the field its cursor back
   const [later, setLater] = useState<Question[]>([]); // the questions after signing in still to ask
   const [onTo, setOnTo] = useState("/account"); // where to go once they're answered: only ever what the server said
   const [sent, setSent] = useState(""); // where this sign-in's code went
@@ -127,7 +139,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
   useLayoutEffect(() => {
     const to = !typing || waiting ? heading : step.at === "born" ? birthday : field;
     to.current?.focus({ preventScroll: true });
-  }, [step, heard, waiting, typing]);
+  }, [step, heard, waiting, typing, anew]);
 
   // Typed before the page was ready: the field has it, and nobody told the page.
   useEffect(() => {
@@ -178,17 +190,15 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     const signup = step.at === "code" || step.at === "phone" || step.at === "name" || step.at === "born" ? step.signup : undefined;
     const at: At = step.at === "in" || step.at === "shut" ? "start" : step.at === "phone" || (step.at === "code" && signup) ? "number" : step.at;
     const by = (step.at === "start" ? known?.kind : step.at === "code" && !step.to.startsWith("+") ? "email" : null) ?? "phone";
-    // A step that took too long can't be finished: start again, with the API's word why. Not at the questions after
-    // signing in: they're signed in by then, and go on.
-    if (r.code === "expired" && at !== "link" && at !== "keep") return restart(saysOf(r, "start", by));
+    const back = backTo(r, at, !!signup);
+    if (back === "start") return restart(saysOf(r, "start", by));
     const says = saysOf(r, at, by, newCode);
-    if (r.code === "phoneTaken" && signup) return show({ at: "phone", signup }, says);
-    if (r.code === "notAllowed" && signup) return show({ at: "name", signup }, says);
+    if (back && signup) return show({ at: back, signup }, says);
     // A code the API read is used up, or wrong: out it goes. Not when nobody answered: it's sent again as it is
     if (step.at === "code" && !newCode && says.act !== "again") setTyped((t) => ({ ...t, code: "" }));
     hear(says);
   };
-  const [busy, start] = useSend((error, code) => refused({ error, code }));
+  const [busy, start, drop] = useSend((error, code) => refused({ error, code }));
 
   // The questions after signing in, one by one, then their name, and on.
   const advance = ([q, ...more] = later) => {
@@ -198,11 +208,14 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
 
   const answered = (o: Outcome) => {
     if (o.error) return refused({ ...o, error: o.error });
-    if (o.questions) {
-      // Said once: both were for getting here
+    // Said once, both: they were for getting here
+    if (o.questions || o.next) {
       sessionStorage.removeItem(DELETED);
       sessionStorage.removeItem(PAYING);
-      setOnTo(o.go && !/^\/login(\?|$)/.test(o.go) ? o.go : "/account"); // from here to here would never leave
+    }
+    if (o.questions) {
+      drop(); // signed in by a scan while a code was being sent: its answer would take them back
+      setOnTo(onwards(o.go));
       setWho(o.me);
       return advance(o.questions);
     }
@@ -225,7 +238,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     if (busy) return;
     setDoing(what);
     hear(null);
-    start(async () => then(await request()), (error, code) => refused({ error, code }, newCode));
+    start(request, then, (error, code) => refused({ error, code }, newCode));
   };
   const send = (to: string, signup?: string) => run("send", async () => sendCode(to, signup, await take()));
   const check = (code: string) => step.at === "code" && run("check", () => verifyCode(step.to, code, step.signup, next), (o) => {
@@ -241,6 +254,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
         if (o.retryIn !== undefined) setLeft(o.retryIn);
         if (o.error && o.code !== "tooSoon") return refused({ ...o, error: o.error }, true); // too soon: the last one's on its way
         setTyped((t) => ({ ...t, code: "" }));
+        setAnew((n) => n + 1);
       },
       true,
     );
@@ -249,7 +263,11 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     if (busy) return;
     setTyped((t) => ({ ...t, ...x }));
     setWrong("");
-    if (!(heard?.wait && held)) hear(null);
+    // Too many codes at once is said of one way, WhatsApp or email: the other may be tried meanwhile
+    const now = x.contact === undefined ? null : readContact(x.contact);
+    const other = now && now !== "abroad" && now.kind !== known?.kind;
+    if (other) setHeld(0);
+    if (!(heard?.wait && held) || other) hear(null);
   };
   const rouse = () => setWaiting(false);
 
@@ -274,7 +292,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
   let box: ReactNode = null; // what's in the field
   let main: Main | null = null;
   let bold: string | null = null; // a word on what's typed; on a phone it stands by the button
-  let why: { bold: string; text?: ReactNode; wide?: boolean } | null = null; // what's in the way, read out at once
+  let why: { bold: string; text?: ReactNode; wide?: boolean; quiet?: boolean } | null = null; // what's in the way, read out at once (`quiet`: when there's a pause)
   let text: ReactNode = null;
   let small: ReactNode = null;
   let row: ReactNode = null; // a phone's: words and the way to change them, in one line
@@ -331,6 +349,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
       } else if (!left && !busy && !typed.code) {
         // Nothing has come. Who began by email has no other way than this number, so only its own ways on
         why = {
+          quiet: true,
           bold: byNumber ? "Nothing on WhatsApp?" : "Nothing in your inbox?",
           text: <>{sent} {!byNumber ? "Look in spam too." : signup ? "Check that it has WhatsApp." : "Check that it has WhatsApp, or use your email."}</>,
         };
@@ -435,7 +454,8 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
   let beside: string | null = bold;
   if (says && main) {
     // An answer that's in the way: its words, and the one way on it has
-    const words = says.wait ? <>Try again in <b className="num">{held}s</b>.</> : (why?.text ?? says.text);
+    // The seconds are for the eye: read out, each would say the whole of it again
+    const words = says.wait ? <><span aria-hidden="true">Try again in <b className="num">{held}s</b>.</span><span className="sr-only">Try again in a minute.</span></> : (why?.text ?? says.text);
     const short = says.ask && says.act === "email"; // on a phone the question stands beside the button that answers it
     why = { bold: says.bold, text: says.ask ? <>{words}{words && " "}<span className={short ? s.wide : undefined}>{ASK}</span></> : words, wide: short && !words };
     beside = short ? ASK_SHORT : null;
@@ -453,7 +473,8 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
     };
     if (says.act) main = ways[says.act];
   } else if (why) beside = null;
-  if (why) text = small = bubble = null;
+  if (why) text = bubble = null;
+  if (why && !(step.at === "born" && says && (!says.act || says.act === "again"))) small = null; // while the button still makes the account, what it agrees to stays
   const quiet = asking && !why; // Cloudflare's own check stands where the words do
   const working = busy && (doing === "send" ? "Sending…" : doing === "check" ? "Checking…" : null);
 
@@ -467,7 +488,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
       {/* Posts: sent before the page is ready, a form falls back to the browser's own submit, and a GET would put the
           number or email in the address, the access log and the browser's history. */}
       <form method="post" noValidate aria-busy={busy || undefined} className={s.form} onSubmit={onSubmit}>
-        <h1 ref={heading} tabIndex={-1} className={s.title} data-long={(typeof head === "string" && head.length > 20) || undefined}>
+        <h1 ref={heading} tabIndex={-1} className={s.title} data-long={(typeof head === "string" && head.length > 20) || undefined} data-snug={(typeof head === "string" && head.length > 19) || undefined}>
           {head}
         </h1>
         {/* The cursor stays in the field from one question to the next, so each new one is read out */}
@@ -506,7 +527,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
         {!quiet && (why || bold || text || row) && (
           <div className={s.words} data-look={why || small ? "two" : bold ? (text ? "said" : "bold") : undefined} data-row={(!!row && !why) || undefined}>
             {why ? (
-              <div role="alert">
+              <div role={why.quiet ? "status" : "alert"}>
                 <p className={s.bold}>{why.bold}</p>
                 {why.text && <p className={`${s.text} ${why.wide ? s.wide : ""}`}>{why.text}</p>}
               </div>

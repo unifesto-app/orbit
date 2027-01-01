@@ -253,7 +253,7 @@
 }
 
 /* 44 to tap, the line's own height to the eye */
-.small a {
+.form .small a {
   display: inline-block;
   margin: -0.8125rem -0.375rem;
   padding: 0.8125rem 0.375rem;
@@ -262,7 +262,7 @@
   text-underline-offset: 3px;
 }
 
-.small a:hover {
+.form .small a:hover {
   color: var(--orbit-lilac);
 }
 
@@ -303,8 +303,8 @@
   padding-right: 2.125rem;
 }
 
-/* Three, to outrank the word's own colour the same way */
-.form .rest .dim {
+/* More than the word's own colours have, whichever sheet the build puts first */
+.form .rest .dim:not(:hover) {
   color: var(--orbit-text-2);
 }
 
@@ -603,6 +603,14 @@
   .came {
     display: block;
     margin-top: 0;
+  }
+}
+
+/* The longest title, where a size down is what fits its line */
+@media (width < 390px) or (700px <= width < 724px) {
+  .title[data-snug] {
+    font-size: var(--s6);
+    line-height: calc(var(--s7) * 1.04);
   }
 }
 

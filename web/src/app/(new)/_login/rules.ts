@@ -90,13 +90,17 @@ export type Says = {
 export const ASK = "Have an email on your account? Use it instead.";
 export const ASK_SHORT = "Email on your account?"; // a phone's, beside the button that answers it
 
-const TOO_MANY_CODES = "Too many codes sent. Try again tomorrow, or sign in another way.";
-const TOO_MANY_TRIES = "Too many tries. Wait 15 minutes, then send a new code.";
-const PAUSED = "Codes by WhatsApp are paused until midnight. Use your email instead.";
-const NO_WHATSAPP = "Codes by WhatsApp aren't working right now. Use your email instead.";
-const NO_EMAIL = "Codes by email aren't working right now. Use your phone number instead.";
-const NOT_ON_WHATSAPP = "We couldn't send a WhatsApp message to that number. Check it's on WhatsApp, or use your email instead.";
-const BAD_EMAIL = "We couldn't send an email to that address. Check it, or use your phone number instead.";
+/** The API's sentences told apart by their words, as their codes are shared (sign-in.test.ts holds them to its source). */
+export const SENTENCES = {
+  tooManyCodes: "Too many codes sent. Try again tomorrow, or sign in another way.",
+  tooManyTries: "Too many tries. Wait 15 minutes, then send a new code.",
+  paused: "Codes by WhatsApp are paused until midnight. Use your email instead.",
+  noWhatsapp: "Codes by WhatsApp aren't working right now. Use your email instead.",
+  noEmail: "Codes by email aren't working right now. Use your phone number instead.",
+  notOnWhatsapp: "We couldn't send a WhatsApp message to that number. Check it's on WhatsApp, or use your email instead.",
+  badEmail: "We couldn't send an email to that address. Check it, or use your phone number instead.",
+} as const;
+const TIMED_OUT = "This question timed out.";
 
 /** What the page says to an answer, and the way on it offers. The words are the API's own; where the drawings say one of
  * its sentences another way (owner, 2 Jan 2027), theirs are shown, and only for that exact sentence. `to`: where the code
@@ -113,21 +117,24 @@ export function saysOf(r: Refusal, at: At, to: "phone" | "email", resend = false
     return { ...all, act: undefined, still: undefined, link: all.ask ? "email" : all.link };
   };
   switch (r.error) {
-    case TOO_MANY_CODES:
+    case SENTENCES.tooManyCodes:
       return say({ text: "Try again tomorrow.", ...(byPhone ? ask : at === "number" ? { act: "off" } : { act: "phone" }) });
-    case TOO_MANY_TRIES:
+    case SENTENCES.tooManyTries:
       return say({ still: true, ...(byPhone ? ask : { act: at === "number" ? "off" : "phone" }) });
-    case PAUSED:
+    case SENTENCES.paused:
       return say(byPhone ? { text: undefined, ...ask } : { text: "Come back after that, and sign in again.", act: "off", still: true });
-    case NO_WHATSAPP:
+    case SENTENCES.noWhatsapp:
       return say(byPhone ? { text: undefined, ...ask } : { text: "Come back later, and sign in again.", act: "off", still: true });
-    case NO_EMAIL:
+    case SENTENCES.noEmail:
       return say({ act: "phone" });
-    case NOT_ON_WHATSAPP:
+    case SENTENCES.notOnWhatsapp:
       return say(byPhone ? { link: "email" } : { text: "Check it’s on WhatsApp." });
-    case BAD_EMAIL:
+    case SENTENCES.badEmail:
       return say({ link: "phone" });
   }
+  // They're signed in by now, so a question is never in the way: too late for it, or the site updated under it, they go on
+  if ((at === "link" || at === "keep") && (r.code === "late" || r.code === "stale"))
+    return say({ bold: TIMED_OUT, text: at === "keep" ? "You’re signed in. You can still keep your account from its page." : "You’re signed in. You can add the email in the app.", act: "on" });
   switch (r.code) {
     case "wrongCode":
       return say({ sent: true });
@@ -143,7 +150,8 @@ export function saysOf(r: Refusal, at: At, to: "phone" | "email", resend = false
       return say({ text: undefined, act: "off", wait: r.retryIn ?? 60 });
     case "offline":
     case "server":
-      return say({ act: "again" });
+      // "Is this you?" has two answers, and only they can say which to send again: both buttons stay as they are
+      return say(at === "whose" ? {} : { act: "again" });
     case "phoneTaken":
       return say({ act: "renumber", still: true });
     case "notAllowed":
@@ -152,12 +160,22 @@ export function saysOf(r: Refusal, at: At, to: "phone" | "email", resend = false
       return say({ act: "restart", still: true });
     case "emailTaken":
       return say({ text: "You’re signed in with your number.", act: "on" });
-    case "late":
-      return say({ text: at === "keep" ? "You’re signed in. You can still keep your account from its page." : "You’re signed in. You can add the email in the app.", act: "on" });
   }
   // A question after signing in never holds them up: its token ran out, or it's been answered in the app meanwhile
   return say(at === "link" || at === "keep" ? { act: "on" } : {});
 }
+
+/** The question an answer leads back to, or null to stay at this one: a step that ran out can't be finished, a taken number
+ * is said at the number, and a refused name at the name. `signup`: this sign-in is making an account, or finishing one. */
+export function backTo(r: Refusal, at: At, signup: boolean): "start" | "phone" | "name" | null {
+  if (r.code === "expired") return at === "link" || at === "keep" ? null : "start"; // signed in already, those go on
+  if (r.code === "phoneTaken" && signup) return "phone";
+  return r.code === "notAllowed" && signup ? "name" : null;
+}
+
+/** Where to go once signed in: what the server said, already held to this site (session.ts, safeNext). From here to here
+ * would never leave. */
+export const onwards = (go: string | undefined) => (go && !/^\/login\/*(\?|$)/.test(go) ? go : "/account");
 
 /** An account that can't be signed in to, and what's said of it: only ever after its code was right. */
 export type Shut = { kind: "suspended" | "closed" | "young"; title: string; bold?: string; text?: string };
