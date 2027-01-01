@@ -216,7 +216,7 @@
   }
 
   .duo {
-    --tall: min(27.5rem, 57.3vw);
+    --tall: min(27.5rem, (100vw - 28.125rem) * 1.394); /* leaves the words the 330 their heading needs */
     margin: -3rem 0 0;
   }
 }

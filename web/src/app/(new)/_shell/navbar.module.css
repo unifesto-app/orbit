@@ -270,6 +270,33 @@
   color: var(--orbit-indigo);
 }
 
+/* And for the keyboard: a real control's ring would be under the glass too */
+.white {
+  --ring: var(--orbit-accent);
+}
+
+.black {
+  --ring: var(--orbit-indigo);
+}
+
+:global(html):has(.real .mark:focus-visible) .painted .mark,
+:global(html):has(.real .city:focus-visible) .painted .city,
+:global(html):has(.real [data-to="explore"]:focus-visible) .painted [data-to="explore"],
+:global(html):has(.real [data-to="hosts"]:focus-visible) .painted [data-to="hosts"],
+:global(html):has(.real .find:focus-visible) .painted .find,
+:global(html):has(.real .more:focus-visible) .painted .more,
+:global(html):has(.real .sign:focus-visible) .painted .sign {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 0.375rem;
+}
+
+:global(html):has(.real .find:focus-visible) .painted .find,
+:global(html):has(.real .more:focus-visible) .painted .more,
+:global(html):has(.real .sign:focus-visible) .painted .sign {
+  border-radius: 980px;
+}
+
 /* ---------- The real controls ---------- */
 
 .real .left,
@@ -324,6 +351,18 @@
   backdrop-filter: none;
 }
 
+/* With the person's own colours forced, clear ink turns solid: only the initials then, not the words under them */
+@media (forced-colors: active) {
+  :global(html[data-in]) .real .sign {
+    forced-color-adjust: none;
+    color: transparent;
+  }
+
+  .face {
+    forced-color-adjust: auto;
+  }
+}
+
 /* In use, the real field paints itself, whatever is behind it, and the copies' step aside */
 .real .field:is(:focus-within, :has(input:not(:placeholder-shown))) {
   background: rgb(var(--orbit-charcoal-rgb) / 0.66);
@@ -346,6 +385,7 @@
 /* ---------- Search in the navbar's place (search.tsx), on a tablet and a phone ---------- */
 
 .over {
+  display: none; /* also where popovers aren't known */
   position: fixed;
   inset: calc((var(--bar) - 3.5rem) / 2) var(--edge) auto;
   width: auto;
@@ -467,5 +507,21 @@
 
   .pod {
     inset-inline: -0.75rem;
+  }
+}
+
+/* A browser from before :has() (2023) can't tell the copies to step aside, so the real field is painted from the start */
+@supports not selector(:has(*)) {
+  .painted .field {
+    display: none;
+  }
+
+  .real .field {
+    background: rgb(var(--orbit-charcoal-rgb) / 0.66);
+    color: var(--orbit-text);
+  }
+
+  .field input::placeholder {
+    color: rgb(var(--orbit-stone-rgb) / 0.72);
   }
 }

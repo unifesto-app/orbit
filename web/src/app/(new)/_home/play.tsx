@@ -10,7 +10,7 @@ import { dayWord, stretchLabel } from "./rules";
 // Play by the hour: each venue's evening as a lane from 5 PM to midnight, its free stretches as blocks on it, one link a
 // block to that start on the venue's page.
 export async function Play() {
-  const { play, now, mixed } = await homeNext();
+  const { play, quiet, now, mixed } = await homeNext();
   if (!play.venues.length) return null;
   const all = (
     <Link href="/explore" className={`${glass.btn} ${glass.clear}`}>
@@ -18,7 +18,7 @@ export async function Play() {
     </Link>
   );
   return (
-    <Section tone="ww" aria-labelledby="play">
+    <Section tone="ww" aria-labelledby="play" className={quiet ? s.close : undefined}>
       <div className={s.head}>
         <h2 id="play">Play by the hour {play.tomorrow ? "tomorrow" : dayWord(now)}</h2>
         {all}
@@ -56,7 +56,7 @@ export async function Play() {
                   >
                     <span className={s.wide}>{stretchLabel(x.from, x.to)}</span>
                     <span className={s.narrow}>{stretchLabel(x.from, x.to, true)}</span>
-                    <span className={s.price}>
+                    <span className={s.price} data-long={price.length > 4 ? "" : undefined}>
                       {price}
                       <span className={s.each}> an hour</span>
                     </span>

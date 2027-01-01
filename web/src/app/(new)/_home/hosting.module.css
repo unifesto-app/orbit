@@ -150,8 +150,14 @@
     font-size: var(--s1);
   }
 
+  /* Unseen, but still said: two "Get it" in a row say nothing */
   .full {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .it {

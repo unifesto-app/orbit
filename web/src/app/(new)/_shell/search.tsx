@@ -1,6 +1,8 @@
 "use client";
 
 import { MAX_QUERY } from "@orbit/contract";
+import { useRouter } from "next/navigation";
+import { useLayoutEffect, useRef } from "react";
 import glass from "./glass.module.css";
 import { CloseIcon, SearchIcon } from "./icons";
 import s from "./navbar.module.css";
@@ -8,8 +10,13 @@ import s from "./navbar.module.css";
 /** The search field that takes the navbar's place on a tablet and a phone. A popover: Esc, a tap outside and the close
  * button shut it natively. */
 export function Search({ id }: { id: string }) {
+  const form = useRef<HTMLFormElement>(null);
+  useLayoutEffect(() => {
+    const el = form.current;
+    return () => void (el?.matches(":popover-open") && el.hidePopover()); // as the menu: never left open on a kept page
+  }, []);
   return (
-    <form id={id} popover="auto" action="/explore" role="search" className={`${s.over} ${glass.blur} ${glass.paint} ${glass.dark}`}>
+    <form ref={form} id={id} popover="auto" action="/explore" role="search" className={`${s.over} ${glass.blur} ${glass.paint} ${glass.dark}`}>
       <SearchIcon />
       <input
         // The attribute, not React's autoFocus (which only focuses on mount): opening a popover focuses what has it, in
@@ -27,4 +34,10 @@ export function Search({ id }: { id: string }) {
       </button>
     </form>
   );
+}
+
+/** What opens it. In a browser from before popovers (2024) it goes to Explore, which has its own field. */
+export function SearchButton({ id, className }: { id: string; className: string }) {
+  const router = useRouter();
+  return <button type="button" popoverTarget={id} aria-label="Search" className={className} onClick={() => "popover" in HTMLElement.prototype || router.push("/explore")} />;
 }

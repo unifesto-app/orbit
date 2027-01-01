@@ -1,4 +1,5 @@
 import { type BigEvent, bookAction, type EventCard, formatPrice, indiaDay, isNews, type PublicSlots, SEARCH_EVENTS, seatsLine, slotPrice, statusEvent, type TierCard } from "@orbit/contract";
+import { under21 } from "../../(home)/age.ts";
 import { byDay } from "../../(home)/byday.ts";
 import { statusOf } from "../../(home)/event/[slug]/status.ts";
 import { indiaDate, nextDay, startsFor } from "../../(home)/slots.ts";
@@ -21,7 +22,8 @@ export type WeekDay = {
   long: string; // in a sentence: "tonight" or "today", "tomorrow", "Saturday"
   weekday: string; // "Saturday", even when it's today or tomorrow
   events: EventCard[]; // all of them, soonest first
-  count: number | null; // how many there are that day; null when the read didn't reach them all
+  count: number | null; // how many there are that day; null when it can't be known
+  whole: boolean; // read to its end, or to the 50 one read holds; false when the week's read stopped before or in it
 };
 
 /** Seven days from today. The read stops at the 50 soonest, so when more match, the last day it reached and the days
@@ -41,6 +43,7 @@ export function week(events: readonly EventCard[], total: number | undefined, no
       weekday,
       events: d.events,
       count: cut && date >= last ? null : d.events.length,
+      whole: !(cut && date >= last),
     };
   });
 }
@@ -52,7 +55,17 @@ export function wholeDay(d: WeekDay, events: readonly EventCard[], now: number):
   const today = d.date === indiaDate(now);
   if (events.some((e) => (today ? on(e) > d.date : on(e) !== d.date))) return d;
   const inOrder = [...events].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  return { ...d, events: inOrder, count: events.length < SEARCH_EVENTS ? events.length : null };
+  return { ...d, events: inOrder, count: events.length < SEARCH_EVENTS ? events.length : null, whole: true };
+}
+
+export type WeekRead = { events?: EventCard[]; total?: number };
+
+/** The week in one read while it's 50 events or fewer. Past that, each day the read didn't finish gets its own, so the
+ * rail's numbers and Saturday stay right; one that fails leaves its day as it was. */
+export async function readWeek(read: (query: string) => Promise<WeekRead>, now: number): Promise<WeekDay[]> {
+  const r = await read("when=week");
+  const days = week(r.events ?? [], r.total, now);
+  return Promise.all(days.map((d) => (d.whole ? d : read(`day=${d.date}`).then((x) => wholeDay(d, x.events ?? [], now)).catch(() => d))));
 }
 
 /** The day the rail opens on: the first with anything, else today. */
@@ -143,8 +156,19 @@ export function spread<T extends Pick<EventCard, "startsAt">>(events: readonly T
 export function saturday(days: readonly WeekDay[], now: number): WeekDay | null {
   const date = sunDay(now);
   const day = days.find((d) => d.date === date);
-  return day && day.count !== null && day.events.length >= 3 ? { ...day, events: spread(day.events) } : null;
+  return day && day.whole && day.events.length >= 3 ? { ...day, events: spread(day.events) } : null;
 }
+
+/** The days as someone under 21 sees them: no 21+ events, in the lists or the counts. */
+export const daysUnder21 = (days: readonly WeekDay[]): WeekDay[] =>
+  days.map((d) => {
+    const events = under21(d.events);
+    return events.length === d.events.length ? d : { ...d, events, count: d.count === null ? null : events.length };
+  });
+
+/** Marks a title in a script that stands taller than Inverter (Hindi, Telugu, Urdu and their like), so its lines get the
+ * room (new.css). */
+export const tall = (text: string): { "data-tall"?: "" } => (/[\u0600-\u06ff\u0900-\u0dff]/.test(text) ? { "data-tall": "" } : {});
 
 export type Stretch = {
   from: string; // ISO; the block's link opens the venue at this start
@@ -200,7 +224,8 @@ export async function evening<V extends { stretches: Stretch[] }>(read: (day: st
  * for the way to midnight, so it says "From 10 PM". */
 export function stretchLabel(from: string, to: string, phone = false): string {
   const [a, b] = [timeUp(from), timeUp(to)];
-  if (Date.parse(to) - Date.parse(from) <= HOUR) return a;
+  // An hour's block on a phone has no room for "10:30 PM"; its lane is an evening's
+  if (Date.parse(to) - Date.parse(from) <= HOUR) return phone && a.includes(":") ? a.slice(0, -3) : a;
   if (phone && b === "12 AM") return `From ${a}`;
   return `${a.slice(-2) === b.slice(-2) ? a.slice(0, -3) : a} to ${b}`;
 }

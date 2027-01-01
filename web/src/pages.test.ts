@@ -101,7 +101,9 @@ test("every header's sign-in link knows who is signed in", () => {
   }
   // The new pages' navbar and menu: one file has the link, and it asks who's looking
   const read = (f: string) => readFileSync(new URL(`./app/(new)/_shell/${f}.tsx`, import.meta.url), "utf8");
-  assert.equal(read("sign-in").match(/href="\/account"/g)?.length, read("sign-in").match(/useMe\(\)/g)?.length);
+  assert.equal(read("sign-in").match(/href="\/account"/g)?.length, 2);
+  assert.match(read("sign-in"), /\{useMe\(\) \? "Account" : "Sign in"\}/);
+  assert.match(read("sign-in"), /aria-label=\{mine \? "Your account" : undefined\}/);
   assert.match(read("navbar"), /<SignIn\b/);
   assert.match(read("menu"), /<SignInWord\b/);
   for (const f of ["navbar", "menu", "skin"]) assert.doesNotMatch(read(f), /href="\/account"/, f);
@@ -110,5 +112,5 @@ test("every header's sign-in link knows who is signed in", () => {
 // A page asks who's looking through a Server Action posted to its own address, and the proxy renews a lapsed sign-in only
 // on the addresses it lists.
 test("the proxy renews the sign-in behind the new Home's ask", () => {
-  assert.match(readFileSync(new URL("./proxy.ts", import.meta.url), "utf8"), /\{ source: "\/", has: \[\{ type: "header", key: "next-action" \}\] \}/);
+  assert.match(readFileSync(new URL("./proxy.ts", import.meta.url), "utf8"), /^\s*\{ source: "\/", has: \[\{ type: "header", key: "next-action" \}\] \}/m);
 });

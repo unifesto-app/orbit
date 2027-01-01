@@ -1,6 +1,6 @@
 import { type EventCard, formatPrice } from "@orbit/contract";
 import Link from "next/link";
-import { ByAge } from "../../(home)/age-tag";
+import { ByAge } from "../../(home)/by-age";
 import { Art } from "../../cards";
 import { timeUp } from "../../format";
 import glass from "../_shell/glass.module.css";
@@ -8,13 +8,13 @@ import { Section } from "../_shell/section";
 import { homeNext } from "./data";
 import { Glide } from "./glide";
 import photo from "./photo.module.css";
-import { firstDay, openPass, passAction, passNote, passPrice, placeLine, type WeekDay } from "./rules";
+import { firstDay, openPass, passAction, passNote, passPrice, placeLine, tall, type WeekDay } from "./rules";
 import s from "./tonight.module.css";
 
 // What's on, a day at a time: the rail picks the day, the stack opens one of its passes, and the photo is the open one's.
 // Both are radio groups, so the arrow keys move them and it all works before any script does; :has() shows the rest.
 export async function Tonight() {
-  const { week, building, now, mixed } = await homeNext();
+  const { week, quiet, building, now, mixed } = await homeNext();
   if (!week) {
     return building ? null : (
       <Section tone="ww" aria-label="What’s on" className={s.quiet}>
@@ -23,7 +23,7 @@ export async function Tonight() {
     );
   }
   // No "Look at the weekend" here: the week read holds the weekend, so with nothing in the one there's nothing in the other
-  if (week.every((d) => !d.events.length && d.count !== null)) {
+  if (quiet) {
     return (
       <Section tone="ww" aria-labelledby="whats-on" className={s.quiet}>
         <h2 id="whats-on">Nothing listed {week[0]!.long}</h2>
@@ -51,7 +51,7 @@ export async function Tonight() {
         <Glide />
       </fieldset>
       {week.map((d, i) => (
-        <div key={d.date} data-panel={i} className={s.panel}>
+        <div key={d.date} data-panel={i} data-first={i === first ? "" : undefined} className={s.panel}>
           {d.events.length ? (
             <ByAge events={d.events}>{(shown) => <Day day={d} all={shown} at={`${i}${shown === d.events ? "" : "y"}`} now={now} mixed={mixed} eager={i === first && shown === d.events} />}</ByAge>
           ) : d.count === null ? (
@@ -68,7 +68,7 @@ export async function Tonight() {
 }
 
 const PickDay = ({ day, i, first }: { day: WeekDay; i: number; first: number }) => (
-  <input type="radio" name="day" data-day={i} data-none={day.events.length || day.count === null ? undefined : ""} defaultChecked={i === first} autoComplete="off" className="sr-only" />
+  <input type="radio" name="day" data-day={i} data-none={day.events.length ? (day.events.every((e) => e.minAge === 21) ? "21" : undefined) : ""} defaultChecked={i === first} autoComplete="off" className="sr-only" />
 );
 
 /** "tonight", "tomorrow", "on Saturday". */
@@ -87,11 +87,11 @@ function Day({ day, all, at, now, mixed, eager }: { day: WeekDay; all: EventCard
           </div>
         ))}
       </div>
-      <ol className={s.stack} style={{ "--n": rows.length } as React.CSSProperties}>
+      <div role="radiogroup" aria-label={`What’s on ${onDay(day)}`} className={s.stack} style={{ "--n": rows.length } as React.CSSProperties}>
         {rows.map((e, i) => (
           <Pass key={e.id} e={e} group={`pass${at}`} open={i === open} now={now} mixed={mixed} />
         ))}
-      </ol>
+      </div>
       {(day.count === null || all.length > rows.length) && (
         <Link href={day.long === "tonight" || day.long === "today" ? "/explore?when=today" : `/explore?day=${day.date}`} className={`${glass.btn} ${s.all}`}>
           All {day.count !== null && `${all.length} `}
@@ -107,7 +107,7 @@ function Pass({ e, group, open, now, mixed }: { e: EventCard; group: string; ope
   const action = passAction(e, now);
   const note = passNote(e, now);
   return (
-    <li className={s.pass}>
+    <div className={s.pass}>
       {/* Over the whole pass, one at a time: closed, a tap opens it; open, it goes to the event. The row is only paint, but
           for the button. */}
       <label className={s.pick}>
@@ -115,9 +115,10 @@ function Pass({ e, group, open, now, mixed }: { e: EventCard; group: string; ope
       </label>
       <Link href={`/event/${e.slug}`} className={s.go} aria-label={e.title} />
       <div className={s.row}>
-        <span className={`num ${s.time}`}>{timeUp(e.startsAt)}</span>
+        {/* The time and the title are said by the radio and the link over them */}
+        <span aria-hidden="true" className={`num ${s.time}`}>{timeUp(e.startsAt)}</span>
         <span className={s.what}>
-          <span className={s.title}>{e.title}</span>
+          <span aria-hidden="true" className={s.title} {...tall(e.title)}>{e.title}</span>
           <span className={s.place}>
             {place === "Online" ? place : place.venue}
             {place !== "Online" && place.second && <span data-area={place.second.kind === "area" ? "" : undefined}>, {place.second.text}</span>}
@@ -134,6 +135,6 @@ function Pass({ e, group, open, now, mixed }: { e: EventCard; group: string; ope
           {note && <span className={s.note}>{note}</span>}
         </span>
       </div>
-    </li>
+    </div>
   );
 }
