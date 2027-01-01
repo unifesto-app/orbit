@@ -242,7 +242,13 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
     const fees: EventFees = { feePlan: found.feePlan, feeIncluded: found.feeIncluded };
     const coupons = event!.status === "published" && Date.parse(event!.endsAt) > now() && (await couponWorks(db, found.id, event!.tiers, now()));
     const after = isOver(found.over, now()) ? await publicAfter(db, found.over, found.hostVisibility, now(), photos) : {}; // EVENT26
-    return c.json({ ...event, ...after, ...(coupons && { coupons }), interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
+    // A series' other dates to come, until this one ends, a cancelled date's too: the next three, as the lists have them.
+    // Public ones only, whichever page asks: a link-only date's link goes to whoever the host sends it to.
+    const { seriesId, endsAt } = found.over;
+    const dates = seriesId && found.hostVisibility === "public" && endsAt && endsAt > at()
+      ? await cards(db, { where: and(eq(events.seriesId, seriesId), ne(events.id, found.id), eq(events.status, "published"), eq(events.visibility, "public"), gt(events.startsAt, at())), order: [asc(events.startsAt), asc(events.id)], limit: 3, now: now() })
+      : [];
+    return c.json({ ...event, ...after, ...(dates.length > 0 && { dates }), ...(coupons && { coupons }), interested: n!.n, teams: teams?.n ?? null, askNames: askNames(festNames, event!, event!.tiers.length), questions: found.questions.filter(isAsked), ...fees, ...(await lineupOf(db, found.id, event!.category)) } as PublicEvent);
   });
 
   // GET /public/events/:slug/calendar.ics: Add to calendar in the app. Published events whose page opens only; any slug

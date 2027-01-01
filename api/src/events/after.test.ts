@@ -697,3 +697,79 @@ test("PHOTOS off: none added, shown or reported; removing, the setlist and staff
   }
   assert.deepEqual(filesOf(e.id), []);
 });
+
+// A series' other dates to come, on the page of a date that hasn't ended.
+const weekly = async (u: P, hostId: string, days: number[], o: O = {}) => {
+  const [s] = await t.db.insert(eventSeries).values({ hostId, every: "week", count: 10, anchor: at(days[0]! * DAY).startsAt, lengthMs: 2 * HOUR, createdBy: u.me.id }).returning();
+  const made = [];
+  for (const [i, d] of days.entries()) made.push(await event(u, hostId, { ...o, ...at(d * DAY), seriesId: s!.id, seriesIndex: i }));
+  return { seriesId: s!.id, dates: made };
+};
+type E = Awaited<ReturnType<typeof event>>;
+const datesOn = async (e: E) => (await page(e.slug)).dates?.map((d) => d.id);
+const move = (e: E, ms: number) => t.db.update(events).set(at(ms)).where(eq(events.id, e.id));
+const ids = (...es: E[]) => es.map((e) => e.id);
+
+test("a series date that hasn't ended sends the next three still to start; one that has, or a single event, none", async () => {
+  const host = await join();
+  const hostId = await start(host);
+  const { dates: [a, b, c, d, e] } = await weekly(host, hostId, [1, 8, 15, 22, 29], { title: "Quokka Weekly" });
+  const lone = await event(host, hostId, at(DAY));
+
+  const first = await page(a!.slug);
+  assert.deepEqual(first.dates?.map((x) => x.id), ids(b!, c!, d!));
+  // Each as the lists have it, so the page has its own place and price.
+  const card = first.dates![0]!;
+  assert.deepEqual([card.slug, card.title, card.startsAt, card.series], [b!.slug, "Quokka Weekly", b!.startsAt!.toISOString(), { every: "week" }]);
+  assert.ok("place" in card && "tiers" in card && !("dates" in card) && !("about" in card));
+  assert.equal(first.next, undefined);
+  // Earlier dates still to come are among them, never the page's own.
+  assert.deepEqual(await datesOn(c!), ids(a!, b!, d!));
+  assert.deepEqual(await datesOn(e!), ids(a!, b!, c!));
+  assert.ok(!("dates" in (await page(lone.slug))));
+
+  // The lists never carry them.
+  const [h] = await t.db.select().from(hosts).where(eq(hosts.id, hostId));
+  const found = ((await t.call("GET", "/public/search?q=quokka")).body.events as { id: string }[]).filter((x) => x.id === a!.id);
+  const mine = ((await t.call("GET", `/public/hosts/${h!.slug}/events`)).body.upcoming as { id: string }[]).filter((x) => x.id === a!.id);
+  assert.deepEqual([found.length, mine.length], [1, 1]);
+  for (const card of [...found, ...mine]) assert.ok(!("dates" in card));
+
+  // The last one left sends none.
+  for (const x of [a!, b!, c!, d!]) await move(x, -DAY);
+  assert.ok(!("dates" in (await page(e!.slug))));
+  // Ended: `next`, and no `dates`.
+  const over = await page(a!.slug);
+  assert.deepEqual([over.next?.id, "dates" in over], [e!.id, false]);
+});
+
+test("a series' other dates leave out cancelled, draft, ended and started ones, and follow a moved date's new start", async () => {
+  const host = await join();
+  const hostId = await start(host);
+  const { dates: [a, b, c, d, e, f, g] } = await weekly(host, hostId, [1, 8, 15, 22, 29, 36, 43]);
+  await t.db.update(events).set({ status: "cancelled" }).where(eq(events.id, b!.id));
+  await t.db.update(events).set({ status: "draft" }).where(eq(events.id, c!.id));
+  await move(d!, -DAY); // ended
+  await move(e!, -HOUR); // on now
+  assert.deepEqual(await datesOn(a!), ids(f!, g!));
+  await move(g!, 2 * DAY);
+  assert.deepEqual(await datesOn(a!), ids(g!, f!));
+  // A date under way still sends them, and so does a cancelled one until its end.
+  assert.deepEqual(await datesOn(e!), ids(a!, g!, f!));
+  assert.deepEqual(await datesOn(b!), ids(a!, g!, f!));
+  await move(b!, -DAY);
+  assert.equal(await datesOn(b!), undefined);
+});
+
+test("a series' other dates are public ones only, whichever page they're on, and a private host sends none", async () => {
+  const host = await join();
+  const hostId = await start(host);
+  const { dates: [a, b, c] } = await weekly(host, hostId, [1, 8, 15]);
+  await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, b!.id));
+  assert.deepEqual(await datesOn(a!), ids(c!));
+  assert.deepEqual(await datesOn(b!), ids(a!, c!));
+  await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, c!.id));
+  assert.ok(!("dates" in (await page(a!.slug))));
+  await t.db.update(hosts).set({ visibility: "private" }).where(eq(hosts.id, hostId));
+  for (const x of [a!, b!, c!]) assert.ok(!("dates" in (await page(x.slug))));
+});
