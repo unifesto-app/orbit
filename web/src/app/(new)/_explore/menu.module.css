@@ -1,5 +1,5 @@
-/* The filters' buttons and their menus */
-.filter {
+/* The filters' buttons and their menus. Twice, as the button's own room has to give way whichever sheet the build puts first */
+.filter.filter {
   gap: 0.375rem;
   padding-right: 0.875rem;
 }
@@ -176,7 +176,7 @@
 }
 
 @media (width < 700px) {
-  .filter {
+  .filter.filter {
     gap: 0.25rem;
   }
 

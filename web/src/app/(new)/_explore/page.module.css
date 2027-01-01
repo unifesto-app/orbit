@@ -17,9 +17,8 @@
   display: none;
 }
 
-/* The room before the footer, whose own is the rest of it */
-.page:last-child,
-.page + * {
+/* With no Play at under it. The footer's own room is the rest of it */
+.page:last-child {
   padding-bottom: 2.5rem;
 }
 
@@ -28,8 +27,7 @@
     padding-top: calc(var(--bar) + 0.75rem);
   }
 
-  .page:last-child,
-  .page + * {
+  .page:last-child {
     padding-bottom: 0;
   }
 
@@ -43,8 +41,7 @@
     padding-top: calc(var(--bar) + 2px);
   }
 
-  .page:last-child,
-  .page + * {
+  .page:last-child {
     padding-bottom: 1.5rem;
   }
 }

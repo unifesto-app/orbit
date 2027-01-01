@@ -1,6 +1,7 @@
 /* Play at: the evening's hours on one line, and the places under them */
+/* The footer's own room is the rest of it */
 .play {
-  padding-bottom: 0;
+  padding-bottom: 2.5rem;
 }
 
 /* Under a page with nothing on */
@@ -46,6 +47,12 @@
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* As tall as the picked one in every place, so the line they all stand on is still while one grows and one shrinks */
+.hour::before {
+  content: "\200b";
+  font-size: var(--s7);
 }
 
 .n {
@@ -262,6 +269,12 @@
   margin-top: 0.5rem;
 }
 
+@media (700px <= width < 1080px) {
+  .play {
+    padding-bottom: 0;
+  }
+}
+
 @media (width < 1080px) {
   .head {
     flex-wrap: wrap;
@@ -285,6 +298,14 @@
 }
 
 @media (width < 700px) {
+  .play {
+    padding-bottom: 1.5rem;
+  }
+
+  .hour::before {
+    display: none;
+  }
+
   .play[data-close] {
     padding-top: 4rem;
   }
