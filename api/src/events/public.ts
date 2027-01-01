@@ -108,7 +108,7 @@ const km = (d: unknown) => (d === null || d === undefined ? null : Math.round(Nu
 // `now`: the public reads pass it, for `waitlist` (NB26); a card built without it never carries that.
 export async function cards(db: Db | Tx, q: { where: SQL | undefined; order: SQL[]; limit?: number; at?: Point; full?: boolean; now?: number }): Promise<EventCard[]> {
   const rows = await db
-    .select({ ...base, ...(q.full ? long : {}), ...hostColumns, dist: distance(q.at ?? null), every: eventSeries.every })
+    .select({ ...base, ...(q.full ? long : {}), ...hostColumns, dist: distance(q.at ?? null), every: eventSeries.every, seriesId: eventSeries.id })
     .from(events)
     .innerJoin(hosts, eq(hosts.id, events.hostId))
     .leftJoin(eventSeries, eq(eventSeries.id, events.seriesId))
@@ -144,7 +144,7 @@ export async function cards(db: Db | Tx, q: { where: SQL | undefined; order: SQL
       online: r.online, poster: r.poster, wide: r.wide, wideEdge: r.wideEdge, tone: r.wideTone ?? r.posterTone,
       pricePaise: mine.length ? Math.min(...mine.map((t) => t.pricePaise)) : null, tiers: mine, host,
       distanceKm: km(r.dist), inRoom: r.category === "meetups" && r.inRoom, // a stored switch shows on meetups only
-      series: r.every ? { every: r.every } : null,
+      series: r.every ? { every: r.every, id: r.seriesId! } : null,
       minAge: r.minAge, languages: r.languages, refundCutoffHours: r.refundCutoffHours,
       ...(q.now !== undefined && r.status === "published" && r.startsAt && r.startsAt.getTime() > q.now && salesNow(mine, q.now) === "full" && { waitlist: true }),
       ...(q.full
