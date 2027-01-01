@@ -1,60 +1,37 @@
 import type { Metadata } from "next";
 import { CONTACT, DESCRIPTION, SITE, SOCIAL, STORES, STORES_LIVE } from "../site";
-import { Big } from "./big";
-import { Floor } from "./floor";
-import { homeData } from "./data";
-import { Blank, Hero } from "./hero";
-import { Hosting } from "./hosting";
-import { Kinds } from "./kinds";
-import s from "./light.module.css";
-import { Loved } from "./loved";
-import { Play } from "./play";
-import { Ticket, Words } from "./ticket";
-import { Week } from "./week";
+import { Banner } from "./_home/banner";
+import { Big } from "./_home/big";
+import { Hosting } from "./_home/hosting";
+import { Loved } from "./_home/loved";
+import { Play } from "./_home/play";
+import { Saturday } from "./_home/saturday";
+import { Ticket } from "./_home/ticket";
+import { Tonight } from "./_home/tonight";
 
-// Orbit's Home at / (plan F48; built at /home-next, moved onto / on 10 Dec 2026). One slot per section, in page order.
+// Orbit's Home at / (docs/design/website/home-plan.md): one component a section, in page order.
 
 // Home's own canonical, no longer the root layout's (every page inherited it, 8 Dec 2026).
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
-// Home's lists come in the first HTML on purpose (data.ts), not streamed in a Suspense, so a move to Home from another
-// page waits on the server for the minute-cached read. Next's instant-navigation check would flag that; it's meant.
+// Home's lists come in the first HTML on purpose (_home/data.ts), not streamed in a Suspense, so a move to Home from
+// another page waits on the server for the minute-cached read. Next's instant-navigation check would flag that; it's meant.
 export const instant = false;
 
-export default async function Home() {
-  // A week with nothing on isn't in the Duo, and nor are the kinds: they keep their place on the page.
-  const any = (await homeData()).week.some((d) => d.events.length);
+export default function Home() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(LD) }} />
 
-      <Hero />
-
-      <Blank backdrop />
-
-      <Blank>
-        <Words />
-      </Blank>
-
-      <div className={s.lit}>
-        <div aria-hidden="true" className={s.light} />
-
-        <Week />
-
-        <Big />
-
-        <Kinds page={any} />
-
-        <Loved />
-
-        <Play />
-
-        <Ticket moved />
-
-        <Hosting />
-
-        <Floor />
-      </div>
+      <h1 className="sr-only">What’s on, on Orbit</h1>
+      <Banner />
+      <Tonight />
+      <Play />
+      <Saturday />
+      <Big />
+      <Loved />
+      <Ticket />
+      <Hosting />
     </>
   );
 }
