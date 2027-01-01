@@ -1,7 +1,7 @@
 import { Section } from "../_shell/section";
 import { Skin } from "../_shell/skin";
 import s from "./banner.module.css";
-import { citySays } from "./banners";
+import { citySays, cityYoungSays } from "./banners";
 import { homeNext } from "./data";
 import { daysUnder21 } from "./rules";
 import { TicketBanner } from "./ticket-banner";
@@ -13,8 +13,7 @@ import { YourBanner } from "./your-banner";
 export async function Banner() {
   const { week, now } = await homeNext();
   const cities = citySays(week ?? [], now);
-  const under = citySays(daysUnder21(week ?? []), now);
-  const young = Object.fromEntries(Object.entries(under).filter(([city, x]) => JSON.stringify(x) !== JSON.stringify(cities[city])));
+  const young = cityYoungSays(cities, daysUnder21(week ?? []), now);
   return (
     <Section tone={null} aria-label="Orbit" className={s.banner}>
       <h2 className={`res ${s.line}`}>

@@ -34,6 +34,15 @@ const pictureOf = (e: EventCard) => e.wide ?? e.poster;
 const ahead = (e: EventCard, now: number) => e.status !== "cancelled" && Date.parse(e.startsAt) > now;
 const canBook = (e: EventCard, now: number) => ahead(e, now) && passAction(e, now)?.kind === "book";
 
+/** The days in the city they chose, as Explore lists it: what's there, and what's online. All of it with none chosen. */
+export const inCity = (days: readonly WeekDay[], city: string | null): readonly WeekDay[] =>
+  city
+    ? days.map((d) => {
+        const events = d.events.filter((e) => !e.place || e.place.city === city);
+        return { ...d, events, count: d.count === null ? null : events.length };
+      })
+    : days;
+
 /** The followed host who's on soonest this week, with something left to book. */
 export const followedNext = (follows: readonly Pick<HostCard, "id">[], week: readonly EventCard[], now: number): EventCard | null =>
   week.find((e) => canBook(e, now) && follows.some((h) => h.id === e.host.id)) ?? null;
@@ -43,13 +52,22 @@ export const followedNext = (follows: readonly Pick<HostCard, "id">[], week: rea
 export function followSays(e: EventCard, dates: readonly EventCard[] | null, now: number): Said {
   const title = `${e.host.name} is back ${near(e.startsAt, now)}`;
   const left = (dates ?? [e]).filter((d) => canBook(d, now));
-  const price = from(left.length ? left : [e], now);
-  const say = (what: string) => `You follow them. ${[what, price].filter(Boolean).join(", ")}.`;
+  const say = (what: string, price: string) => `You follow them. ${[what, price].filter(Boolean).join(", ")}.`;
   const pic = pictureOf(e);
-  if (e.series) return { title, line: say(repeatLabel(e.series.every, e.startsAt)), button: "Pick a night", href: `/h/${e.host.slug}`, pic };
-  if (left.length > 1)
-    return { title, line: left.some((d) => d.series) ? `You follow them.${price && ` ${price[0]!.toUpperCase()}${price.slice(1)}.`}` : say(`${inWords(left.length)} dates left`), button: "Pick a night", href: `/h/${e.host.slug}`, pic };
-  return { title, line: say(e.title), button: "See it", href: `/event/${e.slug}`, pic };
+  const pick = (of: readonly EventCard[]) => (of.every((d) => dayWord(Date.parse(d.startsAt)) === "tonight") ? "Pick a night" : "Pick a day");
+  // A series has its own dates on its own page, and its own price
+  if (e.series) return { title, line: say(repeatLabel(e.series.every, e.startsAt), from([e], now)), button: pick([e]), href: `/event/${e.slug}`, pic };
+  if (left.length > 1) {
+    const price = from(left, now);
+    const href = `/h/${e.host.slug}`;
+    if (left.some((d) => d.series)) return { title, line: `You follow them.${price && ` ${price[0]!.toUpperCase()}${price.slice(1)}.`}`, button: pick(left), href, pic };
+    const nights = new Set(left.map((d) => indiaDate(Date.parse(d.startsAt)))).size;
+    if (nights > 1) return { title, line: say(`${inWords(nights)} dates left`, price), button: pick(left), href, pic };
+    const kind = left.every((d) => d.category === e.category) ? e.category : null;
+    const many = NOUNS[kind as CategorySlug]?.[1] ?? "events"; // all on the one day
+    return { title, line: say(`${inWords(left.length)} ${many} left`, price), button: "Pick one", href, pic };
+  }
+  return { title, line: say(e.title, from([e], now)), button: "See it", href: `/event/${e.slug}`, pic };
 }
 
 // One and many of each kind, as a sentence has them: "Three jams", "A comedy show"
@@ -66,9 +84,10 @@ const NOUNS: Record<CategorySlug, [string, string]> = {
   events: ["event", "events"],
 };
 
-/** The picked kind with most on this week, the soonest first when two are even. Before Saturday it's what's on "before
+/** The picked kind with most on this week, the soonest first when two are even, in `city` when they chose one (`days` is
+ * then inCity's). Before Saturday it's what's on "before
  * Sunday" when there is something, else the seven days. */
-export function kindSays(picked: readonly CategorySlug[], days: readonly WeekDay[], now: number): Said | null {
+export function kindSays(picked: readonly CategorySlug[], days: readonly WeekDay[], now: number, city: string | null = null): Said | null {
   const sunday = days.findIndex((d) => d.weekday === "Sunday");
   const spans = [...(sunday > 1 ? [{ words: "before Sunday", days: days.slice(0, sunday) }] : []), { words: "this week", days }];
   for (const span of spans) {
@@ -93,7 +112,7 @@ export function kindSays(picked: readonly CategorySlug[], days: readonly WeekDay
       title: whole ? `${inWords(events.length)} ${many} ${span.words}` : `${many[0]!.toUpperCase()}${many.slice(1)} ${span.words}`,
       line: `You picked ${label}. ${first!.title}${events[0] === first ? " is first" : ""}, ${at}.`, // not when one before it is sold out
       button: `See the ${many}`,
-      href: `/explore?when=week&category=${slug}`,
+      href: `/explore?when=week&category=${slug}${city ? `&in=${encodeURIComponent(city)}` : ""}`,
       pic,
     };
   }
@@ -121,4 +140,14 @@ export function citySays(days: readonly WeekDay[], now: number): Record<string, 
     }
   }
   return said;
+}
+
+/** The cities whose banner is another for someone under 21 (`days`: without what's 21+), null where nothing's left. */
+export function cityYoungSays(all: Record<string, Said>, days: readonly WeekDay[], now: number): Record<string, Said | null> {
+  const under = citySays(days, now);
+  return Object.fromEntries(
+    Object.keys(all)
+      .map((city) => [city, under[city] ?? null] as const)
+      .filter(([city, x]) => JSON.stringify(x) !== JSON.stringify(all[city])),
+  );
 }

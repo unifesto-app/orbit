@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { categories, type EventCard, type TierCard } from "@orbit/contract";
-import { citySays, followedNext, followSays, kindSays } from "./app/(new)/_home/banners.ts";
+import { citySays, cityYoungSays, followedNext, followSays, inCity, kindSays } from "./app/(new)/_home/banners.ts";
 import { daysUnder21, week } from "./app/(new)/_home/rules.ts";
 
 // Home's banners for someone with no ticket today (docs/design/website/home/home-banner-*.html).
@@ -42,7 +42,11 @@ test("a host they follow: as it's drawn, and only what's known", () => {
   assert.match(followSays(friday, [friday, ev("Gone", "2027-01-09T20:00", { tiers: [tier(1, { left: 0 })] }), { ...two[1]!, status: "cancelled" }], now).line, /Stand-up/);
   // A series' list has only its next date, so how many are left is never said
   const weekly = ev("Weekly", "2027-01-02T20:00", { series: { every: "week" } });
-  assert.equal(followSays(weekly, [weekly], now).line, "You follow them. Every Saturday, ₹299.");
+  assert.deepEqual(followSays(weekly, [weekly, ev("One-off", "2027-01-03T20:00", { tiers: [tier(99)] })], now), { title: "Punchline Collective is back on Saturday", line: "You follow them. Every Saturday, ₹299.", button: "Pick a night", href: "/event/weekly", pic: "p.webp" });
+  // Two on one night are not two dates, and a morning isn't a night
+  const both = followSays(friday, [friday, ev("Late one", "2027-01-02T22:00")], now);
+  assert.deepEqual([both.line, both.button], ["You follow them. Two comedy shows left, ₹299.", "Pick one"]);
+  assert.equal(followSays(friday, [friday, ev("Morning", "2027-01-03T07:00")], now).button, "Pick a day");
   assert.equal(followSays(friday, [friday, { ...two[1]!, series: { every: "week" } }], now).line, "You follow them. From ₹299.");
   assert.equal(followSays(ev("F", "2027-01-02T20:00", { tiers: [tier(0)] }), null, now).line, "You follow them. F, free.");
 });
@@ -88,4 +92,19 @@ test("their city: what's on tonight, else tomorrow, else this week, and never a 
   // Someone under 21 isn't told of a 21+ one, in the count or the price
   const aged = days(ev("A", "2026-12-31T20:00"), ev("Dark", "2026-12-31T21:00", { minAge: 21, tiers: [tier(100)] }));
   assert.deepEqual([citySays(aged, now).Hyderabad!.line, citySays(daysUnder21(aged), now).Hyderabad!.line], ["2 things on, from ₹100", "1 thing on, ₹299"]);
+});
+
+test("a city's banner for someone under 21: only where it's another, and none where all of it is 21+", () => {
+  const all = days(ev("Late", "2026-12-31T21:00", { minAge: 21 }), ev("Early", "2026-12-31T20:00"), ev("Bar", "2026-12-31T20:00", { minAge: 21, city: "Pune" }), ev("Park", "2026-12-31T20:00", { city: "Goa" }));
+  const young = cityYoungSays(citySays(all, now), daysUnder21(all), now);
+  assert.deepEqual([young.Hyderabad!.line, young.Pune, "Goa" in young], ["1 thing on, ₹299", null, false]);
+});
+
+test("with a city chosen, only what's there or online is theirs", () => {
+  const jam = (title: string, city: string, x: Partial<EventCard> = {}) => ev(title, "2026-12-31T21:00", { category: "jams", city, ...x });
+  const all = days(jam("A", "Mumbai"), jam("B", "Hyderabad"), jam("C", "Hyderabad", { place: null, online: true }));
+  const here = kindSays(["jams"], inCity(all, "Hyderabad"), now, "Hyderabad")!;
+  assert.deepEqual([here.title, here.line, here.href], ["Two jams before Sunday", "You picked Jams. B is first, tonight at 9.", "/explore?when=week&category=jams&in=Hyderabad"]);
+  assert.equal(kindSays(["jams"], inCity(all, null), now)!.title, "Three jams before Sunday");
+  assert.equal(followedNext([punch], inCity(days(jam("A", "Mumbai")), "Hyderabad").flatMap((d) => d.events), now), null);
 });

@@ -13,8 +13,8 @@ import { forYou } from "./for-you";
 
 /** Over the brand line, for whoever has no ticket today (ticket-banner.tsx goes first): a host they follow, a kind they
  * picked, or the city they chose. It lies in the line's own box, so nothing under it moves. It waits until it's known who
- * is looking, so one never gives way to another. `young`: each city's as someone under 21 has it, where that differs. */
-export function YourBanner({ cities, young }: { cities: Record<string, Said>; young: Record<string, Said> }) {
+ * is looking, so one never gives way to another. `young`: each city's as someone under 21 has it, where that differs, null with nothing left. */
+export function YourBanner({ cities, young }: { cities: Record<string, Said>; young: Record<string, Said | null> }) {
   const mine = useMe();
   const known = useKnown();
   const city = useKeptCity();
@@ -24,14 +24,12 @@ export function YourBanner({ cities, young }: { cities: Record<string, Said>; yo
   useEffect(() => {
     if (!asks) return;
     let live = true;
-    forYou().then(
-      (x) => live && setYours(x),
-      () => live && setYours((was) => was ?? null),
-    );
+    const answer = (x: Said | null | undefined) => live && setYours((was) => (x === undefined ? (was ?? null) : x)); // not read: as it was
+    forYou(city).then(answer, () => answer(undefined));
     return () => {
       live = false;
     };
-  }, [asks, at]);
+  }, [asks, at, city]);
   // Signed out, or someone else: nothing of the last one's stays
   const who = mine ? (mine.initials ?? "") + (mine.first ?? "") : null;
   const [whose, setWhose] = useState(who);
@@ -41,7 +39,8 @@ export function YourBanner({ cities, young }: { cities: Record<string, Said>; yo
   }
 
   if (!known || mine?.ticket || (asks && yours === undefined)) return null;
-  const here = city ? ((mine && mine.young !== false && young[city]) || cities[city]) : undefined;
+  const under = mine !== null && mine.young !== false; // or their age couldn't be read
+  const here = city ? (under && city in young ? young[city] : cities[city]) : undefined;
   const said = (asks && yours) || here;
   if (!said) return null;
   return (

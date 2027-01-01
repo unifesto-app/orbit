@@ -52,6 +52,7 @@ export function Who() {
     () => () => {
       asked.current = { done: false, at: 0 };
       if (mine) say({ ...mine, initials: null, first: null, ticket: undefined });
+      known = false; // whoever comes back is asked about before Home says anything to them
     },
     [],
   );
@@ -68,7 +69,7 @@ export function Who() {
           if (now.young !== null) document.documentElement.toggleAttribute("data-young", now.young);
           say(now.mine && { ...now.mine, at });
         },
-        () => live && !known && say(mine), // no answer: as it was, and the next page asks again
+        () => {}, // no answer: as it was, and the next page asks again
       );
     };
     const back = () => document.visibilityState === "visible" && Date.now() - asked.current.at > AGAIN && ask();

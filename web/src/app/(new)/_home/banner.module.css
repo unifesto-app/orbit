@@ -15,6 +15,12 @@
   line-height: 1;
 }
 
+/* Covered, it isn't read out either; once what covers it has faded in */
+.banner:has(.ticket, .yours) .line {
+  visibility: hidden;
+  transition: visibility 0s 240ms;
+}
+
 .overTicket,
 :global(html[data-ticket]) .overLine {
   display: none;
