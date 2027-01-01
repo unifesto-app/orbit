@@ -43,6 +43,7 @@ export function Days({ days, lit, children }: { days: Day[]; lit: string | null;
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
+        if (day.key === on) return; // it's the one that's shown, or on its way
         setTo(day);
         start(() => router.push(day.href, { scroll: false }));
       }}
