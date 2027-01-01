@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PublicSlots } from "@orbit/contract";
-import { evening, freeAt, HOURS, opensOn } from "./app/(new)/_explore/hours.ts";
+import { evening, freeAt, HOURS, nextEvening, opensOn } from "./app/(new)/_explore/hours.ts";
 
 const DAY = "2026-12-31";
 const ist = (h: number) => Date.parse(`${DAY}T00:00:00+05:30`) + h * 3_600_000;
@@ -45,4 +45,15 @@ test("it opens on the next hour with something free", () => {
   assert.deepEqual(freeAt(places), [0, 0, 0, 1, 2, 0, 0]);
   assert.equal(HOURS[opensOn(freeAt(places))], 20);
   assert.equal(opensOn([0, 0, 0, 0, 0, 0, 0]), 0);
+});
+
+test("tomorrow's only when tonight is full; every read failing is a failure, never a full night", async () => {
+  const place = (...h: number[]) => ({ stands: evening(slots([station("a", 1, h)]), ist(12), "tonight") });
+  const of = (tonight: unknown[], tomorrow: unknown[]) => async (next: boolean) => (next ? tomorrow : tonight) as ReturnType<typeof place>[];
+  assert.equal((await nextEvening(of([place(20)], [place(21)]), false))?.tomorrow, false);
+  assert.equal((await nextEvening(of([place(), null], [place(21)]), false))?.tomorrow, true);
+  assert.equal((await nextEvening(of([place(20)], [place(21)]), true))?.tomorrow, true);
+  assert.equal(await nextEvening(of([place()], [place()]), false), null);
+  assert.equal(await nextEvening(of([], []), false), null); // a city with no venue
+  await assert.rejects(nextEvening(of([null, null], [place(21)]), false));
 });

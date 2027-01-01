@@ -1,12 +1,14 @@
 /* Play at: the evening's hours on one line, and the places under them */
-/* The footer's own room is the rest of it */
+/* Its room over it, less what the page above already leaves (page.module.css). The footer's own is the rest of what's under it */
 .play {
-  padding-bottom: 2.5rem;
+  --left: 2.5rem;
+  padding-top: calc(var(--above) - var(--left));
+  padding-bottom: var(--left);
 }
 
 /* Under a page with nothing on */
 .play[data-close] {
-  padding-top: 6rem;
+  padding-top: calc(6rem - var(--left));
 }
 
 .head {
@@ -271,7 +273,7 @@
 
 @media (700px <= width < 1080px) {
   .play {
-    padding-bottom: 0;
+    --left: 0rem;
   }
 }
 
@@ -299,7 +301,7 @@
 
 @media (width < 700px) {
   .play {
-    padding-bottom: 1.5rem;
+    --left: 1.5rem;
   }
 
   .hour::before {
@@ -307,7 +309,7 @@
   }
 
   .play[data-close] {
-    padding-top: 4rem;
+    padding-top: calc(4rem - var(--left));
   }
 
   .hours,

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { CategorySlug, EventCard } from "@orbit/contract";
 import { daysUnder21, week } from "./app/(new)/_home/rules.ts";
 import type { Params } from "./app/(new)/_explore/params.ts";
-import { dayHref, elsewhere, factOf, foundCards, heading, hourOf, hoursOf, kindMenu, pickedDay, stands, weekCards, wides } from "./app/(new)/_explore/view.ts";
+import { dayHref, drawnTwice, elsewhere, factOf, foundCards, heading, hourOf, hoursOf, kindMenu, pickedDay, stands, weekCards, wides } from "./app/(new)/_explore/view.ts";
 
 // The drawings' own evening (docs/design/website/explore/): Thursday 31 December 2026, 5 PM in India.
 const NOW = Date.parse("2026-12-31T17:00:00+05:30");
@@ -151,6 +151,7 @@ test("typed words: always the kinds, later ones with their date, and no number p
   assert.deepEqual([whole.count, whole.cards[0]!.all, whole.cards[0]!.says], ["33 on", "All 18", "Meetups for a"]);
   const one = foundCards(some("meetups", 18), true, { q: "a", category: "meetups" }, NOW);
   assert.deepEqual([run(one), one.cards[0]!.lines.length, one.cards[0]!.href], [["Meetups row"], 18, null]);
+  assert.deepEqual([one.count, foundCards(some("meetups", 50), false, { q: "a", category: "meetups" }, NOW).count], [null, "50+ on"]);
   assert.deepEqual(foundCards([], true, { q: "polo" }, NOW), { cards: [], count: null });
 });
 
@@ -159,6 +160,16 @@ test("nothing to show: the next day with anything, its three kinds with most", (
   assert.deepEqual([e.label, e.word, run(e as never)], ["tomorrow", true, ["Meetups", "Sports", "Comedy"]]);
   assert.equal(e.cards[0]!.href, "/explore?day=2027-01-01&category=meetups");
   assert.equal(elsewhere(days(), NOW), null);
+  // In the picked city, its links stay there
+  assert.equal(elsewhere(days(...some("jams", 2)), NOW, "Pune")!.cards[0]!.href, "/explore?when=today&category=jams&in=Pune");
+});
+
+test("a page with nothing on it is drawn again under 21 for what's under it", () => {
+  const [adult, all] = [ev("events", 0, 22, { minAge: 21 }), ev("events", 0, 20)];
+  assert.equal(drawnTwice([], [all, adult]), true);
+  assert.equal(drawnTwice([adult], []), true);
+  assert.equal(drawnTwice([all], [all]), false);
+  assert.equal(elsewhere(daysUnder21(days(adult, all)), NOW)!.cards[0]!.lines.length, 1);
 });
 
 test("a place names its city, or with a city picked its area", () => {

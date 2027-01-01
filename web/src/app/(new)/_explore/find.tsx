@@ -52,13 +52,14 @@ export function Find({ p }: { p: Params }) {
   const open = !!shown;
   const keeps = searching(p);
 
-  // A new URL (a kind picked, a filter, the × with words in the URL) starts the field afresh from it. Set while rendering,
-  // not by a remount, so the field keeps the focus.
+  // A new URL shuts the panel, and the words are its own when they've changed there; words still being typed stay (the kept
+  // city comes into the URL a moment after the page, kept.tsx). Set while rendering, not by a remount, so the field keeps
+  // the focus.
   const url = query(p);
-  const [was, setWas] = useState(url);
-  if (was !== url) {
-    setWas(url);
-    setWords(p.q ?? "");
+  const [was, setWas] = useState({ url, q: p.q });
+  if (was.url !== url) {
+    setWas({ url, q: p.q });
+    if (was.q !== p.q) setWords(p.q ?? "");
     setShown(null);
   }
 
@@ -102,7 +103,9 @@ export function Find({ p }: { p: Params }) {
     const a = (e.target as Element).closest("a");
     if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
     close();
-    if (e.detail === 0 && a.pathname === location.pathname) field.current?.focus();
+    if (a.pathname !== location.pathname) return;
+    if (!a.search.includes("q=")) setWords(""); // a kind, in the words' place
+    if (e.detail === 0) field.current?.focus();
   };
 
   const keys = (e: React.KeyboardEvent) => {

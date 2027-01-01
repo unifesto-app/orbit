@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { type ComponentProps, useEffect } from "react";
 import { keepCity, keptCity } from "../../city";
 import { exploreHref, type Params, query } from "./params";
 
@@ -14,14 +14,11 @@ export function Kept({ p }: { p: Params }) {
   useEffect(() => {
     if (to === null) return;
     const city = keptCity();
-    if (city) router.replace(exploreHref(p, { in: city, venues: p.venues }), { scroll: false });
+    // Home's All venues links to them, and the page above them changes
+    if (city) router.replace(exploreHref(p, { in: city, venues: p.venues }) + location.hash, { scroll: !!location.hash });
   }, [to]); // eslint-disable-line react-hooks/exhaustive-deps -- the address, not the object it was read into
   return null;
 }
 
-/** Every city: the one kept goes too, or it would come straight back. */
-export const LetGo = ({ className, children }: { className: string; children: React.ReactNode }) => (
-  <Link href="/explore" scroll={false} className={className} onClick={() => keepCity(undefined)}>
-    {children}
-  </Link>
-);
+/** A link to every city's: the one kept goes too, or it would come straight back. */
+export const LetGo = (link: ComponentProps<typeof Link>) => <Link {...link} onClick={() => keepCity(undefined)} />;

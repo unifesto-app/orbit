@@ -386,11 +386,11 @@
     flex-basis: 16.25rem;
   }
 
-  [data-first] .photo {
+  [data-first]:not([data-pair]) .photo {
     flex-basis: 13.125rem;
   }
 
-  [data-first] .photo[data-poster] {
+  [data-first]:not([data-pair]) .photo[data-poster] {
     flex-basis: 20rem;
   }
 }

@@ -40,6 +40,20 @@ export function evening(slots: PublicSlots, now: number, tonight: string): Stand
   });
 }
 
+/** The evening Play at shows: tonight's while any place has an hour free, else tomorrow's; null with none on either.
+ * `read` gets every place for a day, null for one that failed. All failing is a failed read, never a full night. */
+export async function nextEvening<V extends { stands: readonly Stand[] }>(read: (tomorrow: boolean) => Promise<(V | null)[]>, tomorrow: boolean): Promise<{ tomorrow: boolean; places: V[] } | null> {
+  for (const next of tomorrow ? [true] : [false, true]) {
+    const all = await read(next);
+    const places = all.filter((v) => v !== null);
+    if (all.length && !places.length) throw new Error("No place's hours could be read");
+    if (places.some(anyFree)) return { tomorrow: next, places };
+  }
+  return null;
+}
+
+export const anyFree = (v: { stands: readonly Stand[] }) => v.stands.some((s) => s.free);
+
 /** How many places are free at each hour. */
 export const freeAt = (places: readonly { stands: readonly Stand[] }[]) => HOURS.map((_, i) => places.filter((v) => v.stands[i]!.free).length);
 

@@ -1,5 +1,6 @@
 import { categories, categoriesFor, type CategorySlug, type EventCard, type EventLanguage, formatPrice, indiaDay, languagesLine, repeatLabel, SEARCH_EVENTS } from "@orbit/contract";
 import { statusOf } from "../../(home)/event/[slug]/status.ts";
+import { under21 } from "../../(home)/age.ts";
 import { indiaDate } from "../../(home)/slots.ts";
 import { runtime, timeUp } from "../../format.ts";
 import { dayWord, passNote, passPrice, placeLine, type WeekDay, whenShort } from "../_home/rules.ts";
@@ -243,16 +244,21 @@ export function foundCards(events: EventCard[], known: boolean, p: Params, now: 
   const date = pickedDay(p, now);
   if (p.category) {
     const c = events.length ? [card(look, { key: p.category, kind: p.category, label: kindLabel(p.category), word: false, says: `${kindLabel(p.category)} for ${p.q}`, href: null }, events, known, !!date)] : [];
-    return { cards: seat(c, false, new Set()), count: null };
+    return { cards: seat(c, false, new Set()), count: known ? null : `${number(events.length, known)} on` }; // it can't list them all
   }
   const cards = kindCards(look, events, known, date ? { date, long: "" } : null);
   return { cards, count: cards.length > 1 ? `${number(events.length, known)} on` : null };
 }
 
-/** Under a page with nothing to show: the next day with anything on, and its three kinds with most, side by side. */
-export function elsewhere(days: readonly WeekDay[], now: number): { label: string; word: boolean; cards: Card[] } | null {
+/** Whether any of what a page draws is 21+: then it's drawn again for someone under 21 (age.ts). What's under an empty page
+ * counts too. */
+export const drawnTwice = (...lists: (readonly EventCard[])[]) => lists.some((l) => under21(l).length < l.length);
+
+/** Under a page with nothing to show: the next day with anything on, and its three kinds with most, side by side. `city`:
+ * the one they're all in, which their links keep. */
+export function elsewhere(days: readonly WeekDay[], now: number, city?: string): { label: string; word: boolean; cards: Card[] } | null {
   const day = days.find((d) => d.events.length);
   if (!day) return null;
-  const top = kindCards({ p: {}, now }, day.events, day.count !== null, day).sort((a, b) => a.order - b.order);
+  const top = kindCards({ p: { in: city }, now }, day.events, day.count !== null, day).sort((a, b) => a.order - b.order);
   return { label: day.label, word: isWord(day.label), cards: top.slice(0, 3).map((c) => ({ ...c, size: "small", tablet: "small", pair: false })) };
 }

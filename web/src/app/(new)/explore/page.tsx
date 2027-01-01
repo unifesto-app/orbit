@@ -7,7 +7,7 @@ import { OPEN_GRAPH, SITE, X_HANDLE } from "../../site";
 import { daysUnder21, type WeekDay } from "../_home/rules";
 import { Section } from "../_shell/section";
 import { Cards, Coming } from "../_explore/cards";
-import { exploreWeek, type Found, narrowing, onView, readView } from "../_explore/data";
+import { exploreWeek, type Found, narrowing, onView, readElsewhere, readView } from "../_explore/data";
 import { Kept } from "../_explore/kept";
 import { narrowed, query, readParams, seo } from "../_explore/params";
 import { People } from "../_explore/people";
@@ -15,7 +15,7 @@ import { Photos } from "../_explore/photos";
 import { Play } from "../_explore/play";
 import { Down, Nothing } from "../_explore/states";
 import { Count, Top } from "../_explore/top";
-import { elsewhere, foundCards, heading, kindMenu, pickedDay, type Shown, weekCards } from "../_explore/view";
+import { drawnTwice, elsewhere, foundCards, heading, kindMenu, pickedDay, type Shown, weekCards } from "../_explore/view";
 import s from "../_explore/page.module.css";
 
 // Explore, /explore (docs/design/website/explore/): the shape of a night, every kind a card in its own colour and the kinds
@@ -56,11 +56,10 @@ export default async function Explore({ searchParams }: PageProps<"/explore">) {
   const picked = rail.findIndex((d) => d.date === date); // -1 for the week, and for a day past it
   const down = p.q ? !words : !days;
   const events = words?.events ?? days?.flatMap((d) => d.events) ?? [];
-  const young = under21(events).length < events.length; // drawn again for someone under 21 (age.ts)
 
   const show = (on: EventCard[], of: WeekDay[]): Shown => (down ? NONE : words ? foundCards(on, words.known, p, now) : weekCards(of, p, now));
   const all = show(events, days ?? []);
-  const less = young ? show(under21(events), daysUnder21(days ?? [])) : all;
+  const less = show(under21(events), daysUnder21(days ?? []));
   const people = !!words && words.hosts.length + words.people.length > 0;
 
   // The kinds' menu counts the picked day's, or the week's
@@ -69,9 +68,10 @@ export default async function Explore({ searchParams }: PageProps<"/explore">) {
 
   // Nothing to show, for everyone or only under 21: what's on elsewhere goes under why
   const empty = (x: Shown) => !down && !people && !x.cards.length;
-  const other = empty(all) || empty(less) ? (await exploreWeek("")).days : null;
+  const other = empty(all) || empty(less) ? await readElsewhere(p) : null;
+  const twice = drawnTwice(events, other?.days?.flatMap((d) => d.events) ?? []);
   const body = (x: Shown, eager: boolean) =>
-    empty(x) ? <Nothing p={p} today={indiaDate(now)} on={other && elsewhere(eager ? other : daysUnder21(other), now)} /> : <Listed cards={x.cards} words={words} eager={eager} />;
+    empty(x) ? <Nothing p={p} today={indiaDate(now)} on={other?.days ? elsewhere(eager ? other.days : daysUnder21(other.days), now, other.city) : null} away={!!p.in && !other?.city} /> : <Listed cards={x.cards} words={words} eager={eager} />;
 
   const view = query({ ...p, venues: undefined });
   const lit = empty(all) && !p.day && !p.when ? null : date && picked < 0 ? undefined : date;
@@ -84,11 +84,11 @@ export default async function Explore({ searchParams }: PageProps<"/explore">) {
         <Kept p={p} />
         {events.length > 0 && narrowed(p) && <ItemList events={events} />}
         <Top p={p} now={now} days={rail} lit={lit} kinds={{ all: menu(counted), young: menu(daysUnder21(counted)) }}>
-          <Twice all={all.count && <Count>{all.count}</Count>} less={less.count && <Count>{less.count}</Count>} same={!young} />
+          <Twice all={all.count && <Count>{all.count}</Count>} less={less.count && <Count>{less.count}</Count>} same={!twice} />
         </Top>
         <div key={view} className={s.body}>
-          {down ? <Down /> : <Twice all={body(all, true)} less={young && body(less, false)} same={!young} />}
-          <Photos of={view} />
+          {down ? <Down /> : <Twice all={body(all, true)} less={twice && body(less, false)} same={!twice} />}
+          <Photos />
         </div>
         <Coming />
       </Section>

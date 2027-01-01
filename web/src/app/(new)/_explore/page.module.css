@@ -1,7 +1,7 @@
 /* Explore's one long section: the field starts 20 under the navbar, 12 on a tablet, 2 on a phone */
 .page {
   padding-top: calc(var(--bar) + 1.25rem);
-  padding-bottom: 0;
+  padding-bottom: 2.5rem; /* the footer's own room is the rest of it */
 }
 
 .body {
@@ -17,17 +17,9 @@
   display: none;
 }
 
-/* With no Play at under it. The footer's own room is the rest of it */
-.page:last-child {
-  padding-bottom: 2.5rem;
-}
-
 @media (700px <= width < 1080px) {
   .page {
     padding-top: calc(var(--bar) + 0.75rem);
-  }
-
-  .page:last-child {
     padding-bottom: 0;
   }
 
@@ -39,9 +31,6 @@
 @media (width < 700px) {
   .page {
     padding-top: calc(var(--bar) + 2px);
-  }
-
-  .page:last-child {
     padding-bottom: 1.5rem;
   }
 }

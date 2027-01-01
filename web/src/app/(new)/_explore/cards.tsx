@@ -6,25 +6,27 @@ import { Opens } from "../_event/opening";
 import glass from "../_shell/glass.module.css";
 import s from "./cards.module.css";
 import c from "./colours.module.css";
+import { LetGo } from "./kept";
 import { type Card, hoursOf, type Line } from "./view";
 
 // Explore's cards (docs/design/website/explore/explore-what-opens.html): the photo opens the first event, the kind's name
 // and All N open the kind, a line opens its event.
 
 /** The cards in a laptop's order; a tablet and a phone have theirs by --o. What a wide, a small and a phone's half-width
- * card look like goes by the card's own width (cards.module.css). `eager`: the page opens on the first one's photo. */
-export function Cards({ cards, eager, children }: { cards: Card[]; eager?: boolean; children?: React.ReactNode }) {
+ * card look like goes by the card's own width (cards.module.css). `eager`: the page opens on the first one's photo.
+ * `letGo`: they're other cities', so their kinds' links let go of the kept one (kept.tsx). */
+export function Cards({ cards, eager, letGo, children }: { cards: Card[]; eager?: boolean; letGo?: boolean; children?: React.ReactNode }) {
   return (
     <div className={s.cards}>
       {cards.map((x) => (
-        <One key={x.key} x={x} eager={!!eager && x.first} />
+        <One key={x.key} x={x} eager={!!eager && x.first} To={letGo ? LetGo : Link} />
       ))}
       {children}
     </div>
   );
 }
 
-function One({ x, eager }: { x: Card; eager: boolean }) {
+function One({ x, eager, To }: { x: Card; eager: boolean; To: typeof Link | typeof LetGo }) {
   const [first, ...more] = x.lines;
   return (
     <section
@@ -42,7 +44,7 @@ function One({ x, eager }: { x: Card; eager: boolean }) {
         {first && <Photo e={first.e} eager={eager} />}
         <div className={s.words}>
           <h2 className={`${x.word ? "res" : "num"} ${s.name}`} data-word={x.word ? "" : undefined}>
-            {x.href ? <Link href={x.href}>{x.label}</Link> : x.label}
+            {x.href ? <To href={x.href}>{x.label}</To> : x.label}
           </h2>
           <ul className={s.lines} data-hours={hoursOf(more)}>
             {first && <First l={first} />}
@@ -51,9 +53,9 @@ function One({ x, eager }: { x: Card; eager: boolean }) {
             ))}
           </ul>
           {x.all && x.href && (
-            <Link href={x.href} aria-label={`${x.all}, ${x.says}`} className={`${glass.btn} ${s.all}`}>
+            <To href={x.href} aria-label={`${x.all}, ${x.says}`} className={`${glass.btn} ${s.all}`}>
               {x.all}
-            </Link>
+            </To>
           )}
         </div>
       </div>

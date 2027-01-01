@@ -16,6 +16,7 @@ export async function Play({ p, tomorrow, close }: { p: Params; tomorrow: boolea
   const play = await explorePlay(p.in, tomorrow, !!p.venues);
   if (!play) return null;
   const { venues, now } = play;
+  // Its key: another day's or city's hours open on their own, not on the last one's pick
   const free = freeAt(venues);
   const first = opensOn(free);
   const gone = (h: number) => Date.parse(`${venues[0]!.day}T00:00:00+05:30`) + h * 3_600_000 <= now;
@@ -23,7 +24,7 @@ export async function Play({ p, tomorrow, close }: { p: Params; tomorrow: boolea
     <Section tone="ww" id="play" aria-labelledby="play-at" className={s.play} data-tomorrow={play.tomorrow ? "" : undefined} data-close={close ? "" : undefined}>
       <div className={s.head}>
         <h2 id="play-at">{play.tomorrow ? "Play tomorrow at" : "Play at"}</h2>
-        <fieldset className={s.hours}>
+        <fieldset key={`${venues[0]!.day} ${p.in ?? ""}`} className={s.hours}>
           <legend className="sr-only">Hour</legend>
           {HOURS.map((h, i) => (
             <label key={h} className={`num ${s.hour}`}>

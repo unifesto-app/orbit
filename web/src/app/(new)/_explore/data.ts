@@ -5,8 +5,8 @@ import { cache } from "react";
 import { read } from "../../(home)/data";
 import { indiaDate, nextDay, rotate, stationLine } from "../../(home)/slots";
 import { readWeek, week, type WeekDay, type WeekRead, wholeDay } from "../_home/rules";
-import { evening } from "./hours";
-import { dayName, onDay, type Params, query } from "./params";
+import { anyFree, evening, nextEvening } from "./hours";
+import { dayName, narrowed, onDay, type Params, query } from "./params";
 import { pickedDay } from "./view";
 
 // Explore's reads, kept and refreshed as Home's are (_home/data.ts): in this server for a minute, the clock read inside, so
@@ -82,31 +82,44 @@ export async function readView(p: Params): Promise<View> {
   return { now, rail, words: null, days: day && [day], every };
 }
 
+/** What's on under a page with nothing to show: in the picked city, when it's only the words, the filters or the day that
+ * found nothing there; else in every city. */
+export async function readElsewhere(p: Params): Promise<{ days: WeekDay[] | null; city: string | undefined }> {
+  if (p.in && (narrowed(p) || p.day)) {
+    const { days } = await exploreWeek(narrowing({ in: p.in }));
+    if (days?.some((d) => d.events.length)) return { days, city: p.in };
+  }
+  return { days: (await exploreWeek("")).days, city: undefined };
+}
+
 const FOUR = 4;
 
-/** Play at: four of the city's venues over an evening, or all of them. With nothing left tonight it's tomorrow's, as on
- * Home; null when there's no venue, no hour free on either, or none could be read. */
+/** Play at: four of the city's venues over an evening, or all of them; tonight's, or tomorrow's (hours.ts). Null when there's
+ * no venue, no hour free on either, or they couldn't be read. */
 export async function explorePlay(city: string | undefined, tomorrow: boolean, all: boolean) {
   "use cache";
-  cacheLife(MINUTE);
   const now = Date.now();
-  const places = await read(`/public/places${city ? `?in=${encodeURIComponent(city)}` : ""}`, (r: { places?: PlaceCard[] }) => r.places ?? []).catch(() => []);
-  // ponytail: a read for each venue; one read for an evening when a city has too many for that
-  const asked = all ? places : rotate(places, now);
-  const on = async (date: string, word: string) => {
-    const got = await Promise.all(
-      asked.map(({ id, slug, name, banner, area, city: where }) =>
-        read(`/public/venues/${id}/slots?day=${date}`, (r: PublicSlots) => ({ id, slug, name, banner, area, city: where, what: stationLine(r.stations, ""), day: r.day, stands: evening(r, now, word) })).catch(() => null),
-      ),
-    );
-    const venues = got.filter((v) => v !== null);
-    return venues.some((v) => v.stands.some((s) => s.free)) ? venues : null;
-  };
   const today = indiaDate(now);
-  const tonight = tomorrow ? null : await on(today, "tonight");
-  const venues = tonight ?? (await on(nextDay(today), "tomorrow"));
-  if (!venues) return null;
-  // Of the day's six, the ones with something free come first
-  const four = [...venues].sort((a, b) => Number(b.stands.some((s) => s.free)) - Number(a.stands.some((s) => s.free))).slice(0, FOUR);
-  return { now, tomorrow: !tonight, venues: all ? venues : four, more: places.length > FOUR };
+  try {
+    const places = await read(`/public/places${city ? `?in=${encodeURIComponent(city)}` : ""}`, (r: { places?: PlaceCard[] }) => r.places ?? []);
+    // ponytail: a read for each venue; one read for an evening when a city has too many for that
+    const asked = all ? places : rotate(places, now);
+    const play = await nextEvening(
+      (next) =>
+        Promise.all(
+          asked.map(({ id, slug, name, banner, area, city: where }) =>
+            read(`/public/venues/${id}/slots?day=${next ? nextDay(today) : today}`, (r: PublicSlots) => ({ id, slug, name, banner, area, city: where, what: stationLine(r.stations, ""), day: r.day, stands: evening(r, now, next ? "tomorrow" : "tonight") })).catch(() => null),
+          ),
+        ),
+      tomorrow,
+    );
+    cacheLife(MINUTE);
+    if (!play) return null;
+    // Of the day's six, the ones with something free come first
+    const first = [...play.places].sort((a, b) => Number(anyFree(b)) - Number(anyFree(a))).slice(0, FOUR);
+    return { now, tomorrow: play.tomorrow, venues: all ? play.places : first, more: places.length > FOUR };
+  } catch {
+    cacheLife("seconds"); // read() has said why
+    return null;
+  }
 }

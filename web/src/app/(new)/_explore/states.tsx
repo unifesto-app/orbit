@@ -57,7 +57,7 @@ function Why({ p, gone }: { p: Params; gone: boolean }) {
     );
   return (
     <Say title={p.in ? `Nothing on in ${p.in} yet` : "Nothing on yet"} line="Check back soon, or put your own on Orbit.">
-      {p.in && <LetGo className={bright}>See every city</LetGo>}
+      {p.in && <LetGo href="/explore" scroll={false} className={bright}>See every city</LetGo>}
       <Link href="/for-hosts" className={p.in ? `${glass.btn} ${glass.clear}` : bright}>
         For hosts
       </Link>
@@ -65,16 +65,17 @@ function Why({ p, gone }: { p: Params; gone: boolean }) {
   );
 }
 
-/** Why there's nothing, then three kinds on the next day with anything on, in other cities when the picked one is empty. */
-export const Nothing = ({ p, today, on }: { p: Params; today: string; on: ReturnType<typeof elsewhere> }) => (
+/** Why there's nothing, then three kinds on the next day with anything on. `away`: in other cities than the picked one, which
+ * their links let go of, or it would come back with nothing again. */
+export const Nothing = ({ p, today, on, away }: { p: Params; today: string; on: ReturnType<typeof elsewhere>; away: boolean }) => (
   <>
     <Why p={p} gone={!!p.day && p.day < today} />
     {on && (
       <div className={s.elsewhere}>
         <h2>
-          <span className={on.word ? "res" : "num"}>{on.label}</span> {p.in && !narrowed(p) && !p.day && <span className={s.where}>in other cities</span>}
+          <span className={on.word ? "res" : "num"}>{on.label}</span> {away && <span className={s.where}>in other cities</span>}
         </h2>
-        <Cards cards={on.cards} />
+        <Cards cards={on.cards} letGo={away} />
       </div>
     )}
   </>

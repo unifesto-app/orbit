@@ -18,6 +18,7 @@
   --face: 5.5rem;
   --letters: var(--s5);
   grid-column: 1 / -1;
+  order: 99; /* after the cards, which have an order on a tablet and a phone */
   margin-top: 3rem;
 }
 
