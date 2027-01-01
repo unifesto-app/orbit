@@ -13,7 +13,8 @@ export function Search({ id }: { id: string }) {
   const form = useRef<HTMLFormElement>(null);
   useLayoutEffect(() => {
     const el = form.current;
-    return () => void (el?.matches(":popover-open") && el.hidePopover()); // as the menu: never left open on a kept page
+    // As the menu: never left open on a kept page. Asked first, as a browser without popovers (iOS 16) throws on the selector
+    return () => void (el && "hidePopover" in el && el.matches(":popover-open") && el.hidePopover());
   }, []);
   return (
     <form ref={form} id={id} popover="auto" action="/explore" role="search" className={`${s.over} ${glass.blur} ${glass.paint} ${glass.dark}`}>

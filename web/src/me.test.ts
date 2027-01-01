@@ -42,6 +42,9 @@ test("heard: an account that couldn't be read changes nothing it knew, and is as
   const known: Mine = { initials: "AM", first: "Aarav", young: true, ticket: null };
   const unread = mineOf(null, null, now);
   assert.deepEqual(heard(known, unread), { mine: known, young: null, done: false }); // and the under-21 mark stays
+  const left: Mine = { initials: null, first: null, young: true, ticket: undefined };
+  const fresh: Mine = { ...unread, ticket: { title: "a", venue: null, startsAt: ist("2027-01-01T21:00"), link: "a" } };
+  assert.deepEqual(heard(left, fresh).mine, fresh); // back on the page, only the tickets could be read
   assert.deepEqual(heard(null, unread), { mine: unread, young: null, done: false }); // signed in, if not by name
   assert.deepEqual(heard(known, null), { mine: null, young: false, done: true });
   assert.deepEqual(heard(null, known), { mine: known, young: true, done: true });
