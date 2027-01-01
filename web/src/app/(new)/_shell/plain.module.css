@@ -35,7 +35,8 @@
   height: 100%;
 }
 
-.close {
+/* Two classes, to outrank the button's own padding whichever sheet the build puts first */
+.header .close {
   width: var(--tap);
   padding: 0;
 }

@@ -303,7 +303,8 @@
   padding-right: 2.125rem;
 }
 
-.rest .dim {
+/* Three, to outrank the word's own colour the same way */
+.form .rest .dim {
   color: var(--orbit-text-2);
 }
 
