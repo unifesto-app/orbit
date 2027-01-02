@@ -42,10 +42,10 @@ const NO = { yours: 409, booked: 409, runsIt: 409, onTeam: 409, tooYoung: 403, n
 export type No = keyof typeof NO;
 export const isNo = (status: number, error: string): error is No => Object.hasOwn(NO, error) && NO[error as No] === status;
 
-/** What came of claiming it. `go`: theirs, at this link. `no`: why not, and the ticket they have for it already, if any;
+/** What came of claiming it. `go`: theirs, at this link; `before`: and it was before they tapped. `no`: why not, and the ticket they have for it already, if any;
  * `unsaid`: their account has no date of birth, so it says nothing about their age. `said`: it didn't go through, and can be
  * tried again. `out`: they have to sign in first. */
-export type Answer = { go: string | null } | { no: No; mine?: string | null; unsaid?: boolean } | { said: string } | { out: true };
+export type Answer = { go: string | null; before?: true } | { no: No; mine?: string | null; unsaid?: boolean } | { said: string } | { out: true };
 
 export type Way = { label: string; href: string } | { label: string; share: true };
 /** What's in the way, in the page's words, and the way on. Their piece says whose ticket it is, but not on a link of your own. */

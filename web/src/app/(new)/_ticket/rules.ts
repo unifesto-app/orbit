@@ -132,8 +132,9 @@ export function greet(t: When, now: number, just?: Just | null): Greeting {
 /** The same in one line, for whoever hears the page. */
 export const spoken = (g: Greeting, title: string) => [[g.lead, g.word].filter(Boolean).join(" "), g.time, title].filter(Boolean).join(", ");
 
-/** "Till 9 PM on Sunday", under the address, when it goes on past its first night. */
-export const till = (t: When): string | null => (sameNight(t, Date.parse(t.startsAt)) ? null : `Till ${endWords(t, Date.parse(t.startsAt))}`);
+/** "Till 9 PM on Sunday", under the address, when it goes on past its first night, and the title doesn't say so itself. */
+export const till = (t: When, now: number): string | null =>
+  sameNight(t, Date.parse(t.startsAt)) || ["on", "over", "shut"].includes(stateOf(t, now)) ? null : `Till ${endWords(t, Date.parse(t.startsAt))}`;
 
 // ---------- The card, and what can be done ----------
 
@@ -185,11 +186,42 @@ export const openOf = (n: number) => (n === 1 ? "1 seat open on your team" : `${
 export type Again = { now: number; ticket: Shown } | { gone: true };
 
 const AGAIN = 20_000; // at the door, while the page is looked at
+const AFTER = 60_000; // once everyone is in, as the door can take one back
 const STALE = 60_000; // on the way back to it
 const QUIET = 20 * 60_000; // a page nobody has touched for this long stops asking
 
-/** How long till it's read again while it's in view, null for not by itself: only on the day, while someone may still be let
- * in. `quiet`: how long since it was touched or come back to. */
-export const againIn = (t: Shown, now: number, quiet: number): number | null => (t.place && codeFirst(stateOf(t, now)) && quiet < QUIET ? AGAIN : null);
+/** How long till it's read again while it's in view, null for not by itself: only on the day, till the door closes. `quiet`:
+ * how long since it was touched or come back to. */
+export function againIn(t: Shown, now: number, quiet: number): number | null {
+  const s = stateOf(t, now);
+  return !t.place || quiet >= QUIET ? null : codeFirst(s) ? AGAIN : s === "in" ? AFTER : null;
+}
 /** Whether what's shown is old enough to read again on the way back to it. */
 export const stale = (since: number) => since > STALE;
+
+/** What has changed between two moments of a page that stayed open, for its moves (ticket-motion) and for whoever hears it. */
+export type Moved = {
+  /** A phone's halves have changed places. */
+  swapped?: boolean;
+  /** How many it admitted before. */
+  was?: string;
+  /** Everyone is in, and the code's light goes out. */
+  dims?: boolean;
+  /** The host has said something new. */
+  said?: boolean;
+  /** The title says something else. */
+  told?: boolean;
+};
+export function movedOf(was: { t: Shown; now: number }, is: { t: Shown; now: number }): Moved {
+  const [a, b] = [cardOf(was.t, was.now), cardOf(is.t, is.now)];
+  const code = a?.kind === "code" ? a : null;
+  const heard = (x: { t: Shown }) => (x.t.says ? Date.parse(x.t.says.at) : 0);
+  const all: Moved = {
+    swapped: codeFirst(stateOf(was.t, was.now)) !== codeFirst(stateOf(is.t, is.now)),
+    was: code && b?.kind === "code" && code.admits !== b.admits ? code.admits : undefined,
+    dims: !!code && b?.kind === "used",
+    said: heard(is) > heard(was), // an older one can take its place, as some are only for whoever isn't in yet
+    told: spoken(greet(was.t, was.now), "") !== spoken(greet(is.t, is.now), ""),
+  };
+  return Object.fromEntries(Object.entries(all).filter(([, x]) => x));
+}

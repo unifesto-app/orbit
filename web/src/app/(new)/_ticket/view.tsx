@@ -9,22 +9,10 @@ import { tall } from "../_home/rules";
 import glass from "../_shell/glass.module.css";
 import { VerifiedIcon } from "../_shell/icons";
 import { Qr } from "./qr";
-import { type Card, cardOf, codeFirst, greet, type Just, openOf, paidOf, type Shown, spoken, stateOf, till, typeOf, waysOf } from "./rules";
+import { type Card, cardOf, codeFirst, greet, type Just, type Moved, openOf, paidOf, type Shown, spoken, stateOf, till, typeOf, waysOf } from "./rules";
 import s from "./ticket.module.css";
 
 // A ticket, drawn: getting in beside getting there. The live page (ticket.tsx) and the saved one (saved.tsx) both draw it.
-
-/** What a ticket has changed to while the page was open, for the moves of ticket-motion. */
-export type Moved = {
-  /** The halves have changed places. */
-  swapped?: boolean;
-  /** How many it admitted before. */
-  was?: string;
-  /** Its light is going out: everyone is in, and the code stands until it has. */
-  dims?: boolean;
-  /** The host has said something new. */
-  said?: boolean;
-};
 
 export function View({ t, now, just, signedIn, moved = {}, again }: { t: Shown; now: number; just?: Just | null; signedIn: boolean; moved?: Moved; again?: () => void }) {
   const saved = !!again;
@@ -34,7 +22,7 @@ export function View({ t, now, just, signedIn, moved = {}, again }: { t: Shown; 
   const card = cardOf(held, now, saved);
   const src = t.photo ?? t.poster ?? undefined;
   const pic = saved || !src ? "none" : t.photo ? "photo" : "poster";
-  const ends = till(t);
+  const ends = till(t, now);
   const g = greet(t, now, just);
   const ways = saved ? [] : waysOf(held, now);
 
@@ -113,7 +101,8 @@ export function View({ t, now, just, signedIn, moved = {}, again }: { t: Shown; 
 
   return (
     <div className={s.ticket} data-pic={pic} data-first={first ? "" : undefined} data-saved={saved ? "" : undefined}>
-      {/* On a phone the day changes what comes first, and a reader goes the same way */}
+      {/* On a phone the day changes what comes first, and a reader comes to the code first then too. The rest keeps a laptop's
+          order, which a phone draws differently: getting there before what it is */}
       <div className={s.top} data-swapped={moved.swapped ? "" : undefined}>
         {first ? [admit, middle, says, picture] : [picture, middle, admit, says]}
       </div>

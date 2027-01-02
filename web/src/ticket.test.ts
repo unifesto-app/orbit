@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { LinkedTicket } from "@orbit/contract";
 import { justOf, leaveJust } from "./app/(new)/_ticket/just.ts";
-import { againIn, cardOf, codeFirst, DOOR_CLOSES_AFTER, greet, nextAt, openOf, paidOf, type Shown, shownOf, spoken, stale, stateOf, till, typeOf, waysOf } from "./app/(new)/_ticket/rules.ts";
+import { againOf, ticketOf } from "./app/(new)/_ticket/ask.ts";
+import { againIn, cardOf, codeFirst, DOOR_CLOSES_AFTER, greet, movedOf, nextAt, openOf, paidOf, type Shown, shownOf, spoken, stale, stateOf, till, typeOf, waysOf } from "./app/(new)/_ticket/rules.ts";
 
 // A ticket's page by the clock (docs/design/website/ticket/). Every time is India's.
 const ist = (s: string) => `${s}:00+05:30`;
@@ -61,11 +62,12 @@ test("the title says the day and the hours as each event has them", () => {
   // Past a night of its own: the start alone, and the end under the address
   const two = on("2027-01-16T09:00", "2027-01-17T21:00");
   assert.equal(words(two, "2026-12-31T12:00"), "See you Sat 16 Jan / 9 AM");
-  assert.equal(till(two), "Till 9 PM on Sunday");
+  assert.equal(till(two, at("2026-12-31T12:00")), "Till 9 PM on Sunday");
+  for (const now of ["2027-01-16T12:00", "2027-01-17T22:00", "2027-01-20T12:00"]) assert.equal(till(two, at(now)), null); // the title says it
   assert.equal(words(two, "2027-01-16T12:00"), "It’s on now / Till 9 PM on Sunday");
   assert.equal(words(two, "2027-01-17T12:00"), "It’s on now / Till 9 PM");
   assert.equal(words(two, "2027-01-20T12:00"), "That was Sat 16 to Sun 17 Jan");
-  for (const t of [ticket(), late]) assert.equal(till(t), null);
+  for (const t of [ticket(), late]) assert.equal(till(t, at("2026-12-31T12:00")), null);
 });
 
 test("one that starts just after midnight has its code first from 6 hours before", () => {
@@ -118,13 +120,31 @@ test("an open page turns at each moment, and never after the last", () => {
   }
   assert.deepEqual(turns, ["12-31T00:00:00", "01-01T00:00:00", "01-01T20:00:00", "01-01T22:00:00", "01-02T00:00:00", "01-02T01:00:00"]);
   assert.equal(stateOf(t, now), "shut");
+  // One just after midnight turns 6 hours before, when its code comes first
+  const late = ticket({ startsAt: ist("2027-01-02T00:30"), endsAt: ist("2027-01-02T03:00") });
+  assert.equal(nextAt(late, at("2027-01-01T12:00")), at("2027-01-01T18:30"));
 });
 
-test("it's read again by itself only on the day, while someone may still be let in", () => {
+test("what moves between two moments of an open page", () => {
+  const door = at("2027-01-01T19:30"), three = (admitted: number, says: Shown["says"] = null) => ({ t: ticket({ quantity: 3, admitted, says }), now: door });
+  const word = (text: string, when: string) => ({ text, at: ist(when) });
+  assert.deepEqual(movedOf(three(0), three(0)), {});
+  assert.deepEqual(movedOf(three(0), three(1)), { was: "Admits 3", told: true });
+  assert.deepEqual(movedOf(three(1), three(3)), { swapped: true, dims: true, told: true });
+  assert.deepEqual(movedOf(three(3), three(2)), { swapped: true, told: true }); // one taken back at the door
+  assert.deepEqual(movedOf({ t: ticket(), now: at("2026-12-31T23:59") }, { t: ticket(), now: at("2027-01-01T00:00") }), { swapped: true, told: true });
+  assert.deepEqual(movedOf({ t: ticket(), now: at("2027-01-01T19:59") }, { t: ticket(), now: at("2027-01-01T20:00") }), { told: true }); // it starts: heard, with nothing moving
+  assert.deepEqual(movedOf(three(0), three(0, word("Gate 2", "2027-01-01T19:00"))), { said: true });
+  // An older word takes the place of one that was only for whoever isn't in yet: nobody has just said it
+  assert.deepEqual(movedOf(three(0, word("Where are you?", "2027-01-01T19:00")), three(1, word("Doors at 7", "2026-12-31T11:00"))), { was: "Admits 3", told: true });
+});
+
+test("it's read again by itself only on the day, till the door closes", () => {
   const day = at("2027-01-01T19:00");
   assert.equal(againIn(ticket(), day, 0), 20_000);
   assert.equal(againIn(ticket({ admitted: 1 }), day, 0), 20_000);
-  for (const [t, now, quiet] of [[ticket(), at("2026-12-31T12:00"), 0], [ticket({ admitted: 2 }), day, 0], [ticket(), at("2027-01-02T02:00"), 0], [ticket(), day, 20 * 60_000], [ticket({ place: null }), day, 0]] as const) assert.equal(againIn(t, now, quiet), null);
+  assert.equal(againIn(ticket({ admitted: 2 }), day, 0), 60_000); // the door can take one back
+  for (const [t, now, quiet] of [[ticket(), at("2026-12-31T12:00"), 0], [ticket({ admitted: 2 }), at("2027-01-02T02:00"), 0], [ticket(), at("2027-01-02T02:00"), 0], [ticket(), day, 20 * 60_000], [ticket({ place: null }), day, 0]] as const) assert.equal(againIn(t, now, quiet), null);
   assert.deepEqual([60_000, 60_001].map(stale), [false, true]);
 });
 
@@ -142,6 +162,27 @@ test("the page gets what it shows of a ticket, and no more", () => {
   const online = (onlineLink: string) => shownOf({ ...api, onlineLink, event: { ...api.event, place: null } }).join;
   assert.equal(online("https://meet.example/x"), "https://meet.example/x");
   for (const bad of ["javascript:alert(1)", "http://meet.example/x", ""]) assert.equal(online(bad), null, bad);
+});
+
+test("what the API says of a link, and what the open page hears: only the API's own word ends a ticket", async () => {
+  const api = { quantity: 1, admitted: 0, onlineLink: null, qr: "q", code: "c", ticketType: { name: "Seat" }, paidPaise: null, hostSays: null, event: { title: "x", status: "published", visibility: "public", host: { name: "h", slug: "h" }, place: null, startsAt: "", endsAt: "" } };
+  const says = (r: object) => async (path: string, body: object) => { asked.push([path, body]); return r as never; };
+  const asked: unknown[] = [];
+  const no = (status: number) => says({ ok: false, status, error: { error: "x", message: "x" } });
+  assert.equal(((await ticketOf(says({ ok: true, data: api }), LINK)) as Shown).type, "Seat");
+  assert.deepEqual(asked, [["/public/ticket", { link: LINK }]]);
+  assert.equal(await ticketOf(no(404), LINK), "gone");
+  for (const status of [0, 429, 500, 502, 503]) assert.equal(await ticketOf(no(status), LINK), null, String(status));
+  assert.equal(await ticketOf(says({ ok: true, data: { ...api, event: { ...api.event, status: "cancelled" } } }), LINK), "gone");
+  asked.length = 0;
+  assert.equal(await ticketOf(says({ ok: true, data: api }), "short"), "gone");
+  assert.deepEqual(asked, []); // never asked about
+
+  const t = ticket(), now = () => 7;
+  assert.deepEqual(await againOf({ link: LINK }, async () => t, now), { status: 200, say: { now: 7, ticket: t } });
+  assert.deepEqual(await againOf({ link: LINK }, async () => "gone", now), { status: 200, say: { gone: true } });
+  assert.deepEqual(await againOf({ link: LINK }, async () => null, now), { status: 503 });
+  for (const bad of [null, {}, { link: 1 }, { link: "short" }, "x"]) assert.deepEqual(await againOf(bad, async () => "gone", now), { status: 400 });
 });
 
 test("the door's hours are the API's own", () => {

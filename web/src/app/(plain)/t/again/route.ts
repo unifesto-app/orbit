@@ -1,4 +1,5 @@
-import type { Again } from "../../../(new)/_ticket/rules";
+import { now } from "../../../(home)/event/[slug]/event";
+import { againOf } from "../../../(new)/_ticket/ask";
 import { readTicket } from "../../../(new)/_ticket/read";
 
 // The ticket's page reading its ticket again while it's open (_ticket/ticket.tsx). A route and not a Server Action, as the
@@ -7,8 +8,7 @@ import { readTicket } from "../../../(new)/_ticket/read";
 export async function POST(req: Request) {
   const size = Number(req.headers.get("content-length"));
   const body: unknown = size > 0 && size < 1024 ? await req.json().catch(() => null) : null;
-  const ticket = await readTicket((body as { link?: unknown } | null)?.link);
+  const r = await againOf(body, readTicket, now);
   const headers = { "cache-control": "no-store" };
-  if (!ticket) return new Response(null, { status: 503, headers });
-  return Response.json((ticket === "gone" ? { gone: true } : { now: Date.now(), ticket }) satisfies Again, { headers });
+  return "say" in r ? Response.json(r.say, { headers }) : new Response(null, { status: r.status, headers });
 }

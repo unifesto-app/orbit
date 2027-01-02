@@ -50,7 +50,7 @@ export function Claim({ link, offer: o, signedIn }: { link: string; offer: Offer
     });
     // A full load, not the router: the ticket's no-referrer header (next.config.ts) holds from the start
     if (r && "go" in r) {
-      if (r.go) leaveJust(r.go, { as: "claimed", from: o.from });
+      if (r.go && !r.before) leaveJust(r.go, { as: "claimed", from: o.from });
       return location.assign(new URL(r.go ? `/t/${r.go}` : "/account", location.origin));
     }
     if (!r || "out" in r) return r && location.assign(new URL(`/login?next=${encodeURIComponent(`/claim/${link}`)}`, location.origin));

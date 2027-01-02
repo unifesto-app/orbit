@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { timeUp } from "../../format";
 import glass from "../_shell/glass.module.css";
 import { useMe } from "../_shell/who";
@@ -36,9 +35,10 @@ export function TicketBanner() {
         </h2>
         <p>{venue ? `${title}, ${venue}.` : `${title}.`}</p>
       </div>
-      <Link href={`/t/${link}`} prefetch={false} className={`${glass.btn} ${glass.ink}`}>
+      {/* A full load, so the ticket's own headers, no-referrer among them, hold from the start */}
+      <a href={`/t/${link}`} className={`${glass.btn} ${glass.ink}`}>
         Open your ticket
-      </Link>
+      </a>
     </div>
   );
 }

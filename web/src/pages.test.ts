@@ -89,7 +89,11 @@ test("a ticket's and a claim's pages are never indexed, and share no ticket's li
   const shares = (f: string) => [...read(f).matchAll(/useShare\((.*)\);/g)].map((m) => m[1]!.split(", ").at(-1));
   assert.deepEqual(shares("(new)/_ticket/view.tsx"), ["`/event/${t.slug}`"]);
   assert.deepEqual(shares("(new)/_claim/claim.tsx"), ["`/claim/${link}`"]); // their own, to send to a friend
-  assert.match(read("(new)/_ticket/read.ts"), /"POST", "\/public\/ticket", \{ body: \{ link \}/);
+  assert.match(read("(new)/_ticket/ask.ts"), /post\("\/public\/ticket", \{ link \}\)/);
+  assert.match(read("(new)/_ticket/read.ts"), /apiFetch<LinkedTicket>\("POST", path, \{ body, xff \}\)/);
+  assert.match(read("(new)/_claim/ask.ts"), /"POST", "\/me\/claims", \{ link \}/);
+  // Each way to a ticket's page on the site is a full load, as its headers don't come with the router's
+  for (const f of ["(new)/_home/ticket-banner.tsx", "(new)/_book/book.tsx", "(new)/_claim/claim.tsx"]) assert.doesNotMatch(read(f), /<Link href=\{`\/t\//, f);
   assert.match(read("(plain)/claim/[link]/page.tsx"), /"POST", "\/public\/claim", \{ body: \{ link \}/);
 });
 

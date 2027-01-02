@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { ClaimOffer } from "@orbit/contract";
+import { claimOf } from "./app/(new)/_claim/ask.ts";
 import { isLink } from "./app/(new)/_claim/link.ts";
 import { isNo, offerOf, sayOf, whyOf } from "./app/(new)/_claim/rules.ts";
 import { MAYBE_YOURS } from "./app/(new)/_claim/words.ts";
@@ -58,6 +59,33 @@ test("every answer the API gives a claim is one the page knows", () => {
   for (const [status, error] of codes) assert.ok(isNo(status, error), error);
   for (const [status, error] of [[500, "server"], [0, "offline"], [429, "tooMany"], [500, "booked"], [404, "toString"]] as const) assert.ok(!isNo(status, error), error);
   assert.ok(src.includes(MAYBE_YOURS.replaceAll("’", "'")));
+});
+
+test("claiming: what comes of each answer, and the ticket they have for it already", async () => {
+  const LINK = "Ab3_-x".padEnd(32, "z"), MINE = "m".repeat(32);
+  const held = (x: object = {}) => ({ event: { id: "e1" }, status: "confirmed", link: MINE, from: null, ...x });
+  const no = (status: number, error: string, message = "It's no.") => ({ ok: false, status, error: { error, message } });
+  const run = async (answer: object | "out", tickets: object[] | "out" = [], me: object = { dob: "1999-04-12" }, link: unknown = LINK) => {
+    const asked: string[] = [];
+    const call = async (method: string, path: string, body?: object) => { asked.push(`${method} ${path}${body ? ` ${JSON.stringify(body)}` : ""}`); return (path === "/me/claims" ? answer : path === "/me" ? { ok: true, data: me } : tickets === "out" ? "out" : { ok: true, data: { upcoming: tickets, past: [] } }) as never; };
+    return [await claimOf(call as never, link, "e1"), asked] as const;
+  };
+  assert.deepEqual(await run({ ok: true, data: { link: MINE } }), [{ go: MINE }, [`POST /me/claims {"link":"${LINK}"}`]]);
+  assert.deepEqual((await run({ ok: true, data: { link: null } }))[0], { go: null });
+  assert.deepEqual((await run("out"))[0], { out: true });
+  assert.deepEqual((await run(no(0, "offline", "Can't reach Orbit right now.")))[0], { said: "Can’t reach Orbit right now." });
+  assert.deepEqual((await run(no(500, "booked")))[0], { said: "It’s no." }); // the code alone isn't the answer
+  for (const code of ["yours", "runsIt", "onTeam"] as const) assert.deepEqual(await run(no(409, code)), [{ no: code }, [`POST /me/claims {"link":"${LINK}"}`]]);
+  assert.deepEqual((await run(no(409, "booked"), [held({ event: { id: "other" } }), held()]))[0], { no: "booked", mine: MINE });
+  assert.deepEqual((await run(no(409, "booked"), "out"))[0], { no: "booked", mine: undefined });
+  // It closed as they tapped
+  assert.deepEqual((await run(no(404, "notFound")))[0], { no: "notFound", mine: undefined });
+  assert.deepEqual((await run(no(404, "notFound"), [held()]))[0], { no: "notFound", mine: MINE });
+  assert.deepEqual((await run(no(404, "notFound"), [held({ from: { name: "Rohan" } })]))[0], { go: MINE, before: true }); // whose it is isn't this page's to say
+  for (const gone of [held({ status: "cancelled" }), held({ link: null })]) assert.deepEqual((await run(no(404, "notFound"), [gone]))[0], { no: "notFound", mine: undefined });
+  assert.deepEqual((await run(no(403, "tooYoung")))[0], { no: "tooYoung", unsaid: false });
+  assert.deepEqual((await run(no(403, "tooYoung"), [], { dob: null }))[0], { no: "tooYoung", unsaid: true });
+  assert.deepEqual(await run({ ok: true, data: { link: MINE } }, [], {}, "short"), [{ no: "notFound" }, []]); // never asked about
 });
 
 test("only the API's own kind of link is ever asked about", () => {

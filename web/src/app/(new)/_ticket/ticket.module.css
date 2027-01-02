@@ -430,6 +430,13 @@
   animation: out 240ms var(--ease) forwards;
 }
 
+/* With less motion nothing animates (globals.css), so the old count would never leave */
+@media (prefers-reduced-motion: reduce) {
+  .was {
+    display: none;
+  }
+}
+
 @keyframes in {
   from {
     opacity: 0;

@@ -4,12 +4,13 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { dropJust } from "./just";
 import { forget, keep, keepNothing, keptOf } from "./keep";
 import { GetTheApp, Words } from "./nothing";
-import { type Again, againIn, cardOf, codeFirst, greet, type Just, nextAt, type Shown, spoken, stale, stateOf } from "./rules";
-import { type Moved, View } from "./view";
+import { type Again, againIn, cardOf, greet, type Just, type Moved, movedOf, nextAt, type Shown, spoken, stale } from "./rules";
+import { View } from "./view";
 import { GONE } from "./words";
 
 const WAIT = 20_000; // a read with no answer by then is given up, and the page stays as it is
 const DARK = 380; // the light going out (ticket.module.css)
+const SPREAD = 5000; // every open page turns at the same moment, and they don't all ask at it
 
 /** Reads the ticket again, by its link in a POST body, as the page itself was. No answer is null, and changes nothing: only
  * the API's own word ends a ticket that's on screen. */
@@ -47,6 +48,7 @@ export function Ticket({ link, ticket, now: made, just, signedIn, keeps }: { lin
   useEffect(() => {
     if (over) return;
     const a = at.current;
+    const kept = a.here > 0; // Next kept the page while they were on another, and here they are again
     a.here ||= Date.now();
     a.touched = Date.now();
     const clock = () => a.api + Date.now() - a.here;
@@ -57,24 +59,23 @@ export function Ticket({ link, ticket, now: made, just, signedIn, keeps }: { lin
 
     /** Shows the ticket as it is now, and what moved. */
     const show = (next: Shown, then: number) => {
-      const was = { first: codeFirst(stateOf(a.t, a.shown)), card: cardOf(a.t, a.shown), says: a.t.says?.at };
-      const is = { first: codeFirst(stateOf(next, then)), card: cardOf(next, then), says: next.says?.at };
-      const dims = was.card?.kind === "code" && is.card?.kind === "used" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const fewer = was.card?.kind === "code" && is.card?.kind === "code" && was.card.admits !== is.card.admits;
-      const changes: Moved = { swapped: was.first !== is.first && !dims, was: fewer && was.card?.kind === "code" ? was.card.admits : undefined, dims, said: !!is.says && was.says !== is.says };
+      const { dims, ...changes } = movedOf({ t: a.t, now: a.shown }, { t: next, now: then });
       a.t = next;
       a.shown = then;
       setT(next);
       setNow(then);
-      if (Object.values(changes).some(Boolean)) setMoved(changes);
-      if (dims) setTimeout(() => setMoved({ swapped: true }), DARK);
+      // The light goes out first, with everything where it was, and then the halves change places
+      if (dims && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setMoved({ ...changes, dims, swapped: false });
+        setTimeout(() => setMoved((x) => (x.dims ? changes : x)), DARK);
+      } else if (Object.keys(changes).length) setMoved(changes);
     };
-    const plan = () => {
+    const plan = (soon?: number) => {
       clearTimeout(read);
       clearTimeout(turn);
       if (!live) return;
       const then = clock();
-      const wait = document.visibilityState === "visible" ? againIn(a.t, then, Date.now() - a.touched) : null;
+      const wait = document.visibilityState === "visible" ? (soon ?? againIn(a.t, then, Date.now() - a.touched)) : null;
       if (wait !== null) read = setTimeout(again, wait);
       const next = nextAt(a.t, then);
       if (next !== null) turn = setTimeout(tick, next - then + 50); // never past a day: midnight is always among them
@@ -99,8 +100,7 @@ export function Ticket({ link, ticket, now: made, just, signedIn, keeps }: { lin
     // By the clock alone first: with no signal the page still turns
     const tick = () => {
       show(a.t, clock());
-      plan();
-      if (document.visibilityState === "visible") void again();
+      plan(Math.random() * SPREAD);
     };
     const back = () => {
       if (document.visibilityState !== "visible") return plan();
@@ -114,7 +114,8 @@ export function Ticket({ link, ticket, now: made, just, signedIn, keeps }: { lin
       a.touched = Date.now();
       if (quiet) plan();
     };
-    plan();
+    if (kept) back();
+    else plan();
     document.addEventListener("visibilitychange", back);
     window.addEventListener("online", back);
     window.addEventListener("pageshow", back);
@@ -133,7 +134,7 @@ export function Ticket({ link, ticket, now: made, just, signedIn, keeps }: { lin
   }, [link, over]);
 
   const card = cardOf(t, now);
-  const changed = gone || Object.keys(moved).length > 0;
+  const changed = gone || Object.values(moved).some(Boolean);
   return (
     <>
       {gone ? (
