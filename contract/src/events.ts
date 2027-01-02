@@ -580,6 +580,10 @@ export type EventCard = {
   // statusEvent() doesn't read it: a surface passes it to eventStatus() once it can join.
   waitlist?: boolean;
 };
+// GET /public/discover: what's coming up, soonest first, near the place and the rest. `cities`: how many of those events each
+// city has, all of them and not only the ones sent, under the city's name; none for a city with nothing on. `areas`: every
+// area with an event or a place to play, and its city, or cities where two share the name ("MG Road"). Older APIs send neither.
+export type Discover = { near: EventCard[]; elsewhere: EventCard[]; cities?: Record<string, number>; areas?: Record<string, string[]> };
 // GET /public/big (top 4): `taken` is confirmed seats across every tier.
 export type BigEvent = EventCard & { taken: number };
 // GET /public/loved: the web Home's Most loved this month, hosts and people together, most loved first; empty hides it.

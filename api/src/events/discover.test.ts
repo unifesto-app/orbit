@@ -280,6 +280,33 @@ test("discover: near within 25 km, the city fallback, online-only, and elsewhere
   assert.equal((await pub("/public/discover?lat=abc&lng=78")).status, 400);
 });
 
+test("discover says how many events each city has and which areas have something (S10)", async () => {
+  await clear();
+  const a = await join();
+  const h = await start(a);
+  await publish(a, h.id, { title: "One" });
+  await publish(a, h.id, { title: "One more" });
+  await publish(a, h.id, { title: "Two", place: { ...place, area: "Gachibowli" } });
+  const lower = await publish(a, h.id, { title: "Three" });
+  await t.db.update(events).set({ city: "hyderabad", area: "jubilee hills" }).where(eq(events.id, lower.id)); // typed by hand
+  await publish(a, h.id, { title: "Road", place: { ...place, area: "MG Road", city: "Pune", lat: 18.5, lng: 73.9 } });
+  await publish(a, h.id, { title: "Same road", place: { ...place, area: "MG Road", city: "Bengaluru", lat: 12.9, lng: 77.6 } });
+  await publish(a, h.id, { title: "Anywhere", place: null }); // online: in no city
+  const hidden = await publish(a, h.id, { title: "By link", place: { ...place, area: "Secret Lane", city: "Panaji" } });
+  await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, hidden.id));
+  // A place to play has an area too, and isn't an event.
+  const v = (await as(a)("POST", "/hosts", { name: "Turf Park", kind: "venue", city: "Chennai" })).body as { id: string };
+  const week = Array(7).fill([6, 24]);
+  assert.equal((await as(a)("PUT", `/venues/${v.id}`, { address: "2 Road", area: "Adyar", lat: 13, lng: 80.2, deskPhone: "+914012345678", week })).status, 201);
+  const all = async () => { const b = (await pub("/public/discover?city=Hyderabad")).body; return { cities: b.cities, areas: b.areas }; };
+  const cities = { Hyderabad: 4, Pune: 1, Bengaluru: 1 };
+  const areas = { "Jubilee Hills": ["Hyderabad"], Gachibowli: ["Hyderabad"], "MG Road": ["Bengaluru", "Pune"] };
+  assert.deepEqual(await all(), { cities, areas }); // nothing to book there yet, so not its area either
+  assert.equal((await as(a)("POST", `/venues/${v.id}/stations`, { name: "Turf", unit: "pitch", count: 1, pricePaise: 80000, tile: "sports" })).status, 201);
+  assert.deepEqual(await all(), { cities, areas: { ...areas, Adyar: ["Chennai"] } });
+  await t.db.update(hosts).set({ status: "archived" }).where(eq(hosts.id, v.id)); // the lists are global
+});
+
 test("kinds: the next 7 days' numbers by kind, near as discover's near, and only what the lists show", async () => {
   await clear();
   const a = await join();

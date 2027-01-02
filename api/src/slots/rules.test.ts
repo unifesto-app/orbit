@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Week } from "@orbit/contract";
-import { type Claim, HOUR, MIN, admitTo, counts, door, fits, hours, openOn, outsideWeek, scanRefusal, stranded, taken, timeLabel, walkIn, walkInStart } from "./rules.ts";
+import { type Claim, type Station, HOUR, MIN, admitTo, counts, door, fits, hours, nextFree, openOn, outsideWeek, scanRefusal, stranded, taken, timeLabel, walkIn, walkInStart } from "./rules.ts";
 
 // Parity with host/src/station/day.test.ts: the same cases, on a week with the same hours every day, then the cases a week adds.
 const every = (h: [number, number] | null) => Array(7).fill(h) as Week;
@@ -46,6 +46,23 @@ test("blocks and walk-ins take stations; released and refunded bookings give the
   ];
   assert.deepEqual(taken(claims, pc, at(19, 30), now), { booking: 10, walkin: 0, block: 1, free: 1 });
   assert.equal(taken(claims, pc, at(18), now).free, 11);
+});
+
+test("the next free start today: an hour for one on any station, null once every start is taken, nothing once it's closing", () => {
+  const says = (claims: Claim[], week: Week, list: Station[], t = now) => { const f = nextFree(claims, week, list, t); return f ? timeLabel(f) : f; };
+  assert.equal(says([], cafe, [pc]), "6:30 PM"); // the grid's next start, never the step it's in
+  assert.equal(says([booking(11, at(18), at(26))], cafe, [pc]), "6:30 PM"); // one is enough
+  assert.equal(says([booking(12, at(18), at(21))], cafe, [pc]), "9:00 PM");
+  // Half an hour between two bookings isn't an hour: the next start is after both.
+  assert.equal(says([booking(12, at(18), at(20)), booking(12, at(20, 30), at(22))], cafe, [pc]), "10:00 PM");
+  // Another station that's free sooner is the place's.
+  const more = { ...pc, id: "more" };
+  assert.equal(says([booking(12, at(18), at(22)), claim({ stationId: "more", count: 12, start: at(18), end: at(19) })], cafe, [pc, more]), "7:00 PM");
+  assert.equal(says([booking(12, at(18), at(26))], cafe, [pc]), null); // full till closing
+  assert.equal(says([booking(12, at(18), at(26), { status: "released" })], cafe, [pc]), "6:30 PM");
+  assert.equal(says([], cafe, [pc], at(25, 10)), undefined); // closes at 2 AM, so no whole hour is left
+  assert.equal(says([], Array(7).fill(null) as Week, [pc]), undefined); // closed today
+  assert.equal(says([], cafe, []), undefined);
 });
 
 test("a hold counts until it lapses, no job needed", () => {

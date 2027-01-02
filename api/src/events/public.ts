@@ -1,9 +1,9 @@
 import { type AnyColumn, and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { type BigEvent, categoriesFor, isAsked, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, Language, languagesLine, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, type PlaceCard, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, dayWindow, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
+import { type BigEvent, categoriesFor, isAsked, HOST_KINDS, type Loved, type LovedItem, detailsFor, EventCategory, type EventFees, Language, languagesLine, EventSlug, HostSlug, type EventCard, type HostCard, MAX_QUERY, type KindCounts, type PersonCard, PLACES_PRICED, type PlaceCard, type Discover, SEARCH_EVENTS, SEARCH_HOSTS, SEARCH_PEOPLE, dayWindow, span, type PublicEvent, type TierCard, WHEN } from "@orbit/contract";
 import type { Db } from "../db/index.ts";
-import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
+import { bookings, eventActs, eventInterests, eventLoves, eventPeople, events, eventSeries, eventSlugs, hosts, hostSlugs, persons, stationClaims, stations, teamRoles, ticketTypes, users, venues } from "../db/schema.ts";
 import { seatsTaken } from "../bookings.ts";
 import { couponWorks } from "../coupons.ts";
 import { demoHost, seesDemo } from "../auth/review.ts";
@@ -13,6 +13,8 @@ import { effectiveVisibility, salesNow } from "./rules.ts";
 import { lineupOf } from "../people.ts";
 import { askNames } from "../seats.ts";
 import { isTeam, sizeOf } from "../teams.ts";
+import { toClaim } from "../slots/hold.ts";
+import { nextFree, type Station } from "../slots/rules.ts";
 
 // What anyone may read of events (Orbit flows: Discover): one event by link, what's near, search, and a host's events.
 // No sign-in, and nothing said to whoever sends one but Orbit's App Review account, whose lists are the demo hosts'
@@ -269,6 +271,31 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
     return c.body(icsOf({ ...e, startsAt: e.startsAt }, now()));
   });
 
+  // The events each city has and the areas that have something, for the app's places to pick (S10): of everything listed, so
+  // past discover's caps too. A name written two ways ("hyderabad") is one, as most of them write it.
+  const around = async (whose: SQL | undefined): Promise<Pick<Discover, "cities" | "areas">> => {
+    const [on, play] = await Promise.all([
+      db.select({ city: events.city, area: events.area, n: count() }).from(events).innerJoin(hosts, eq(hosts.id, events.hostId))
+        .where(and(listed(at(), undefined, whose), isNotNull(events.city))).groupBy(events.city, events.area).orderBy(desc(count()), asc(events.city), asc(events.area)),
+      db.selectDistinct({ city: hosts.city, area: venues.area }).from(venues).innerJoin(hosts, eq(hosts.id, venues.hostId))
+        .innerJoin(stations, and(eq(stations.hostId, venues.hostId), isNull(stations.archivedAt))).where(and(whose, eq(hosts.kind, "venue"))).orderBy(asc(hosts.city), asc(venues.area)),
+    ]);
+    const names = new Map<string, string>();
+    const one = (name: string) => names.get(name.toLowerCase()) ?? (names.set(name.toLowerCase(), name), name);
+    const cities = new Map<string, number>();
+    const areas = new Map<string, string[]>();
+    for (const r of [...on, ...play.map((p) => ({ ...p, n: 0 }))]) {
+      if (!r.city) continue;
+      const city = one(r.city);
+      if (r.n) cities.set(city, (cities.get(city) ?? 0) + r.n);
+      if (!r.area) continue;
+      const area = one(r.area);
+      const its = areas.get(area) ?? [];
+      if (!its.includes(city)) areas.set(area, [...its, city]);
+    }
+    return { cities: Object.fromEntries(cities), areas: Object.fromEntries(areas) };
+  };
+
   // GET /public/discover?lat&lng&city: what's listed and upcoming, soonest first, split into near (Discover D6) and the rest.
   app.get("/public/discover", maybe, async (c) => {
     const whose = whoseFor(c);
@@ -278,7 +305,8 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
     const near = whose === demoHost ? sql`true` : nearTo(p, w.data.city); // the reviewer may be anywhere: it's all near them
     // ponytail: capped at 100 each; page when the lists grow.
     const get = (where: SQL | undefined) => cards(db, { where: and(listed(at(), undefined, whose), where), order: [asc(events.startsAt), asc(events.id)], limit: NEAR_CAP, at: p, now: now() });
-    return c.json({ near: near ? await get(near) : [], elsewhere: await get(near ? sql`not ${near}` : undefined) });
+    const body: Discover = { near: near ? await get(near) : [], elsewhere: await get(near ? sql`not ${near}` : undefined), ...(await around(whose)) };
+    return c.json(body);
   });
 
   // GET /public/kinds?lat&lng&city: how many events of each kind Search's Next 7 days lists, near the place as
@@ -367,7 +395,7 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
     const rows = await db
       .select({
         id: hosts.id, slug: hosts.slug, name: hosts.name, kind: hosts.kind, city: hosts.city, verifiedAt: hosts.verifiedAt, logo: hosts.logo,
-        area: venues.area, banner: hosts.banner, gaming: sql<boolean>`bool_and(${stations.tile} = 'gaming')`, names: sql<string>`string_agg(distinct ${stations.name}, ', ' order by ${stations.name})`, dist,
+        area: venues.area, week: venues.week, banner: hosts.banner, gaming: sql<boolean>`bool_and(${stations.tile} = 'gaming')`, names: sql<string>`string_agg(distinct ${stations.name}, ', ' order by ${stations.name})`, dist,
       })
       .from(venues)
       .innerJoin(hosts, eq(hosts.id, venues.hostId))
@@ -376,7 +404,24 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
       .groupBy(hosts.id, venues.hostId)
       .orderBy(...(p ? [asc(dist)] : []), asc(hosts.name), asc(hosts.id))
       .limit(PLACES_CAP); // ponytail: capped at 100; page when there are more
-    const places = rows.map((r): PlaceCard => ({
+    // The cheapest hour and the next free start, for the first of them: every live station, and who has it from now on.
+    const first = rows.slice(0, PLACES_PRICED);
+    const t = now();
+    const units = first.length ? await db.select().from(stations).where(and(inArray(stations.hostId, first.map((r) => r.id)), isNull(stations.archivedAt))) : [];
+    // Today's opening ends by 6 AM tomorrow at the latest, so nothing after a day and a bit can be in its way.
+    const had = units.length
+      ? await db.select().from(stationClaims).where(and(inArray(stationClaims.stationId, units.map((s) => s.id)), gt(stationClaims.endsAt, at()), lt(stationClaims.startsAt, new Date(t + 2 * DAY)), or(ne(stationClaims.status, "held"), gt(stationClaims.holdEndsAt, at()))))
+      : [];
+    const claims = new Map<string, ReturnType<typeof toClaim>[]>(); // by station, so a place looks through its own alone
+    for (const c of had.map(toClaim)) claims.set(c.stationId, [...(claims.get(c.stationId) ?? []), c]);
+    const open = (r: (typeof rows)[number]): Pick<PlaceCard, "fromPaise" | "freeFrom"> => {
+      const its = units.filter((s) => s.hostId === r.id);
+      if (!its.length) return {};
+      const free = nextFree(its.flatMap((s) => claims.get(s.id) ?? []), r.week, its.map((s): Station => ({ id: s.id, step: s.step as Station["step"], count: s.count })), t);
+      return { fromPaise: Math.min(...its.map((s) => Math.min(s.pricePaise, s.offPeakPaise ?? Infinity))), ...(free !== undefined && { freeFrom: free === null ? null : new Date(free).toISOString() }) };
+    };
+    const places = rows.map((r, i): PlaceCard => ({
+      ...(i < PLACES_PRICED && open(r)),
       id: r.id, slug: r.slug, name: r.name, kind: r.kind, city: r.city, verified: !!r.verifiedAt, logo: r.logo,
       tile: r.gaming ? "gaming" : "sports", area: r.area, stations: r.names, banner: r.banner, distanceKm: km(r.dist),
     }));
