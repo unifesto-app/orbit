@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 import { BOX, forgetTickets, MINE, PAGE, UNTIL } from "./app/(new)/_ticket/forget.ts";
-import { filesIn, fontsIn, has, keep, keepNothing, type Kept, keptOf, load, nameOf, open, seal } from "./app/(new)/_ticket/keep.ts";
+import { filesIn, fontsIn, forget, has, keep, keepNothing, type Kept, keptOf, load, nameOf, open, seal } from "./app/(new)/_ticket/keep.ts";
 import type { Shown } from "./app/(new)/_ticket/rules.ts";
 import { NO_WORKER, WORKER } from "./app/(new)/_ticket/worker.ts";
 
@@ -42,12 +42,12 @@ const site: Record<string, string> = {
   "/_next/static/a.css": "@font-face{src:url(../static/media/f.woff2) format('woff2')}", "/_next/static/a.js": "a", "/_next/static/b.js": "b", "/_next/static/media/f.woff2": "f",
 };
 /** Runs it in a browser with storage and a worker, and the site answering. */
-async function browser(run: (b: ReturnType<typeof storage> & { registered: string[]; asked: string[] }) => Promise<void>) {
-  const b = { ...storage(), registered: [] as string[], asked: [] as string[] };
+async function browser(run: (b: ReturnType<typeof storage> & { registered: string[]; asked: string[]; kept: Map<string, string> }) => Promise<void>) {
+  const b = { ...storage(), registered: [] as string[], asked: [] as string[], kept: new Map<string, string>() };
+  const { kept } = b;
   const workers = () => b.registered.map((x) => ({ scope: `https://site.example${x.split(" ")[1]}`, unregister: async () => void b.registered.splice(b.registered.indexOf(x), 1) }));
   const was = { caches: Object.getOwnPropertyDescriptor(globalThis, "caches"), navigator: Object.getOwnPropertyDescriptor(globalThis, "navigator"), localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"), fetch: globalThis.fetch };
-  const kept = new Map<string, string>();
-  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } });
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) } });
   Object.defineProperty(globalThis, "caches", { configurable: true, value: b.caches });
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { serviceWorker: { register: async (f: string, o: { scope: string }) => void b.registered.push(`${f} ${o.scope}`), getRegistrations: async () => workers() } } });
   globalThis.fetch = (async (f: string) => { b.asked.push(f); return new Response(site[f] ?? "", { status: site[f] === undefined ? 404 : 200 }); }) as typeof fetch;
@@ -138,12 +138,20 @@ test("signing out or in takes them all, and being found signed out takes those k
     // A page still open in another tab brings nothing back
     await keep(OTHER, ticket({ admitted: 1 }), { signedIn: true, first: false }, now);
     assert.deepEqual(b.names(BOX), []);
-    // Nor does one that was just opening as they signed out, till it's loaded again
+    // Nor does one that was just opening as they signed out, till it's loaded again. It still takes one away, once everyone is in
     await keep(LINK, ticket(), HERE, now);
     assert.deepEqual(b.names(BOX), []);
     await reload();
     await keep(LINK, ticket(), HERE, now);
     assert.equal(b.names(BOX).length, 1);
+    const began = performance.timeOrigin;
+    await forgetTickets();
+    await reload();
+    await keep(LINK, ticket(), HERE, now); // opened again, in a newer tab
+    Object.defineProperty(performance, "timeOrigin", { configurable: true, value: began });
+    await keep(LINK, ticket({ admitted: 2 }), { signedIn: true, first: false }, now); // and the older one hears that they're in
+    assert.deepEqual(b.names(BOX), []);
+    await reload();
   }));
 
 test("a copy being written as they sign out goes too", () =>
@@ -171,8 +179,19 @@ test("with the switch off, an opened ticket takes away all there was, and nobody
     await keep(LINK, ticket(), HERE, at("2026-12-31T12:00"));
     await b.caches.open("another-cache");
     b.registered.push("/other.js /other/");
+    await forgetTickets();
+    assert.equal(b.kept.size, 1);
     await keepNothing();
-    assert.deepEqual([[...b.all.keys()], b.registered], [["another-cache"], ["/other.js /other/"]]);
+    assert.deepEqual([[...b.all.keys()], b.registered, [...b.kept]], [["another-cache"], ["/other.js /other/"], []]);
+  }));
+
+test("where no ticket was ever kept, signing out, signing in and every other page leave nothing at all", () =>
+  browser(async (b) => {
+    await forgetTickets();
+    await forgetTickets("mine");
+    await forget(LINK);
+    await keepNothing();
+    assert.deepEqual([[...b.all.keys()], [...b.kept], b.registered], [[], [], []]);
   }));
 
 test("a browser with no storage, or that allows none, keeps nothing and breaks nothing", async () => {

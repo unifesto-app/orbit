@@ -1,4 +1,4 @@
-import { BOX, clearedSince, forgetTickets, MINE, PAGE, UNTIL } from "./forget.ts";
+import { BOX, clearedSince, forgetTickets, forgetWhen, MINE, PAGE, UNTIL } from "./forget.ts";
 import { type Shown, shutsAt, stateOf } from "./rules.ts";
 
 // A ticket opened here once shows again without signal (docs/design/website/ticket/ticket-no-signal.html). Whoever has a
@@ -76,13 +76,13 @@ export async function keep(link: string, t: Shown, { signedIn, first }: { signed
   if (!can()) return;
   const cleared = () => clearedSince(performance.timeOrigin, signedIn); // since this page began to load
   try {
+    const k = keptOf(t);
+    const state = stateOf(t, now);
+    if (!k || state === "in" || state === "shut") return await forget(link);
     if (cleared()) return;
     if (!signedIn) await forgetTickets("mine"); // whoever kept those has been signed out
     const box = await caches.open(BOX);
     await sweep(box, now);
-    const k = keptOf(t);
-    const state = stateOf(t, now);
-    if (!k || state === "in" || state === "shut") return await forget(link);
     const at = AT + (await nameOf(link));
     if (!first && !(await box.match(at))) return;
     await box.put(at, new Response(await seal(link, k), { headers: { [MINE]: signedIn ? "1" : "0", [UNTIL]: String(shutsAt(t)) } }));
@@ -117,6 +117,7 @@ export async function load(link: string, now: number): Promise<{ ticket: Shown; 
 export async function keepNothing() {
   if (!can()) return;
   try {
+    forgetWhen();
     for (const name of await caches.keys()) if (name === BOX || name === PAGE) await caches.delete(name);
     for (const r of await navigator.serviceWorker.getRegistrations()) if (new URL(r.scope).pathname === "/t/") await r.unregister();
   } catch {}

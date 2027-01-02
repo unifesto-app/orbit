@@ -44,14 +44,15 @@ export function Plain({ corner, name, main = "", foot = true, children }: { corn
   );
 }
 
-/** The way to their own account, or to signing in. Neither till it's known which: it only keeps its place. */
+/** The way to their own account, or to signing in. Neither till it's known which: it only keeps its place. A full load: signing
+ * in takes away the tickets kept here (_ticket/keep.ts), and the one they come back to is kept again as it loads. */
 export const Mine = ({ signedIn }: { signedIn?: boolean }) =>
   signedIn === undefined ? (
     <span aria-hidden="true" className={`${glass.btn} ${s.unknown}`} />
   ) : (
-    <Link href="/account" prefetch={false} className={`${glass.btn} ${glass.clear}`}>
+    <a href="/account" className={`${glass.btn} ${glass.clear}`}>
       {signedIn ? "Account" : "Sign in"}
-    </Link>
+    </a>
   );
 
 export const Close = ({ href, label = "Close" }: { href: string; label?: string }) => (
