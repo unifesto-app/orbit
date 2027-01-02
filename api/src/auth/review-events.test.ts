@@ -82,7 +82,7 @@ test("nobody else finds any of it: signed out, a real person, another app's revi
   const partner = await signIn(LAUNCH);
   assert.equal("demo" in partner.me, false);
   for (const who of [undefined, real.access, partner.access]) {
-    assert.deepEqual(await get("/public/discover?lat=17.41&lng=78.43", who), { near: [], elsewhere: [] });
+    assert.deepEqual(await get("/public/discover?lat=17.41&lng=78.43", who), { near: [], elsewhere: [], cities: {}, areas: {} });
     for (const q of ["q=demo", "q=comedy", "category=jams", "free=1"]) assert.deepEqual(await get(`/public/search?${q}`, who), { events: [], total: 0, hosts: [], people: [] }, q);
     assert.deepEqual((await get("/public/places", who)).places, []);
     assert.deepEqual((await get("/public/kinds", who)).counts, {});
