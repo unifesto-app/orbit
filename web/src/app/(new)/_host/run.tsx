@@ -34,7 +34,7 @@ export function Nights({ events, now }: { events: EventCard[]; now: number }) {
           <Passes key={e.id}>
             <li>
               <Link href={`/event/${e.slug}`}>
-                <Photo e={e} lazy={i > 4} />
+                <Photo e={e} lazy={i > 6} />
                 <Words e={e} now={now} mixed={mixed} />
               </Link>
             </li>

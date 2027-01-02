@@ -110,23 +110,21 @@ export function wordsOf(text: string | null): { all: string[]; long: boolean } {
 
 // ---------- The performer's bill ----------
 
-const weekday = (e: EventCard) => indiaDay(e.startsAt).split(" ")[0];
-
 // Which show a date is of. An API from before `series.id` is read by its words: the same host, title, weekday and hour. Not
 // the day of the month: a show on the 31st is on the 28th in February.
 function showOf(e: EventCard): string {
   if (!e.series) return e.id;
-  const day = e.series.every === "week" ? weekday(e) : "";
+  const day = e.series.every === "week" ? indiaDay(e.startsAt).split(" ")[0] : "";
   return e.series.id ?? [e.host.id, e.title.toLowerCase(), e.series.every, day, timeUp(e.startsAt)].join("|");
 }
 
-/** Each show once, at its next date, with how many of its dates they're on, a weekly one's on that weekday only: a date
- * moved to another says nothing of every week. In the order given, soonest first. */
+/** Each show once, at its next date, with how many of its dates they're on that fall on the day it's said to: a date moved
+ * to another says nothing of every week, or month. In the order given, soonest first. */
 export function billOf(events: readonly EventCard[]): { e: EventCard; dates: number }[] {
   const shows = new Map<string, { e: EventCard; dates: number }>();
   for (const e of events) {
     const show = shows.get(showOf(e));
-    if (show) show.dates += e.series!.every === "month" || weekday(e) === weekday(show.e) ? 1 : 0;
+    if (show) show.dates += every(e) === every(show.e) ? 1 : 0;
     else shows.set(showOf(e), { e, dates: 1 });
   }
   return [...shows.values()];

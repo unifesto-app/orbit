@@ -102,9 +102,10 @@ test("a performer's shows, each once, at its next date", () => {
   // An API that doesn't send it: the same words on another weekday, or by another host, are another show
   assert.deepEqual(bill([...weekly([1, 8], "Open mic"), ...weekly([5, 12], "open mic")]).map((x) => x[2]), [2, 2]);
   assert.deepEqual(bill([...weekly([1], "Open mic"), ...weekly([8], "Open mic", { host: { id: "other", name: "Other" } as EventCard["host"] })]).map((x) => x[2]), [1, 1]);
-  // A monthly one on the 31st is on the 28th in February
+  // A monthly one on the 31st is on the 28th in February: one show, and no one day of the month to name
   const monthly = (day: number) => ev(day, 21, "Late Laughs", { series: { every: "month" } });
-  assert.deepEqual(bill([monthly(31), monthly(59)]), [["Late Laughs", at(31, 21), 2]]);
+  assert.deepEqual(bill([monthly(31), monthly(59)]), [["Late Laughs", at(31, 21), 1]]);
+  assert.deepEqual(bill([monthly(5), monthly(36)]), [["Late Laughs", at(5, 21), 2]]);
   // A date moved to another weekday is still of its show, and doesn't make it every one of that day
   assert.deepEqual(bill([...weekly([2], "Stand-up", {}, "s"), ...weekly([8, 15], "Stand-up", {}, "s")]), [["Stand-up", at(2, 20), 1]]);
   // Two nights that only share a name are two
