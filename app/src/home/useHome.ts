@@ -11,7 +11,7 @@ import { fromWords } from '../keptRules';
 import { answered } from '../launch';
 import { whatsOnOf } from '../location/cities';
 import { whatsOnIs } from '../location/whatsOn';
-import { refreshPlace, usePlace } from '../place';
+import { refreshPlace, useSettledPlace } from '../place';
 import type { Picture } from '../look/Photo';
 import { api, picksAsked, useAccount, useDemo, useLovedIds, usePicks, useShown, useSlots, useTickets, useTicketsOnFocus } from '../session';
 import { useNow } from '../useNow';
@@ -36,7 +36,7 @@ const cardPicture = (e: EventCard): Picture => ({ source: e.wide ? { uri: e.wide
 
 export function useHome() {
   const now = useNow();
-  const place = usePlace(); // the place chosen on the location screen, if any
+  const place = useSettledPlace(); // the place chosen on the location screen, if any
   useEffect(() => {
     refreshPlace(); // once a launch, only if location is already allowed (src/place.ts)
   }, []);

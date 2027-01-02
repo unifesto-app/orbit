@@ -13,6 +13,7 @@ import { Button, Round } from '../look/Button';
 import { SOLID, useSeeThrough } from '../look/Panel';
 import { fade, gap, grownBy, TAP } from '../look/sizes';
 import { T } from '../look/T';
+import { usePlace } from '../place';
 import { needsAccount } from '../session';
 import { useTabBarSmall } from '../tabBar';
 import { color } from '../theme';
@@ -27,14 +28,14 @@ export const headerHeight = (fontScale: number) => TAP + Math.round((LARGE - TAP
 
 /** `top`, `left` and `right` are where it stands. `under`: what the page has scrolled by, 0 to 1, for the dark behind it.
  * `covered`: something's open over it. */
-export function Header({ place, signedIn, initial, top, left, right, under, covered }: { place: Place | null; signedIn: boolean; initial?: string; top: number; left: number; right: number; under: Animated.AnimatedInterpolation<number>; covered: boolean }) {
+export function Header({ signedIn, initial, top, left, right, under, covered }: { signedIn: boolean; initial?: string; top: number; left: number; right: number; under: Animated.AnimatedInterpolation<number>; covered: boolean }) {
   const { fontScale } = useWindowDimensions();
   const size = headerHeight(fontScale);
   return (
     <>
       <Animated.View style={[styles.cover, { height: top + size + 16, opacity: under }]} />
       <View style={[styles.header, { top, left, right, minHeight: size }]} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
-        <Where place={place} signedIn={signedIn} />
+        <Where signedIn={signedIn} />
         <View style={styles.right}>
           {signedIn ? <Bell size={size} /> : <Button label="Sign in" onPress={() => needsAccount()} />}
           <Round label="Account" size={size} onPress={() => router.push('/account')} icon={initial ? undefined : 'person'}>
@@ -48,7 +49,8 @@ export function Header({ place, signedIn, initial, top, left, right, under, cove
   );
 }
 
-function Where({ place, signedIn }: { place: Place | null; signedIn: boolean }) {
+function Where({ signedIn }: { signedIn: boolean }) {
+  const place = usePlace(); // at once, ahead of the page: the panel goes back into it, saying the new one
   const { width, fontScale } = useWindowDimensions();
   const { rail } = useLayout();
   const small = useTabBarSmall();

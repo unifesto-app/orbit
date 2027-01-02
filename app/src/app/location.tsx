@@ -25,7 +25,7 @@ import { Grow } from '../look/Grow';
 import { time } from '../look/motion';
 import { fade, gap, TAP } from '../look/sizes';
 import { T } from '../look/T';
-import { setPlace, usePlace } from '../place';
+import { holdPlace, letPlaceGo, setPlace, usePlace } from '../place';
 import { useLessMotion, useMove } from '../useLayout';
 
 const FOUND_MS = 900;
@@ -39,6 +39,11 @@ export default function Location() {
   const navigation = useNavigation();
   const [from] = useState(openedFrom);
   useEffect(forgetOpener, []);
+  // The pages have the new place once the panel's gone, whether it was picked or found.
+  useEffect(() => {
+    holdPlace();
+    return letPlaceGo;
+  }, []);
   const [open, setOpen] = useState(true);
   const [every, setEvery] = useState(() => opensWide(width));
   const [typing, setTyping] = useState(false);

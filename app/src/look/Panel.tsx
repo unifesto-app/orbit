@@ -5,7 +5,7 @@ import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-ef
 import type { ReactNode } from 'react';
 import { type StyleProp, StyleSheet, type ViewProps, type ViewStyle } from 'react-native';
 
-import { Glass, useAccessibility } from '../glass';
+import { Glass, useAccessibility, useNoGlass } from '../glass';
 import { corner } from './sizes';
 
 const GLASS = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
@@ -16,7 +16,8 @@ const TINT = alpha('#1c1b22', 0.9);
 /** Whether glass is really see-through here, so what stands on it can be lighter. */
 export function useSeeThrough() {
   const reduced = useAccessibility('reduceTransparencyChanged');
-  return GLASS && !reduced;
+  const plain = useNoGlass();
+  return GLASS && !reduced && !plain;
 }
 
 /** `round`: a corner from sizes.ts, or half its height for a bar. */

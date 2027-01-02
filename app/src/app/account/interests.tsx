@@ -17,7 +17,7 @@ import { eventsApi, whereOf } from '../../events';
 import { useLoad } from '../../load';
 import { showNote } from '../../note';
 import { picksApi } from '../../picks';
-import { usePlace } from '../../place';
+import { useSettledPlace } from '../../place';
 import { Failed, Section, Waiting } from '../../rows';
 import { api, reloadInterests, resetPicks, setInterest, setPersonalise, showHostAgain, useInterestsStatus, useSession, useSignIn } from '../../session';
 import { color, figures, font, space } from '../../theme';
@@ -27,7 +27,7 @@ export default function Interests() {
   const { width } = useWindowDimensions();
   const offered = useOffered();
   const status = useInterestsStatus();
-  const where = whereOf(usePlace());
+  const where = whereOf(useSettledPlace());
   const week = useLoad(s ? `kinds|${JSON.stringify(where)}` : null, () => eventsApi(api).kinds(where));
   if (!s)
     return (

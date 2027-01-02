@@ -7,6 +7,7 @@
 import Storage from 'expo-sqlite/kv-store';
 import { useSyncExternalStore } from 'react';
 
+import { holdable } from './held';
 import { locationStatusOf, type Place, placeName } from './home/layout';
 
 const KEY = 'orbit.place';
@@ -21,12 +22,15 @@ function saved(): Place | undefined {
   }
 }
 
-let chosen = saved();
-const listeners = new Set<() => void>();
+const at = holdable(saved());
+
+/** The pages keep the place they have until `letPlaceGo`, as what says it goes on to the new one: redrawing them all while
+ * Location's panel goes back into its button froze it half way (the owner's iPhone, 2 Jan 2027). */
+export const holdPlace = at.hold;
+export const letPlaceGo = at.letGo;
 
 export function setPlace(place: Place) {
-  chosen = place;
-  for (const fn of listeners) fn();
+  at.set(place);
   try {
     // Names only: the phone's position stays in memory (it's looked up again each launch, below).
     const { lat: _lat, lng: _lng, ...names } = place;
@@ -36,20 +40,18 @@ export function setPlace(place: Place) {
   }
 }
 
-function subscribe(fn: () => void) {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
+// The chosen place; null until one is chosen. For what says it, and for picking another.
+export function usePlace(): Place | null {
+  return useSyncExternalStore(at.listen, at.now) ?? null;
 }
 
-// The chosen place; null until one is chosen.
-export function usePlace(): Place | null {
-  return useSyncExternalStore(subscribe, () => chosen) ?? null;
+/** The same, for a page that loads what's on there: it waits while the place is held. */
+export function useSettledPlace(): Place | null {
+  return useSyncExternalStore(at.listen, at.settled) ?? null;
 }
 
 /** It now, for what isn't drawn. */
-export const placeNow = (): Place | null => chosen ?? null;
+export const placeNow = (): Place | null => at.now() ?? null;
 
 // Location isn't allowed for Orbit (or, with `ask: false`, not allowed yet).
 export class Blocked extends Error {}
@@ -94,7 +96,7 @@ export async function locationStatus() {
 // old neighbourhood, a move across town) doesn't stick. A city the viewer picked is left alone, nothing ever asks for
 // permission, and any failure keeps the place as it was.
 let refreshed = false;
-const picked = () => chosen?.source === 'pick'; // read fresh: it can change while the lookup runs
+const picked = () => at.now()?.source === 'pick'; // read fresh: it can change while the lookup runs
 export async function refreshPlace() {
   if (refreshed || picked()) return;
   refreshed = true;

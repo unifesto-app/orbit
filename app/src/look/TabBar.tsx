@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Keyboard, LayoutAnimation, type LayoutChangeEvent, PanResponder, type PanResponderGestureState, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Glass, useAccessibility } from '../glass';
+import { Glass, NoGlass, useAccessibility } from '../glass';
 import { hideNote, noteNow, noteTapped, onNote, type Shown, useNoteInTabs, useNoteStays } from '../notes';
 import { BAR, barAfterScroll, barBottom, barSide, type BarTicket, BESIDE, GAP, lineRoom, PAIR, RAIL, RAIL_ORB, RAIL_TABS, SIDE, tabAgain, TabBarScroll, TabBarSmall, useBarTicket } from '../tabBar';
 import { color, font } from '../theme';
@@ -92,22 +92,24 @@ export function TabBar({ tabs, orb }: { tabs: readonly Tab[]; orb: Orb }) {
           ))}
         </Glass>
       </TabList>
-      {says !== null && (
-        <Pressable
-          onPress={orb.onPress}
-          accessibilityRole="button"
-          accessibilityHint="Opens Ask Orbit"
-          accessibilityLiveRegion="polite"
-          style={({ pressed }) => [styles.line, { bottom, left: side + PAIR + GAP, right: side + BAR + GAP }, pressed && styles.pressed]}>
-          <Glass tint={clear ? alpha('#1e1e22', 0.9) : SOLID} style={styles.lineFace}>
-            <T line={1.2} ink={palette.pearl} textBreakStrategy="balanced" style={styles.says}>
-              {says}
-            </T>
-          </Glass>
-        </Pressable>
-      )}
-      {notes && note.measures}
-      {noted && <NoteInBar key={noted.note.id} note={noted.note} stays={note.stays} style={{ bottom, left: side + (disc ? BAR + GAP : 0), right: side + BAR + GAP }} />}
+      <NoGlass>
+        {says !== null && (
+          <Pressable
+            onPress={orb.onPress}
+            accessibilityRole="button"
+            accessibilityHint="Opens Ask Orbit"
+            accessibilityLiveRegion="polite"
+            style={({ pressed }) => [styles.line, { bottom, left: side + PAIR + GAP, right: side + BAR + GAP }, pressed && styles.pressed]}>
+            <Glass tint={SOLID} style={styles.lineFace}>
+              <T line={1.2} ink={palette.pearl} textBreakStrategy="balanced" style={styles.says}>
+                {says}
+              </T>
+            </Glass>
+          </Pressable>
+        )}
+        {notes && note.measures}
+        {noted && <NoteInBar key={noted.note.id} note={noted.note} stays={note.stays} style={{ bottom, left: side + (disc ? BAR + GAP : 0), right: side + BAR + GAP }} />}
+      </NoGlass>
       {ticket && !keys && !noted && (ticket.beside || (folded && !ticket.open)) && <InBar ticket={ticket} style={ticket.beside ? { bottom, right: side, width: BESIDE } : { bottom, left: side + BAR + GAP, right: side + BAR + GAP }} />}
       {!keys && (
         <Pressable
