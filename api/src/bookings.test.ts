@@ -464,3 +464,85 @@ test("a ticket by its link: anyone with it reads it, signed out too; never its b
   assert.equal((await as(a)("POST", `/events/${e.id}/cancel`, { reason: "Rain" })).status, 200);
   assert.equal((await read(other.link)).status, 404);
 });
+
+// What POST /public/ticket takes: a small body, and by the minute one link's reads and one address's 404s. A limit is a
+// 429: a 404 takes the ticket off the page that's showing it.
+const MIN = 60_000;
+const ask = (link: unknown, ip = "198.51.100.1", more: object = {}) =>
+  t.app.request("/public/ticket", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify({ link, ...more }) });
+// So many at once, and how many got each status.
+const asks = async (n: number, one: (i: number) => ReturnType<typeof ask>) => {
+  const got: Record<number, number> = {};
+  for (const r of await Promise.all(Array.from({ length: n }, (_, i) => one(i)))) got[r.status] = (got[r.status] ?? 0) + 1;
+  return got;
+};
+const slow = async (r: Response) => {
+  assert.equal(r.status, 429);
+  assert.equal(r.headers.get("cache-control"), "no-store");
+  assert.equal(((await r.json()) as { error: string }).error, "tooMany");
+};
+const BIG = { more: "x".repeat(1024) };
+const NONE = "A".repeat(32);
+
+test("a ticket by its link: a body over 1 KB is answered as one that can't be read", async () => {
+  const a = await join(), b = await join();
+  const tk = (await book(b, await publish(a))).body as Ticket;
+  assert.equal((await ask(tk.link, undefined, { more: "x".repeat(900) })).status, 200);
+  const big = await ask(tk.link, undefined, BIG);
+  assert.equal(big.status, 404);
+  assert.equal(big.headers.get("cache-control"), "no-store");
+  assert.deepEqual(await big.json(), await (await ask("short")).json());
+});
+
+test("a ticket by its link: one link asked for far too often waits a minute, wherever it's asked from, and no other does", async (x) => {
+  const a = await join(), b = await join(), d = await join();
+  const e = await publish(a, { quantity: 50 });
+  const tk = (await book(b, e, 2)).body as Ticket, other = (await book(d, e)).body as Ticket;
+  const counted = x.mock.method(t.store, "incr");
+  // Ten phones on one ticket, each reading it every 20 seconds, are 30 a minute: four times that is still fine.
+  assert.deepEqual(await asks(120, (i) => ask(tk.link, `198.51.100.${i}`)), { 200: 120 });
+  await slow(await ask(tk.link, "198.51.100.200"));
+  assert.equal((await ask(other.link)).status, 200);
+  // Counted by the link's hash, never the link, and a good read never by its address: a venue's Wi-Fi is one address.
+  const keys = [...new Set(counted.mock.calls.map((k) => k.arguments[0]))];
+  assert.equal(keys.length, 2);
+  for (const no of [tk.link!, other.link!, "198.51.100."]) assert.ok(!keys.some((k) => k.includes(no)));
+  t.tick(MIN);
+  assert.deepEqual(await asks(121, () => ask(tk.link)), { 200: 120, 429: 1 });
+  // A link that stops says so at once, however often it's been asked for.
+  assert.equal((await as(b)("POST", `/me/tickets/${tk.id}/cancel`)).status, 200);
+  assert.equal((await ask(tk.link)).status, 404);
+});
+
+test("a ticket by its link: an address with too many 404s waits a minute for the next, and still reads every real ticket", async () => {
+  const a = await join(), b = await join();
+  const tk = (await book(b, await publish(a))).body as Ticket;
+  const wifi = "198.51.100.77";
+  assert.deepEqual(await asks(298, () => ask(NONE, wifi)), { 404: 298 });
+  assert.equal((await ask(tk.link, wifi)).status, 200); // not one of them
+  assert.equal((await ask("short", wifi)).status, 404);
+  assert.equal((await ask(NONE, wifi, BIG)).status, 404);
+  for (const r of [await ask(NONE, wifi), await ask("short", wifi), await ask(NONE, wifi, BIG)]) await slow(r);
+  assert.equal((await ask(tk.link, wifi)).status, 200);
+  assert.equal((await ask(NONE, "198.51.100.78")).status, 404);
+  t.tick(MIN);
+  assert.equal((await ask(NONE, wifi)).status, 404);
+});
+
+test("a ticket by its link: still read when its limits can't be counted, as someone may be at the door", async (x) => {
+  const a = await join(), b = await join();
+  const tk = (await book(b, await publish(a))).body as Ticket;
+  const down: (() => Promise<number>)[] = [
+    async () => { throw new Error("Redis is down"); },
+    () => new Promise(() => {}), // as its client is at first: it keeps trying, for over a minute
+  ];
+  for (const incr of down) {
+    const m = x.mock.method(t.store, "incr", incr);
+    const from = performance.now();
+    assert.equal((await ask(tk.link)).status, 200);
+    assert.equal((await ask(NONE)).status, 404);
+    assert.ok(performance.now() - from < 5000);
+    assert.equal(m.mock.callCount(), 2);
+    m.mock.restore();
+  }
+});
