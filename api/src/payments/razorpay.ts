@@ -5,7 +5,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 // `fetch` is injectable so tests answer for Razorpay and never reach the network.
 
 export type RazorpayConfig = { keyId: string; keySecret: string; webhookSecret: string; fetch?: typeof fetch };
-export type RzPayment = { id: string; order_id: string; status: string; amount: number; fee?: number | null; tax?: number | null };
+// `created_at`: when this try at paying began, in Unix seconds, not when it was captured.
+export type RzPayment = { id: string; order_id: string; status: string; amount: number; fee?: number | null; tax?: number | null; created_at?: number };
 export type RzRefund = { id: string; payment_id: string; amount: number; status: string; receipt?: string | null; notes?: Record<string, string> };
 // A dispute, with the fields we keep. Times are Unix seconds. `lifecycle` is its history, the only place a parent id shows.
 export type RzDispute = {

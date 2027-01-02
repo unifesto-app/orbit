@@ -50,7 +50,7 @@ test("refundSays and refundWhy: one reason each, in the same words", () => {
   const says = {
     fewLeft: "That sold out while you were paying. We’ve refunded you in full.",
     booked: "You already have this ticket. We’ve refunded this payment in full.",
-    otherTicket: "You booked another ticket for this event. We’ve refunded this payment in full.",
+    otherTicket: "You already have another ticket for this event. We’ve refunded this payment in full.",
     cancelled: "This event was cancelled. We’ve refunded you in full.",
     ended: "This event has ended. We’ve refunded you in full.",
     closed: "Booking closed while you were paying. We’ve refunded you in full.",
@@ -66,7 +66,7 @@ test("refundSays and refundWhy: one reason each, in the same words", () => {
   const why = {
     fewLeft: "That sold out while you were paying.",
     booked: "You already have this ticket.",
-    otherTicket: "You booked another ticket for this event.",
+    otherTicket: "You already have another ticket for this event.",
     cancelled: "This event was cancelled.",
     ended: "This event has ended.",
     closed: "Booking closed while you were paying.",

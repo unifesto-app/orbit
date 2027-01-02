@@ -198,7 +198,7 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   soldOutWhilePaying: (d) => ({
     subject: "We refunded your payment",
     line: d.reason === "otherTicket"
-      ? "Your first payment for this event came through after you booked another ticket, so we refunded it in full, fee included. Your ticket stands."
+      ? "Your earlier payment for this event came through after you got another ticket, so we refunded it in full, fee included. Your ticket stands."
       : `${UNCONFIRMED[str(d.reason)] ?? "We couldn’t confirm your ticket"} while you were paying, so we refunded you in full, fee included.`,
   }),
   paidTwice: () => ({ subject: "We refunded your payment", line: "You already have this ticket, so we refunded this payment in full." }),

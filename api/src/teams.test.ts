@@ -311,7 +311,7 @@ test("a deleted lead's team ends; a copy keeps the team ticket; off a hackathon 
   assert.equal((await tryBook(b, meet, 1, "Ignored")).body.team, null);
 });
 
-test("a team's payment that failed and lands late still books the team, an ordinary ticket booked since or not", async () => {
+test("a team's payment that failed and lands late still books the team, with an ordinary ticket booked since", async () => {
   const e = await publish(20000), a = await join();
   const [team] = await t.db.select().from(ticketTypes).where(eq(ticketTypes.id, e.tier));
   const [watch] = await t.db.insert(ticketTypes).values({ ...team!, id: randomUUID(), name: "Visitor", team: false }).returning();

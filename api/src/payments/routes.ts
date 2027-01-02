@@ -108,17 +108,19 @@ export async function refundPaid(tx: Tx, where: SQL, reason: string, at: Date) {
   return ids;
 }
 
-// Whether this payment failed, or its order ran out, and its payer has booked at the event since, and still holds it. They were
-// told the first one didn't go through and picked again, so money landing on it after all would be a second ticket nobody
-// asked for. Read under the person's lock, which every booking of theirs is made under.
+// Whether this money is late on a payment that failed, or whose order ran out, and its payer has got another ticket at the
+// event since they tried it, and still holds it. They were told it didn't go through and picked again, so it would be a
+// second ticket nobody asked for. A try begun after the other was booked is one they meant, whatever failed before it on
+// the same order. Read under the person's lock, which every booking of theirs is made under.
 // ponytail: one still `created` can't be told from two types bought on purpose, so both stand; so they do when the late
-// money lands before the second order's does.
-const bookedSince = async (tx: Tx, p: Pay) => {
+// money lands before the second order's does, and when a friend's seat claimed since was booked before (it keeps its date).
+const bookedSince = async (tx: Tx, p: Pay, paid: Pick<RzPayment, "created_at">) => {
   if (p.status !== "failed" && p.status !== "expired") return false;
+  const tried = new Date(Math.max(p.createdAt.getTime(), (paid.created_at ?? 0) * 1000)); // never before its order
   const [b] = await tx
     .select({ id: bookings.id })
     .from(bookings)
-    .where(and(eq(bookings.userId, p.userId), eq(bookings.eventId, p.eventId!), eq(bookings.status, "confirmed"), gt(bookings.createdAt, p.createdAt)))
+    .where(and(eq(bookings.userId, p.userId), eq(bookings.eventId, p.eventId!), eq(bookings.status, "confirmed"), gt(bookings.createdAt, tried)))
     .limit(1);
   return !!b;
 };
@@ -128,11 +130,11 @@ const bookedSince = async (tx: Tx, p: Pay) => {
 // It never looks at the coupon (EVENT19): money that lands late books at the price paid, even past the code's last use.
 // Paid on the Door's QR (EVENT15), it books until check-in closes, but not once the QR's 30 minutes are up: whoever was
 // paying has gone, and nobody could refund the ticket. It lets nobody in. The QR is the last lock.
-// Late money goes back whole when they've booked another type since (bookedSince), but not a Door sale's or a team's.
+// Late money goes back whole when they've got another ticket since (bookedSince), but not a Door sale's or a team's.
 // Lock order: payment before person and event. Nothing holding a person or an event waits on an open payment: /pay
 // expires an old order holding it before the event, once its check's locks are gone; event cancel and account deletion lock only paid payments,
 // which settle never waits on the person or event for.
-export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick<RzPayment, "id" | "fee" | "tax">, now: number): Promise<Settled | null> {
+export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick<RzPayment, "id" | "fee" | "tax" | "created_at">, now: number): Promise<Settled | null> {
   const at = new Date(now);
   return db.transaction(async (tx): Promise<Settled | null> => {
     const [p] = await tx.select().from(payments).where(eq(payments.razorpayOrderId, orderId)).for("update");
@@ -187,7 +189,7 @@ export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick
       ? seat
       : door && doorLate(door, now)
         ? ({ error: "doorLate" } as const)
-        : !door && !seat.team && (await bookedSince(tx, p))
+        : !door && !seat.team && (await bookedSince(tx, p, paid))
           ? ({ error: "otherTicket" } as const)
           : seat;
     if ("error" in ok) {
@@ -297,7 +299,7 @@ export async function sendRefund(db: Db, rz: Razorpay, notify: Notify, refundId:
   }
 }
 
-export const settleAndSend = async (db: Db, rz: Razorpay, notify: Notify, orderId: string, paid: Pick<RzPayment, "id" | "fee" | "tax">, now: number) => {
+export const settleAndSend = async (db: Db, rz: Razorpay, notify: Notify, orderId: string, paid: Pick<RzPayment, "id" | "fee" | "tax" | "created_at">, now: number) => {
   const s = await settle(db, notify, orderId, paid, now);
   for (const id of s?.refundIds ?? []) await sendRefund(db, rz, notify, id, now, true);
   return s;
