@@ -12,7 +12,7 @@ import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { Field, Pill, SignInNote } from '../../account/kit';
 import { FactCard, MoneyLine } from '../../fact';
 import { useLoad } from '../../load';
-import { showNote } from '../../note';
+import { sayIt, showNote } from '../../note';
 import { Failed, Figures, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, ticketsChanged, useSession } from '../../session';
 import { indiaWhen } from '../../status';
@@ -75,7 +75,7 @@ function Full({ t, back }: { t: Ticket; back: number }) {
     if ('ticket' in next) {
       ticketsChanged(next.ticket);
       if (open.current) router.back();
-      showNote({ text: next.note });
+      sayIt(next.note);
       return;
     }
     setBusy(false);
@@ -135,7 +135,7 @@ function Ask({ t }: { t: Ticket }) {
     if (r.ok) {
       ticketsChanged({ ...t, refundAsk: r.data });
       if (open.current) router.back();
-      showNote({ text: 'Asked. You’ll hear when it’s answered.' });
+      showNote({ text: 'Asked', small: 'You’ll hear when it’s answered' });
       return;
     }
     sent.current = false;

@@ -485,12 +485,11 @@ export async function offerFollow(e: Pick<Event, 'id' | 'slug' | 'acts'>) {
     if (!lovedNow().includes(e.id)) return; // taken back while it read
   }
   const unfollowed = list.filter((h) => !followsNow().includes(h.id));
-  const names = unfollowed.map((h) => h.name);
-  if (names.length) {
+  const many = unfollowed.length;
+  if (many) {
     showNote({
-      text: `Loved it. Follow ${names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(' and ')}?`,
+      text: `Follow ${many === 1 ? unfollowed[0]!.name : many === 2 ? 'both hosts' : `all ${many} hosts`}?`,
       action: { label: 'Follow', run: () => unfollowed.forEach((h) => setFollowing(h.id, true)) },
-      ms: 6000,
     });
   }
 }
@@ -562,7 +561,7 @@ export async function copyLink(path: string) {
   try {
     const Clipboard = await import('expo-clipboard');
     await Clipboard.setStringAsync(url);
-    showNote({ text: 'Link copied', ms: 2000 });
+    showNote({ text: 'Link copied' });
   } catch {
     void Share.share({ message: url });
   }

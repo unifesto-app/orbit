@@ -275,8 +275,8 @@ function LiveHost({ slug }: { slug: string }) {
         ...(!picks.on
           ? []
           : picks.hidden.hosts.includes(h.id)
-            ? [{ label: 'Show in For you', icon: 'plus' as const, onPress: () => void showHostAgain(h.id).then((ok) => ok && showNote({ text: `${h.name} can show in For you again` })) }]
-            : [{ label: 'Hide from For you', icon: 'takeOut' as const, onPress: () => hidePick('hosts', h.id, `${h.name} is hidden from For you`) }]),
+            ? [{ label: 'Show in For you', icon: 'plus' as const, onPress: () => void showHostAgain(h.id).then((ok) => ok && showNote({ text: 'Back in For you', small: h.name })) }]
+            : [{ label: 'Hide from For you', icon: 'takeOut' as const, onPress: () => hidePick('hosts', h.id, { text: 'Hidden from For you', small: h.name }) }]),
         { label: 'Report', icon: 'report', onPress: () => reportIt('host', h.id, h.name) },
       ]}>
       <Block title="Coming up">
@@ -369,7 +369,7 @@ function NewEvents({ hostId, name }: { hostId: string; name: string }) {
   const off = useHostOff(hostId);
   const flip = () => {
     setHostOff(hostId, !off);
-    showNote({ text: off ? `You’ll hear when ${name} posts an event` : `${name}’s new events will go to your inbox only` });
+    showNote({ text: off ? 'You’ll hear when they post' : 'To your inbox only', small: name });
   };
   return (
     <Pressable onPress={flip} accessibilityRole="switch" accessibilityState={{ checked: !off }} accessibilityLabel={`Alerts for new events from ${name}`}>

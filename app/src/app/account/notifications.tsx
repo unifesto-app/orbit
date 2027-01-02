@@ -62,10 +62,11 @@ export default function Notifications() {
     void noticesApi(api)
       .saveSettings(patchFor(key, v))
       .then((r) => {
+        // Said even if they've left the page, as Try again can be tapped from the next one.
+        if (!r.ok) showNote({ text: 'That didn’t save', action: { label: 'Try again', run: () => flip(key)(v) } });
         if (!live.current) return;
         if (r.ok) return at === saves.current && setSettings(r.data);
         setSettings((s) => s && withValue(s, key, was));
-        showNote({ text: 'Couldn’t save that. Try again.' });
       });
   };
   // The phone's own answer, read again whenever the app comes back (from the phone's settings, say).

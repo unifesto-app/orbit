@@ -30,9 +30,10 @@ import { hostsApi } from './hosts';
 import { forgetKept } from './kept';
 import { useLoad } from './load';
 import type { Viewer } from './home/layout';
-import { hideNote, showNote } from './note';
+import { hideNote, showNote } from './notes';
 import { noticesApi } from './notices';
 import { type HideKind, picksApi, picksSync, rankedOf } from './picks';
+import type { Said } from './said';
 import { type Tapped, waiting } from './signin';
 import { keptSlots, slotLive, SLOT_PREFIX, slotsApi, unpackSlot } from './slots';
 import { CACHE_PREFIX, keptUpcoming, latest, letInAt, ticketsApi, unpackTicket, upcomingOf } from './tickets';
@@ -386,7 +387,7 @@ const picks = picksSync({
   // Read at each call: `api` is made further down.
   api: picksApi({ authed: (...args) => api.authed(...args) }),
   changed: () => emit(),
-  failed: (text) => showNote({ text }),
+  failed: (text, again) => showNote({ text, action: { label: 'Try again', run: again } }),
   // Whether it's on, and nothing else of it, outlives a launch: only then does Home wait for it.
   wasOn: () => Storage.getItemSync(PICKS_ON) === '1',
   heard: (on) => (on ? Storage.setItemSync(PICKS_ON, '1') : Storage.removeItemSync(PICKS_ON)),
@@ -411,9 +412,9 @@ export const picksAsked = () => picks.asked();
 export const useMyPicks = () => useSyncExternalStore(subscribe, picks.mine);
 export const pickOpened = (eventId: string) => void picksApi(api).opened(eventId);
 /** Hidden at once, with a note saying so and Undo for 10 seconds. */
-export function hidePick(kind: HideKind, id: string, said: string) {
+export function hidePick(kind: HideKind, id: string, said: Said) {
   void picks.hide(kind, id, true);
-  showNote({ text: said, action: { label: 'Undo', run: () => void picks.hide(kind, id, false) }, ms: 10_000 });
+  showNote({ ...said, action: { label: 'Undo', run: () => void picks.hide(kind, id, false) } });
 }
 /** Hidden or put back, where the page says so itself (Home's For you this week). */
 export const hideHere = (kind: HideKind, id: string, on: boolean) => void picks.hide(kind, id, on);
@@ -532,15 +533,16 @@ export function tapSave(eventId: string, on: boolean, fromMenu = false, tapped?:
     const problem = on ? saveEvent(eventId) : null;
     if (!signingIn) return problem ? Alert.alert(problem) : openLists();
     // Just signed in, the sheet still leaving: a note, drawn over it, says what happened instead.
-    if (problem) showNote({ text: problem });
+    if (problem === saves.FULL) showNote({ text: 'You have 1,000 saved', small: 'Remove some first', action: { label: 'See them', run: () => router.push('/account/saved') } });
+    else if (problem) showNote({ text: problem });
     else if (fromMenu) showNote({ text: 'Saved', action: { label: 'Add to a list', run: openLists } });
   }, tapped && { verb: 'save', ...tapped });
 }
 // Add to a list, from an event's menu or a saved row's: the star's modal, saving first if it isn't.
 export const addToList = (eventId: string) => tapSave(eventId, true, true);
 
-// Unsave, from the list modal or a saved row's menu: gone from All saved and every list at once, with Undo for 5
-// seconds (until dismissed with assistive tech on, src/note.tsx). Remove all past passes every past save. Undo asks the
+// Unsave, from the list modal or a saved row's menu: gone from All saved and every list at once, with Undo for 10
+// seconds (until dismissed with assistive tech on, src/notes.ts). Remove all past passes every past save. Undo asks the
 // API to put the same saves back, with their dates and lists.
 export function removeSaves(ids: readonly string[]) {
   if (!current || ids.length === 0) return;
@@ -548,9 +550,8 @@ export function removeSaves(ids: readonly string[]) {
   const sent = ids.filter(real);
   change((s) => saves.unsave(s, ids).next, sent.length ? () => savesApi(api).remove(sent) : undefined, hideNote);
   showNote({
-    text: ids.length === 1 ? 'Removed from saved' : `Removed ${ids.length} saved events`,
+    text: ids.length === 1 ? 'Removed from saved' : `${ids.length} removed from saved`,
     action: { label: 'Undo', run: () => void change((s) => saves.restore(s, undo), sent.length ? () => savesApi(api).restore(onlyReal(undo)) : undefined) },
-    ms: 5000,
   });
 }
 

@@ -210,8 +210,8 @@ function Day({ event: e, host, now, city, hides }: Row & { now: number; city: bo
     { label: saved ? 'Saved' : 'Save', aside: saved ? 'Saved' : 'Save', onPress: () => tapSave(e.id, !saved, false, tappedOf(e)) },
     ...(hides
       ? [
-          { label: 'Not for me', aside: 'Not\nfor me', onPress: () => hidePick('events', e.id, 'You won’t see this one here') },
-          { label: `Hide ${host.name}`, onPress: () => hidePick('hosts', host.id, `${host.name} is hidden here`) },
+          { label: 'Not for me', aside: 'Not\nfor me', onPress: () => hidePick('events', e.id, { text: 'You won’t see this one' }) },
+          { label: `Hide ${host.name}`, onPress: () => hidePick('hosts', host.id, { text: 'Hidden from Home', small: host.name }) },
         ]
       : []),
   ];

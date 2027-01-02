@@ -273,7 +273,7 @@ test('after a full refund: done if either answer says so, else the ticket stays 
   const ok = <T>(data: T) => ({ ok: true as const, status: 200, data });
   const no = { ok: false as const, status: 0, error: { error: 'offline', message: 'Can’t reach Orbit.' } };
   const paid = ok({ amountPaise: 61594 });
-  assert.deepEqual(afterFullRefund(t, paid, ok(gone), NOW), { ticket: gone, note: '₹615.94 is on its way back to you.' });
+  assert.deepEqual(afterFullRefund(t, paid, ok(gone), NOW), { ticket: gone, note: { text: '₹615.94 is on its way', small: 'Back the way you paid' } });
   // The refund went, the read didn't (or came from before it): cancelled all the same, the older ask closed with it.
   for (const read of [no, ok(t)]) {
     const next = afterFullRefund(t, paid, read, NOW);
@@ -282,6 +282,7 @@ test('after a full refund: done if either answer says so, else the ticket stays 
   }
   const lost = afterFullRefund(t, no, ok(gone), NOW);
   assert.ok('ticket' in lost && lost.ticket === gone);
+  assert.deepEqual(lost.note, { text: 'Already cancelled', refunds: true });
   assert.deepEqual(afterFullRefund(t, no, no, NOW), { say: 'Can’t reach Orbit.' });
   assert.deepEqual(afterFullRefund(t, no, ok(t), NOW), { say: 'Can’t reach Orbit.' });
 });

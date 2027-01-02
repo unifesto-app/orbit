@@ -9,6 +9,7 @@ import { type ApiError, formatPrice, type NewHold, type NewSlotAlert, type PayOr
 import type { makeApi, Result } from './api.ts';
 import { dayLabel, holdLeft, indiaMidnight, slotTimes, slotWhat, timeLabel } from './booking.ts';
 import { PAY_SAYS, paidNext, paymentsApi } from './pay.ts';
+import type { Said } from './said.ts';
 import { indiaWhen } from './status.ts';
 import { nearDay } from './tickets.ts';
 import { type Booked, unpack } from './ticketStore.ts';
@@ -256,14 +257,15 @@ export function cancelSum(s: Pick<SlotTicket, 'paid' | 'refundPaise' | 'cancel'>
 }
 /** What the cancel sheet does once it has tried: `r` is the cancel's answer, `read` the slot read again after it, so a
  * cancel whose answer was lost still counts. Done, the slot as it now is and a note; else what to say. */
-export function afterCancel(s: SlotTicket, r: Result<{ refundPaise: number }>, read: Result<SlotTicket>): { slot: SlotTicket; note: string } | { say: string } {
+export function afterCancel(s: SlotTicket, r: Result<{ refundPaise: number }>, read: Result<SlotTicket>): { slot: SlotTicket; note: Said } | { say: string } {
   const gone = read.ok && !slotOn(read.data) ? read.data : null;
   if (r.ok) {
     const back = r.data.refundPaise;
     const cancelled: SlotTicket = { ...s, status: s.paid ? 'refunded' : 'released', noShow: false, qr: null, code: null, cancel: null, refundPaise: s.refundPaise + back };
-    return { slot: gone ?? cancelled, note: back > 0 ? `${formatPrice(back)} is on its way back to you.` : 'Your booking is cancelled.' };
+    return { slot: gone ?? cancelled, note: back > 0 ? { text: `${formatPrice(back)} is on its way`, small: 'Your slot is cancelled' } : { text: 'Your slot is cancelled' } };
   }
-  return gone ? { slot: gone, note: gone.noShow ? `${slotStatus(gone)}.` : gone.refundPaise > 0 ? 'This booking is cancelled. Account › Refunds shows the refund.' : 'This booking is cancelled.' } : { say: r.error.message };
+  if (!gone) return { say: r.error.message };
+  return { slot: gone, note: gone.noShow ? { text: 'That slot was let go', small: 'No one checked in' } : { text: 'Already cancelled', ...(gone.refundPaise > 0 && { refunds: true }) } };
 }
 /** A slot as `read`, unless it was cancelled here since (`changed`): that's never undone, so a slow read from before
  * doesn't bring its QR back. */

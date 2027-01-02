@@ -277,13 +277,14 @@ test('after a cancel: done, done with its answer lost, or refused in the API’s
   const yes = { ok: true as const, data: { refundPaise: 120000 } };
   const offline = { ok: false as const, status: 0, error: { error: 'offline', message: 'Can’t reach Orbit.' } };
   const read = (data: SlotTicket) => ({ ok: true as const, data });
-  assert.deepEqual(afterCancel(slot, yes, read(gone)), { slot: gone, note: '₹1,200 is on its way back to you.' });
-  assert.deepEqual(afterCancel(slot, yes, offline), { slot: gone, note: '₹1,200 is on its way back to you.' });
+  assert.deepEqual(afterCancel(slot, yes, read(gone)), { slot: gone, note: { text: '₹1,200 is on its way', small: 'Your slot is cancelled' } });
+  assert.deepEqual(afterCancel(slot, yes, offline), { slot: gone, note: { text: '₹1,200 is on its way', small: 'Your slot is cancelled' } });
   const f = afterCancel(free, { ok: true, data: { refundPaise: 0 } }, offline);
-  assert.ok('slot' in f && f.slot.status === 'released' && slotStatus(f.slot) === 'Cancelled' && f.note === 'Your booking is cancelled.');
-  assert.deepEqual(afterCancel(slot, offline, read(gone)), { slot: gone, note: 'This booking is cancelled. Account › Refunds shows the refund.' });
+  assert.ok('slot' in f && f.slot.status === 'released' && slotStatus(f.slot) === 'Cancelled' && f.note.text === 'Your slot is cancelled');
+  assert.deepEqual(afterCancel(slot, offline, read(gone)), { slot: gone, note: { text: 'Already cancelled', refunds: true } });
   const noShow = { ...gone, status: 'released' as const, noShow: true, refundPaise: 0 };
-  assert.deepEqual(afterCancel(slot, offline, read(noShow)), { slot: noShow, note: 'Released, you didn’t check in.' });
+  assert.deepEqual(afterCancel(slot, offline, read(noShow)), { slot: noShow, note: { text: 'That slot was let go', small: 'No one checked in' } });
+  assert.deepEqual(afterCancel(slot, offline, read({ ...gone, refundPaise: 0 })), { slot: { ...gone, refundPaise: 0 }, note: { text: 'Already cancelled' } }); // nothing came back, so no refund to see
   assert.deepEqual(afterCancel(slot, offline, read(slot)), { say: 'Can’t reach Orbit.' });
   assert.deepEqual(afterCancel(slot, offline, offline), { say: 'Can’t reach Orbit.' });
   // A read from before the cancel never brings the QR back.

@@ -7,7 +7,7 @@ import Storage from 'expo-sqlite/kv-store';
 import { useEffect, useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 
-import { showNote } from './note';
+import { showNote } from './notes';
 import { openLink } from './openLink';
 import { api } from './session';
 
@@ -68,6 +68,6 @@ export function useNewVersion(ready: boolean) {
     } catch {
       return; // can't remember it was said, so not said
     }
-    showNote({ text: 'A new version of Orbit is out', action: { label: 'Update', run: openStore }, ms: 6000 });
+    showNote({ text: 'A new Orbit is out', action: { label: 'Update', run: openStore, main: true } });
   }, [ready, latest]);
 }
