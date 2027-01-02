@@ -1,8 +1,9 @@
 // A row on Home that can be pulled aside (APP54 S20): what's behind it does the same as its hold menu and a screen reader's
 // actions, so nobody needs the swipe. Held down, it stays lit with the rest of the page dark and its menu under it.
 import { alpha, palette } from '@orbit/tokens';
+import { useFocusEffect } from 'expo-router';
 import { createContext, type ComponentRef, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, BackHandler, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { time } from '../look/motion';
 import { SHADE } from '../look/Pass';
@@ -10,6 +11,7 @@ import { curve, gap } from '../look/sizes';
 import { T } from '../look/T';
 import { color } from '../theme';
 import { useMove } from '../useLayout';
+import { useBackCloses } from './Pocket';
 
 /** `aside`: its words on the strip behind the row, where it's one of the two there. */
 export type RowAct = { label: string; aside?: string; onPress: () => void };
@@ -98,11 +100,8 @@ export function HoldPage({ children }: { children: ReactNode }) {
     [move, seen],
   );
   const away = useCallback(() => setHeld(null), []);
-  useEffect(() => {
-    if (!held) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => (away(), true));
-    return () => sub.remove();
-  }, [away, held]);
+  useBackCloses(held !== null, away);
+  useFocusEffect(useCallback(() => away, [away])); // another tab, or a page over this one: it isn't there to come back to
   const { width, height, fontScale } = useWindowDimensions();
   const grown = Math.min(fontScale, 24 / 17);
   const wide = Math.min(width - 2 * gap.block, MENU * Math.max(1, grown));
@@ -111,7 +110,10 @@ export function HoldPage({ children }: { children: ReactNode }) {
   const top = held && under + tall > height - gap.far ? Math.max(gap.far, held.y - tall - gap.small) : under;
   return (
     <Hold.Provider value={open}>
-      {children}
+      {/* Out of a screen reader's reach while the menu's over it; on iOS the menu is modal. */}
+      <View collapsable={false} style={styles.page} importantForAccessibility={held ? 'no-hide-descendants' : 'auto'}>
+        {children}
+      </View>
       {held && (
         <Animated.View accessibilityViewIsModal style={[styles.over, { opacity: seen }]}>
           <Pressable onPress={away} accessibilityRole="button" accessibilityLabel="Close the menu" style={styles.dark} />
@@ -142,6 +144,7 @@ export function HoldPage({ children }: { children: ReactNode }) {
 
 const GREY = '#3a3944';
 const styles = StyleSheet.create({
+  page: { flex: 1 },
   box: { overflow: 'hidden' },
   behind: { position: 'absolute', right: 0, top: 0, bottom: 0, flexDirection: 'row' },
   act: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },

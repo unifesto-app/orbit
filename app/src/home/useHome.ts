@@ -22,9 +22,11 @@ import { useThanked } from './thanked';
 import { forgetMissed, landed, notLanded, useMissed } from './landed';
 import { toCome } from './passes';
 import { type Plan, plansOf } from './plans';
+import { isFresh } from './sections';
 
 const none: EventCard[] = [];
 const noPlaces: PlaceCard[] = [];
+const noEvents: Event[] = [];
 const initialsOf = (h: HostCard) => toHost(h).initials;
 
 /** A picture as an event's card has it: its 4:3 one, its poster, or its host's initials. */
@@ -45,7 +47,8 @@ export function useHome() {
   const read = async () => {
     const [r] = await Promise.all([eventsApi(api).discover(where), picksAsked()]);
     if (r.ok) landed(place);
-    else if (!keptAt(homeKept(where))) notLanded(place);
+    // The phone's own copy is drawn only when there was no answer, never after a refusal (src/keptRules.ts).
+    else if (r.status !== 0 || !keptAt(homeKept(where))) notLanded(place);
     return r;
   };
   const page = useKept(JSON.stringify([where, demo]), read, { keep: true, as: homeKept(where) });
@@ -58,6 +61,13 @@ export function useHome() {
   // Places to play (GET /public/places), nearest first.
   const placeList = useKept(JSON.stringify([where, demo]), () => eventsApi(api).places(where), { keep: true, as: `places|${whereKept(where)}` });
   const places = placeList.data?.places ?? noPlaces;
+  // Free hours go by: read again once they're too old to say, while the page is up and when it's come back to.
+  const freshPlaces = !placeList.offline && isFresh(placeList.asOf, now);
+  const again = !!placeList.asOf && !freshPlaces && !placeList.loading && !placeList.error;
+  const readPlaces = placeList.reload;
+  useEffect(() => {
+    if (again) readPlaces();
+  }, [again, readPlaces]);
   const who = useAccount()?.id;
   const thanked = useThanked(who);
   const loved = useLovedIds();
@@ -91,9 +101,11 @@ export function useHome() {
     ? `No signal, so this is from ${fromWords(page.offline, now)}.`
     : missed
       ? `${missed.place} didn’t load. This is ${missed.now}.`
-      : page.error && lists && page.asOf
-        ? `Orbit didn’t answer, so this is from ${fromWords(page.asOf, now)}.`
-        : lists && place && !anyNear && events.length
+      : page.error && lists
+        ? page.asOf
+          ? `Orbit didn’t answer, so this is from ${fromWords(page.asOf, now)}.`
+          : place && `${place.area} didn’t load. Showing everywhere.`
+        : lists && place && !page.loading && !anyNear && events.length
           ? `Nothing near ${place.area} yet. Showing everywhere.`
           : undefined;
   // What the page knows of somewhere they're going: a slot's place to play has its banner and how far it is.
@@ -111,6 +123,8 @@ export function useHome() {
   const went = who ? afterOf(thanksOf(tickets, now), thanked.seen, loved, thanked.here, now) : undefined;
   const after = went && who ? { event: went, who, picture: cardPicture(went) } : undefined;
   const allowed = (c: EventCard) => shown([c]).length > 0;
-  return { after, allowed, says, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, cardOf, promoted, freshPlaces: !placeList.offline };
+  // Your hosts' events are theirs wherever they are, so the ones far off are there for that section alone.
+  const afar = useMemo(() => (anyNear ? far.map((c) => toEvent(c, false)) : noEvents), [anyNear, far]);
+  return { after, allowed, afar, says: says ?? undefined, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, cardOf, promoted, freshPlaces };
 }
 export type Home = ReturnType<typeof useHome>;

@@ -154,7 +154,7 @@ export default function Search() {
     setCategory(undefined);
     setLanguage(undefined);
   };
-  // `when` in the link (Home's See all, under For you this week) turns that chip on alone. It's taken out of the link once
+  // `when` in the link (Home's See all) turns that chip on alone, or with `all` clears what was picked. It's taken out of the link once
   // read, so the tab's own button never brings it back, and it goes when you return to Home, unless you've changed
   // anything since.
   const { when: asked } = useLocalSearchParams<{ when?: string }>();
@@ -165,6 +165,7 @@ export default function Search() {
   if (asked !== link) {
     setLink(asked);
     const chip = WHEN.find((w) => w.id === asked)?.id;
+    if (asked === 'all') seeAll();
     if (chip) {
       seeAll();
       setWhen(chip);

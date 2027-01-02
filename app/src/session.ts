@@ -181,7 +181,7 @@ export const useSignedIn = () => useSession() !== null;
 // What this account is shown of a list of events: src/events.ts shownTo, for every screen where events are found.
 export function useShown() {
   const me = useAccount();
-  return <E extends { minAge?: number | null }>(list: readonly E[]) => shownTo(list, me, Date.now());
+  return useCallback(<E extends { minAge?: number | null }>(list: readonly E[]) => shownTo(list, me, Date.now()), [me]);
 }
 
 // Who Home and the pages draw for: once signed in, the account's initial, its follows, interests and upcoming tickets

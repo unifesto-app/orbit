@@ -13,15 +13,18 @@ import { gap } from '../look/sizes';
 import { T } from '../look/T';
 import { needsAccount, setFollowing } from '../session';
 import { useLargeText } from '../useLayout';
+import { toCome } from './passes';
 import { Section } from './Section';
 import { ENOUGH, nextLine } from './sections';
 
 /** `hosts` are those there are to follow. `first`: they're only starting, and `following` is how many they do. */
-export function MeetHost({ hosts, follows, first, now }: { hosts: readonly { host: HostCard; next: Event }[]; follows: readonly string[]; first: boolean; now: number }) {
+export function MeetHost({ hosts, follows, first, near, now }: { hosts: readonly { host: HostCard; next: Event }[]; follows: readonly string[]; first: boolean; near: boolean; now: number }) {
   // The one that's shown stays when it's followed, though it's no longer one to follow: it says Following.
   const [held, setHeld] = useState<{ host: HostCard; next: Event } | null>(null);
   const large = useLargeText();
-  const one = held ?? hosts[0];
+  // Till it's followed it has to be one of those there are, and what's next from it still to come.
+  const stays = held && toCome(held.next, now) && (follows.includes(held.host.id) || hosts.some((h) => h.host.id === held.host.id));
+  const one = stays ? held : hosts[0];
   if (!one) return null;
   const { host: card, next } = one;
   const host = toHost(card);
@@ -34,7 +37,7 @@ export function MeetHost({ hosts, follows, first, now }: { hosts: readonly { hos
   const open = () => router.push(`/host/${card.slug}`);
   return (
     <Section
-      title={first ? 'Hosts to follow' : 'A host near you'}
+      title={first ? 'Hosts to follow' : near ? 'A host near you' : 'A host to follow'}
       under={
         first && (
           <View style={styles.why}>

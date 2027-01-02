@@ -62,7 +62,7 @@ export function Play({ places, as, part, now, fresh, width }: { places: readonly
       )}
       {places.length > shown.length && (
         <View style={styles.all}>
-          <Button label={`All ${places.length} places`} onPress={() => router.navigate('/search')} />
+          <Button label={`All ${places.length} places`} onPress={() => router.navigate({ pathname: '/search', params: { when: 'all' } })} />
         </View>
       )}
     </Section>

@@ -119,8 +119,9 @@ export function Pass({ picture, on, width, height, name, line, start, until, pla
           )}
         </View>
         <View style={[styles.acts, wide && styles.held, large && line !== undefined && styles.stacked]}>
-          {acts.map((a) => (
-            <Turn key={a.main ? 'main' : 'other'} on={a.label}>
+          {/* By its place, so Save turning to Saved is the same button turning. */}
+          {acts.map((a, i) => (
+            <Turn key={i} on={a.label}>
               <Button {...a} on={on} />
             </Turn>
           ))}

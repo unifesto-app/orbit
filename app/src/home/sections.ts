@@ -76,6 +76,11 @@ export function partOfDay(first: number | undefined, now: number): 'tonight' | '
 export const placesNear = (places: readonly PlaceCard[], everywhere: boolean, city?: string) =>
   everywhere ? [...places] : places.filter((p) => (p.distanceKm === null ? !city || p.city?.toLowerCase() === city.toLowerCase() : p.distanceKm <= 25));
 
+/** How long a place's free hours are worth saying: past this they're read again, and aren't said till they are. */
+export const FREE_FOR = 5 * 60_000;
+/** Whether what was read `at` still says who's booked. Nothing read, as with the phone's own copy, never does. */
+export const isFresh = (at: Date | null, now: number) => at !== null && now - at.getTime() < FREE_FOR;
+
 /** What a place says of itself: what's there and how far, when it's next free, and what an hour costs. The last two are left
  * out when the API doesn't say, and `fresh` is false for the phone's own copy, which can't know who's booked since. */
 export function placeSays(p: PlaceCard, part: 'tonight' | 'today', now: number, fresh: boolean, km: (v: number | null) => number | undefined): { what: string; free?: string; bookable: boolean; price?: string } {

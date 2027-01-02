@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PlaceCard } from '@orbit/contract';
-import { dateOf, daysAfter, forYou, holdPlaces, hostsToMeet, isQuiet, nextLine, nightsOf, partOfDay, placeSays, placesNear } from './sections.ts';
+import { whereOf } from '../events.ts';
+import { dateOf, daysAfter, forYou, holdPlaces, hostsToMeet, isFresh, isQuiet, nextLine, nightsOf, partOfDay, placeSays, placesNear } from './sections.ts';
 
 const at = (s: string) => Date.parse(`${s}+05:30`);
 const NOW = at('2026-12-31T18:30');
@@ -85,6 +86,15 @@ test('the places near: within 25 km, or in the city when there’s no distance, 
   const list = [place({ id: 'a' }), place({ id: 'far', distanceKm: 40 }), place({ id: 'city', distanceKm: null }), place({ id: 'pune', distanceKm: null, city: 'Pune' })];
   assert.deepEqual(placesNear(list, false, 'hyderabad').map((p) => p.id), ['a', 'city']);
   assert.equal(placesNear(list, true).length, 4);
+});
+
+test('someone found with no neighbourhood has places too: their city is what the API is asked about', () => {
+  const found = { area: 'Hyderabad', city: 'Telangana', state: 'Telangana', nearAreas: [], source: 'gps' as const };
+  assert.equal(placesNear([place({ id: 'city', distanceKm: null })], false, whereOf(found).city).length, 1);
+});
+
+test('free hours are said for five minutes after they’re read, and never from the phone’s own copy', () => {
+  assert.deepEqual([isFresh(new Date(NOW - 60_000), NOW), isFresh(new Date(NOW - 6 * 60_000), NOW), isFresh(null, NOW)], [true, false, false]);
 });
 
 test('what’s next from a host', () => {

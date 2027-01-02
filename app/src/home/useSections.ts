@@ -6,7 +6,7 @@ import { useCallback, useState } from 'react';
 import { MIN_PICKS } from '@orbit/contract';
 
 import { useFeatured } from '../content';
-import { type Event, toEvent, toHost } from '../events';
+import { type Event, toEvent, toHost, whereOf } from '../events';
 import { followsNow, useInterestsStatus, useSession } from '../session';
 import { toCome } from './passes';
 import { daysAfter, ENOUGH, forYou, holdPlaces, hostsToMeet, isQuiet, nightsOf, partOfDay, placesNear } from './sections';
@@ -17,7 +17,7 @@ const MANY = 100; // the lists stop there, so there may be more
 
 /** `stacked` are the events in the stack, and `first` when its first one starts. `posters`: how many of your hosts' stand
  * side by side. */
-export function useSections({ events, mine, picks, allowed, everywhere, now, place, places, hostOf, cardOf }: Home, stacked: ReadonlySet<string>, first: number | undefined, posters: number) {
+export function useSections({ events, afar, mine, picks, allowed, everywhere, now, place, places, hostOf, cardOf }: Home, stacked: ReadonlySet<string>, first: number | undefined, posters: number) {
   const me = useSession();
   const shown = new Set([...stacked, ...mine.keys()]); // what they have a ticket for is in the pocket
   const follows = me?.follows ?? none;
@@ -28,8 +28,8 @@ export function useSections({ events, mine, picks, allowed, everywhere, now, pla
   useFocusEffect(useCallback(() => setStarting(followsNow().length < ENOUGH), []));
 
   const part = partOfDay(first, now);
-  const near = placesNear(places, everywhere, place ? (place.source === 'pick' ? place.area : place.city) : undefined);
-  const nights = nightsOf(events, follows, shown, now, posters);
+  const near = placesNear(places, everywhere, whereOf(place).city);
+  const nights = nightsOf([...events, ...afar], follows, shown, now, posters);
   // Theirs, in the API's own order (src/picks.ts), only while the page is about near them, as that's what it ranks.
   const { gone, hide, undo } = useGone();
   const ranked = holdPlaces((everywhere ? [] : picks.ranked).filter((p) => allowed(p.event)).map((p) => ({ event: toEvent(p.event, true), host: toHost(p.event.host), why: p.why })), gone);

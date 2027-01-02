@@ -32,6 +32,9 @@ const newsOf = (e: Event, now: number) => {
   return passNote({ age: ageTag(e), seats: seatsLine(e, st), status: isNews(st) ? st.short : undefined });
 };
 
+/** Who it's from, and the city too when it isn't near them. */
+const byOf = (e: Event, host: Host) => [host.name, !e.near && e.city].filter(Boolean).join(', ');
+
 /** The one button: book it, or its page when there's nothing to book. */
 function Go({ event: e, now }: { event: Event; now: number }) {
   const act = bookAction(eventStatus(e, now), !e.pricePaise);
@@ -67,7 +70,7 @@ function One({ event: e, host, now }: Row & { now: number }) {
           <T strong style={styles.when}>
             {startWords(Date.parse(e.startsAt), now)}
           </T>
-          <T quiet style={styles.by}>{[host.name, newsOf(e, now)].filter(Boolean).join(', ')}</T>
+          <T quiet style={styles.by}>{[byOf(e, host), newsOf(e, now)].filter(Boolean).join(', ')}</T>
         </Pressable>
         <View style={styles.go}>
           <Go event={e} now={now} />
@@ -133,12 +136,12 @@ function NightRow({ event: e, host, now, front, onFront }: Row & { now: number; 
   const [day, hour] = startWords(Date.parse(e.startsAt), now).match(/^(.*?),? (\d+(?::\d+)? [AP]M)$/)!.slice(1) as [string, string];
   return (
     <View style={[styles.row, large && styles.column]}>
-      <Pressable onPress={front ? () => open(e) : onFront} accessibilityRole="button" accessibilityHint={front ? 'Opens it' : 'Brings its poster forward'} style={!large && styles.grow} accessibilityLabel={[e.title, host.name, `${day} ${hour}`, news].filter(Boolean).join(', ')}>
+      <Pressable onPress={front ? () => open(e) : onFront} accessibilityRole="button" accessibilityHint={front ? 'Opens it' : 'Brings its poster forward'} style={!large && styles.grow} accessibilityLabel={[e.title, byOf(e, host), `${day} ${hour}`, news].filter(Boolean).join(', ')}>
         <T size="name" numberOfLines={2}>
           {e.title}
         </T>
         <T size="small" line={1.4} quiet numberOfLines={1} style={styles.by}>
-          {host.name}
+          {byOf(e, host)}
         </T>
         {front && (
           <T size="small" line={1.4}>
@@ -173,7 +176,7 @@ function Across({ nights, now, width }: { nights: readonly Row[]; now: number; w
             {e.title}
           </T>
           <T size="small" line={1.4} quiet numberOfLines={1} style={styles.by}>
-            {host.name}
+            {byOf(e, host)}
           </T>
           <T size="small" line={1.4}>
             {startWords(Date.parse(e.startsAt), now)}

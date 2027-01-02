@@ -98,6 +98,11 @@ export default function Home() {
   const label = next && pocket && `Your tickets: ${next.title}, ${[pocket.small, pocket.side].filter(Boolean).join(', ')}`;
   useInBar(next && pocket && !room.rail ? { pearl: pocket.on === 'pearl', open: deck.open, beside: !room.pocket, says: label!, ...(room.pocket ? { big: pocket.big, small: large ? dayWord(next.start, now) : pocket.small } : pocket.brief) } : null, deck.go);
   const close = deck.go;
+  // The last ticket's over, or they've signed out: there's no deck to be open.
+  const held = next !== undefined;
+  useEffect(() => {
+    if (!held) close(false);
+  }, [close, held]);
   useEffect(() => onTabAgain('index', () => (close(false), top.current?.scrollTo({ y: 0 }))), [close, top]);
 
   // Under the stack, each 112 from the next. On a wide tablet they stand in two columns, the first of them beside the stack.
@@ -106,10 +111,10 @@ export default function Home() {
   const s = useSections(home, inStack, stack.map(start).find((at) => at !== undefined), room.rail && !room.two ? 4 : 3);
   const width = room.two ? room.inner - room.pass - gap.far : room.inner;
   const bare = stack.length === 0; // nothing's on: the places are a list, to be seen without a scroll
-  const meet = s.meet.length > 0 && <MeetHost key="meet" hosts={s.meet} follows={s.follows} first={s.starting} now={now} />;
+  const meet = s.meet.length > 0 && <MeetHost key={`meet ${place?.area}`} hosts={s.meet} follows={s.follows} first={s.starting} near={!everywhere} now={now} />;
   const play = s.places.length > 0 && <Play key="play" places={s.places} as={room.two || bare ? 'list' : room.rail ? 'across' : 'large'} part={s.part} now={now} fresh={home.freshPlaces} width={width} />;
   const nights = s.nights.length > 0 && <Nights key="nights" nights={s.nights} now={now} width={room.two ? room.pass : width} across={room.rail && !room.two} />;
-  const days = s.days.length > 0 && <Days key="days" title={s.daysTitle} days={s.days} now={now} city={everywhere} hides={s.hides} all={{ label: s.seeAll, onPress: () => router.navigate('/search') }} />;
+  const days = s.days.length > 0 && <Days key="days" title={s.daysTitle} days={s.days} now={now} city={everywhere} hides={s.hides} all={{ label: s.seeAll, onPress: () => router.navigate({ pathname: '/search', params: { when: 'all' } }) }} />;
   const forYou = s.forYou.length > 0 && <ForYou key="for you" picks={s.forYou} hidden={s.hidden} gone={s.gone} now={now} onHide={s.hide} onUndo={s.undo} />;
   // As wide as a pass, so it stands out past the section's own edge.
   const likes = s.asks && <View key="likes" style={{ marginHorizontal: room.side - room.start }}><Likes width={room.pass} /></View>;
@@ -135,7 +140,8 @@ export default function Home() {
           <View style={room.two && { flexDirection: 'row', gap: gap.far }}>
             <View style={{ marginLeft: room.side, width: room.pass }}>
               {stack.length > 0 ? (
-                <Stack {...size} items={items}>
+                // Another place is another stack, from its first pass.
+                <Stack key={`${place?.area} ${place?.city}`} {...size} items={items}>
                   {stack.map((p, i) => {
                     if (p.kind === 'lead') {
                       const { plan, after: last } = p.lead;
@@ -162,7 +168,7 @@ export default function Home() {
             {beside.length > 0 && <View style={[styles.sections, styles.beside, { width }]}>{beside}</View>}
           </View>
         </Animated.ScrollView>
-        <Header place={place} signedIn={me.signedIn} initial={me.initial} top={room.row} left={room.start} right={room.margin} under={under} />
+        <Header place={place} signedIn={me.signedIn} initial={me.initial} top={room.row} left={room.start} right={room.margin} under={under} covered={deck.open} />
         {next && pocket && room.pocket && <Pocket says={pocket} deck={deck} label={label!} top={room.sill} left={room.side} right={room.rail ? room.margin : room.side} rail={room.rail} away={folded && !deck.there} />}
         {next && deck.there && (
           <DeckOver plans={plans} deck={deck} now={now} top={room.row + 2} left={room.start} width={Math.min(DECK, room.inner)} bottom={room.over} pictureOf={planPicture} placeOf={placeOf} />
