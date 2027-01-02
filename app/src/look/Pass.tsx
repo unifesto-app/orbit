@@ -23,8 +23,8 @@ export type PassAct = { label: string; says?: string; onPress: () => void; main?
 /** What Next does on a pass in a stack; nothing, and no Next, for one on its own. */
 export const NextPass = createContext<(() => void) | undefined>(undefined);
 
-/** The piece itself, whatever is on it. */
-export function PassSheet({ on, width, height, children }: { on: Tone; width: number; height: number; children: ReactNode }) {
+/** The piece itself, whatever is on it; as tall as that is, with no `height`. */
+export function PassSheet({ on, width, height, children }: { on: Tone; width: number; height?: number; children: ReactNode }) {
   return <View style={[styles.sheet, { width, height, backgroundColor: tone[on].fill }]}>{children}</View>;
 }
 

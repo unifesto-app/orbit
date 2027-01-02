@@ -1,11 +1,13 @@
 // What Home reads (APP54): what's coming up near the place and then everywhere (GET /public/discover), who hosts it, and
 // whether the last read got through. The screen draws from this, and so does every section on it.
 import type { EventCard } from '@orbit/contract';
-import { useEffect, useMemo } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo } from 'react';
 
 import { usePromoted } from '../content';
 import { type Event, eventsApi, homeKept, type Host, hostsOf, toEvent, whereOf } from '../events';
-import { useKept } from '../kept';
+import { keptAt, useKept } from '../kept';
+import { fromWords } from '../keptRules';
 import { answered } from '../launch';
 import { refreshPlace, usePlace } from '../place';
 import { api, picksAsked, useDemo, usePicks, useShown, useTickets, useTicketsOnFocus } from '../session';
@@ -13,6 +15,7 @@ import { useNow } from '../useNow';
 import { eventLabel } from '../labels';
 import { eventStatus } from '../status';
 import { nearIs } from '../widgets/host';
+import { forgetMissed, landed, notLanded, useMissed } from './landed';
 import { toCome } from './passes';
 
 const none: EventCard[] = [];
@@ -29,7 +32,15 @@ export function useHome() {
   const picks = usePicks(where);
   const demo = useDemo(); // a review account's lists are others: signing in reads them again
   // keep: a new place never blanks the page. With no signal, what was last loaded for this place (src/kept.ts).
-  const page = useKept(JSON.stringify([where, demo]), async () => (await Promise.all([eventsApi(api).discover(where), picksAsked()]))[0], { keep: true, as: homeKept(where) });
+  const read = async () => {
+    const [r] = await Promise.all([eventsApi(api).discover(where), picksAsked()]);
+    if (r.ok) landed(place);
+    else if (!keptAt(homeKept(where))) notLanded(place);
+    return r;
+  };
+  const page = useKept(JSON.stringify([where, demo]), read, { keep: true, as: homeKept(where) });
+  const missed = useMissed();
+  useFocusEffect(useCallback(() => forgetMissed, [])); // said once: gone by the next time they look
   useEffect(() => {
     if (!page.loading) answered('home'); // the launch parts onto it now
   }, [page.loading]);
@@ -54,6 +65,16 @@ export function useHome() {
   const mine = useMemo(() => new Map((tickets?.upcoming ?? []).filter((t) => t.status === 'confirmed').map((t) => [t.event.id, t])), [tickets]);
   const marked = usePromoted();
   const promoted = (e: Event) => !mine.has(e.id) && eventLabel({ promoted: marked.has(e.slug) || marked.has(e.id) }, hostOf(e), eventStatus(e, now), now) === 'Promoted';
-  return { now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, promoted };
+  // The one line over the stack, for when it isn't simply what's on near them now.
+  const says = page.offline
+    ? `No signal, so this is from ${fromWords(page.offline, now)}.`
+    : missed
+      ? `${missed.place} didn’t load. This is ${missed.now}.`
+      : page.error && lists && page.asOf
+        ? `Orbit didn’t answer, so this is from ${fromWords(page.asOf, now)}.`
+        : lists && place && !anyNear && events.length
+          ? `Nothing near ${place.area} yet. Showing everywhere.`
+          : undefined;
+  return { says, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, promoted };
 }
 export type Home = ReturnType<typeof useHome>;

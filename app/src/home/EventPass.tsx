@@ -22,8 +22,9 @@ export const tappedOf = (e: Event) => ({ name: e.title, photo: ((e.wide?.source 
 // At this width the buttons stand beside the words and there's room for the venue alone (home-tablet-wide).
 const brief = (width: number) => width >= 600 && width < 630;
 
-/** `ticket`: the id of theirs for it. */
-export function EventPass({ event: e, host, now, width, height, city, ticket, promoted = false }: { event: Event; host: Host; now: number; width: number; height: number; city: boolean; ticket?: string; promoted?: boolean }) {
+/** `ticket`: the id of theirs for it. `offline`: it's from the phone's own copy, which can't sell anything.
+ * `quiet`: the page's one bright button is somewhere else. */
+export function EventPass({ event: e, host, now, width, height, city, ticket, promoted = false, offline = false, quiet = false }: { event: Event; host: Host; now: number; width: number; height: number; city: boolean; ticket?: string; promoted?: boolean; offline?: boolean; quiet?: boolean }) {
   const saved = useSaved(e.id);
   const status = eventStatus(e, now);
   const start = Date.parse(e.startsAt);
@@ -32,7 +33,7 @@ export function EventPass({ event: e, host, now, width, height, city, ticket, pr
   const label = status.kind === 'waitlist' ? book.label : e.pricePaise ? `Book ${formatPrice(e.pricePaise)}` : 'Register';
   // With a ticket there's nothing to book or to keep for later: the ticket is what it opens.
   const acts: PassAct[] = ticket !== undefined ? [{ label: 'Open ticket', says: `Open your ticket, ${e.title}`, main: true, onPress: () => router.push(`/ticket/${ticket}`) }] : [
-    ...(book.can ? [{ label, says: `${label}, ${e.title}`, main: true, onPress: () => needsAccount(() => router.push(`/book/${e.slug}`), { verb: 'book', ...tappedOf(e) }) }] : []),
+    ...(book.can ? [{ label, says: `${label}, ${e.title}`, main: !quiet, disabled: offline, onPress: () => needsAccount(() => router.push(`/book/${e.slug}`), { verb: 'book', ...tappedOf(e) }) }] : []),
     { label: saved ? 'Saved' : 'Save', says: saved ? `Saved, ${e.title}` : `Save ${e.title}`, onPress: () => tapSave(e.id, !saved, false, tappedOf(e)) },
   ];
   return (

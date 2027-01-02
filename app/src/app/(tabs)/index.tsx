@@ -9,18 +9,18 @@ import { EventPass } from '../../home/EventPass';
 import { Header, headerHeight } from '../../home/Header';
 import { MorePass, moreTitle } from '../../home/MorePass';
 import { passHeight, stackOf } from '../../home/passes';
+import { LINE, LoadingPass, SaysLine, SaysPass } from '../../home/Says';
 import { Stack } from '../../home/Stack';
 import { useHome } from '../../home/useHome';
 import { startWords } from '../../home/words';
 import { edge, gap, grownBy, hourOf } from '../../look/sizes';
-import { Failed, Waiting } from '../../rows';
 import { useViewer } from '../../session';
 import { useTabBarScroll, useTabTop } from '../../tabBar';
 import { color } from '../../theme';
 import { useLayout } from '../../useLayout';
 
 /** Where things stand on Home: the header, the stack, and the columns on a wide tablet. */
-function useRoom() {
+function useRoom(line: boolean) {
   const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
   const { width, rail, start, margin, columns } = useLayout();
@@ -29,18 +29,18 @@ function useRoom() {
   const head = row + headerHeight(fontScale);
   const inner = width - start - margin;
   const pass = rail ? (two ? Math.min(600, Math.round(inner * 0.54)) : inner) : width - 2 * edge.pass;
-  const front = head + gap.row + 20; // the front pass: the two behind stand out over it
+  const front = head + gap.row + (line ? LINE : 0) + 20; // the front pass: the two behind stand out over it
   // Under the tabs the bottom safe area has the bar in it, and on the left edge only the phone's own.
   const foot = height - insets.bottom + (rail ? insets.bottom : 0);
   const tall = passHeight({ top: front, foot, pocket: false, grown: grownBy(fontScale), beside: two });
-  return { rail, two, start, margin, inner, row, head, pass, front, tall, side: rail ? start : edge.pass, bottom: insets.bottom + gap.apart };
+  return { rail, two, line: head + gap.row, start, margin, inner, row, head, pass, front, tall, side: rail ? start : edge.pass, bottom: insets.bottom + gap.apart };
 }
 
 export default function Home() {
   const home = useHome();
-  const { now, place, page, events, everywhere, hostOf, mine, promoted } = home;
+  const { says, now, place, page, events, everywhere, hostOf, mine, promoted } = home;
   const me = useViewer();
-  const room = useRoom();
+  const room = useRoom(says !== undefined);
   const fold = useTabBarScroll(); // folds the tab bar on the way down
   const top = useTabTop('index');
   const [y] = useState(() => new Animated.Value(0));
@@ -61,25 +61,38 @@ export default function Home() {
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={onScroll}
-        contentContainerStyle={{ paddingTop: room.front - 20, paddingBottom: room.bottom }}>
-        {stack.length > 0 && (
-          <View style={{ marginLeft: room.side, width: room.pass }}>
+        contentContainerStyle={{ paddingTop: room.line, paddingBottom: room.bottom }}>
+        {says !== undefined && <SaysLine text={says} left={room.start} right={room.margin} />}
+        <View style={{ marginLeft: room.side, width: room.pass }}>
+          {stack.length > 0 ? (
             <Stack {...size} items={items}>
               {stack.map((p, i) => {
-                if (p.kind === 'event') return <EventPass key={p.event.id} {...size} event={p.event} host={hostOf(p.event)} now={now} city={everywhere} ticket={mine.get(p.event.id)?.id} promoted={promoted(p.event)} />;
+                if (p.kind === 'event') return <EventPass key={p.event.id} {...size} event={p.event} host={hostOf(p.event)} now={now} city={everywhere} ticket={mine.get(p.event.id)?.id} promoted={promoted(p.event)} offline={!!page.offline} quiet={!place} />;
                 const after = stack[i + 1];
                 return <MorePass key={`more ${p.day}`} {...size} rest={p.rest} now={now} after={after?.kind === 'event' ? Date.parse(after.event.startsAt) : undefined} />;
               })}
             </Stack>
-          </View>
-        )}
-        {!page.data && (
-          <View style={{ marginLeft: room.start, marginRight: room.margin }}>{page.loading || !page.error ? <Waiting /> : <Failed message={page.error.message} retry={page.reload} />}</View>
-        )}
+          ) : page.loading && !page.data ? (
+            <LoadingPass {...size} />
+          ) : (
+            <View style={styles.alone}>
+              <SaysPass width={room.pass} {...whyNot(home)} />
+            </View>
+          )}
+        </View>
       </Animated.ScrollView>
       <Header place={place} signedIn={me.signedIn} initial={me.initial} top={room.row} left={room.start} right={room.margin} under={under} />
     </View>
   );
 }
 
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: color.ground } });
+// With nothing for the stack: nothing's on anywhere, the phone can't reach Orbit, or Orbit itself is in trouble.
+function whyNot({ page, mine }: ReturnType<typeof useHome>) {
+  const act = (label: string) => ({ label, onPress: page.reload });
+  if (page.data) return { title: 'Nothing’s on yet', line: 'New events show here as soon as a host lists one.', act: act('Look again') };
+  if (page.status) return { title: 'Something went wrong on our side', line: 'It isn’t your phone or your signal.', act: act('Try again') };
+  const tickets = mine.size ? ` Your ${mine.size > 1 ? 'tickets work' : 'ticket works'} without signal.` : '';
+  return { title: 'Can’t reach Orbit', line: `Check your connection.${tickets}`, act: act('Try again') };
+}
+
+const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: color.ground }, alone: { paddingTop: 20 } });
