@@ -22,6 +22,7 @@ import { KeepAccount, menuFor } from '../../account/page';
 import { ProfileHead, useFollows } from '../../account/profile';
 import { day } from '../../account/rules';
 import { useAds } from '../../content';
+import { LocationRow } from '../../location/open';
 import { OrbitAdStrip } from '../../orbitAd';
 import { needsAccount, useSession, useViewer } from '../../session';
 import { color, font, space } from '../../theme';
@@ -62,6 +63,8 @@ export default function Account() {
             {g.items.map((i) =>
               i.to === '/account/delete' && due ? (
                 <Row key={i.label} icon={i.icon} label={`Deleted on ${day(due)}`} right={<KeepAccount />} />
+              ) : i.to === '/location' ? (
+                <LocationRow key={i.label}>{(open) => <Row icon={i.icon} label={i.label} chevron onPress={open} />}</LocationRow>
               ) : (
                 <Row key={i.label} icon={i.icon} label={i.label} chevron onPress={() => router.push(i.to)} />
               ),

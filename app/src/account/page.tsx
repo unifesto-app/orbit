@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass } from '../glass';
 import { Icon, type IconName } from '../icons';
+import { LocationRow } from '../location/open';
 import { BackBar, goBack } from '../rows';
 import { keepAccount, needsAccount, useSession } from '../session';
 import { color, figures, font, space } from '../theme';
@@ -150,6 +151,8 @@ function Menu({ width, at, sub, onBack }: { width: number; at?: Href; sub: boole
                   <Text style={styles.label}>Deleted on {day(me.deletionDue)}</Text>
                   <KeepAccount />
                 </View>
+              ) : i.to === '/location' ? (
+                <LocationRow key={i.label}>{(grow) => <MenuRow item={i} on={false} onPress={grow} />}</LocationRow>
               ) : (
                 <MenuRow key={i.label} item={i} on={i.to === at} onPress={open(i.to)} />
               ),

@@ -9,9 +9,9 @@ import { time } from '../look/motion';
 import { SHADE } from '../look/Pass';
 import { curve, gap } from '../look/sizes';
 import { T } from '../look/T';
+import { useBackCloses } from '../look/useBackCloses';
 import { color } from '../theme';
 import { useMove } from '../useLayout';
-import { useBackCloses } from './Pocket';
 
 /** `aside`: its words on the strip behind the row, where it's one of the two there. */
 export type RowAct = { label: string; aside?: string; onPress: () => void };

@@ -1,6 +1,6 @@
 // Events and hosts as the screens draw them, and the public reads that fill them (Orbit API /public, Discover flow;
 // slice 1, 25 Nov 2026). Pure, so events.test.ts runs it on Node; screens pass it `api` from session.ts.
-import { type CategorySlug, cutoffAt, type EventCard, type EventDetails, type EventLanguage, type EventPerson, formatPrice, hiddenFrom, type HostCard, type KindCounts, type LanguageSlug, type PersonCard, type PlaceCard, type PublicEvent, type PublicFestItem, type PublicPerson, type RefundCutoff, untilWords, type WhenChip } from '@orbit/contract';
+import { type CategorySlug, cutoffAt, type Discover, type EventCard, type EventDetails, type EventLanguage, type EventPerson, formatPrice, hiddenFrom, type HostCard, type KindCounts, type LanguageSlug, type PersonCard, type PlaceCard, type PublicEvent, type PublicFestItem, type PublicPerson, type RefundCutoff, untilWords, type WhenChip } from '@orbit/contract';
 import type { ImageSourcePropType } from 'react-native';
 
 import type { Tier } from './detail';
@@ -220,7 +220,7 @@ const keep = async <T>(read: Promise<Result<T>>, cards: (d: T) => EventCard[]) =
 export function eventsApi(api: Api) {
   return {
     discover: (w: Where) =>
-      keep(api.call<{ near: EventCard[]; elsewhere: EventCard[] }>('GET', `/public/discover${query(w)}`), (d) => [...d.near, ...d.elsewhere]),
+      keep(api.call<Discover>('GET', `/public/discover${query(w)}`), (d) => [...d.near, ...d.elsewhere]),
     search: (f: Filters, w: Where) =>
       keep(
         api.call<{ events: EventCard[]; hosts: HostCard[]; people?: PersonCard[] }>('GET', `/public/search${query({ q: f.q.trim(), when: f.when, free: f.free, category: f.category, language: f.language, ...w })}`),
