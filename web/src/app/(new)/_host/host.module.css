@@ -109,7 +109,7 @@
 }
 
 /* 44 tall to a finger, and no taller to the line */
-.kind a {
+.who .kind a {
   display: inline-block;
   margin: -0.6875rem 0;
   padding: 0.6875rem 0;
@@ -118,7 +118,7 @@
   text-underline-offset: 4px;
 }
 
-.kind a:hover,
+.who .kind a:hover,
 .clubs a:hover {
   color: var(--orbit-accent);
 }

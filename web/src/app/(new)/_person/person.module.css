@@ -196,8 +196,8 @@
 
 /* ---------- After it ---------- */
 
-/* It brings its own room at the sides, for the host's page */
-.about > * {
+/* It brings its own room at the sides, for the host's page. Doubled, to win whichever file the build puts last */
+.about.about > * {
   padding: 0;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import glass from "../_shell/glass.module.css";
 import s from "./run.module.css";
@@ -11,23 +11,27 @@ export function Walk({ all, dates, arrows, children }: { all: string | null; dat
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const walk = useRef<Animation>(null);
-  const [open, setOpen] = useState(false);
+  const [turned, setOpen] = useState(false);
+  const open = turned && !!all; // a night that ends can leave too few for a list
   const [start, setStart] = useState(true);
   const [end, setEnd] = useState(true); // until it's been looked at, neither arrow goes anywhere
+  const look = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return; // they've left the page
+    setStart(el.scrollLeft <= 1);
+    setEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+  }, []);
   useEffect(() => {
     const el = scroller.current!;
-    const look = () => {
-      setStart(el.scrollLeft <= 1);
-      setEnd(el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
-    };
     const size = new ResizeObserver(look);
     size.observe(el);
+    size.observe(el.firstElementChild!);
     el.addEventListener("scroll", look, { passive: true });
     return () => {
       size.disconnect();
       el.removeEventListener("scroll", look);
     };
-  }, []);
+  }, [look]);
 
   const step = (way: 1 | -1) => {
     const el = scroller.current!;
@@ -37,15 +41,18 @@ export function Walk({ all, dates, arrows, children }: { all: string | null; dat
     const fit = Math.max(1, Math.floor((el.clientWidth - edge) / part));
     const was = el.scrollLeft;
     const left = new DOMMatrix(getComputedStyle(list).transform).e; // of a walk still going
+    walk.current?.cancel(); // first: moved aside, the list would seem longer than it is
     el.style.scrollSnapType = "none";
     el.scrollLeft = (Math.round(was / part) + way * fit) * part;
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return void (el.style.scrollSnapType = "");
     // It's there at once, and seems to walk: the browser's own smooth scroll has no length to set. Snapping would follow
     // the nights as they move and undo it, so it waits
-    walk.current?.cancel();
     const going = list.animate([{ transform: `translateX(${el.scrollLeft - was + left}px)` }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" });
     walk.current = going;
-    going.onfinish = () => (el.style.scrollSnapType = "");
+    going.onfinish = () => {
+      el.style.scrollSnapType = "";
+      look(); // it seemed longer while it walked
+    };
   };
   const turn = () => {
     flushSync(() => setOpen(!open));

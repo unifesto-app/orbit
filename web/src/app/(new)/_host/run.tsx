@@ -30,11 +30,11 @@ export function Nights({ events, now }: { events: EventCard[]; now: number }) {
       <PassesStyle />
       <h2 className="sr-only">Coming up</h2>
       <Walk all={events.length >= LIST ? `All ${events.length} dates` : null} dates={events.length >= LIST && <Dates events={events} now={now} mixed={mixed} />} arrows>
-        {events.map((e) => (
+        {events.map((e, i) => (
           <Passes key={e.id}>
             <li>
               <Link href={`/event/${e.slug}`}>
-                <Photo e={e} />
+                <Photo e={e} lazy={i > 4} />
                 <Words e={e} now={now} mixed={mixed} />
               </Link>
             </li>
@@ -52,7 +52,7 @@ export const Past = ({ events, now }: { events: EventCard[]; now: number }) => (
       {events.map((e) => (
         <li key={e.id} {...from21(e)}>
           <Link href={`/event/${e.slug}`}>
-            <Photo e={e} />
+            <Photo e={e} lazy />
             <span className={s.words}>
               <h3 {...tall(e.title)}>
                 <Whole text={e.title} />
@@ -70,20 +70,22 @@ export const Past = ({ events, now }: { events: EventCard[]; now: number }) => (
 /* eslint-disable @next/next/no-img-element */
 
 /** Its part of the long picture. With only a poster, the poster is as wide as the words and melts at its foot and sides,
- * over its own blurred colours. */
-const Photo = ({ e }: { e: EventCard }) =>
-  e.wide || !e.poster ? (
-    <span className={s.photo}>{e.wide && <img src={e.wide} alt="" />}</span>
+ * over its own blurred colours. `lazy`: far along the picture, or down the page, so it's fetched on the way there. */
+const Photo = ({ e, lazy }: { e: EventCard; lazy: boolean }) => {
+  const how = { alt: "", loading: lazy ? "lazy" : undefined } as const;
+  return e.wide || !e.poster ? (
+    <span className={s.photo}>{e.wide && <img src={e.wide} {...how} />}</span>
   ) : (
     <>
       <span className={s.photo}>
-        <img src={e.poster} alt="" className={s.blur} />
+        <img src={e.poster} className={s.blur} {...how} />
       </span>
       <span className={s.poster}>
-        <img src={e.poster} alt="" />
+        <img src={e.poster} {...how} />
       </span>
     </>
   );
+};
 
 /** A photo on its own, lifted and never faded; a poster stands whole. */
 export const Lifted = ({ e, className }: { e: EventCard; className: string | undefined }) => {

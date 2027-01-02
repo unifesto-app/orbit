@@ -59,6 +59,8 @@ test("what it costs, or why there's none to have", () => {
   assert.deepEqual(price({ left: 0 }, { waitlist: true }), ["Waitlist open", false, null]);
   assert.deepEqual(price({ salesStartAt: at(9, 10) }), ["Opens Sat 9 Jan", false, null]);
   assert.deepEqual(price({ salesEndAt: at(-1, 10) }), ["Booking closed", true, null]);
+  // One type closed with seats left and the other sold out is as shut as both
+  assert.deepEqual(price({}, { tiers: [tier({ salesEndAt: at(-1, 10) }), tier({ left: 0 })] }), ["Booking closed", true, null]);
   // Once it's on, the status says only that; what's left to book still shows
   const on = { startsAt: at(0, 16), endsAt: at(0, 23) };
   assert.deepEqual(price({ left: 35 }, on), ["₹200", false, "Filling fast"]);
@@ -103,6 +105,8 @@ test("a performer's shows, each once, at its next date", () => {
   // A monthly one on the 31st is on the 28th in February
   const monthly = (day: number) => ev(day, 21, "Late Laughs", { series: { every: "month" } });
   assert.deepEqual(bill([monthly(31), monthly(59)]), [["Late Laughs", at(31, 21), 2]]);
+  // A date moved to another weekday is still of its show, and doesn't make it every one of that day
+  assert.deepEqual(bill([...weekly([2], "Stand-up", {}, "s"), ...weekly([8, 15], "Stand-up", {}, "s")]), [["Stand-up", at(2, 20), 1]]);
   // Two nights that only share a name are two
   assert.equal(bill([ev(1, 20, "Jam"), ev(8, 20, "Jam")]).length, 2);
 });

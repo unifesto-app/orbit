@@ -39,17 +39,26 @@ export function Follows({ hostId, children }: { hostId: string; children: React.
   const bar = away && (!it.on || tapped);
   const error = it.error?.replaceAll("'", "’"); // the API's own words, set as the page's are
   const tap = () => {
+    if (!it.ready) return;
     setTapped(true);
     it.tap();
   };
-  return <Followed value={{ ...it, error, tap, head, bar, tapped }}>{children}</Followed>;
+  return (
+    <Followed value={{ ...it, error, tap, head, bar, tapped }}>
+      {children}
+      {/* Once, wherever it's shown */}
+      <p role="alert" className="sr-only">
+        {error}
+      </p>
+    </Followed>
+  );
 }
 
 /** `head`: the one under the name. */
 export function Follow({ head }: { head?: true }) {
   const it = use(Followed)!;
   return (
-    <button type="button" ref={head && it.head} disabled={!it.ready} onClick={it.tap} className={`${glass.btn} ${it.on ? glass.clear : glass.bright} ${s.follow}`} data-tapped={it.tapped ? "" : undefined}>
+    <button type="button" ref={head && it.head} aria-disabled={!it.ready} onClick={it.tap} className={`${glass.btn} ${it.on ? glass.clear : glass.bright} ${s.follow}`} data-tapped={it.tapped ? "" : undefined}>
       {it.on && (
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
           <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -62,13 +71,8 @@ export function Follow({ head }: { head?: true }) {
 
 /** Beside Follow: what following does, once they do, or why it didn't go through. */
 export function FollowSays() {
-  const { on, error, bar } = use(Followed)!;
-  if (error)
-    return (
-      <p role={bar ? undefined : "alert"} className={`${s.says} ${s.error}`}>
-        {error}
-      </p>
-    );
+  const { on, error } = use(Followed)!;
+  if (error) return <p className={`${s.says} ${s.error}`}>{error}</p>;
   return on ? <p className={s.says}>Their new events land on your Home</p> : null;
 }
 
@@ -80,9 +84,7 @@ export function FollowBar({ name, children }: { name: string; children: React.Re
     <div role="region" aria-label="Follow" className={`${glass.btn} ${s.bar}`} data-on={bar ? "" : undefined} inert={!bar}>
       <p className={s.words}>
         <span className={s.name}>{name}</span>
-        <span className={s.next} role={error && bar ? "alert" : undefined}>
-          {error ?? children}
-        </span>
+        <span className={s.next}>{error ?? children}</span>
       </p>
       <Follow />
     </div>

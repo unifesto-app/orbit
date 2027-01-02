@@ -52,7 +52,7 @@ async function Body() {
       <Band
         title={m.name ?? "Your account"}
         lead={`On Orbit since ${new Date(m.since).toLocaleDateString("en-IN", { year: "numeric", timeZone: "Asia/Kolkata" })}`}
-        above={initial && <Mono name={initial} round className={own.big} />}
+        above={initial && <Mono name={initial} className={own.big} />}
         className={initial ? `${own.band} ${own.with}` : own.band}
       />
       <section aria-label="Sign-in" className={own.ways}>

@@ -43,8 +43,10 @@ export function priceOf(e: EventCard, now: number): Price {
   // Once it's on, its status says only that. What's left to book is what it would say a moment before
   const ahead = { ...e, startsAt: new Date(Math.max(Date.parse(e.startsAt), now + 1)).toISOString() };
   const { status } = statusOf(ahead, now);
-  if (e.tiers.length && (status.kind === "waitlist" || !onSale(e, now).length))
-    return { says: status.kind === "waitlist" ? status.short : passNote(ahead, now), quiet: status.kind === "soldOut" || status.kind === "closed", note: age };
+  if (e.tiers.length && (status.kind === "waitlist" || !onSale(e, now).length)) {
+    const says = status.kind === "waitlist" ? status.short : passNote(ahead, now);
+    return { says, quiet: !!says && /^Sold out$|closed$/.test(says), note: age };
+  }
   return { says: e.tiers.length ? formatPrice(passPrice(e, now)) : null, quiet: false, note: [isNews(status) && status.short, age].filter(Boolean).join(", ") || null };
 }
 
@@ -108,20 +110,23 @@ export function wordsOf(text: string | null): { all: string[]; long: boolean } {
 
 // ---------- The performer's bill ----------
 
+const weekday = (e: EventCard) => indiaDay(e.startsAt).split(" ")[0];
+
 // Which show a date is of. An API from before `series.id` is read by its words: the same host, title, weekday and hour. Not
 // the day of the month: a show on the 31st is on the 28th in February.
 function showOf(e: EventCard): string {
   if (!e.series) return e.id;
-  const day = e.series.every === "week" ? indiaDay(e.startsAt).split(" ")[0] : "";
+  const day = e.series.every === "week" ? weekday(e) : "";
   return e.series.id ?? [e.host.id, e.title.toLowerCase(), e.series.every, day, timeUp(e.startsAt)].join("|");
 }
 
-/** Each show once, at its next date, with how many of its dates they're on. In the order given, soonest first. */
+/** Each show once, at its next date, with how many of its dates they're on, a weekly one's on that weekday only: a date
+ * moved to another says nothing of every week. In the order given, soonest first. */
 export function billOf(events: readonly EventCard[]): { e: EventCard; dates: number }[] {
   const shows = new Map<string, { e: EventCard; dates: number }>();
   for (const e of events) {
     const show = shows.get(showOf(e));
-    if (show) show.dates++;
+    if (show) show.dates += e.series!.every === "month" || weekday(e) === weekday(show.e) ? 1 : 0;
     else shows.set(showOf(e), { e, dates: 1 });
   }
   return [...shows.values()];

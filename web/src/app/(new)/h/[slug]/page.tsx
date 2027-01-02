@@ -26,6 +26,8 @@ export async function generateMetadata({ params }: PageProps<"/h/[slug]">): Prom
   const share = hostShare(h);
   const images = share.words.name ? [{ url: SITE + share.path, width: 1200, height: 630, alt: share.alt }] : OPEN_GRAPH.images;
   return {
+    // As above: its nights couldn't be read, so the page says it can't load
+    ...(r.unread && h.kind !== "venue" && { robots: { index: false } }),
     title: h.name,
     description,
     alternates: { canonical: url },

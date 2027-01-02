@@ -79,12 +79,6 @@
   line-height: 1;
 }
 
-.host {
-  border-radius: var(--orbit-radius);
-  background: var(--orbit-pearl);
-  color: var(--orbit-ground);
-}
-
 .person {
   border-radius: 50%;
   background: var(--orbit-ink);

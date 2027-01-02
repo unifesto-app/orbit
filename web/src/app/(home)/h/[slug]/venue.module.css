@@ -12,7 +12,7 @@
   line-height: 1.04;
 }
 
-/* The badge, 20 here (36 on the host page), level with the capitals */
+/* The badge, 20 here (36 in host.module.css), level with the capitals */
 .band.band h1 svg {
   width: 20px;
   height: 20px;
