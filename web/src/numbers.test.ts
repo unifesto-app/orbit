@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { figureParts } from "./app/(home)/figures-re.ts";
 
 // Every number, price, date and time is Inverter with tabular figures (.num), never Resolution (owner, 16 Dec 2026; plan
-// F54). Resolution stays for Home's words (hero lines, section heads, the kinds line, "laughs") and the monogram
+// F54). Resolution stays for Home's words (hero lines, section heads, the kinds line) and the monogram
 // initials. The detail pages and (flow) name neither its font nor a `res` class at all; the one exception is detail's
 // monogram (Mono), whose initials are Resolution (plan F52). The rest of (home) may use Resolution, on words only.
 const PLACES = ["./app/(home)/event", "./app/(home)/h", "./app/(home)/p", "./app/(home)/account", "./app/(flow)", "./app/(flow)/event", "./app/(home)/detail.tsx", "./app/(home)/detail-cards.tsx", "./app/(home)/detail.module.css"];

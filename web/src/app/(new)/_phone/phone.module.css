@@ -364,15 +364,27 @@
   line-height: 1.35;
 }
 
-/* Until its phone is in view, when it comes up once (_app/push.tsx) */
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+/* It comes up once, as its phone comes into view (_app/push.tsx): held till then, and by itself a moment after the page if
+   nothing holds it. Two names for one move, as a move only starts again under another. */
+[data-push="soon"] .push {
+  animation: push-soon 380ms var(--ease) 2.5s backwards;
+}
+
+[data-push="comes"] .push {
+  animation: push 380ms var(--ease);
+}
+
+@media (prefers-reduced-motion: no-preference) {
   [data-push="waits"] .push {
     visibility: hidden;
   }
 }
 
-[data-push="comes"] .push {
-  animation: push 380ms var(--ease);
+@keyframes push-soon {
+  from {
+    opacity: 0;
+    translate: 0 3.75rem;
+  }
 }
 
 @keyframes push {

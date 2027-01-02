@@ -124,7 +124,7 @@ export const Lock = () => (
   </Phone>
 );
 
-/** A seat passed on, in the words the app shares (app/src/tickets.ts). */
+/** A seat passed on, close to the words the app shares (app/src/tickets.ts), which give the date. */
 export const Chat = () => (
   <Phone label="A chat with Ishaan. You sent: I have a seat for you at Late Laughs, tonight 9 PM. Claim it, with the link. Ishaan: Got it. See you there">
     <div className={s.chat}>
