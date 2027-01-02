@@ -5,7 +5,7 @@ import glass from "../_shell/glass.module.css";
 import s from "./fold.module.css";
 
 /** A list with its first few showing, and the rest (each marked data-rest) behind `all`, "All 24 clubs". Null when there
- * are no more. Without script they all show. */
+ * are no more. */
 export function Fold({ all, className, children }: { all: string | null; className: string | undefined; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   if (!all) return children;
@@ -17,9 +17,6 @@ export function Fold({ all, className, children }: { all: string | null; classNa
           {open ? "Show fewer" : all}
         </button>
       </div>
-      <noscript>
-        <style>{"[data-rest]{display:revert!important}"}</style>
-      </noscript>
     </div>
   );
 }

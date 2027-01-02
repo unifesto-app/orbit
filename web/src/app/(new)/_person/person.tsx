@@ -8,6 +8,7 @@ import { ShareLink } from "../_event/mine";
 import { mixedCities, tall } from "../_home/rules";
 import { About } from "../_host/about";
 import { Fold } from "../_host/fold";
+import { Passes, PassesStyle } from "../_host/passes";
 import { billOf, countsLine, nameSize, nextChange, pastDay, rowsOf } from "../_host/rules";
 import { Costs, Lifted } from "../_host/run";
 import { Whole } from "../_host/whole";
@@ -68,23 +69,26 @@ function Bill({ events, now }: { events: EventCard[]; now: number }) {
   const rows = rowsOf(billOf(events), now, mixedCities(events));
   return (
     <section aria-label="Coming up" className={s.bill}>
+      <PassesStyle />
       <h2 className="sr-only">Coming up</h2>
       <Fold all={rows.length > ROWS ? `All ${rows.length} dates` : null} className={s.more}>
         <ol role="list">
           {rows.map(({ e, line, price, ...day }, i) => (
-            <li key={e.id} data-rest={i < ROWS ? undefined : ""}>
-              <Link href={`/event/${e.slug}`}>
-                {i === 0 && <Lifted e={e} className={s.photo} />}
-                <span className={`${s.day} ${day.res ? "res" : "num"}`}>{day.label}</span>
-                <span className={s.what}>
-                  <h3 {...tall(e.title)}>
-                    <Whole text={e.title} />
-                  </h3>
-                  <span>{line}</span>
-                </span>
-                <Costs price={price} className={s.cost} />
-              </Link>
-            </li>
+            <Passes key={e.id}>
+              <li data-rest={i < ROWS ? undefined : ""}>
+                <Link href={`/event/${e.slug}`}>
+                  {i === 0 && <Lifted e={e} className={s.photo} />}
+                  <span className={`${s.day} ${day.res ? "res" : "num"}`}>{day.label}</span>
+                  <span className={s.what}>
+                    <h3 {...tall(e.title)}>
+                      <Whole text={e.title} />
+                    </h3>
+                    <span>{line}</span>
+                  </span>
+                  <Costs price={price} className={s.cost} />
+                </Link>
+              </li>
+            </Passes>
           ))}
         </ol>
       </Fold>

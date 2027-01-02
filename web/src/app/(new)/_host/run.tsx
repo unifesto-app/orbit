@@ -3,6 +3,7 @@ import Link from "next/link";
 import { from21 } from "../../(home)/age";
 import { mixedCities, tall } from "../_home/rules";
 import { Dates } from "./dates";
+import { Passes, PassesStyle } from "./passes";
 import { nightOf, pastDay, type Price } from "./rules";
 import s from "./run.module.css";
 import { Walk } from "./walk";
@@ -26,15 +27,18 @@ export function Nights({ events, now }: { events: EventCard[]; now: number }) {
     );
   return (
     <section aria-label="Coming up" className={s.run} data-n={events.length > 3 ? "more" : events.length}>
+      <PassesStyle />
       <h2 className="sr-only">Coming up</h2>
       <Walk all={events.length >= LIST ? `All ${events.length} dates` : null} dates={events.length >= LIST && <Dates events={events} now={now} mixed={mixed} />} arrows>
         {events.map((e) => (
-          <li key={e.id}>
-            <Link href={`/event/${e.slug}`}>
-              <Photo e={e} />
-              <Words e={e} now={now} mixed={mixed} />
-            </Link>
-          </li>
+          <Passes key={e.id}>
+            <li>
+              <Link href={`/event/${e.slug}`}>
+                <Photo e={e} />
+                <Words e={e} now={now} mixed={mixed} />
+              </Link>
+            </li>
+          </Passes>
         ))}
       </Walk>
     </section>

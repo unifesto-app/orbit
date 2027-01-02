@@ -44,8 +44,9 @@ export default function HostScreen({ params }: PageProps<"/h/[slug]">) {
 
 async function Read({ params }: { params: PageProps<"/h/[slug]">["params"] }) {
   const r = await host((await params).slug);
-  if (!r) return <Unread />;
-  const { h, upcoming } = r;
+  // Nothing coming up is only said when that's known: a host is their nights
+  if (!r || (r.unread && r.h.kind !== "venue")) return <Unread />;
+  const { h, upcoming, past } = r;
   const slots = await slotsOf(h);
   return (
     <>
@@ -56,7 +57,7 @@ async function Read({ params }: { params: PageProps<"/h/[slug]">["params"] }) {
           <Venue h={h} upcoming={upcoming} />
         </OldFrame>
       ) : (
-        <Host {...r} />
+        <Host h={h} upcoming={upcoming} past={past} />
       )}
     </>
   );

@@ -37,11 +37,12 @@ export function Follows({ hostId, children }: { hostId: string; children: React.
   }, []);
   // Nothing to bring back to someone who follows them already
   const bar = away && (!it.on || tapped);
+  const error = it.error?.replaceAll("'", "’"); // the API's own words, set as the page's are
   const tap = () => {
     setTapped(true);
     it.tap();
   };
-  return <Followed value={{ ...it, tap, head, bar, tapped }}>{children}</Followed>;
+  return <Followed value={{ ...it, error, tap, head, bar, tapped }}>{children}</Followed>;
 }
 
 /** `head`: the one under the name. */

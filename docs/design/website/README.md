@@ -10,7 +10,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
 | Explore | `explore/` (26) | Built: this is `/explore` |
 | Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
-| Hosts and performers | `hosts/` (37) | The drawings are final: `host-*` is `/h/<slug>` for every host but a venue, which has a page of its own, and `person-*` is `/p/<id>`. It can be built any time after Home's frame. It needs a short plan and the owner's yes before any code |
+| Hosts and performers | `hosts/` (37) | Built: `host-*` is `/h/<slug>` for every host but a venue, which keeps today's page until its own is built, and `person-*` is `/p/<id>`, without the round photo until the API has one |
 | Venues and held slots | `venue/` (78) | The drawings are final: `venue-*` is `/h/<slug>` for a venue, `hold-*` is `/h/<slug>/book/<id>`, the hour held and then booked. Build it after Home's frame and Booking, whose payment rules it shares. It needs a short plan and the owner's yes before any code |
 | Sign in | `login/` (60) | The drawings are final: this is `/login`. Build it after Home's frame, and before or with Booking, which sends people here. It needs a short plan and the owner's yes before any code |
 | Account | `account/` (40) | The drawings are final: this is `/account`. Build it after Sign in, whose code field it uses, and after Tickets and Venues, which it opens. It needs a short plan and the owner's yes before any code |
@@ -151,6 +151,7 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - Followers and loved by are left out when the API sends null (under 10).
 - With nothing coming up, the host's banner stands there, lifted, with its words beside it.
 - Once Follow has scrolled away, a bar brings it back with their next night (`host-scrolled`).
+- While a page at `/h/` loads, a host can't be told from a venue, so it shows only what both have: the name, two lines and the picture (owner, 2 January 2027).
 - **Hear them first:** nothing loads from YouTube, Spotify or Instagram until it's tapped, as today. Each player keeps its own shape (`host-clip-playing`), the sizes in `player.module.css`.
 
 ## Rules for the performer page
@@ -158,7 +159,8 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - Its idea is a name on a bill, like the back of a tour shirt: the nearest date is the biggest, and each after it a size smaller, 72, 52, 36, then 26 on a laptop.
 - **The nearest show has its photo**, beside its words on a laptop and a tablet and above them on a phone. It's lifted, and no words stand on it. It belongs to the show, so never put it by the performer's name: whoever is in it may be someone else. Later dates are words only.
 - The API has no photo of a performer yet, so `person-no-photo` is the page to build first. The round portrait is for when it has one.
-- `GET /public/people/:id` sends every date of a weekly show, up to 100. Show each series once, at its next date, with Every Friday. The card's `series` says how often but not which series, so either add an id to it or group by host, title and `every`; settle that in the plan.
+- `GET /public/people/:id` sends every date of a weekly show, up to 100. Show each series once, at its next date, by `series.id` (an API from before it: by its words). Say Every Friday only when they're on two or more of its coming dates.
+- A past event more than six months old says its year, here and on the host page.
 - The venue's name is on every row. Its area, and the host, are left out when the row above has just said them.
 - There is no Follow for a performer.
 - Can't load, not found and link copied look as they do on the host page.

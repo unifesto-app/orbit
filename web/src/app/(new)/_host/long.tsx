@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import s from "./about.module.css";
 
-/** Long words, cut at eight lines, with Read it all when that cuts anything. Without script they're all there. */
+/** Long words, cut at eight lines, with Read it all when that cuts anything. */
 export function Long({ children }: { children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -24,9 +24,6 @@ export function Long({ children }: { children: React.ReactNode }) {
           {open ? "Read less" : "Read it all"}
         </button>
       )}
-      <noscript>
-        <style>{"[data-cut]{display:block!important}"}</style>
-      </noscript>
     </>
   );
 }

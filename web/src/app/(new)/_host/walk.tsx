@@ -10,6 +10,7 @@ import s from "./run.module.css";
 export function Walk({ all, dates, arrows, children }: { all: string | null; dates: React.ReactNode; arrows: boolean; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const walk = useRef<Animation>(null);
   const [open, setOpen] = useState(false);
   const [start, setStart] = useState(true);
   const [end, setEnd] = useState(true); // until it's been looked at, neither arrow goes anywhere
@@ -35,10 +36,16 @@ export function Walk({ all, dates, arrows, children }: { all: string | null; dat
     const edge = parseFloat(getComputedStyle(el).scrollPaddingLeft);
     const fit = Math.max(1, Math.floor((el.clientWidth - edge) / part));
     const was = el.scrollLeft;
+    const left = new DOMMatrix(getComputedStyle(list).transform).e; // of a walk still going
+    el.style.scrollSnapType = "none";
     el.scrollLeft = (Math.round(was / part) + way * fit) * part;
-    // It's there at once, and seems to walk: the browser's own smooth scroll has no length to set
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
-      list.animate([{ transform: `translateX(${el.scrollLeft - was}px)` }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return void (el.style.scrollSnapType = "");
+    // It's there at once, and seems to walk: the browser's own smooth scroll has no length to set. Snapping would follow
+    // the nights as they move and undo it, so it waits
+    walk.current?.cancel();
+    const going = list.animate([{ transform: `translateX(${el.scrollLeft - was + left}px)` }, { transform: "none" }], { duration: 380, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    walk.current = going;
+    going.onfinish = () => (el.style.scrollSnapType = "");
   };
   const turn = () => {
     flushSync(() => setOpen(!open));
