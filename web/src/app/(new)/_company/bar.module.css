@@ -6,7 +6,7 @@
   right: var(--edge);
   bottom: calc(1.25rem + env(safe-area-inset-bottom));
   left: var(--edge);
-  z-index: 20; /* under the navbar (30) and whatever opens from it */
+  z-index: 20; /* under the navbar, its painted copies (30) and whatever opens from it */
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -36,6 +36,7 @@
   overflow: hidden;
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s3);
   line-height: 1.12;
   text-overflow: ellipsis;

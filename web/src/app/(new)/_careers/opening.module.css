@@ -11,6 +11,7 @@
   min-height: var(--tap);
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s2);
   line-height: 1.2;
   text-decoration: underline 1px;
@@ -25,6 +26,7 @@
   margin-top: 1.75rem;
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s5);
   line-height: 1.15;
   overflow-wrap: anywhere;

@@ -42,6 +42,7 @@
   color: var(--orbit-text);
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s5);
   line-height: 1.12;
   overflow-wrap: anywhere;

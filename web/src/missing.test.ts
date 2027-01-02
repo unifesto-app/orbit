@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { EventCard } from "@orbit/contract";
-import { nextOn, nextUnder21 } from "./app/(new)/_missing/rules.ts";
+import { nextOn } from "./app/(new)/_missing/rules.ts";
 import type { WeekDay } from "./app/(new)/_home/rules.ts";
 
 const ev = (id: string, minAge: number | null = null) => ({ id, minAge }) as EventCard;
@@ -18,13 +18,9 @@ test("not found lists tonight, else the next day with anything, and never more t
   assert.equal(nextOn([]), null);
 });
 
-test("someone under 21 has their own three, or their own day", () => {
-  assert.equal(nextUnder21([day("tonight", ev("a"), ev("b"))]), "same");
-  assert.equal(nextUnder21([day("tonight", ev("a"), ev("b"), ev("c"), ev("d", 21))]), "same"); // the 21+ one wasn't shown
-  const others = nextUnder21([day("tonight", ev("a"), ev("b", 21), ev("c"), ev("d"))]);
-  assert.deepEqual(others !== "same" && others!.events.map((e) => e.id), ["a", "c", "d"]);
-  const tomorrow = nextUnder21([day("tonight", ev("a", 21)), day("tomorrow", ev("b"))]);
-  assert.equal(tomorrow !== "same" && tomorrow!.label, "tomorrow");
-  assert.equal(nextUnder21([day("tonight", ev("a", 21))]), null);
-  assert.equal(nextUnder21([]), "same");
+// The page can't know who's looking, so it's as if they might be under 21
+test("not found lists nothing that's 21+", () => {
+  assert.deepEqual(nextOn([day("tonight", ev("a"), ev("b", 21), ev("c"), ev("d"))])!.events.map((e) => e.id), ["a", "c", "d"]);
+  assert.equal(nextOn([day("tonight", ev("a", 21)), day("tomorrow", ev("b", 18))])!.label, "tomorrow");
+  assert.equal(nextOn([day("tonight", ev("a", 21))]), null);
 });

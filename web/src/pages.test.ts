@@ -7,7 +7,7 @@ import { PAGES } from "@orbit/contract";
 import { FOOTER_LINKS, pageOf } from "./app/site.ts";
 import config from "../next.config.ts";
 
-// An address with no page is not found ((new)/[...missing]), never Home; only two old pages' links still open it.
+// An address with no page is not found (app/global-not-found.tsx), never Home; only two old pages' links still open it.
 test("only the two old links are sent to Home", async () => {
   assert.deepEqual(await config.redirects!(), [
     { source: "/coming-soon", destination: "/", permanent: false },
@@ -108,7 +108,7 @@ test("the proxy renews the sign-in behind every page's ask", () => {
   const root = fileURLToPath(new URL("./app/", import.meta.url));
   const pages = ["(new)", "(home)"].flatMap((g) => readdirSync(join(root, g), { recursive: true, encoding: "utf8" }).filter((f) => /(^|[\\/])page\.tsx$/.test(f)).map((f) => "/" + f.replaceAll("\\", "/").replace(/\/?page\.tsx$/, "").replace(/\[(\w+)\]/g, ":$1")));
   assert.ok(pages.includes("/") && pages.includes("/explore") && pages.includes("/careers/:slug"), pages.join(" "));
-  for (const p of pages) if (!["/account", "/app", "/[...missing]"].includes(p)) assert.ok(proxy.includes(`{ source: "${p}", has: [{ type: "header", key: "next-action" }] }`), `${p} isn't in proxy.ts's list`);
+  for (const p of pages) if (p !== "/account" && p !== "/app") assert.ok(proxy.includes(`{ source: "${p}", has: [{ type: "header", key: "next-action" }] }`), `${p} isn't in proxy.ts's list`);
 });
 
 // Every "Get the app" goes to /#app: Home's ticket section.

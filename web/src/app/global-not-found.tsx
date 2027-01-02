@@ -1,0 +1,20 @@
+import type { Metadata } from "next";
+import { Missing } from "./(new)/_missing/missing";
+import New from "./(new)/layout";
+import RootLayout from "./layout";
+
+// Any address with no page (docs/design/website/company/, not-found-*): a real 404, whole from the server. Next makes this
+// one alone, where app/not-found.tsx is made with every page of the site, and its list of what's on would have the Terms
+// made again each minute. So it brings the site's own <html> and the new pages' frame. An event, a host, a performer and an
+// opening that are gone have their own words.
+export const metadata: Metadata = { title: "Not found · Orbit" };
+
+export default function NotFound() {
+  return (
+    <RootLayout params={Promise.resolve({})}>
+      <New>
+        <Missing />
+      </New>
+    </RootLayout>
+  );
+}

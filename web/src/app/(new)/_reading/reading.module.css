@@ -37,6 +37,7 @@
 
 .read h2 {
   color: var(--orbit-pearl);
+  text-wrap: wrap;
 }
 
 .read ul {
@@ -85,6 +86,10 @@
 
   .read section {
     margin-top: 4rem;
+  }
+
+  .read h2 {
+    line-height: 1.2;
   }
 
   .read ul {

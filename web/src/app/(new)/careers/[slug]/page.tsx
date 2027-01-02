@@ -11,6 +11,7 @@ import s from "../../_careers/opening.module.css";
 import { cityOf, factsLine, long, paragraphs, titleIn } from "../../_careers/rules";
 import c from "../../_company/page.module.css";
 import { tall } from "../../_home/rules";
+import { Whole } from "../../_host/whole";
 import glass from "../../_shell/glass.module.css";
 import { Section } from "../../_shell/section";
 
@@ -63,7 +64,7 @@ async function Opening({ params }: { params: PageProps<"/careers/[slug]">["param
         <Link href="/careers">All openings</Link>
       </p>
       <h1 data-small={long(title) ? "" : undefined} {...tall(title)}>
-        {title}
+        <Whole text={title} />
       </h1>
       <p className={s.place}>{o.place}</p>
       <p className={s.facts}>{factsLine(o)}</p>

@@ -42,6 +42,7 @@
   color: var(--orbit-pearl);
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s5);
   line-height: 1.15;
   white-space: nowrap;
@@ -108,6 +109,7 @@
   color: var(--orbit-pearl);
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s4);
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -131,6 +133,7 @@
   color: var(--hint);
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s4);
   line-height: 1.2;
   text-overflow: ellipsis;
@@ -160,6 +163,7 @@
   color: var(--orbit-lilac);
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s3);
   line-height: 1.25;
   text-wrap: balance;
@@ -269,6 +273,7 @@
   color: var(--orbit-pearl);
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s4);
   line-height: 1.2;
 }

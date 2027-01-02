@@ -1,27 +1,29 @@
 /* What the company pages share (docs/design/website/company/): the page's room, its big line, and the words and links
-   under it. Each page's own idea is in its own sheet, and any class of it outweighs these (:where), whichever file the
-   build puts last. A tablet keeps the laptop's room here, unlike Home. */
+   under it. Each page's own idea is in its own sheet, and any class of it outweighs these, whichever file the build puts
+   last: :where weighs nothing, and html is there only to outweigh globals.css's own h1, h2 and p. A tablet keeps the
+   laptop's room here, unlike Home. */
 
 .page {
   --gap: 9rem; /* between two parts, and under the last */
   padding: calc(var(--bar) + 2rem) var(--edge) var(--gap);
 }
 
-:where(.page) :is(h1, h2, h3) {
+html :where(.page) :is(h1, h2, h3) {
   margin: 0;
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   text-wrap: balance;
 }
 
-:where(.page) :is(ul, ol) {
+html :where(.page) :is(ul, ol) {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 /* A letter's own side is taken back, so the big line starts where the text under it does */
-:where(.page) h1 {
+html :where(.page) h1 {
   margin-left: -0.1875rem;
   color: var(--orbit-pearl);
   font-size: var(--s8);
@@ -29,12 +31,12 @@
   overflow-wrap: anywhere;
 }
 
-:where(.page) h1[data-small] {
+html :where(.page) h1[data-small] {
   font-size: var(--s7);
   line-height: 1.04;
 }
 
-:where(.page) h2 {
+html :where(.page) h2 {
   font-size: var(--s6);
   line-height: 1.08;
 }
@@ -98,7 +100,7 @@
 }
 
 @media (width < 1080px) {
-  :where(.page) h1 {
+  html :where(.page) h1 {
     font-size: var(--s7);
     line-height: 1.04;
   }
@@ -110,7 +112,7 @@
     padding-top: calc(var(--bar) + 0.75rem);
   }
 
-  :where(.page) h1 {
+  html :where(.page) h1 {
     font-size: var(--s8);
   }
 }

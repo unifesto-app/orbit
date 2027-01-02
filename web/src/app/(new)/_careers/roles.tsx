@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { CONTACT } from "../../site";
 import c from "../_company/page.module.css";
+import { Whole } from "../_host/whole";
 import glass from "../_shell/glass.module.css";
-import Link from "next/link";
 import { openings } from "./openings";
 import s from "./roles.module.css";
 import { byCity, type City, jumps, roleLine, titleIn } from "./rules";
@@ -17,7 +18,7 @@ export function Roles({ cities }: { cities: City[] }) {
             {roles.map((o) => (
               <li key={o.slug}>
                 <Link href={`/careers/${o.slug}`} className={s.role}>
-                  <span className={s.name}>{titleIn(o.title, city)}</span>
+                  <span className={s.name}><Whole text={titleIn(o.title, city)} /></span>
                   <span className={s.line}>{roleLine(o, city)}</span>
                 </Link>
               </li>

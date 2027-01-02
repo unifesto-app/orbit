@@ -11,7 +11,8 @@
   position: sticky;
   top: calc(var(--bar) + 1.25rem);
   max-height: calc(100vh - var(--bar) - 2.5rem);
-  padding-right: 2.5rem;
+  margin-left: -0.5rem;
+  padding: 0 2.5rem 0 0.5rem;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -27,10 +28,13 @@
   align-items: center;
   box-sizing: border-box;
   min-height: var(--tap);
-  padding: 0.375rem 0;
+  margin: 0 -0.5rem; /* its ring stands clear of its words */
+  padding: 0.375rem 0.5rem;
+  border-radius: 0.375rem;
   color: var(--orbit-text-2);
   font-family: var(--num);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   font-size: var(--s2);
   line-height: 1.25;
   outline-offset: -2px; /* the list would clip a ring drawn outside */
@@ -68,7 +72,9 @@
   .list {
     position: static;
     max-height: none;
+    margin: 0;
     padding: 0;
+    overflow: visible;
   }
 
   .list ul {
@@ -87,12 +93,12 @@
   .foot {
     --ground: rgb(24 24 28 / 0.96);
     display: block;
-    position: relative;
+    position: absolute; /* what's in it is fixed, and it takes no row of the page's */
   }
 
   /* Open, it's over the navbar too */
   .foot[data-open] {
-    z-index: 40;
+    z-index: 50; /* the navbar's is 40 */
   }
 
   :global(html):has(.foot[data-open]) {

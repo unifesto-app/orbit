@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   // Two pages from before launch that people may still have a link to open Home (gone 4 Dec 2026). Temporary (307), so
-  // search engines keep / as the page. Any other address with no page is not found ((new)/[...missing]; owner, 2 Jan 2027:
+  // search engines keep / as the page. Any other address with no page is not found (app/global-not-found.tsx; owner, 2 Jan 2027:
   // until then every one opened Home).
   async redirects() {
     return ["/coming-soon", "/waitlist"].map((source) => ({ source, destination: "/", permanent: false }));
@@ -61,9 +61,12 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  // A job application's PDF résumé passes through a Server Action: up to 5 MB, plus the form around it (the API caps
-  // the file).
-  experimental: { serverActions: { bodySizeLimit: "6mb" } },
+  experimental: {
+    // A job application's PDF résumé passes through a Server Action: up to 5 MB, plus the form around it (the API caps
+    // the file).
+    serverActions: { bodySizeLimit: "6mb" },
+    globalNotFound: true, // app/global-not-found.tsx
+  },
 };
 
 export default nextConfig;
