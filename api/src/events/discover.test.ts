@@ -285,6 +285,7 @@ test("discover says how many events each city has and which areas have something
   const a = await join();
   const h = await start(a);
   await publish(a, h.id, { title: "One" });
+  await publish(a, h.id, { title: "One more" });
   await publish(a, h.id, { title: "Two", place: { ...place, area: "Gachibowli" } });
   const lower = await publish(a, h.id, { title: "Three" });
   await t.db.update(events).set({ city: "hyderabad", area: "jubilee hills" }).where(eq(events.id, lower.id)); // typed by hand
@@ -296,9 +297,9 @@ test("discover says how many events each city has and which areas have something
   // A place to play has an area too, and isn't an event.
   const v = (await as(a)("POST", "/hosts", { name: "Turf Park", kind: "venue", city: "Chennai" })).body as { id: string };
   const week = Array(7).fill([6, 24]);
-  assert.equal((await as(a)("PUT", `/venues/${v.id}`, { address: "2 Road", area: "Adyar", lat: 13, lng: 80.2, deskPhone: "+914012345678", week })).status, 200);
+  assert.equal((await as(a)("PUT", `/venues/${v.id}`, { address: "2 Road", area: "Adyar", lat: 13, lng: 80.2, deskPhone: "+914012345678", week })).status, 201);
   const all = async () => { const b = (await pub("/public/discover?city=Hyderabad")).body; return { cities: b.cities, areas: b.areas }; };
-  const cities = { Hyderabad: 3, Pune: 1, Bengaluru: 1 };
+  const cities = { Hyderabad: 4, Pune: 1, Bengaluru: 1 };
   const areas = { "Jubilee Hills": ["Hyderabad"], Gachibowli: ["Hyderabad"], "MG Road": ["Bengaluru", "Pune"] };
   assert.deepEqual(await all(), { cities, areas }); // nothing to book there yet, so not its area either
   assert.equal((await as(a)("POST", `/venues/${v.id}/stations`, { name: "Turf", unit: "pitch", count: 1, pricePaise: 80000, tile: "sports" })).status, 201);
