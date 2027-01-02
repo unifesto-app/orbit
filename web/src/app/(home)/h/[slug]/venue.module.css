@@ -1,5 +1,5 @@
 /* A venue's page (WEB51; Venue boards Take 1 and states 1, 2, 3 and 5 at 1280 and 390, 17 Dec 2026). Tokens only. One
-   breakpoint, 768, and the host page's tablet step at 1024. Its round Share, badge and text are host.module.css's, the
+   breakpoint, 768, and a tablet step at 1024. Its round Share, badge and text are host.module.css's, the
    steppers book.module.css's. Prices, dates and times are .num; anything carrying .num sets font longhands. */
 
 .mute.mute {
@@ -12,7 +12,7 @@
   line-height: 1.04;
 }
 
-/* The badge, 20 here (36 on the host page), level with the capitals */
+/* The badge, 20 here (36 in host.module.css), level with the capitals */
 .band.band h1 svg {
   width: 20px;
   height: 20px;

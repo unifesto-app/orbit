@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 import { and, eq } from "drizzle-orm";
 import sharp from "sharp";
 import { testApp } from "./testkit.ts";
-import { auditLog, eventActs, eventPeople, events, festItems, hosts, staffGrants, teamRoles } from "./db/schema.ts";
+import { auditLog, eventActs, eventPeople, events, eventSeries, festItems, hosts, staffGrants, teamRoles } from "./db/schema.ts";
 
 // People on events and what's inside a fest (X14): Galaxy writes, the public reads.
 
@@ -116,6 +116,10 @@ test("staff set the lineup and replace it; the public reads it in order, and the
   const r = await t.call("GET", `/public/people/${p1.id}`);
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.appearances.map((x: any) => [x.role, x.event.id]), [["Speaker", e.id]]);
+  // Every date of a weekly show is there, so each says which show it's of.
+  const [s] = await t.db.insert(eventSeries).values({ hostId: h.id, every: "week", count: 2, anchor: new Date(), lengthMs: 3_600_000, createdBy: a.me.id }).returning();
+  await t.db.update(events).set({ seriesId: s!.id, seriesIndex: 0 }).where(eq(events.id, e.id));
+  assert.deepEqual((await t.call("GET", `/public/people/${p1.id}`)).body.appearances[0].event.series, { every: "week", id: s!.id });
   assert.equal((await t.call("GET", `/public/people/${p2.id}`)).body.appearances.length, 0);
   assert.equal((await t.call("GET", "/public/people/nope")).status, 404);
   assert.equal((await t.call("GET", `/public/people/${ZERO}`)).status, 404);

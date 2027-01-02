@@ -347,7 +347,7 @@ test("Discover, search and the host page show a series' next date only; each dat
   const mine = (cards: { title: string }[]) => cards.filter((e) => e.title === "Weekly Laughs");
   const disc = await t.call("GET", "/public/discover?city=Hyderabad");
   const near = mine([...disc.body.near, ...disc.body.elsewhere]);
-  assert.deepEqual(near.map((e: any) => [e.id, e.series]), [[dates[0]!.id, { every: "week" }]]);
+  assert.deepEqual(near.map((e: any) => [e.id, e.series]), [[dates[0]!.id, { every: "week", id: s.seriesId }]]);
   assert.deepEqual(mine((await t.call("GET", "/public/search?q=weekly")).body.events).map((e: any) => e.id), [dates[0]!.id]);
   const host = await t.call("GET", `/public/hosts/${s.hostSlug}/events`);
   assert.deepEqual(host.body.upcoming.map((e: any) => e.id), [dates[0]!.id]);

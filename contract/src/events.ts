@@ -570,7 +570,9 @@ export type EventCard = {
   pricePaise: number | null; // the lowest tier price; null with no tiers
   tiers: TierCard[]; host: HostCard; distanceKm: number | null; // only when a point was given
   inRoom: boolean; // a meetup whose checked-in guests can meet in the app; false on any other category
-  series?: { every: "week" | "month" } | null; // EVENT16: Discover's "Every Friday" tag; optional, as older APIs don't send it
+  // EVENT16: Discover's "Every Friday" tag; optional, as older APIs don't send it. `id`: the same on all its dates, so a list
+  // that holds every one (GET /public/people/:id) can show it once; older APIs don't send that either.
+  series?: { every: "week" | "month"; id?: string } | null;
   languages?: EventLanguage[]; // APP22; optional, as older APIs don't send it
   minAge?: 18 | 21 | null; // APP17: the age tag, and `hiddenFrom` (user.ts); optional, as older APIs send it on the full read only
   refundCutoffHours?: RefundCutoff; // EVENT21; optional, as older APIs don't send it (REFUND_CUTOFF_DEFAULT then)

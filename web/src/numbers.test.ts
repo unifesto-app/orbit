@@ -40,8 +40,6 @@ test("no amount or time on the detail pages is in Resolution", () => {
       assert.doesNotMatch(text, RES, `${file} uses Resolution; use .num`);
     }
   }
-  // The host page draws its cards through Cards only.
-  assert.doesNotMatch(readFileSync(at("./app/(home)/h/[slug]/page.tsx"), "utf8"), /<Card\b/);
 });
 
 // A JSX tag, its attributes' braces up to three deep (so `=>` and `>` inside them don't end it).
@@ -116,7 +114,7 @@ test("Home, today's and the new one, sets only words in Resolution; its numbers 
       assert.ok(WORDS.has(selector.replace(/\/\*[\s\S]*?\*\//g, "").trim()), `${file}: "${selector.trim()}" is in Resolution`);
     }
   }
-  // Card's time (and its price) is always .num: on Home, Explore, the Event page and the host page.
+  // Card's time (and its price) is always .num: on a venue's page.
   const week = readFileSync(at("./app/(home)/week.tsx"), "utf8");
   const card = week.slice(week.indexOf("export function Card"));
   for (const what of ["{time(e.startsAt)}", "{formatPrice(e.pricePaise ?? 0)}"]) {

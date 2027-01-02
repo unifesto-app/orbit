@@ -720,7 +720,7 @@ test("a series date that hasn't ended sends the next three still to start; one t
   assert.deepEqual(first.dates?.map((x) => x.id), ids(b!, c!, d!));
   // Each as the lists have it, so the page has its own place and price.
   const card = first.dates![0]!;
-  assert.deepEqual([card.slug, card.title, card.startsAt, card.series], [b!.slug, "Quokka Weekly", b!.startsAt!.toISOString(), { every: "week" }]);
+  assert.deepEqual([card.slug, card.title, card.startsAt, card.series], [b!.slug, "Quokka Weekly", b!.startsAt!.toISOString(), { every: "week", id: b!.seriesId }]);
   assert.ok("place" in card && "tiers" in card && !("dates" in card) && !("about" in card));
   assert.equal(first.next, undefined);
   // Earlier dates still to come are among them, never the page's own.

@@ -9,5 +9,3 @@ export const Tag21 = ({ e }: { e: Pick<EventCard, "minAge"> }) =>
       <span className={`num ${s.age}`}>21+</span>
     </>
   );
-
-export { ByAge } from "./by-age"; // apart from this file's styles, which the new Home doesn't need

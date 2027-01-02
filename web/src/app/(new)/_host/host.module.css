@@ -1,0 +1,385 @@
+/* The host page (docs/design/website/hosts/). Its runs of nights reach both edges, so the page has no room at its sides and
+   each part brings its own. */
+.page {
+  padding: calc(var(--bar) + 2rem) 0 2.5rem;
+}
+
+.head {
+  padding: 0 var(--edge) 1.5rem;
+}
+
+.head h1 {
+  max-width: 74rem;
+  margin: 0 0 0 -0.25rem;
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s8);
+  line-height: 0.98;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.head h1[data-size="1"],
+.head h1[data-size="2"] {
+  margin-left: -0.125rem;
+  font-size: var(--s7);
+}
+
+.head h1[data-size="2"] {
+  font-size: var(--s6);
+  line-height: 1.04;
+}
+
+/* It hangs from the line and adds nothing to its height */
+.badge {
+  display: inline-block;
+  position: relative;
+  width: 2.25rem;
+  height: 0;
+}
+
+.badge svg {
+  position: absolute;
+  bottom: 1.75rem;
+  left: 0;
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+[data-size="1"] .badge,
+[data-size="2"] .badge,
+[data-size="1"] .badge svg,
+[data-size="2"] .badge svg {
+  width: 1.625rem;
+}
+
+[data-size="1"] .badge svg,
+[data-size="2"] .badge svg {
+  bottom: 0.8125rem;
+  height: 1.625rem;
+}
+
+[data-size="2"] .badge svg {
+  bottom: 0.375rem;
+}
+
+.under {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  margin-top: 1.5rem;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.who > div {
+  min-width: 0;
+}
+
+.logo {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s3);
+  line-height: 1;
+  object-fit: cover;
+}
+
+.kind {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s3);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+/* 44 tall to a finger, and no taller to the line */
+.who .kind a {
+  display: inline-block;
+  margin: -0.6875rem 0;
+  padding: 0.6875rem 0;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.who .kind a:hover,
+.clubs a:hover {
+  color: var(--orbit-accent);
+}
+
+.counts {
+  margin-top: 2px;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.4;
+}
+
+.acts {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* ---------- Nothing coming up ---------- */
+
+.nothing {
+  display: flex;
+  align-items: flex-end;
+  gap: 3rem;
+  padding: 0 var(--edge);
+}
+
+.nothing > div {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 0.25rem;
+}
+
+.nothing[data-alone] {
+  margin-top: 6.5rem;
+}
+
+.nothing[data-alone] > div {
+  padding: 0;
+}
+
+.nothing h2 {
+  margin-bottom: 1.5rem;
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s6);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.banner {
+  flex: none;
+  overflow: hidden;
+  width: 40rem;
+  aspect-ratio: 4 / 3;
+  border-radius: 0.375rem;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 2.125rem 3.75rem -0.75rem rgb(0 0 0 / 0.75),
+    0 0.625rem 1.375rem rgb(0 0 0 / 0.5);
+}
+
+.banner img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+
+/* ---------- A part with a heading ---------- */
+
+.part {
+  margin-top: 9rem;
+}
+
+.wide {
+  padding: 0 var(--edge);
+}
+
+.title {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s6);
+  line-height: 1.08;
+}
+
+.part:not(.wide) > .title {
+  padding: 0 var(--edge);
+}
+
+.clubs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2.75rem;
+  margin: 2.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.clubs li {
+  max-width: 100%;
+}
+
+.clubs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s5);
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.more {
+  margin-top: 2rem;
+}
+
+@media (width < 1080px) {
+  .head h1 {
+    margin-left: -0.125rem;
+    font-size: var(--s7);
+  }
+
+  .head h1[data-size="1"],
+  .head h1[data-size="2"] {
+    font-size: var(--s6);
+    line-height: 1.04;
+  }
+
+  .badge,
+  .badge svg {
+    width: 1.625rem;
+  }
+
+  .badge svg {
+    bottom: 0.8125rem;
+    height: 1.625rem;
+  }
+
+  [data-size="1"] .badge svg {
+    bottom: 0.375rem;
+  }
+
+  .banner {
+    width: 21rem;
+  }
+
+  .nothing {
+    gap: 2rem;
+  }
+}
+
+@media (width < 700px) {
+  .page {
+    padding: calc(var(--bar) + 0.75rem) 0 1.5rem;
+  }
+
+  /* Its own sizes: how long a word a phone's line takes is another matter */
+  .head h1[data-phone] {
+    margin-left: -0.125rem;
+    font-size: var(--s8);
+    line-height: 0.98;
+  }
+
+  .head h1[data-phone="1"],
+  .head h1[data-phone="2"] {
+    margin-left: -0.0625rem;
+    font-size: var(--s7);
+    line-height: 1.04;
+  }
+
+  .head h1[data-phone="2"] {
+    font-size: var(--s6);
+  }
+
+  [data-phone] .badge,
+  [data-phone] .badge svg {
+    width: 1.375rem;
+  }
+
+  [data-phone] .badge svg {
+    bottom: 0.75rem;
+    left: -0.125rem;
+    height: 1.375rem;
+  }
+
+  [data-phone="1"] .badge svg {
+    bottom: 0.1875rem;
+  }
+
+  [data-phone="2"] .badge svg {
+    bottom: 0;
+  }
+
+  .under {
+    display: block;
+    margin-top: 1.125rem;
+  }
+
+  .who {
+    gap: 0.75rem;
+  }
+
+  .logo {
+    width: 2.75rem;
+    height: 2.75rem;
+    font-size: var(--s2);
+  }
+
+  .acts {
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: 0.875rem;
+    margin-top: 1.25rem;
+  }
+
+  .nothing {
+    display: block;
+  }
+
+  .nothing > div {
+    padding: 0;
+  }
+
+  .nothing[data-alone] {
+    margin-top: 4.5rem;
+  }
+
+  .nothing h2 {
+    margin-bottom: 1rem;
+  }
+
+  .banner {
+    display: block;
+    width: 100%;
+    margin-bottom: 1.5rem;
+  }
+
+  .part {
+    margin-top: 6rem;
+  }
+
+  .clubs {
+    gap: 0 1.5rem;
+    margin-top: 1.25rem;
+  }
+
+  .clubs a {
+    font-size: var(--s4);
+  }
+
+  .more {
+    margin-top: 1.25rem;
+  }
+}

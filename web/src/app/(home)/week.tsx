@@ -6,7 +6,7 @@ import { from21 } from "./age";
 import { Tag21 } from "./age-tag";
 import s from "./week.module.css";
 
-/** The 4:3 poster card of the host, venue and performer pages (detail-cards.tsx): the picture, the time and price, the title,
+/** The 4:3 poster card of a venue's page (detail-cards.tsx): the picture, the time and price, the title,
  * the place line, and anything after it (the status). The time, the price and `when` (the day, before the place) are .num
  * (Inverter, plan F54 I3). A 21+ event says so after the place (APP17). */
 export function Card({ e, when, place, children }: { e: EventCard; when?: string; place: string; children?: React.ReactNode }) {

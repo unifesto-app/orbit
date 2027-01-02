@@ -1,15 +1,11 @@
-import type { EventCard } from "@orbit/contract";
 import Link from "next/link";
-import { Art } from "../cards";
 import { initials } from "../format";
 import { Icon } from "../icons";
-import { from21 } from "./age";
-import { Tag21 } from "./age-tag";
 import { Band } from "./band";
 import d from "./detail.module.css";
 
-// The detail pages' parts (plan F51 W24; Event boards, Take 1, 16 Dec 2026): the Event page makes them, Book, Ticket and
-// the Host and Performer pages reuse them.
+// The detail pages' parts (plan F51 W24; Event boards, Take 1, 16 Dec 2026): Book, Ticket, a
+// venue's page and the account use them until their own drawings are built.
 
 /** A value over its label. `big`: the value in .num, as a time or a price. */
 export const Fact = ({ value, label, big }: { value: React.ReactNode; label?: React.ReactNode; big?: boolean }) => (
@@ -20,8 +16,8 @@ export const Fact = ({ value, label, big }: { value: React.ReactNode; label?: Re
 );
 
 /** A section: its name in a 320 column, the content beside it; stacked on a phone. */
-export const Part = ({ title, children, ...rest }: { title: string; children: React.ReactNode; "data-21"?: "" }) => (
-  <section className={d.part} {...rest}>
+export const Part = ({ title, children }: { title: string; children: React.ReactNode }) => (
+  <section className={d.part}>
     <h2>{title}</h2>
     <div>{children}</div>
   </section>
@@ -34,26 +30,20 @@ export const Disc = ({ name, size, className }: { name: string; size?: number; c
   </span>
 );
 
-/** The phone's bar: a glass pill along the bottom with the price over when (or `what`, any words: Follow's count), and
+/** The phone's bar: a glass pill along the bottom with the price over when, and
  * the button (a link to `href`, or the page's own button as `act`, styled by `barGo`). Hidden from 768. */
 export const BuyBar = ({
   price,
   when,
-  what,
   label,
   href,
   act,
   region = "Book",
-}: { region?: string } & ({ price: React.ReactNode; when: React.ReactNode; what?: never } | { what: React.ReactNode; price?: never; when?: never }) &
-  ({ label: string; href: string; act?: never } | { act: React.ReactNode; label?: never; href?: never })) => (
+}: { region?: string; price: React.ReactNode; when: React.ReactNode } & ({ label: string; href: string; act?: never } | { act: React.ReactNode; label?: never; href?: never })) => (
   <div className={d.bar} role="region" aria-label={region}>
     <span className={d.what}>
-      {what ?? (
-        <>
-          <span className="num">{price}</span>
-          <span>{when}</span>
-        </>
-      )}
+      <span className="num">{price}</span>
+      <span>{when}</span>
     </span>
     {act ?? (
       <Link href={href!} prefetch={false} className={`button ${d.go}`}>
@@ -66,10 +56,10 @@ export const BuyBar = ({
 /** The bar's button class, for a button passed as BuyBar's `act`. */
 export const barGo = d.go;
 
-/** A host's logo stand-in (Pearl, a 6px corner) or a performer's (Ink, round): the initials in Resolution, the only
+/** Someone's picture, when there's none: their initials on Ink in Resolution, the only
  * Resolution on these pages (numbers.test.ts). Sized by `className`. Hidden from screen readers: the name is beside it. */
-export const Mono = ({ name, round, className }: { name: string; round?: boolean; className?: string }) => (
-  <span aria-hidden="true" className={`${d.mono} ${round ? d.person : d.host} ${className ?? ""}`}>
+export const Mono = ({ name, className }: { name: string; className?: string }) => (
+  <span aria-hidden="true" className={`${d.mono} ${d.person} ${className ?? ""}`}>
     <span>{initials(name)}</span>
   </span>
 );
@@ -80,23 +70,6 @@ export const Out = ({ href, children, className }: { href: string; children: Rea
     {children}
     <Icon name="external" size={16} />
   </a>
-);
-
-/** Rows of ended events: a small 4:3 picture, the title, and `line` (the day, or the day and whose). */
-export const Past = ({ events, line }: { events: EventCard[]; line: (e: EventCard) => React.ReactNode }) => (
-  <ul role="list" className={d.past}>
-    {events.map((e) => (
-      <li key={e.id} {...from21(e)}>
-        <Link href={`/event/${e.slug}`} className={d.row}>
-          <Art e={e} alt="" lazy className={d.thumb} />
-          <span className={d.rowText}>
-            <span className={d.rowTitle}>{e.title}</span>
-            <span className={d.label}>{line(e)}<Tag21 e={e} /></span>
-          </span>
-        </Link>
-      </li>
-    ))}
-  </ul>
 );
 
 /** A page with nothing to show (W37; HostDown, HostGone): the message as the band's h1, one grey line, one glass link,
