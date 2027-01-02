@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { eventLabel, figureRuns, titleAndLine, promoteOne } from './labels.ts';
+import { eventLabel, figureRuns, titleAndLine, promoteOne, passNote } from './labels.ts';
 import { eventStatus, type StatusEvent } from './status.ts';
 
 const NOW = Date.parse('2026-11-20T09:00:00+05:30');
@@ -75,6 +75,15 @@ test('an API message splits into a title and the line under it', () => {
   assert.deepEqual(titleAndLine('Can’t reach Orbit. Check your connection and try again.'), ['Can’t reach Orbit', 'Check your connection and try again.']);
   assert.deepEqual(titleAndLine('Still there? Try again. Or later.'), ['Still there?', 'Try again. Or later.']);
   assert.deepEqual(titleAndLine('Version 1.2 is too old.'), ['Version 1.2 is too old']);
+});
+
+test('a pass says one thing across from its host, or joins them in one line', () => {
+  assert.equal(passNote({}), undefined);
+  assert.equal(passNote({ status: 'Filling fast' }), 'Filling fast');
+  assert.equal(passNote({ seats: '2 seats left', status: 'Almost full' }), '2 seats left');
+  assert.equal(passNote({ promoted: true, age: '21+', status: 'Filling fast' }), 'Promoted, 21+, filling fast');
+  assert.equal(passNote({ age: '21+', status: 'Opens Mon 4 Jan' }), '21+, opens Mon 4 Jan');
+  assert.equal(passNote({ going: true, promoted: true, status: 'Sold out' }), 'You’re going'); // it's theirs: none of that matters now
 });
 
 test('a weekday and its time are one run', () => {

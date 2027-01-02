@@ -83,6 +83,16 @@ export function FadedPhoto({ picture: p, on, width, height, focus = 0.3 }: { pic
   );
 }
 
+/** A pass with no picture: the host's initials, big, in the pass's own colours, a little darker at its top. */
+export function BigInitials({ text, on, width, height }: { text: string; on: Tone; width: number; height: number }) {
+  return (
+    <View style={{ width, height }}>
+      <Initials text={text} size={150} on={on} />
+      <View style={[StyleSheet.absoluteFill, { backgroundImage: `linear-gradient(180deg, ${alpha(palette.charcoal, 0.2)}, ${alpha(palette.charcoal, 0)})` }]} />
+    </View>
+  );
+}
+
 const RUN = 64; // how far the colours run on under the Event photo
 const UNDER = 36; // how far the page's words come up over them
 const STRETCH = 40; // an edge row, made this many times as tall
