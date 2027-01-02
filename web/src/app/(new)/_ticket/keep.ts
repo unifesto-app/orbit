@@ -117,9 +117,9 @@ export async function load(link: string, now: number): Promise<{ ticket: Shown; 
 export async function keepNothing() {
   if (!can()) return;
   try {
-    forgetWhen();
     for (const name of await caches.keys()) if (name === BOX || name === PAGE) await caches.delete(name);
     for (const r of await navigator.serviceWorker.getRegistrations()) if (new URL(r.scope).pathname === "/t/") await r.unregister();
+    forgetWhen();
   } catch {}
 }
 

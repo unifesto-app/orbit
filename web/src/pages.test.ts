@@ -136,6 +136,7 @@ test("every header's sign-in link knows who is signed in", () => {
   // stands there till it's read
   assert.match(read("plain"), /signedIn === undefined \?/);
   assert.match(read("plain"), /\{signedIn \? "Account" : "Sign in"\}/);
+  assert.match(read("plain"), /<a href="\/account"/); // a full load, so the ticket they come back to after signing in is kept again
   assert.match(readFileSync(new URL("./app/(new)/_ticket/frame.tsx", import.meta.url), "utf8"), /<Mine signedIn=\{await signedIn\(\)\} \/>/);
   // The navbar and its menu: one file has the link, and it asks who's looking
   assert.equal(read("sign-in").match(/href="\/account"/g)?.length, 2);
