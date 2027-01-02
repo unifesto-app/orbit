@@ -1,29 +1,38 @@
-// Home (APP54, docs/design/app/home): a stack of passes, each an event in its hour's colour, soonest first, and the sections
-// under it. What it reads is src/home/useHome.ts, what's in the stack src/home/passes.ts, and each section has its own file
-// beside them.
-import { useMemo, useState } from 'react';
+// Home (APP54, docs/design/app/home): a stack of passes, each an event in its hour's colour, soonest first, the sections
+// under it, and at the foot the pocket with what they're going to next. What it reads is src/home/useHome.ts, what's in the
+// stack src/home/passes.ts, and each part has its own file beside them.
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { Event } from '../../events';
 import { EventPass } from '../../home/EventPass';
 import { Header, headerHeight } from '../../home/Header';
 import { MorePass, moreTitle } from '../../home/MorePass';
-import { passHeight, stackOf } from '../../home/passes';
+import { homeStack, type Item, passHeight } from '../../home/passes';
+import { PlanPass } from '../../home/PlanPass';
+import { isToday, type Plan, pocketOf } from '../../home/plans';
+import { DeckOver, Pocket, useDeck } from '../../home/Pocket';
 import { LINE, LoadingPass, SaysLine, SaysPass } from '../../home/Says';
 import { Stack } from '../../home/Stack';
 import { useHome } from '../../home/useHome';
-import { startWords } from '../../home/words';
+import { dayWord, startWords } from '../../home/words';
 import { edge, gap, grownBy, hourOf } from '../../look/sizes';
 import { useViewer } from '../../session';
-import { useTabBarScroll, useTabTop } from '../../tabBar';
+import { slotOf } from '../../slots';
+import { type BarTicket, onTabAgain, setBarTicket, useTabBarScroll, useTabBarSmall } from '../../tabBar';
 import { color } from '../../theme';
-import { useLayout } from '../../useLayout';
+import { useLargeText, useLayout } from '../../useLayout';
 
-/** Where things stand on Home: the header, the stack, and the columns on a wide tablet. */
-function useRoom(line: boolean) {
+const SHORT = 700; // a phone's screen under this has no room for the pocket, so the ticket stands in the tab bar
+
+/** Where things stand on Home: the header, the stack, the columns on a wide tablet, and the pocket at the foot. `line`:
+ * something's said over the stack. `held`: there's a ticket, and whether it's the day. */
+function useRoom(line: boolean, held: 'day' | 'later' | null) {
   const insets = useSafeAreaInsets();
   const { height, fontScale } = useWindowDimensions();
   const { width, rail, start, margin, columns } = useLayout();
+  const grown = grownBy(fontScale);
   const two = columns === 2;
   const row = insets.top + (rail ? gap.row : Platform.OS === 'android' ? gap.small : gap.hair);
   const head = row + headerHeight(fontScale);
@@ -31,29 +40,52 @@ function useRoom(line: boolean) {
   const pass = rail ? (two ? Math.min(600, Math.round(inner * 0.54)) : inner) : width - 2 * edge.pass;
   const front = head + gap.row + (line ? LINE : 0) + 20; // the front pass: the two behind stand out over it
   // Under the tabs the bottom safe area has the bar in it, and on the left edge only the phone's own.
-  const foot = height - insets.bottom + (rail ? insets.bottom : 0);
-  const tall = passHeight({ top: front, foot, pocket: false, grown: grownBy(fontScale), beside: two });
-  return { rail, two, line: head + gap.row, start, margin, inner, row, head, pass, front, tall, side: rail ? start : edge.pass, bottom: insets.bottom + gap.apart };
+  const bar = rail ? height : height - insets.bottom;
+  const pocket = held !== null && (rail || height >= SHORT);
+  const sill = bar - (rail ? 84 + Math.round(10 * grown) : (held === 'day' ? 81 : 73) + Math.round(16 * grown)); // the pocket's top
+  const tall = passHeight({ top: front, foot: pocket ? sill : bar, pocket, grown, beside: two });
+  return { rail, two, line: head + gap.row, start, margin, inner, row, head, pass, front, tall, pocket, sill, side: rail ? start : edge.pass, bottom: (pocket ? height - sill : insets.bottom) + gap.apart, over: insets.bottom + gap.block };
 }
+
+const placeOf = (p: Plan) => (p.slot ? [slotOf(p.slot), p.slot.area].join(', ') : p.event.place ? [...new Set([p.event.place.venue, p.event.place.area])].join(', ') : 'Online');
 
 export default function Home() {
   const home = useHome();
-  const { says, now, place, page, events, everywhere, hostOf, mine, promoted } = home;
+  const { says, plans, planPicture, planKm, now, place, page, events, everywhere, hostOf, mine, promoted } = home;
   const me = useViewer();
-  const room = useRoom(says !== undefined);
+  const window = useWindowDimensions();
+  const large = useLargeText();
+  const next = plans[0];
+  const today = plans.filter((p) => isToday(p, now));
+  const room = useRoom(says !== undefined, next ? (isToday(next, now) ? 'day' : 'later') : null);
   const fold = useTabBarScroll(); // folds the tab bar on the way down
-  const top = useTabTop('index');
+  const folded = useTabBarSmall();
+  const top = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const [y] = useState(() => new Animated.Value(0));
   const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: fold }), [fold, y]);
   const under = useMemo(() => y.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: 'clamp' }), [y]);
 
-  const stack = stackOf(events, now, promoted);
+  // Today's own are at the front of the stack, so they aren't in it again.
+  const ours = new Set(today.flatMap((p) => p.event?.id ?? []));
+  const stack: Item<Event, Plan>[] = page.data ? homeStack(today, events.filter((e) => !ours.has(e.id)), now, promoted) : [];
   const items = stack.map((p) =>
-    p.kind === 'event'
-      ? { key: p.event.id, on: hourOf(Date.parse(p.event.startsAt)), says: `${p.event.title}, ${startWords(Date.parse(p.event.startsAt), now)}` }
-      : { key: `more ${p.day}`, on: 'ink' as const, says: moreTitle(p.rest, now) },
+    p.kind === 'plan'
+      ? { key: p.plan.id, on: hourOf(p.plan.start), says: `${p.plan.title}, ${startWords(p.plan.start, now)}` }
+      : p.kind === 'event'
+        ? { key: p.event.id, on: hourOf(Date.parse(p.event.startsAt)), says: `${p.event.title}, ${startWords(Date.parse(p.event.startsAt), now)}` }
+        : { key: `more ${p.day}`, on: 'ink' as const, says: moreTitle(p.rest, now) },
   );
   const size = { width: room.pass, height: room.tall };
+
+  // The pocket at the foot; once the page is scrolled the same ticket is in the tab bar.
+  const deck = useDeck();
+  const pocket = next && pocketOf(next, now, !page.loading && !stack.length);
+  const label = next && pocket && `Your tickets: ${next.title}, ${[pocket.small, pocket.side].filter(Boolean).join(', ')}`;
+  useInBar(next && pocket && !room.rail ? { pearl: pocket.on === 'pearl', open: deck.open, beside: !room.pocket, says: label!, ...(room.pocket ? { big: pocket.big, small: large ? dayWord(next.start, now) : pocket.small } : pocket.brief) } : null, deck.go);
+  const close = deck.go;
+  useEffect(() => onTabAgain('index', () => (close(false), top.current?.scrollTo({ y: 0 }))), [close, top]);
+
+  const column = room.rail ? room.inner : undefined;
   return (
     <View style={styles.screen}>
       <Animated.ScrollView
@@ -61,13 +93,18 @@ export default function Home() {
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         onScroll={onScroll}
+        importantForAccessibility={deck.open ? 'no-hide-descendants' : 'auto'}
         contentContainerStyle={{ paddingTop: room.line, paddingBottom: room.bottom }}>
         {says !== undefined && <SaysLine text={says} left={room.start} right={room.margin} />}
         <View style={{ marginLeft: room.side, width: room.pass }}>
           {stack.length > 0 ? (
             <Stack {...size} items={items}>
               {stack.map((p, i) => {
-                if (p.kind === 'event') return <EventPass key={p.event.id} {...size} event={p.event} host={hostOf(p.event)} now={now} city={everywhere} ticket={mine.get(p.event.id)?.id} promoted={promoted(p.event)} offline={!!page.offline} quiet={!place} />;
+                if (p.kind === 'plan') return <PlanPass key={p.plan.id} {...size} plan={p.plan} picture={planPicture(p.plan)} km={planKm(p.plan)} now={now} />;
+                if (p.kind === 'event')
+                  return (
+                    <EventPass key={p.event.id} {...size} event={p.event} host={hostOf(p.event)} now={now} city={everywhere} ticket={mine.get(p.event.id)?.id} promoted={promoted(p.event)} offline={!!page.offline} quiet={!place} />
+                  );
                 const after = stack[i + 1];
                 return <MorePass key={`more ${p.day}`} {...size} rest={p.rest} now={now} after={after?.kind === 'event' ? Date.parse(after.event.startsAt) : undefined} />;
               })}
@@ -82,16 +119,31 @@ export default function Home() {
         </View>
       </Animated.ScrollView>
       <Header place={place} signedIn={me.signedIn} initial={me.initial} top={room.row} left={room.start} right={room.margin} under={under} />
+      {next && pocket && room.pocket && <Pocket says={pocket} deck={deck} label={label!} top={room.sill} left={room.side} right={room.rail ? room.margin : room.side} rail={room.rail} away={folded && !deck.there} />}
+      {next && deck.there && (
+        <DeckOver plans={plans} deck={deck} now={now} top={room.row + 2} left={room.start} width={Math.min(DECK, column ?? window.width - 2 * room.start)} bottom={room.over} pictureOf={planPicture} placeOf={placeOf} />
+      )}
     </View>
   );
 }
 
+const DECK = 440; // the opened deck is never wider
+
+// The ticket the tab bar has while this page is there, told only when its words change.
+function useInBar(ticket: Omit<BarTicket, 'onPress'> | null, go: (open: boolean) => void) {
+  const said = ticket && JSON.stringify(ticket);
+  useEffect(() => {
+    setBarTicket(said ? { ...(JSON.parse(said) as Omit<BarTicket, 'onPress'>), onPress: () => go(true) } : null);
+  }, [go, said]);
+  useEffect(() => () => setBarTicket(null), []);
+}
+
 // With nothing for the stack: nothing's on anywhere, the phone can't reach Orbit, or Orbit itself is in trouble.
-function whyNot({ page, mine }: ReturnType<typeof useHome>) {
+function whyNot({ page, plans }: ReturnType<typeof useHome>) {
   const act = (label: string) => ({ label, onPress: page.reload });
   if (page.data) return { title: 'Nothing’s on yet', line: 'New events show here as soon as a host lists one.', act: act('Look again') };
   if (page.status) return { title: 'Something went wrong on our side', line: 'It isn’t your phone or your signal.', act: act('Try again') };
-  const tickets = mine.size ? ` Your ${mine.size > 1 ? 'tickets work' : 'ticket works'} without signal.` : '';
+  const tickets = plans.length ? ` Your ${plans.length > 1 ? 'tickets work' : 'ticket works'} without signal.` : '';
   return { title: 'Can’t reach Orbit', line: `Check your connection.${tickets}`, act: act('Try again') };
 }
 

@@ -10,13 +10,13 @@ import { Animated, Image, Keyboard, LayoutAnimation, PanResponder, type PanRespo
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass, useAccessibility } from '../glass';
-import { BAR, barAfterScroll, barBottom, barSide, GAP, lineRoom, PAIR, RAIL, RAIL_ORB, RAIL_TABS, SIDE, tabAgain, TabBarScroll, TabBarSmall } from '../tabBar';
+import { BAR, barAfterScroll, barBottom, barSide, type BarTicket, BESIDE, GAP, lineRoom, PAIR, RAIL, RAIL_ORB, RAIL_TABS, SIDE, tabAgain, TabBarScroll, TabBarSmall, useBarTicket } from '../tabBar';
 import { color, font } from '../theme';
 import { useLayout, useLessMotion, useMove } from '../useLayout';
 import { Line, type LineName } from './icons';
 import { time } from './motion';
 import { SOLID, useSeeThrough } from './Panel';
-import { fade, gap, text } from './sizes';
+import { fade, gap, text, tone } from './sizes';
 import { T } from './T';
 
 const ORB = require('../../assets/orb.png');
@@ -40,25 +40,30 @@ export function TabBar({ tabs, orb }: { tabs: readonly Tab[]; orb: Orb }) {
   const side = barSide(width);
   const [open, setOpen] = useState(0); // the open tab, as its own button reports it
   const { folded, onScroll, setFolded, ease } = useFold(rail);
-  const says = useLine(tabs[open]!.name, orb, lineRoom(width, Math.min(fontScale, text.body.large / text.body.size)), rail || folded || keys, ease);
+  const held = useBarTicket();
+  const ticket = held && !rail && tabs[open]!.name === 'index' ? held : null; // Home's
+  const aside = ticket?.beside ? BESIDE + GAP : 0;
+  const says = useLine(tabs[open]!.name, orb, lineRoom(width, Math.min(fontScale, text.body.large / text.body.size)), rail || folded || keys || aside > 0, ease);
   // A tab opens with the bar whole, and so does a turn to or from the left edge.
   useEffect(() => setFolded(false), [open, rail, setFolded]);
 
-  const words = says === null; // the tabs' own, which the orb's line takes the place of
-  const slot = rail ? RAIL_TAB.height + PAD : words ? (width - 2 * side - GAP - BAR - 2 * PAD) / tabs.length : TAB + PAD;
+  const wide = width - 2 * side - aside - GAP - BAR;
+  const words = says === null && (rail || wide >= LEAST); // the tabs' own, which the orb's line takes the place of
+  const slot = rail ? RAIL_TAB.height + PAD : words ? (wide - 2 * PAD) / tabs.length : TAB + PAD;
   const pill = usePill(tabs, slot, open, folded, rail);
   const face = clear ? alpha(palette.charcoal, 0.8) : SOLID;
   return (
     <Tabs style={styles.root}>
       <Screens bottom={rail ? insets.bottom : bottom + BAR} left={rail ? RAIL : insets.left} onScroll={onScroll} folded={folded}>
-        {!rail && !keys && <View style={[styles.ground, { height: bottom + BAR + 18 }]} />}
+        {/* Not over the pocket, which the tabs stand on. */}
+        {!rail && !keys && (!ticket || ticket.beside || ticket.open || folded) && <View style={[styles.ground, { height: bottom + BAR + 18 }]} />}
       </Screens>
       <TabList asChild>
         {/* One style object: TabList's Slot refuses an array on its child. */}
         <Glass
           {...pill.panHandlers}
           tint={rail && clear ? RAIL_GLASS : face}
-          style={StyleSheet.flatten([rail ? styles.rail : [styles.bar, { bottom, left: side }, folded ? styles.disc : words ? { right: side + BAR + GAP } : styles.pair], keys && styles.hidden])}>
+          style={StyleSheet.flatten([rail ? styles.rail : [styles.bar, { bottom, left: side }, folded ? styles.disc : words ? { right: side + aside + BAR + GAP } : styles.pair], keys && styles.hidden])}>
           {!folded && (
             <Animated.View
               style={[
@@ -89,18 +94,41 @@ export function TabBar({ tabs, orb }: { tabs: readonly Tab[]; orb: Orb }) {
           </Glass>
         </Pressable>
       )}
+      {ticket && !keys && (ticket.beside || (folded && !ticket.open)) && <InBar ticket={ticket} style={ticket.beside ? { bottom, right: side, width: BESIDE } : { bottom, left: side + BAR + GAP, right: side + BAR + GAP }} />}
       {!keys && (
         <Pressable
           onPress={orb.onPress}
           accessibilityRole="button"
           accessibilityLabel="Ask Orbit"
-          style={({ pressed }) => [styles.orb, rail ? styles.railOrb : { bottom, right: side }, pressed && styles.pressed]}>
+          style={({ pressed }) => [styles.orb, rail ? styles.railOrb : { bottom, right: side + aside }, pressed && styles.pressed]}>
           <Glass tint={face} style={[styles.ring, { width: rail ? RAIL_ORB : BAR, height: rail ? RAIL_ORB : BAR }]}>
             <Image source={ORB} style={{ width: (rail ? RAIL_ORB : BAR) - 2 * PAD, height: (rail ? RAIL_ORB : BAR) - 2 * PAD }} accessibilityIgnoresInvertColors />
           </Glass>
         </Pressable>
       )}
     </Tabs>
+  );
+}
+
+const LEAST = 180; // the tabs need this much for their words
+
+// The pocket's ticket, slipped into the bar: it comes up from where the pocket was.
+function InBar({ ticket: t, style }: { ticket: BarTicket; style: { bottom: number; left?: number; right: number; width?: number } }) {
+  const move = useMove();
+  const [there] = useState(() => new Animated.Value(t.beside ? 1 : 0));
+  useEffect(() => move(there, 1, time.move), [move, there]);
+  const c = tone[t.pearl ? 'pearl' : 'iris'];
+  return (
+    <Animated.View style={[styles.line, style, { opacity: there, transform: [{ translateY: there.interpolate({ inputRange: [0, 1], outputRange: [40, 0] }) }] }]}>
+      <Pressable onPress={t.onPress} accessibilityRole="button" accessibilityLabel={t.says} accessibilityHint="Opens your tickets" style={({ pressed }) => [styles.ticket, { backgroundColor: c.fill }, pressed && styles.pressed]}>
+        <T strong line={1.15} ink={c.text} numberOfLines={1}>
+          {t.big}
+        </T>
+        <T size="small" line={1.2} ink={c.soft} numberOfLines={1}>
+          {t.small}
+        </T>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -267,6 +295,7 @@ const styles = StyleSheet.create({
   icon: { width: TAB, height: TAB, alignItems: 'center', justifyContent: 'center' },
   railTab: { ...RAIL_TAB, alignItems: 'center', justifyContent: 'center', gap: 6 },
   line: { position: 'absolute' },
+  ticket: { minHeight: BAR, borderRadius: BAR / 2, paddingHorizontal: gap.block, justifyContent: 'center' },
   lineFace: { minHeight: BAR, borderRadius: BAR / 2, paddingHorizontal: gap.row, paddingVertical: 5, alignItems: 'center', justifyContent: 'center' },
   says: { fontFamily: font.medium, textAlign: 'center' },
   orb: { position: 'absolute' },

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { behind, passHeight, stackOf } from './passes.ts';
+import { behind, homeStack, passHeight, stackOf } from './passes.ts';
 
 const at = (s: string) => new Date(Date.parse(`${s}+05:30`)).toISOString();
 const NOW = Date.parse(at('2026-12-31T18:30'));
@@ -35,6 +35,15 @@ test('a Promoted pass is second, whatever its hour', () => {
   assert.deepEqual(with_('farther', 'far'), ['lake', 'far', 'jam', 'run']); // one at most
   assert.deepEqual(with_('lake'), ['lake', 'jam', 'run']); // the soonest is first already
   assert.deepEqual(ids(stackOf([all[3]!], NOW, () => true)), ['far']);
+});
+
+test('what they’re going to today leads, and a Promoted pass is still second', () => {
+  const all = [ev('lake', '2026-12-31T20:00'), ev('run', '2027-01-01T06:00'), ev('far', '2027-01-30T19:00')];
+  const says = (plans: string[], paid?: string) => homeStack(plans, all, NOW, (e) => e.id === paid).map((i) => (i.kind === 'plan' ? `*${i.plan}` : i.kind === 'event' ? i.event.id : '+'));
+  assert.deepEqual(says([], 'far'), ['lake', 'far', 'run']);
+  assert.deepEqual(says(['late'], 'far'), ['*late', 'far', 'lake', 'run']);
+  assert.deepEqual(says(['late', 'pitch'], 'far'), ['*late', 'far', '*pitch', 'lake', 'run']);
+  assert.deepEqual(says(['late', 'pitch']).slice(0, 3), ['*late', '*pitch', 'lake']);
 });
 
 test('a pass is as tall as drawn on every screen', () => {

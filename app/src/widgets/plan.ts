@@ -11,6 +11,7 @@ import { dayLabel, HOLD_MS, indiaMidnight, slotTimes, timeLabel } from '../booki
 import { slotLive, slotOf, slotStatus } from '../slots.ts';
 import { eventStatus } from '../status.ts';
 import { admits, agedTitle, checkInLine, nearDay, statusText } from '../tickets.ts';
+import { doorAt, isTheDay } from './day.ts';
 
 export type Line = { title: string; when: string; photo?: string; link: string };
 /** A plan with its picture and what it admits, and the two after it. `also`: the day's other one. `big` and `small`: the
@@ -123,7 +124,7 @@ function ofTicket(t: Ticket, i: Input, now: number, fixed: boolean): Going | nul
   const face = { big: short(start), small: small === 'Tonight' || small === 'Today' ? small.toLowerCase() : small };
   if (!e.place)
     return {
-      start, end, leads: today || start <= now, line: line(when),
+      start, end, leads: isTheDay(start, now), line: line(when),
       card: { ...base, is: 'note', line: 'Online', when, button: t.onlineLink ? 'Join online' : 'View ticket' },
       lock: { ...lockWords(e.title, start, now, fixed, when), ...face },
     };
@@ -136,7 +137,7 @@ function ofTicket(t: Ticket, i: Input, now: number, fixed: boolean): Going | nul
   const counts = !inside && start > now && start - now <= SOON;
   const of = n === 1 ? 'ticket' : 'tickets';
   return {
-    start, end, leads: today || start <= now, line: line(said),
+    start, end, leads: isTheDay(start, now), line: line(said),
     card: {
       ...base, is: 'plan', place: `${e.place.venue}, ${e.place.area}`, when: said, till, n, of, ...(photo && { photo }),
       ...(inside || (!fixed && start <= now) ? { big: said, small: till } : face),
@@ -306,14 +307,14 @@ function liveTicket(t: Ticket, i: Input, now: number): Live | null {
   const place = e.place?.venue ?? 'Online';
   const n = admits(t);
   return {
-    opens: Math.min(old ?? start, start) - HOUR,
+    opens: doorAt(Math.min(old ?? start, start)),
     leaves: inside ? start : Math.min(start + LEAVES, end),
     card: {
       link: link(`/ticket/${t.id}`), title: e.title, ...(photo && { photo }),
       line: now >= start ? place : inside ? `Starts ${short(start)}` : old ? `was ${short(old)}` : place,
       under: `${place}, ${short(start)}`,
       // Only the app says On now, and iOS draws it again at the end; with the app closed the start is its one redraw.
-      since: start - HOUR, at: now < start ? start : end,
+      since: doorAt(start), at: now < start ? start : end,
       ...(now >= start ? { big: 'On now', small: tillOf(start, end) } : inside ? { big: inside, small: '' } : old ? { big: short(start), small: 'new start' } : { small: 'to start' }),
       ...(!inside && (!old || now >= start) && { n, foot: n === 1 ? 'ticket' : 'tickets', button: 'View ticket' }),
       thenLine: place, then: 'Started', thenSmall: short(start),
@@ -325,10 +326,10 @@ function liveSlot(s: SlotTicket, now: number): Live | null {
   const [start, end] = [at(s.start), at(s.end)];
   const [what, many] = s.station.whole ? [s.station.name, units(s.station, s.count)] : [slotOf(s), undefined];
   return {
-    opens: start - HOUR, leaves: end,
+    opens: doorAt(start), leaves: end,
     card: {
       link: link(`/slot-ticket/${s.id}`), title: s.venue.name, line: `${what}, ${slotTimes(start, end).replaceAll(':00', '')}`,
-      since: start - HOUR, at: start, small: 'to start', ...(many && { foot: many }), button: 'View ticket',
+      since: doorAt(start), at: start, small: 'to start', ...(many && { foot: many }), button: 'View ticket',
       thenLine: many ? `${what}, ${many}` : what, thenSmall: `left, ${tillOf(start, end)}`, end,
     },
   };
