@@ -46,8 +46,8 @@ export function Sum() {
             ))}
           </ul>
           <p className={s.small}>
-            You choose one of the two when you start. Payments go through Razorpay, and you can ask for your money from 3 days after each event or slot
-            ends.
+            You start on the first, and can switch in the app. Payments go through Razorpay, and you can ask for your money from 3 days after each event or
+            slot ends.
           </p>
         </>
       ) : (
