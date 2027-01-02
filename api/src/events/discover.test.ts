@@ -291,7 +291,7 @@ test("discover says how many events each city has and which areas have something
   await publish(a, h.id, { title: "Road", place: { ...place, area: "MG Road", city: "Pune", lat: 18.5, lng: 73.9 } });
   await publish(a, h.id, { title: "Same road", place: { ...place, area: "MG Road", city: "Bengaluru", lat: 12.9, lng: 77.6 } });
   await publish(a, h.id, { title: "Anywhere", place: null }); // online: in no city
-  const hidden = await publish(a, h.id, { title: "By link", place: { ...place, area: "Secret Lane", city: "Goa" } });
+  const hidden = await publish(a, h.id, { title: "By link", place: { ...place, area: "Secret Lane", city: "Panaji" } });
   await t.db.update(events).set({ visibility: "link" }).where(eq(events.id, hidden.id));
   // A place to play has an area too, and isn't an event.
   const v = (await as(a)("POST", "/hosts", { name: "Turf Park", kind: "venue", city: "Chennai" })).body as { id: string };
