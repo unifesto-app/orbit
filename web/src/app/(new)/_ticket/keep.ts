@@ -1,4 +1,4 @@
-import { BOX, forgetTickets, MINE, PAGE, UNTIL } from "./forget.ts";
+import { BOX, clearedSince, forgetTickets, MINE, PAGE, UNTIL } from "./forget.ts";
 import { type Shown, shutsAt, stateOf } from "./rules.ts";
 
 // A ticket opened here once shows again without signal (docs/design/website/ticket/ticket-no-signal.html). Whoever has a
@@ -56,10 +56,9 @@ const can = () => typeof caches !== "undefined" && typeof navigator !== "undefin
 
 export async function forget(link: string) {
   if (!can()) return;
-  await caches
-    .open(BOX)
-    .then(async (box) => box.delete(AT + (await nameOf(link))))
-    .catch(() => {});
+  try {
+    if (await caches.has(BOX)) await (await caches.open(BOX)).delete(AT + (await nameOf(link)));
+  } catch {}
 }
 
 /** Takes away every copy whose door has closed, and anything that isn't one of ours. */
@@ -71,10 +70,13 @@ async function sweep(box: Cache, now: number) {
 }
 
 /** Keeps the ticket as it is now, and what it takes to show it without signal. `first`: the page has just opened; after
- * that a copy is only brought up to date, so one that was taken away meanwhile, by signing out in another tab, stays away. */
+ * that a copy is only brought up to date, so one that was taken away meanwhile, by signing out in another tab, stays away.
+ * So does one being kept at that very moment: it's looked at again once it's written. */
 export async function keep(link: string, t: Shown, { signedIn, first }: { signedIn: boolean; first: boolean }, now: number): Promise<void> {
   if (!can()) return;
+  const cleared = () => clearedSince(performance.timeOrigin, signedIn); // since this page began to load
   try {
+    if (cleared()) return;
     if (!signedIn) await forgetTickets("mine"); // whoever kept those has been signed out
     const box = await caches.open(BOX);
     await sweep(box, now);
@@ -84,6 +86,7 @@ export async function keep(link: string, t: Shown, { signedIn, first }: { signed
     const at = AT + (await nameOf(link));
     if (!first && !(await box.match(at))) return;
     await box.put(at, new Response(await seal(link, k), { headers: { [MINE]: signedIn ? "1" : "0", [UNTIL]: String(shutsAt(t)) } }));
+    if (cleared()) return await forget(link);
     if (!first) return;
     await keepPage();
     await navigator.serviceWorker.register("/t/sw.js", { scope: "/t/", updateViaCache: "none" });

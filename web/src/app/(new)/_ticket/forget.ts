@@ -9,6 +9,19 @@ export const PAGE = "orbit-ticket-page-v1";
 export const MINE = "x-in";
 export const UNTIL = "x-until";
 
+// When they were last taken away: all of them, and those kept signed in. A ticket's page that was already opening in another
+// tab then, or was open, keeps nothing after that (keep.ts). Only a time, and nobody's.
+const CLEARED = "orbit.tickets.cleared";
+const CLEARED_MINE = `${CLEARED}.mine`;
+/** Whether they've been taken away since `then`, for a page that keeps one. */
+export function clearedSince(then: number, signedIn: boolean): boolean {
+  try {
+    return [CLEARED, ...(signedIn ? [CLEARED_MINE] : [])].some((k) => Number(localStorage.getItem(k)) >= then);
+  } catch {
+    return true; // it can't be known, so nothing is kept
+  }
+}
+
 /** Takes them all away, or only the ones kept by someone signed in. Never fails, and never holds up what comes after it. */
 export async function forgetTickets(only?: "mine"): Promise<void> {
   const work = async () => {
@@ -19,5 +32,8 @@ export async function forgetTickets(only?: "mine"): Promise<void> {
   };
   // No storage here, or none allowed: there's nothing to take away
   if (typeof caches === "undefined") return;
+  try {
+    localStorage.setItem(only ? CLEARED_MINE : CLEARED, String(Date.now())); // first, so one being kept right now sees it
+  } catch {}
   await Promise.race([work().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
 }

@@ -22,8 +22,8 @@ function storage() {
   const all = new Map<string, Map<string, Response>>();
   const key = (x: string | { url: string }) => new URL(typeof x === "string" ? x : x.url, "https://site.example").pathname;
   const boxOf = (m: Map<string, Response>) => ({
-    match: async (x: string) => m.get(key(x))?.clone(),
-    put: async (x: string, r: Response) => void m.set(key(x), r),
+    match: async (x: string | { url: string }) => m.get(key(x))?.clone(),
+    put: async (x: string, r: Response): Promise<void> => void m.set(key(x), r),
     delete: async (x: string | { url: string }) => m.delete(key(x)),
     keys: async () => [...m.keys()].map((k) => ({ url: `https://site.example${k}` })),
     addAll: async (list: string[]) => { for (const f of list) { const r = await globalThis.fetch(f); if (!r.ok) throw new TypeError("not kept"); m.set(key(f), r); } },
@@ -45,7 +45,9 @@ const site: Record<string, string> = {
 async function browser(run: (b: ReturnType<typeof storage> & { registered: string[]; asked: string[] }) => Promise<void>) {
   const b = { ...storage(), registered: [] as string[], asked: [] as string[] };
   const workers = () => b.registered.map((x) => ({ scope: `https://site.example${x.split(" ")[1]}`, unregister: async () => void b.registered.splice(b.registered.indexOf(x), 1) }));
-  const was = { caches: Object.getOwnPropertyDescriptor(globalThis, "caches"), navigator: Object.getOwnPropertyDescriptor(globalThis, "navigator"), fetch: globalThis.fetch };
+  const was = { caches: Object.getOwnPropertyDescriptor(globalThis, "caches"), navigator: Object.getOwnPropertyDescriptor(globalThis, "navigator"), localStorage: Object.getOwnPropertyDescriptor(globalThis, "localStorage"), fetch: globalThis.fetch };
+  const kept = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) } });
   Object.defineProperty(globalThis, "caches", { configurable: true, value: b.caches });
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { serviceWorker: { register: async (f: string, o: { scope: string }) => void b.registered.push(`${f} ${o.scope}`), getRegistrations: async () => workers() } } });
   globalThis.fetch = (async (f: string) => { b.asked.push(f); return new Response(site[f] ?? "", { status: site[f] === undefined ? 404 : 200 }); }) as typeof fetch;
@@ -53,10 +55,16 @@ async function browser(run: (b: ReturnType<typeof storage> & { registered: strin
     await run(b);
   } finally {
     globalThis.fetch = was.fetch;
-    for (const k of ["caches", "navigator"] as const) if (was[k]) Object.defineProperty(globalThis, k, was[k]); else delete (globalThis as Record<string, unknown>)[k];
+    for (const k of ["caches", "navigator", "localStorage"] as const) if (was[k]) Object.defineProperty(globalThis, k, was[k]); else delete (globalThis as Record<string, unknown>)[k];
   }
 }
 const HERE = { signedIn: true, first: true };
+/** The next page to load here begins now. */
+const reload = async () => {
+  await new Promise((r) => setTimeout(r, 2));
+  Object.defineProperty(performance, "timeOrigin", { configurable: true, value: Date.now() });
+  await new Promise((r) => setTimeout(r, 2));
+};
 
 test("a copy has only what its page shows, and never the photo, the host's word or a link to join", () => {
   assert.deepEqual(Object.keys(keptOf(ticket())!).sort(), ["admitted", "code", "endsAt", "host", "minAge", "paidPaise", "place", "qr", "quantity", "slug", "startsAt", "team", "title", "type"]);
@@ -115,11 +123,14 @@ test("signing out or in takes them all, and being found signed out takes those k
   browser(async (b) => {
     const now = at("2026-12-31T12:00");
     await keep(OTHER, ticket(), { signedIn: false, first: true }, now);
+    await reload();
     await keep(LINK, ticket(), HERE, now);
     assert.equal(b.names(BOX).length, 2);
     await forgetTickets("mine");
     assert.deepEqual([await has(LINK), await has(OTHER)], [false, true]);
+    await reload();
     await keep(LINK, ticket(), HERE, now);
+    assert.equal(await has(LINK), true);
     await keep(OTHER, ticket(), { signedIn: false, first: true }, now); // a ticket opened here with nobody signed in
     assert.deepEqual([await has(LINK), await has(OTHER)], [false, true]);
     await forgetTickets();
@@ -127,6 +138,32 @@ test("signing out or in takes them all, and being found signed out takes those k
     // A page still open in another tab brings nothing back
     await keep(OTHER, ticket({ admitted: 1 }), { signedIn: true, first: false }, now);
     assert.deepEqual(b.names(BOX), []);
+    // Nor does one that was just opening as they signed out, till it's loaded again
+    await keep(LINK, ticket(), HERE, now);
+    assert.deepEqual(b.names(BOX), []);
+    await reload();
+    await keep(LINK, ticket(), HERE, now);
+    assert.equal(b.names(BOX).length, 1);
+  }));
+
+test("a copy being written as they sign out goes too", () =>
+  browser(async (b) => {
+    for (const only of [undefined, "mine"] as const) {
+      await reload();
+      const plain = b.caches.open;
+      b.caches.open = async (n: string) => {
+        const box = await plain(n);
+        if (n !== BOX) return box;
+        const put = async (x: string, r: Response) => {
+          b.caches.open = plain;
+          await forgetTickets(only); // the clearing comes first, and the write lands after it
+          await (await plain(BOX)).put(x, r);
+        };
+        return { ...box, put };
+      };
+      await keep(LINK, ticket(), HERE, at("2026-12-31T12:00"));
+      assert.deepEqual([await has(LINK), b.registered], [false, []], String(only));
+    }
   }));
 
 test("with the switch off, an opened ticket takes away all there was, and nobody else's worker", () =>
@@ -179,17 +216,17 @@ test("the files a page and a stylesheet name", () => {
 
 type Ask = { method?: string; mode?: string; url: string };
 function worker(src: string, net: (url: string) => Promise<Response>, now = at("2026-12-31T12:00"), wait = 30) {
-  const s = storage(), on: Record<string, (e: unknown) => void> = {}, done: string[] = [];
+  const s = storage(), on: Record<string, (e: unknown) => void> = {}, done: string[] = [], work: Promise<unknown>[] = [];
   const self = { location: new URL("https://site.example/t/sw.js"), addEventListener: (k: string, f: (e: unknown) => void) => (on[k] = f), skipWaiting: () => done.push("skip"), clients: { claim: async () => done.push("claim") }, registration: { unregister: async () => done.push("gone") } };
   class Clock extends Date { static now = () => now; }
   const text = src.replace("const WAIT = 8000;", `const WAIT = ${wait};`);
   vm.runInNewContext(text, { self, caches: s.caches, crypto, TextEncoder, URL, Uint8Array, Date: Clock, setTimeout, Promise, fetch: (r: Ask) => net(r.url) });
   const ask = async (x: Ask): Promise<string | null> => {
     let answer: Promise<Response> | undefined;
-    on.fetch!({ request: { method: "GET", mode: "navigate", ...x }, respondWith: (p: Promise<Response>) => (answer = p) });
+    on.fetch!({ request: { method: "GET", mode: "navigate", ...x }, respondWith: (p: Promise<Response>) => (answer = p), waitUntil: (p: Promise<unknown>) => void work.push(p) });
     return answer ? answer.then((r) => r.text(), () => "no signal") : null;
   };
-  return { ...s, ask, on, done };
+  return { ...s, ask, on, done, work };
 }
 const PAGE_AT = `https://site.example/t/${LINK}`;
 const withCopy = async (w: ReturnType<typeof worker>, until = SHUT) => {
@@ -221,6 +258,18 @@ test("a copy whose door has closed isn't shown, and another ticket's never is", 
   assert.deepEqual(w.names(BOX), []);
   await withCopy(w);
   assert.equal(await w.ask({ url: `https://site.example/t/${OTHER}` }), "no signal");
+});
+
+test("the worker takes away every copy whose door has closed, as it starts and with each ticket it's asked for", async () => {
+  for (const how of ["starts", "asked"]) {
+    const w = worker(WORKER, async () => new Response("live"));
+    await withCopy(w);
+    await (await w.caches.open(BOX)).put("/t/kept/v1/old", new Response("sealed", { headers: { [UNTIL]: String(at("2026-12-30T01:00")) } }));
+    if (how === "asked") await w.ask({ url: PAGE_AT });
+    else w.on.activate!({ waitUntil: (p: Promise<unknown>) => void w.work.push(p) });
+    await Promise.all(w.work);
+    assert.deepEqual(w.names(BOX), [`/t/kept/v1/${await nameOf(LINK)}`], how);
+  }
 });
 
 test("the worker leaves everything else alone", async () => {

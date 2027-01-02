@@ -97,6 +97,18 @@ test("a ticket's and a claim's pages are never indexed, and share no ticket's li
   assert.match(read("(plain)/claim/[link]/page.tsx"), /"POST", "\/public\/claim", \{ body: \{ link \}/);
 });
 
+// An open ticket asks for itself again and again, signed in or not: nothing there needs a session, so it must never renew one.
+test("the proxy has nothing to do with a ticket's page, and its re-read takes only the page's own kind of question", () => {
+  const read = (f: string) => readFileSync(new URL(`./app/${f}`, import.meta.url), "utf8");
+  const proxy = read("../proxy.ts");
+  assert.ok(proxy.includes("matcher: ["));
+  assert.doesNotMatch(proxy.slice(proxy.indexOf("matcher: [")), /"\/t\//);
+  const again = read("(plain)/t/again/route.ts");
+  assert.match(again, /startsWith\("application\/json"\)\) return new Response\(null, \{ status: 415 \}\)/);
+  assert.match(again, /size > 0 && size < 1024 \?/);
+  assert.match(again, /"cache-control": "no-store"/);
+});
+
 // The web reports a view of every page it shows (app/visit.tsx), and the API keeps only paths in the contract's PAGES:
 // a page the footer links to but PAGES leaves out is never counted (as /delete-account wasn't, until 7 Dec 2026).
 test("visits name a page by its pattern, one the API counts, never its slug, id or link", () => {

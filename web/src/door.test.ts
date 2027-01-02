@@ -314,6 +314,8 @@ test("the access log's patterns mask a ticket's, a claim's and a door's link whe
       assert.equal(masks[field]!(next), `/login?next=%2F${page}%2F[masked]`);
     }
   }
+  // What a ticket's page asks for under its own folder has no link in it, and is masked all the same
+  for (const path of ["/t/again", "/t/saved", "/t/sw.js"]) assert.equal(masks["request>uri"]!(path), "/t/[masked]");
   for (const path of ["/event/open-mic-ab12/book", "/doors", "/h/door"]) assert.equal(masks["request>uri"]!(path), path);
 });
 
