@@ -1,5 +1,5 @@
-// The city pick two sheets share: the location screen (src/app/location.tsx) and Edit profile's city for new events
-// (src/app/account/city.tsx). A title and its X, the search, whatever the sheet adds under it (`children`), then Popular
+// The city pick of Edit profile's city for new events (src/app/account/city.tsx), till Account is redrawn: Location has its
+// own panel since APP55 (src/app/location.tsx). A title and its X, the search, whatever the sheet adds under it (`children`), then Popular
 // cities and every city A to Z, from the one list in @orbit/contract. Only the cities scroll; the rest stays put.
 // Every city can be picked: Orbit is open across India (owner, 20 Nov 2026).
 import { allCities, type City, popularCities, searchCities } from '@orbit/contract';

@@ -1,5 +1,5 @@
 // City for new events nearby (User flow, Profile): optional, picked from the city list so no Google place name is kept,
-// and seen by nobody else. Opened from Edit profile as a sheet like the location's (the same city sheet). A pick saves
+// and seen by nobody else. Opened from Edit profile as a sheet (src/citySheet.tsx). A pick saves
 // at once (PATCH /me) and closes; Remove city clears it. Event Request's city and Notifications' nearby switch start
 // from it.
 import type { Me as Account } from '@orbit/contract';

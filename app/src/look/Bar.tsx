@@ -163,10 +163,10 @@ function Light() {
   );
 }
 
-// How far up the keyboard comes into the screen the bar is on: undefined with none. On an iPhone every page and sheet ends
+// How far up the keyboard comes into the screen something's on, for the bar and Location's panel: undefined with none. On an iPhone every page and sheet ends
 // at the phone's foot, and a sheet is measured from its own top, so it's how tall the keyboard is. On Android it's measured
 // from where the screen really ends, so it's right whether the keyboard covers the window or makes it shorter.
-function useKeyboard() {
+export function useKeyboard() {
   const host = useRef<ComponentRef<typeof View>>(null);
   const keys = useRef<number>(undefined); // the keyboard's top, down the screen
   const [lift, setLift] = useState<number>();

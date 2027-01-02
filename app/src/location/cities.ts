@@ -27,8 +27,16 @@ export function eventsIn(on: WhatsOn, city: string): number | undefined {
 }
 export const eventsWords = (n: number | undefined) => (n ? `${n} ${n === 1 ? 'event' : 'events'}` : undefined);
 
-/** A city as a screen reader says it: "Hyderabad, Telangana, 15 events". */
-export const cityLabel = (c: City, n?: number) => [c.name, c.state, eventsWords(n)].filter(Boolean).join(', ');
+/** A city as a screen reader says it: "Hyderabad, Telangana, 15 events". `also`: what else it was found by. */
+export const cityLabel = (c: City, n?: number, also?: string) => [c.name, also, c.state, eventsWords(n)].filter(Boolean).join(', ');
 
 /** How wide the panel is in a window: a phone's width and no wider on an open Duo, then a column beside a tablet's tabs. */
 export const panelWidth = (window: number) => (window < 500 ? window - 24 : window < 700 ? 440 : window < 1000 ? 480 : 624);
+/** Whether it opens on every city: where it stands tall and narrow beside the page, on an open Duo and a wide tablet. */
+export const opensWide = (window: number) => (window >= 500 && window < 700) || window >= 1000;
+/** How near the screen's top, foot and sides it may come, clear of the phone's own. */
+export const panelEdges = (window: number, insets: { top: number; bottom: number }, ios: boolean) => ({
+  top: insets.top + (window >= 700 ? 0 : ios ? (window > 440 ? 0 : -4) : 8),
+  bottom: ios ? 12 : Math.max(12, insets.bottom),
+  side: 12,
+});
