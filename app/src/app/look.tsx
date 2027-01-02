@@ -1,14 +1,17 @@
 // The look page (APP53 S01): every shared part of the redrawn app on one page, for trying them on a real phone. Only a
 // development build opens it: `heyorbit://look`. It's a workbench, never a copy of a screen.
 import { Redirect } from 'expo-router';
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { type ReactNode, useState } from 'react';
+import { StyleSheet, TextInput, View } from 'react-native';
 
+import { type Ask, Bar } from '../look/Bar';
+import { Button, Round } from '../look/Button';
+import { Page, usePage } from '../look/Page';
+import { Panel } from '../look/Panel';
 import { EventPhoto, FadedPhoto, Photo, type Picture } from '../look/Photo';
-import { edge, gap, type Hour, text, type Tone, tone } from '../look/sizes';
-import { color, figures, font } from '../theme';
-import { useLayout } from '../useLayout';
+import { corner, gap, type Hour, text, type TextSize, type Tone, tone } from '../look/sizes';
+import { T } from '../look/T';
+import { color, font } from '../theme';
 
 // Inside __DEV__, so a store build drops the pictures with the page.
 const PICTURES: Record<'white' | 'yellow' | 'bright' | 'dark', Picture> | null = __DEV__
@@ -23,20 +26,79 @@ const NONE: Picture = { source: null, initials: 'gb' };
 const HOURS: Hour[] = ['pearl', 'lilac', 'iris', 'indigo', 'ink'];
 
 export default function Look() {
-  return PICTURES ? <Page pictures={PICTURES} /> : <Redirect href="/" />;
+  return PICTURES ? <Workbench pictures={PICTURES} /> : <Redirect href="/" />;
 }
 
-function Page({ pictures: p }: { pictures: NonNullable<typeof PICTURES> }) {
-  const insets = useSafeAreaInsets();
-  const { width } = useLayout();
-  const inner = width - 2 * edge.phone;
+type Says = 'plain' | 'two' | 'busy' | 'trouble' | 'ask';
+const SAYS: Record<Says, string> = { plain: 'One button', two: 'Two buttons', busy: 'On its way', trouble: 'Something’s wrong', ask: 'Are you sure?' };
+
+function Workbench({ pictures: p }: { pictures: NonNullable<typeof PICTURES> }) {
+  const { width, inner, left, row } = usePage();
+  const [says, setSays] = useState<Says>('plain');
+  const [stay, setStay] = useState(false);
   const all = [p.white, p.yellow, p.bright, p.dark, NONE];
+  const reset = () => setSays('plain');
+  const ask: Ask = { title: 'Remove With Anya?', line: 'Its 2 events stay saved.', no: { label: 'Keep it', onPress: reset }, yes: { label: 'Remove', onPress: reset } };
+  const next = { label: 'Next', onPress: () => setSays('two'), main: true };
   return (
-    <ScrollView style={styles.page} contentContainerStyle={{ paddingBottom: insets.bottom + gap.section }}>
-      <EventPhoto picture={p.bright} width={width} top={insets.top + 22} label="A bright photo, whole, its edges running on" />
-      <View style={styles.in}>
-        <Text style={styles.title}>The look page</Text>
+    <Page
+      over
+      title="The look page"
+      titleAt={Math.round(width * 0.75)}
+      stay={stay}
+      right={<Round icon="save" label="Save" onPress={() => {}} />}
+      bar={
+        <Bar
+          big={says === 'busy' ? 'Saving your photo' : says === 'two' ? 'After Dark' : says === 'trouble' ? 'Can’t reach Orbit' : '₹299'}
+          small={says === 'busy' ? undefined : says === 'two' ? 'Stays saved' : '1 ticket'}
+          trouble={says === 'trouble' ? 'It’s all kept here' : undefined}
+          busy={says === 'busy'}
+          ask={says === 'ask' ? ask : undefined}
+          acts={says === 'two' ? [{ label: 'Take out', onPress: reset }, { label: 'Lists', onPress: reset, main: true }] : says === 'trouble' ? [{ label: 'Try again', onPress: reset }] : [next]}
+        />
+      }>
+      <EventPhoto picture={p.bright} width={width} top={row + 18} label="A bright photo, whole, its edges running on" />
+      <View style={{ paddingHorizontal: left }}>
+        <T size="display">The look page</T>
       </View>
+
+      <Part name="The bar: what it says, and riding on the keyboard" inset>
+        <View style={styles.row}>
+          {(Object.keys(SAYS) as Says[]).map((s) => (
+            <Button key={s} label={SAYS[s]} main={s === says} onPress={() => setSays(s)} />
+          ))}
+        </View>
+        <TextInput placeholder="Tap here for the keyboard" placeholderTextColor={color.secondary} accessibilityLabel="A field" style={styles.field} />
+        <Button label={stay ? 'No way back: on' : 'No way back: off'} onPress={() => setStay(!stay)} />
+      </Part>
+      <Part name="Buttons, on every colour" inset>
+        {HOURS.map((h) => (
+          <View key={h} style={[styles.colour, { backgroundColor: tone[h].fill }]}>
+            <T size="big" ink={tone[h].text}>
+              {h}
+            </T>
+            <T ink={tone[h].soft}>The quieter words</T>
+            <View style={styles.row}>
+              <Button label="Book ₹999" main on={h} onPress={() => {}} />
+              <Button label="Save" on={h} onPress={() => {}} />
+              <Button label="Off" on={h} disabled onPress={() => {}} />
+            </View>
+          </View>
+        ))}
+      </Part>
+      <Part name="Words on glass, over a white poster: do they read?" inset>
+        <View>
+          <Photo picture={p.white} />
+          <Panel style={styles.panel}>
+            <T size="name">Hear when they post next?</T>
+            <T quiet>Punchline Collective, on your phone.</T>
+          </Panel>
+          <View style={styles.corner}>
+            <Round icon="close" label="Close" onPress={() => {}} />
+            <Button label="Directions" onPress={() => {}} />
+          </View>
+        </View>
+      </Part>
 
       <Part name="The Event photo: a white poster, a yellow one, a dark photo, none">
         {[p.white, p.yellow, p.dark, NONE].map((x, i) => (
@@ -69,13 +131,13 @@ function Page({ pictures: p }: { pictures: NonNullable<typeof PICTURES> }) {
         </View>
       </Part>
       <Part name="Text sizes" inset>
-        {Object.entries(text).map(([name, { size }]) => (
-          <Text key={name} style={[figures, { fontSize: size, lineHeight: size * 1.1, color: color.text }]}>
-            {name} {size}
-          </Text>
+        {(Object.keys(text) as TextSize[]).map((s) => (
+          <T key={s} size={s}>
+            {s} {text[s].size}
+          </T>
         ))}
       </Part>
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -83,29 +145,35 @@ function Faded({ picture, on, width }: { picture: Picture; on: Tone; width: numb
   return (
     <View style={[styles.faded, { backgroundColor: tone[on].fill }]}>
       <FadedPhoto picture={picture} on={on} width={width} height={200} />
-      <Text style={[styles.label, { color: tone[on].text }]}>{on}</Text>
+      <T size="name" ink={tone[on].text} style={styles.label}>
+        {on}
+      </T>
     </View>
   );
 }
 
 function Part({ name, inset = false, children }: { name: string; inset?: boolean; children: ReactNode }) {
+  const { left } = usePage();
+  const side = { paddingHorizontal: left };
   return (
     <View style={styles.part}>
-      <Text style={[styles.name, styles.in]}>{name}</Text>
-      <View style={[styles.parts, inset && styles.in]}>{children}</View>
+      <T quiet style={side}>
+        {name}
+      </T>
+      <View style={[styles.parts, inset && side]}>{children}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: color.ground },
-  in: { paddingHorizontal: edge.phone },
-  title: { ...figures, fontSize: text.display.size, lineHeight: text.display.size, color: color.text },
   part: { marginTop: gap.section, gap: gap.wide },
   parts: { gap: gap.block },
-  name: { fontFamily: font.text, fontSize: text.body.size, lineHeight: 24, color: color.secondary },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: gap.row, alignItems: 'flex-start' },
   cell: { width: 104 },
-  faded: { borderRadius: 33, borderCurve: 'continuous', overflow: 'hidden' },
-  label: { ...figures, fontSize: text.name.size, paddingHorizontal: gap.wide, paddingBottom: gap.wide },
+  faded: { borderRadius: corner.ticket, borderCurve: 'continuous', overflow: 'hidden' },
+  label: { paddingHorizontal: gap.wide, paddingBottom: gap.wide },
+  colour: { borderRadius: corner.ticket, borderCurve: 'continuous', padding: gap.wide, gap: gap.row },
+  panel: { position: 'absolute', left: gap.part, right: gap.part, bottom: gap.part, padding: gap.block },
+  corner: { position: 'absolute', left: gap.part, top: gap.part, flexDirection: 'row', gap: gap.small },
+  field: { minHeight: 52, fontFamily: font.text, fontSize: text.body.size, color: color.text, borderBottomWidth: 1, borderBottomColor: color.border },
 });
