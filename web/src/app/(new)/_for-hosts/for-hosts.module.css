@@ -159,7 +159,6 @@
 
 .stores {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
 }
@@ -262,6 +261,13 @@
 
   .way li span {
     font-size: var(--s3);
+  }
+}
+
+/* Under a tablet's width the two no longer fit beside the phone */
+@media (width < 768px) {
+  .stores {
+    flex-wrap: wrap;
   }
 }
 
