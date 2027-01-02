@@ -650,6 +650,92 @@ test("the poller settles late money on a failed order, and clears old refused we
   assert.equal((await t.db.select().from(failedWebhooks).where(eq(failedWebhooks.reason, "old"))).length, 0);
 });
 
+// A first payment that failed, or whose order ran out, then captured by the bank after all.
+const fails = async (orderId: string, amount: number, status: "failed" | "expired" = "failed") => {
+  const tried = capture(orderId, amount, "failed");
+  if (status === "failed") assert.equal(await hook("payment.failed", { payment: { entity: tried } }), 200);
+  else await t.db.update(payments).set({ status }).where(eq(payments.razorpayOrderId, orderId));
+  assert.equal((await paymentOf(orderId)).status, status);
+  return { ...tried, status: "captured" };
+};
+const lands = async (late: RzPayment) => {
+  rzState.captured.set(late.order_id, [late]);
+  assert.equal(await hook("payment.captured", { payment: { entity: late } }), 200);
+  return paymentOf(late.order_id);
+};
+const buys = async (u: P, e: E) => {
+  const o = (await pay(u, e)).body;
+  assert.equal((await verify(u, o.orderId, capture(o.orderId, o.amountPaise).id)).body.status, "paid");
+  return o as { orderId: string; amountPaise: number };
+};
+const typesOf = async (u: P) => (await bookingsOf(u)).filter((x) => x.status === "confirmed").map((x) => x.ticketTypeId).sort();
+
+test("late money on a failed or expired order, another type of the event booked since: all of it goes back, once, and they keep the one ticket", async () => {
+  const a = await join();
+  const e = await publish(a);
+  const vip = await vipOf(e);
+  for (const status of ["failed", "expired"] as const) {
+    const b = await join();
+    const o = (await pay(b, e)).body;
+    const late = await fails(o.orderId, o.amountPaise, status);
+    t.tick(MIN);
+    const next = await buys(b, vip);
+    t.tick(MIN);
+    const row = await lands(late);
+    assert.deepEqual([row.status, row.bookingId], ["refundPending", null], status);
+    assert.deepEqual(await typesOf(b), [vip.tier], status);
+    // Said again by the webhook and the app: still one refund.
+    await lands(late);
+    assert.equal((await verify(b, o.orderId, late.id)).body.status, "refundPending");
+    const back = await t.db.select().from(refunds).where(eq(refunds.paymentId, row.id));
+    assert.deepEqual(back.map((r) => [r.amountPaise, r.kind, r.razorpayPaymentId]), [[o.amountPaise, "auto", late.id]], status);
+    assert.equal(rzState.refunds.filter((r) => r.payment_id === late.id).length, 1, status);
+    assert.equal((await paymentOf(next.orderId)).status, "paid", status); // the ticket they kept stays paid for
+  }
+});
+
+test("late money on a failed order still gives the ticket when nothing was booked since: none, one from before it, one cancelled since, one at another event", async () => {
+  const a = await join();
+  const e = await publish(a), other = await publish(a);
+  const vip = await vipOf(e);
+  for (const held of ["none", "before", "cancelled", "other event"] as const) {
+    const b = await join();
+    if (held === "before") await buys(b, vip);
+    t.tick(MIN);
+    const o = (await pay(b, e)).body;
+    const late = await fails(o.orderId, o.amountPaise);
+    t.tick(MIN);
+    if (held === "cancelled") {
+      await buys(b, vip);
+      await t.db.update(bookings).set({ status: "cancelled" }).where(eq(bookings.userId, b.me.id));
+    }
+    if (held === "other event") await buys(b, other);
+    t.tick(MIN);
+    const row = await lands(late);
+    assert.equal(row.status, "paid", held);
+    assert.ok(row.bookingId, held);
+    assert.deepEqual(await typesOf(b), [e.tier, ...(held === "before" ? [vip.tier] : held === "other event" ? [other.tier] : [])].sort(), held);
+    assert.equal((await t.db.select().from(refunds).where(eq(refunds.paymentId, row.id))).length, 0, held);
+  }
+});
+
+test("two types bought on purpose, neither payment failed: both stand, whichever is paid first", async () => {
+  const a = await join(), b = await join(), c = await join();
+  const e = await publish(a);
+  const vip = await vipOf(e);
+  await buys(b, e);
+  t.tick(MIN);
+  await buys(b, vip);
+  assert.deepEqual(await typesOf(b), [e.tier, vip.tier].sort());
+  // Two orders open at once, the older one paid last.
+  const first = (await pay(c, e)).body;
+  t.tick(MIN);
+  await buys(c, vip);
+  t.tick(MIN);
+  assert.equal((await verify(c, first.orderId, capture(first.orderId, first.amountPaise).id)).body.status, "paid");
+  assert.deepEqual(await typesOf(c), [e.tier, vip.tier].sort());
+});
+
 test("a ticket type someone has paid for (or started to) can't be removed", async () => {
   const a = await join(), b = await join();
   const e = await publish(a);

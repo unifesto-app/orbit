@@ -1,12 +1,12 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import sharp from "sharp";
 import { type ClaimOffer, type PublicEvent, type Ticket } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { testApp } from "./testkit.ts";
-import { bookings, events, payments, staffGrants, users } from "./db/schema.ts";
+import { bookings, events, payments, staffGrants, ticketTypes, users } from "./db/schema.ts";
 import { razorpay, type RzPayment, type RzRefund } from "./payments/razorpay.ts";
 
 // Hackathon teams (APP23): team tickets, names, teammates and the door. Razorpay is a fake fetch, as in claims.test.ts.
@@ -309,4 +309,17 @@ test("a deleted lead's team ends; a copy keeps the team ticket; off a hackathon 
   const meet = await publish(0, { category: "meetups" });
   assert.equal((await page(meet)).tiers[0]!.team, undefined);
   assert.equal((await tryBook(b, meet, 1, "Ignored")).body.team, null);
+});
+
+test("a team's payment that failed and lands late still books the team, an ordinary ticket booked since or not", async () => {
+  const e = await publish(20000), a = await join();
+  const [team] = await t.db.select().from(ticketTypes).where(eq(ticketTypes.id, e.tier));
+  const [watch] = await t.db.insert(ticketTypes).values({ ...team!, id: randomUUID(), name: "Visitor", team: false }).returning();
+  const o = (await order(a, e, 2, "Nova")).body;
+  await t.db.update(payments).set({ status: "failed" }).where(eq(payments.razorpayOrderId, o.orderId));
+  t.tick(60_000);
+  await pay(a, (await order(a, { ...e, tier: watch!.id }, 1)).body);
+  t.tick(60_000);
+  assert.equal((await pay(a, o)).team!.name, "Nova");
+  assert.equal(await seats(e), 3);
 });

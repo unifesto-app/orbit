@@ -175,6 +175,20 @@ test("a walk-in pays: waiting, paying, paid; then the Door's own admit and undo"
   assert.deepEqual([off.state, off.payer, off.reason], ["refunded", "Neha", undefined]);
 });
 
+test("a payment on the QR that failed and lands before the QR runs out still gives the ticket, another type booked since or not", async () => {
+  const a = await join("Asha Rao"), w = await join();
+  const e = await publish(a);
+  const [vip] = await t.db.insert(ticketTypes).values({ eventId: e.id, name: "VIP", pricePaise: 50_000 }).returning();
+  const o = (await pay(w, e, await qr(a, e))).body;
+  await hook("payment.failed", capture(o, "failed"));
+  t.tick(MIN);
+  await land((await pay(w, { ...e, tier: vip!.id })).body);
+  t.tick(MIN);
+  await land(o);
+  assert.equal((await paymentOf(o.orderId)).status, "paid");
+  assert.deepEqual((await bookedBy(w)).map((b) => b.ticketTypeId).sort(), [e.tier, vip!.id].sort());
+});
+
 test("HQ reads who made the QR a payment was made on, and nothing on one made elsewhere", async () => {
   const a = await join("Meera Iyer"), w = await join(), x = await join(), hq = await join("Staff Person");
   await t.db.insert(staffGrants).values({ userId: hq.me.id, roleId: t.roles.money, addedBy: hq.me.id, addedAt: at(-2 * DAY), startsAt: at(-DAY) });
