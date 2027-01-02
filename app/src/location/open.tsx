@@ -17,6 +17,11 @@ export const openedFrom = () => (opener?.at.current ? opener : null);
 export const forgetOpener = () => {
   opener = null;
 };
+/** In place of a sheet that's over the page, with nothing to grow from. */
+export function locationInstead() {
+  forgetOpener();
+  router.replace('/location');
+}
 
 /** Give `at` to what's tapped, and `open` to its tap. `lift`: how far over its top the panel stands. */
 export function useOpenLocation(lift: number, face?: Opener['face']) {

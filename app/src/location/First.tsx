@@ -10,7 +10,7 @@ import { Icon } from '../icons';
 import { Button } from '../look/Button';
 import { gap, grownBy, TAP } from '../look/sizes';
 import { T } from '../look/T';
-import { eventsIn, isPicked, sayPlace, type WhatsOn } from './cities';
+import { eventsIn, sayPlace, type WhatsOn } from './cities';
 import { CityName, SOFT } from './CityName';
 
 /** Round what's in the panel, which the Close at its top right and the box at its foot stand in too. */
@@ -38,11 +38,12 @@ export function Twelve({ on, marked, onPick, onAll }: { on: WhatsOn; marked: (c:
 export const nowSays = (place: Place | null) => (place ? sayPlace(place) : { big: 'Where are you?', small: 'Showing everywhere for now.' });
 
 /** `says`: another title than the place's, with no pin. `act`: what's under it. */
-export function First({ place, on, says, act, onPick, onAll }: {
+export function First({ place, on, says, act, marked, onPick, onAll }: {
   place: Place | null;
   on: WhatsOn;
   says?: { big: string; small: string };
   act: ReactNode;
+  marked: (c: City) => boolean;
   onPick: (c: City) => void;
   onAll: () => void;
 }) {
@@ -70,7 +71,7 @@ export function First({ place, on, says, act, onPick, onAll }: {
       </View>
       <View style={styles.part}>{act}</View>
       <View style={styles.part}>
-        <Twelve on={on} marked={(c) => isPicked(place, c)} onPick={onPick} onAll={onAll} />
+        <Twelve on={on} marked={marked} onPick={onPick} onAll={onAll} />
       </View>
     </View>
   );

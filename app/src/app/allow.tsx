@@ -3,16 +3,17 @@
 // (Frame in src/sheet.tsx): the scene, a title, one line, a wide pill for yes, a plain one under it for no or the way
 // round, then where to look on the phone. Push's first ask stays Orbit's bubble (PushAsk in src/push.tsx; owner, 27 Nov
 // 2026: "Keep push as bubble"); only push blocked comes here.
-// - location: Allow location runs the phone's prompt (locate in src/place.ts); a place found is set as the location
-//   screen's "Use my current location" sets it, a no swaps to location-off. Pick a city instead goes to the city list.
+// - location, from Account › Permissions: Allow location runs the phone's prompt (locate in src/place.ts); a place found is
+//   set, a no swaps to location-off. Pick a city instead opens Location in its place, which asks inside its own panel
+//   (src/location/Finding.tsx, APP55).
 // - location-off: Open Settings, or pick a city.
 // - push-off: Open Settings (only the phone can turn push back on), or keep them off.
-// `from=location` when the location screen opened it: a place found closes both, back to where that was opened from.
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Pill } from '../account/kit';
+import { locationInstead } from '../location/open';
 import { Blocked, locate, locationStatus, setPlace, usePlace } from '../place';
 import { openPushSettings, pushStatus } from '../push';
 import { Frame } from '../sheet';
@@ -46,11 +47,10 @@ const SHEETS = {
 } as const;
 
 export default function Allow() {
-  const params = useLocalSearchParams<{ kind?: string; from?: string }>();
+  const params = useLocalSearchParams<{ kind?: string }>();
   const [kind, setKind] = useState<Kind>(params.kind === 'location-off' || params.kind === 'push-off' ? params.kind : 'location');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fromLocation = params.from === 'location';
   const place = usePlace();
   const sheet = SHEETS[kind];
 
@@ -63,8 +63,7 @@ export default function Allow() {
       open.current = false;
     };
   }, []);
-  // Back from Settings with it turned on: the sheet has done its job, so it goes. From the location screen that lands
-  // back on it, to tap Use my current location (nothing finds the place by itself).
+  // Back from Settings with it turned on: the sheet has done its job, so it goes (nothing finds the place by itself).
   useEffect(() => {
     if (kind === 'location') return;
     const sub = AppState.addEventListener('change', async (s) => {
@@ -74,8 +73,6 @@ export default function Allow() {
     });
     return () => sub.remove();
   }, [kind]);
-  // The city list: the location screen under this sheet, or, opened from elsewhere (Account › Permissions), in its place.
-  const pickCity = () => (fromLocation ? close() : router.replace('/location'));
 
   async function allowLocation() {
     setBusy(true);
@@ -83,10 +80,10 @@ export default function Allow() {
     try {
       const name = await locate();
       if (!open.current) return;
-      // As the location screen's choose(…, 'gps'). From elsewhere (Account › Permissions) a city the viewer picked stays:
-      // they turned on the permission, not a new place (owner, 27 Nov 2026: "Keep picked city").
-      if (fromLocation || place?.source !== 'pick') setPlace({ ...name, source: 'gps', nearAreas: [] });
-      if (router.canGoBack()) router.dismiss(fromLocation ? 2 : 1);
+      // A city the viewer picked stays: they turned on the permission, not a new place (owner, 27 Nov 2026: "Keep picked
+      // city").
+      if (place?.source !== 'pick') setPlace({ ...name, source: 'gps', nearAreas: [] });
+      close();
     } catch (e) {
       if (!open.current) return;
       if (e instanceof Blocked) setKind('location-off');
@@ -96,7 +93,7 @@ export default function Allow() {
   }
 
   const yes = kind === 'location' ? () => void allowLocation() : kind === 'push-off' ? openPushSettings : () => void Linking.openSettings();
-  const no = kind === 'push-off' ? close : pickCity;
+  const no = kind === 'push-off' ? close : locationInstead;
 
   return (
     <Frame title={sheet.title} note={sheet.line} error={error}>
