@@ -26,9 +26,10 @@
   }
 }
 
-/* Less motion stops the wipe, and with it the end that takes the old word away */
+/* Less motion stops the wipe, and with it the end that takes the old word away. Twice, as the word is a block in the hero's
+   own sheet too, whichever the build puts last */
 @media (prefers-reduced-motion: reduce) {
-  .was {
+  .was.was {
     display: none;
   }
 }
