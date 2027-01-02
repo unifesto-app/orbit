@@ -1,0 +1,369 @@
+/* For hosts: what you'd make comes first, beside the photo on a laptop and right under the title on a phone. Then each
+   host app, its phone on one side and then the other. */
+
+.top {
+  display: grid;
+  grid-template:
+    "head head" auto
+    "photo sum" auto
+    "what what" auto
+    / 35.75rem minmax(0, 1fr);
+  column-gap: 2.5rem;
+  align-items: start;
+}
+
+.head {
+  grid-area: head;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2.5rem;
+}
+
+.jumps {
+  display: flex;
+  flex: none;
+  gap: 0.5rem;
+  padding-bottom: 1.25rem;
+}
+
+.sum {
+  grid-area: sum;
+  min-width: 0;
+  margin-top: 2.5rem;
+}
+
+.photo {
+  grid-area: photo;
+  aspect-ratio: 4 / 3;
+  margin-top: 2.5rem;
+}
+
+.what {
+  grid-area: what;
+  max-width: 48.5rem;
+  margin-top: 3.5rem;
+  font-size: var(--s3);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* ---------- The two apps ---------- */
+
+.app {
+  --tall: 37.5rem;
+  display: grid;
+  grid-template:
+    "phone name" auto
+    "phone does" auto
+    / 35.75rem minmax(0, 1fr);
+  column-gap: 2.5rem;
+  margin-top: var(--gap);
+  scroll-margin-top: calc(var(--bar) + 1rem);
+}
+
+.app[id="pp"] {
+  grid-template:
+    "name phone" auto
+    "does phone" auto
+    / minmax(0, 1fr) 35.75rem;
+}
+
+/* Together they stand in the middle of the phone's height */
+.name {
+  grid-area: name;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  align-self: end;
+  column-gap: 1.25rem;
+}
+
+.name img {
+  display: block;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 1.0625rem;
+  corner-shape: squircle;
+}
+
+.name h2 {
+  line-height: 1.05;
+}
+
+.name .line {
+  grid-column: 1 / -1;
+  margin-top: 0.875rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s3);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.phone {
+  grid-area: phone;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  align-self: center;
+  margin: 0;
+}
+
+.phone figcaption {
+  margin-top: 0.75rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.4;
+}
+
+.does {
+  grid-area: does;
+}
+
+.does ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  margin: 1.75rem 0 2.25rem;
+}
+
+.does li {
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s3);
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.get {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.code {
+  display: block;
+  flex: none;
+  width: 7.5rem;
+  height: 7.5rem;
+  border-radius: 0.375rem;
+  background: var(--orbit-pearl);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 2.125rem 3.75rem -0.75rem rgb(0 0 0 / 0.75),
+    0 0.625rem 1.375rem rgb(0 0 0 / 0.5);
+  fill: var(--orbit-ground);
+}
+
+.stores {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.stores.stores img {
+  height: 3.25rem;
+}
+
+/* ---------- How you start ---------- */
+
+.how {
+  margin-top: var(--gap);
+}
+
+.way {
+  margin-top: 4.5rem;
+}
+
+.how h2 + .way {
+  margin-top: 3rem;
+}
+
+.way h3 {
+  color: var(--orbit-lilac);
+  font-size: var(--s5);
+  line-height: 1.1;
+}
+
+.way ol {
+  display: flex;
+  gap: 2.5rem;
+  margin: 1.5rem 0;
+}
+
+.way li {
+  flex: 1;
+  min-width: 0;
+}
+
+.way li span {
+  display: block;
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s4);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.way li p {
+  margin-top: 0.375rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+@media (width < 1080px) {
+  .top {
+    grid-template:
+      "head head" auto
+      "sum sum" auto
+      "photo what" auto
+      / 20rem minmax(0, 1fr);
+    column-gap: 2rem;
+  }
+
+  .head {
+    gap: 1.5rem;
+  }
+
+  .jumps {
+    padding-bottom: 0;
+  }
+
+  .sum {
+    margin-top: 2.25rem;
+  }
+
+  .photo,
+  .what {
+    margin-top: 3.5rem;
+  }
+
+  .app,
+  .app[id="pp"] {
+    --tall: 27.5rem;
+    grid-template-columns: 18.75rem minmax(0, 1fr);
+    column-gap: 2rem;
+    margin-top: 6rem;
+  }
+
+  .app[id="pp"] {
+    grid-template-columns: minmax(0, 1fr) 18.75rem;
+  }
+
+  .way ol {
+    gap: 1.5rem;
+  }
+
+  .way li span {
+    font-size: var(--s3);
+  }
+}
+
+/* Under a tablet's width the two no longer fit beside the phone */
+@media (width < 768px) {
+  .stores {
+    flex-wrap: wrap;
+  }
+}
+
+@media (width < 700px) {
+  .top {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .head {
+    display: contents;
+  }
+
+  /* What you'd make, before the ways on */
+  .sum {
+    order: 1;
+    margin-top: 1.75rem;
+  }
+
+  .jumps {
+    order: 2;
+    margin-top: 2rem;
+  }
+
+  .photo {
+    order: 3;
+    margin-top: 3rem;
+  }
+
+  .what {
+    order: 4;
+    margin-top: 1.5rem;
+  }
+
+  .app,
+  .app[id="pp"] {
+    --tall: min(29.375rem, (100vw - 2 * var(--edge)) / 0.71736); /* no wider than the page's words */
+    display: block;
+  }
+
+  .name {
+    column-gap: 0.875rem;
+  }
+
+  .name img {
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 0.8125rem;
+  }
+
+  .phone {
+    margin-top: 2rem;
+  }
+
+  .phone figcaption {
+    font-size: var(--s2);
+  }
+
+  .does ul {
+    gap: 0.75rem;
+    margin: 1.75rem 0;
+  }
+
+  /* It is the phone */
+  .code {
+    display: none;
+  }
+
+  .stores.stores img {
+    height: 2.875rem;
+  }
+
+  .way {
+    margin-top: 3.5rem;
+  }
+
+  .how h2 + .way {
+    margin-top: 2rem;
+  }
+
+  .way h3 {
+    font-size: var(--s5);
+  }
+
+  .way ol {
+    flex-direction: column;
+    gap: 1.25rem;
+    margin: 1.125rem 0 1.5rem;
+  }
+
+  .way li span {
+    font-size: var(--s4);
+  }
+
+  .way li p {
+    font-size: var(--s3);
+  }
+}

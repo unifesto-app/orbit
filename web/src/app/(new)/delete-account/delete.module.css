@@ -1,0 +1,202 @@
+/* Delete account: the button first, then what happens and when, as three days across the page. */
+
+.lead {
+  max-width: 48.5rem;
+  margin-top: 0.875rem;
+  font-size: var(--s3);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.part {
+  margin-top: var(--gap);
+}
+
+.days {
+  display: flex;
+  gap: 2.5rem;
+}
+
+.part .days,
+.part .ways {
+  margin-top: 3rem;
+}
+
+.days li {
+  flex: 1;
+  min-width: 0;
+}
+
+.days h3 {
+  color: var(--orbit-lilac);
+  font-size: var(--s6);
+  line-height: 1.04;
+}
+
+.days p {
+  margin-top: 0.75rem;
+  font-size: var(--s3);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.first {
+  max-width: 48.5rem;
+  margin-top: 2.5rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.ways {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.75rem 2.5rem;
+}
+
+.ways h3 {
+  font-size: var(--s4);
+  line-height: 1.2;
+}
+
+.ways p {
+  margin-top: 0.5rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.confirm {
+  max-width: 48.5rem;
+  margin-top: 3.5rem;
+  font-size: var(--s2);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.confirm p + p {
+  margin-top: 0.875rem;
+}
+
+.lists {
+  margin-top: var(--gap);
+}
+
+.lists section + section {
+  margin-top: 3.5rem;
+}
+
+.lists h2 {
+  font-size: var(--s5);
+  line-height: 1.12;
+}
+
+.lists ul {
+  columns: 3;
+  column-gap: 2.5rem;
+  margin-top: 1.5rem;
+}
+
+.lists ul[data-few] {
+  columns: 2;
+}
+
+.lists li,
+.wiped {
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.lists li {
+  margin-bottom: 0.875rem;
+  break-inside: avoid;
+}
+
+.wiped {
+  margin-top: 1rem;
+}
+
+.more {
+  margin-top: 2rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.5;
+}
+
+@media (width < 1080px) {
+  .days {
+    gap: 1.5rem;
+  }
+
+  .days h3 {
+    font-size: var(--s5);
+  }
+
+  .ways {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2rem;
+  }
+
+  .lists ul {
+    columns: 2;
+    column-gap: 2rem;
+  }
+}
+
+@media (width < 700px) {
+  .part .days,
+  .part .ways {
+    margin-top: 2rem;
+  }
+
+  .days {
+    flex-direction: column;
+    gap: 2.25rem;
+  }
+
+  .days h3 {
+    font-size: var(--s7);
+  }
+
+  .first {
+    margin-top: 1.75rem;
+    font-size: var(--s3);
+  }
+
+  .ways {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 1.75rem;
+  }
+
+  .ways p,
+  .confirm,
+  .more {
+    font-size: var(--s3);
+  }
+
+  .confirm {
+    margin-top: 2.5rem;
+  }
+
+  .lists section + section {
+    margin-top: 2.75rem;
+  }
+
+  .lists ul,
+  .lists ul[data-few] {
+    columns: 1;
+    margin-top: 0.875rem;
+  }
+
+  .lists li {
+    margin-bottom: 0.75rem;
+  }
+
+  .wiped {
+    margin-top: 0.875rem;
+  }
+}

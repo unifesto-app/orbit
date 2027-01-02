@@ -1,31 +1,18 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { PAGES } from "@orbit/contract";
 import { FOOTER_LINKS, pageOf } from "./app/site.ts";
 import config from "../next.config.ts";
 
-// next.config.ts sends every path not on its keep list to /. Each page's PR adds its path there; this holds the list to
-// exactly what it means to let through.
-test("the keep list lets the site's pages through and sends the rest to /", async () => {
-  const rule = ((await config.redirects!()) as { source: string; destination: string }[]).find((r) => r.destination === "/");
-  const inner = rule!.source.slice("/:path(".length, -1);
-  const sent = (path: string) => new RegExp(`^${inner}$`).test(path.slice(1));
-  for (const path of ["/explore", "/for-hosts", "/privacy", "/event/x", "/event/x/book", "/h/x", "/h/x/book/0f8fad5b-d9cb-469f-a165-70867728950e", "/p/0f8fad5b-d9cb-469f-a165-70867728950e", "/t/Ab3_-x", "/claim/Ab3_-x", "/door/Ab3_-x", "/app", "/careers/x", "/.well-known/ard.json", "/share/event/x/abc.jpg"])
-    assert.equal(sent(path), false, `${path} should be kept`);
-  for (const path of ["/p", "/t", "/tickets", "/pricing", "/people/x", "/xp/y", "/coming-soon", "/waitlist", "/application", "/hx", "/explorer", "/share", "/door"]) assert.equal(sent(path), true, `${path} should go to /`);
-});
-
-// Next redirects before it looks in public/, so a file there that's off the list opens Home (the demo posters did, 29 Dec 2026).
-test("every file in public/ is served, not sent to /", async () => {
-  const rule = ((await config.redirects!()) as { source: string; destination: string }[]).find((r) => r.destination === "/")!;
-  const sent = new RegExp(`^${rule.source.slice("/:path(".length, -1)}$`);
-  const files = readdirSync(new URL("../public", import.meta.url), { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !f.name.startsWith("."));
-  assert.ok(files.length > 16);
-  const root = fileURLToPath(new URL("../public/", import.meta.url));
-  for (const f of files) assert.ok(!sent.test(relative(root, join(f.parentPath, f.name)).replaceAll("\\", "/")), f.name);
+// An address with no page is not found (app/global-not-found.tsx), never Home; only two old pages' links still open it.
+test("only the two old links are sent to Home", async () => {
+  assert.deepEqual(await config.redirects!(), [
+    { source: "/coming-soon", destination: "/", permanent: false },
+    { source: "/waitlist", destination: "/", permanent: false },
+  ]);
 });
 
 // A ticket's link is the ticket: its page sends no Referer and is never indexed, as headers from the first byte.
@@ -116,7 +103,8 @@ test("every header's sign-in link knows who is signed in", () => {
 // on the addresses it lists.
 test("the proxy renews the sign-in behind every page's ask", () => {
   const proxy = readFileSync(new URL("./proxy.ts", import.meta.url), "utf8");
-  // Each page in the site's frame, by its folder. /account and /app are in the proxy's list whole.
+  // Each page in the site's frame, by its folder. /account and /app are in the proxy's list whole. An address with no page
+  // can't be listed: there, a lapsed sign-in reads as signed out until the next page.
   const root = fileURLToPath(new URL("./app/", import.meta.url));
   const pages = ["(new)", "(home)"].flatMap((g) => readdirSync(join(root, g), { recursive: true, encoding: "utf8" }).filter((f) => /(^|[\\/])page\.tsx$/.test(f)).map((f) => "/" + f.replaceAll("\\", "/").replace(/\/?page\.tsx$/, "").replace(/\[(\w+)\]/g, ":$1")));
   assert.ok(pages.includes("/") && pages.includes("/explore") && pages.includes("/careers/:slug"), pages.join(" "));
