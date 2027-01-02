@@ -56,7 +56,7 @@ export const HOST_STORES = {
   ],
 } as const;
 
-/** Where heyorbit.in/app (Home's QR) sends a phone (proxy.ts), or null for the page itself, app/(home)/app/page.tsx.
+/** Where heyorbit.in/app (Home's QR) sends a phone (proxy.ts), or null for the page itself, app/(new)/app/page.tsx.
  * - iPhone, iPad, iPod: the App Store. With Orbit installed, iOS opens the app before this runs (the Universal Link in
  *   deploy/Caddyfile's apple-app-site-association), except from heyorbit.in's own pages or a typed address.
  * - Android: Chrome opens Orbit through its heyorbit:// scheme if it's installed, else goes to Google Play (an intent:

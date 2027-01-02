@@ -1,0 +1,142 @@
+/* Get the app: the QR, then three phones, each doing something only the app does. */
+
+.get {
+  display: flex;
+  align-items: center;
+  gap: 2.5rem;
+  margin-top: 2.5rem;
+}
+
+.code {
+  display: block;
+  flex: none;
+  width: 13rem;
+  height: 13rem;
+  border-radius: 0.375rem;
+  background: var(--orbit-pearl);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3),
+    0 2.125rem 3.75rem -0.75rem rgb(0 0 0 / 0.75),
+    0 0.625rem 1.375rem rgb(0 0 0 / 0.5);
+  fill: var(--orbit-ground);
+}
+
+.point {
+  margin-bottom: 1.25rem;
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s4);
+  line-height: 1.2;
+}
+
+.stores {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.stores.stores img {
+  height: 3.25rem;
+}
+
+.things {
+  --tall: 32.0625rem;
+  display: flex;
+  gap: 2.5rem;
+  margin-top: 4.5rem;
+}
+
+.things li {
+  flex: none;
+  width: 23rem;
+}
+
+/* The phone's own side is thinner than its picture's, so it starts where the words under it do */
+.things li > :first-child {
+  margin-left: -0.3125rem;
+}
+
+.things h2 {
+  margin-top: 2rem;
+  font-size: var(--s5);
+  line-height: 1.12;
+}
+
+.things p {
+  margin-top: 0.5rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s3);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+@media (width < 1080px) {
+  .get {
+    gap: 1.5rem;
+  }
+
+  .code {
+    width: 10rem;
+    height: 10rem;
+  }
+
+  /* Three don't fit, so they go by sideways, to the window's own edge */
+  .things {
+    --tall: 25.75rem;
+    gap: 2rem;
+    margin-right: calc(-1 * var(--edge));
+    padding-right: var(--edge);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .things::-webkit-scrollbar {
+    display: none;
+  }
+
+  .things li {
+    width: 18.5rem;
+  }
+
+  .things li > :first-child {
+    margin-left: -0.25rem;
+  }
+}
+
+@media (width < 700px) {
+  .get {
+    margin-top: 1.5rem;
+  }
+
+  /* It is the phone */
+  .code,
+  .point {
+    display: none;
+  }
+
+  .stores.stores img {
+    height: 2.875rem;
+  }
+
+  .things {
+    --tall: min(30.5rem, (100vw - 2 * var(--edge)) / 0.71736);
+    flex-direction: column;
+    gap: 4rem;
+    margin: 3.5rem 0 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  .things li {
+    width: 100%;
+  }
+
+  .things li > :first-child {
+    margin-left: -0.3125rem;
+  }
+
+  .things h2 {
+    margin-top: 1.5rem;
+  }
+}

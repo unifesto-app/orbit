@@ -5,7 +5,6 @@ import { Skin } from "../(new)/_shell/skin";
 import { Who } from "../(new)/_shell/who";
 import "../(new)/new.css";
 import { res } from "../res-font";
-import { LitDefs } from "./defs";
 import s from "./shell.module.css";
 
 // The pages not redrawn yet, in the new site's frame (docs/design/website/build-order.md). Each leaves this group for
@@ -13,7 +12,6 @@ import s from "./shell.module.css";
 export default function Older({ children }: { children: React.ReactNode }) {
   return (
     <div className={`${res.variable} new ${s.shell}`}>
-      <LitDefs />
       {/* It reads the address, so its own boundary, as the root layout's Visit */}
       <Suspense fallback={null}>
         <Who />
