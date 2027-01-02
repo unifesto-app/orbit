@@ -41,7 +41,8 @@ export function BookBar({
 }) {
   const insets = useSafeAreaInsets();
   const { layout } = useLayout();
-  const bottom = barBottom(insets.bottom, Platform.OS === 'ios', place && layout); // in a sheet, the phone's
+  const low = barBottom(insets.bottom, Platform.OS === 'ios');
+  const bottom = place && layout !== 'phone' ? Math.max(low, layout === 'portrait' ? 28 : 32) : low; // in a sheet, the phone's
   return (
     <View style={[styles.ticketBar, { bottom }, place && { ...place, right: undefined }]} onLayout={(ev) => onHeight(ev.nativeEvent.layout.height + bottom + space.big)}>
       <Glass style={styles.ticketGlass} tint={DARK_TINT} />

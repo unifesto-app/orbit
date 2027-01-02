@@ -34,7 +34,7 @@ import { bookAction, eventStatus } from '../../status';
 import { api, hidePick, needsAccount, pickOpened, picksAsked, setFollowing, setInterests, skipInterests, useLoved, usePicks, useDemo, useShown, useSlots, useTickets, useTicketsOnFocus, useViewer } from '../../session';
 import { goingTo, slotOf } from '../../slots';
 import { admits, thanksOf, ticketLabel } from '../../tickets';
-import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
+import { useTabBarScroll, useTabBarSmall, useTabTop } from '../../tabBar';
 import { around, color, figures, font, groundAt, radius, space } from '../../theme';
 import { useLayout } from '../../useLayout';
 import { nearIs } from '../../widgets/host';
@@ -76,7 +76,8 @@ const SECTION = 40;
 // the poster at the left with those two beside it, rows in three.
 export default function Home() {
   const insets = useSafeAreaInsets();
-  const onTabScroll = useTabBarScroll(); // shrinks the tab bar on the way down
+  const onTabScroll = useTabBarScroll(); // folds the tab bar on the way down
+  const scroller = useTabTop('index');
   const { layout, margin, content } = useLayout();
   const phone = layout === 'phone';
   const signed = useViewer();
@@ -262,6 +263,7 @@ export default function Home() {
   return (
     <View style={styles.screen}>
       <ScrollView
+        ref={scroller}
         showsVerticalScrollIndicator={false} // no side scroll line (owner, 15 Nov 2026)
         // Clear of the tab bar: under the tabs the bottom safe area includes it (@orbit/mobile/tabs).
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
