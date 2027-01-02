@@ -5,6 +5,7 @@ import { alpha, palette } from '@orbit/tokens';
 import { type ComponentRef, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 
+import { useLessMotion } from '../useLayout';
 import { type Box, overSpot, partWay, type Room, sameBox } from './growth';
 import { EASE, time } from './motion';
 import { Panel } from './Panel';
@@ -22,15 +23,16 @@ const OUT = 12; // how far to the left of it the panel stands
 const FOOT = 16; // `foot` from the panel's edges
 
 /** `height` is how tall it wants to be, undefined till that's known: it's drawn unseen till then. It's cut to what fits, and
- * grows or shrinks when it changes. `foot` stays at the panel's foot as it does,
+ * grows or shrinks when it changes, in `ms`. `foot` stays at the panel's foot as it does,
  * told whether anything is cut. Once `open` is false it goes back to where
  * it came from, then `onGone`. `onShut`: a tap beside it, Android's back button, or a screen reader's own way out. */
-export function Grow({ from, seed, width, height, edges, open, onShut, onGone, foot, children }: {
+export function Grow({ from, seed, width, height, edges, ms: lasts = time.move, open, onShut, onGone, foot, children }: {
   from: From | null;
   seed?: Seed;
   width: number;
   height: number | undefined;
   edges: Pick<Room, 'top' | 'bottom' | 'side'>;
+  ms?: number;
   open: boolean;
   onShut: () => void;
   onGone: () => void;
@@ -42,7 +44,8 @@ export function Grow({ from, seed, width, height, edges, open, onShut, onGone, f
   const [spot, setSpot] = useState<Box | null>(); // where what was tapped is; null when there's nothing to grow from
   const { leg, go } = useLeg();
   const [dark, there, shown, seeded] = useState(() => [0, 0, 0, 0].map((v) => new Animated.Value(v)))[0] as [Animated.Value, Animated.Value, Animated.Value, Animated.Value];
-  const grows = from !== null && !from.still;
+  const still = useLessMotion() || !!from?.still;
+  const grows = from !== null && !still;
   const { top, bottom, side } = edges;
   const lift = from?.lift ?? 0;
   const box = useMemo(
@@ -62,7 +65,7 @@ export function Grow({ from, seed, width, height, edges, open, onShut, onGone, f
     if (!open || !box || (stands.current && sameBox(stands.current, box))) return;
     const first = stands.current === null;
     stands.current = box;
-    if (!first) return go(box, from?.still ? 0 : time.move);
+    if (!first) return go(box, still ? 0 : lasts);
     const out = grows && spot ? spot : null;
     const ms = out ? time.open : time.change;
     go(box, out ? time.open : 0, out ?? undefined);
@@ -74,7 +77,7 @@ export function Grow({ from, seed, width, height, edges, open, onShut, onGone, f
     if (!seed) return;
     seeded.setValue(1);
     fade(seeded, 0, time.change);
-  }, [box, dark, from, go, grows, open, seed, seeded, shown, spot, there]);
+  }, [box, dark, go, grows, lasts, open, seed, seeded, shown, spot, still, there]);
 
   // And back into it, where it is now: its words may be others, as the place button's are.
   const gone = useRef(onGone);

@@ -12,12 +12,22 @@ import { cityLabel, eventsWords } from './cities';
 export const SOFT = alpha(palette.pearl, 0.66);
 const QUIET = alpha(palette.pearl, 0.74);
 
-export function CityName({ city, events, picked, size = 'big', onPress }: { city: City; events: number | undefined; picked: boolean; size?: 'big' | 'name'; onPress: () => void }) {
+/** `state`: say which state it's in, as its name looks like another's. `onPlace`: how far down its list it is. */
+export function CityName({ city, events, picked, size = 'big', state = false, onPress, onPlace }: {
+  city: City;
+  events: number | undefined;
+  picked: boolean;
+  size?: 'big' | 'name';
+  state?: boolean;
+  onPress: () => void;
+  onPlace?: (y: number) => void;
+}) {
   const { fontScale } = useWindowDimensions();
-  const count = eventsWords(events);
+  const note = [state && city.state, eventsWords(events)].filter(Boolean).join(', ');
   return (
     <Pressable
       onPress={onPress}
+      onLayout={onPlace && ((e) => onPlace(e.nativeEvent.layout.y))}
       accessibilityRole="button"
       accessibilityLabel={cityLabel(city, events)}
       accessibilityState={{ selected: picked }}
@@ -28,9 +38,9 @@ export function CityName({ city, events, picked, size = 'big', onPress }: { city
         </T>
         {picked && <View style={styles.line} />}
       </View>
-      {count !== undefined && (
+      {note !== '' && (
         <T size="small" line={1} ink={SOFT}>
-          {count}
+          {note}
         </T>
       )}
     </Pressable>
@@ -39,7 +49,7 @@ export function CityName({ city, events, picked, size = 'big', onPress }: { city
 
 const styles = StyleSheet.create({
   city: { minWidth: TAP, maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: gap.small },
-  name: { flexShrink: 1, alignSelf: 'stretch', justifyContent: 'center' },
+  name: { flexShrink: 1, alignSelf: 'stretch', justifyContent: 'center', paddingVertical: 7 }, // for a long one on two lines
   line: { position: 'absolute', left: 0, right: 0, bottom: 6, height: 3, borderRadius: 2, backgroundColor: palette.lilac },
   pressed: { opacity: 0.7 },
 });

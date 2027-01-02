@@ -18,6 +18,25 @@ export const PAD = { side: 24, top: 20 } as const;
 /** What's left under the cities for the box at the foot. */
 export const boxRoom = (fontScale: number) => 89 + Math.round(18 * grownBy(fontScale));
 
+/** The twelve biggest, and the way to every one. */
+export function Twelve({ on, marked, onPick, onAll }: { on: WhatsOn; marked: (c: City) => boolean; onPick: (c: City) => void; onAll: () => void }) {
+  return (
+    <>
+      <View style={styles.cities} accessibilityLabel="Popular cities">
+        {popularCities.map((c) => (
+          <CityName key={c.name} city={c} events={eventsIn(on, c.name)} picked={marked(c)} onPress={() => onPick(c)} />
+        ))}
+      </View>
+      <View style={styles.every}>
+        <Button label={`All ${allCities.length} cities`} onPress={onAll} />
+      </View>
+    </>
+  );
+}
+
+/** What's said of the place, or that there's none. */
+export const nowSays = (place: Place | null) => (place ? sayPlace(place) : { big: 'Where are you?', small: 'Showing everywhere for now.' });
+
 /** `says`: another title than the place's, with no pin. `act`: what's under it. */
 export function First({ place, on, says, act, onPick, onAll }: {
   place: Place | null;
@@ -29,7 +48,7 @@ export function First({ place, on, says, act, onPick, onAll }: {
 }) {
   const { fontScale } = useWindowDimensions();
   const pinned = place && !says;
-  const { big, small } = says ?? (place ? sayPlace(place) : { big: 'Where are you?', small: 'Showing everywhere for now.' });
+  const { big, small } = says ?? nowSays(place);
   return (
     <View style={[styles.all, { paddingBottom: boxRoom(fontScale) }]}>
       <View style={styles.head}>
@@ -50,13 +69,8 @@ export function First({ place, on, says, act, onPick, onAll }: {
         </View>
       </View>
       <View style={styles.part}>{act}</View>
-      <View style={[styles.part, styles.cities]} accessibilityLabel="Popular cities">
-        {popularCities.map((c) => (
-          <CityName key={c.name} city={c} events={eventsIn(on, c.name)} picked={isPicked(place, c)} onPress={() => onPick(c)} />
-        ))}
-      </View>
-      <View style={styles.every}>
-        <Button label={`All ${allCities.length} cities`} onPress={onAll} />
+      <View style={styles.part}>
+        <Twelve on={on} marked={(c) => isPicked(place, c)} onPick={onPick} onAll={onAll} />
       </View>
     </View>
   );
@@ -69,6 +83,6 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   small: { marginTop: gap.hair },
   part: { marginTop: gap.block, alignItems: 'flex-start' },
-  cities: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 22 },
+  cities: { alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', columnGap: 22 },
   every: { marginTop: gap.part, alignItems: 'flex-start' },
 });
