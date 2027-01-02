@@ -6,11 +6,17 @@ import { StyleSheet, TextInput, View } from 'react-native';
 
 import { type Ask, Bar } from '../look/Bar';
 import { Button, Round } from '../look/Button';
+import { LyingTicket } from '../look/Lying';
 import { Page, usePage } from '../look/Page';
 import { Panel } from '../look/Panel';
 import { EventPhoto, FadedPhoto, Photo, type Picture } from '../look/Photo';
+import { Receipt } from '../look/Receipt';
 import { corner, gap, type Hour, text, type TextSize, type Tone, tone } from '../look/sizes';
+import { CodeSlip, Stub } from '../look/Stub';
 import { T } from '../look/T';
+import { type Part as Piece, StubQr, StubRow, Ticket } from '../look/Ticket';
+import { qrStub, STUB } from '../look/ticketSums';
+import { Track } from '../look/Track';
 import { color, font } from '../theme';
 
 // Inside __DEV__, so a store build drops the pictures with the page.
@@ -23,11 +29,17 @@ const PICTURES: Record<'white' | 'yellow' | 'bright' | 'dark', Picture> | null =
     }
   : null;
 const NONE: Picture = { source: null, initials: 'gb' };
+const LONG = 'Anantharamakrishnan’s Evening of Improvised Carnatic Music, Poetry and Very Long Introductions';
+const DAY = 'Sat 2 Jan, 8 PM';
+const PLACE = 'The Courtyard, Jubilee Hills';
 const HOURS: Hour[] = ['pearl', 'lilac', 'iris', 'indigo', 'ink'];
 
 export default function Look() {
   return PICTURES ? <Workbench pictures={PICTURES} /> : <Redirect href="/" />;
 }
+
+const qr = (on: Tone, size: number): Piece => ({ key: 'qr', height: qrStub(size), body: <StubQr value="THE-LOOK-PAGE-IS-NOT-A-TICKET-00" size={size} line="Lets both of you in" on={on} /> });
+const bought = (on: Tone, name: string, end: string): Piece => ({ key: name, height: STUB.bought, body: <StubRow name={name} end={end} on={on} /> });
 
 type Says = 'plain' | 'two' | 'busy' | 'trouble' | 'ask';
 const SAYS: Record<Says, string> = { plain: 'One button', two: 'Two buttons', busy: 'On its way', trouble: 'Something’s wrong', ask: 'Are you sure?' };
@@ -36,6 +48,7 @@ function Workbench({ pictures: p }: { pictures: NonNullable<typeof PICTURES> }) 
   const { width, inner, left, row } = usePage();
   const [says, setSays] = useState<Says>('plain');
   const [stay, setStay] = useState(false);
+  const wide = Math.min(426, inner); // a ticket is never wider
   const all = [p.white, p.yellow, p.bright, p.dark, NONE];
   const reset = () => setSays('plain');
   const ask: Ask = { title: 'Remove With Anya?', line: 'Its 2 events stay saved.', no: { label: 'Keep it', onPress: reset }, yes: { label: 'Remove', onPress: reset } };
@@ -120,6 +133,35 @@ function Workbench({ pictures: p }: { pictures: NonNullable<typeof PICTURES> }) 
           <Faded key={i} picture={x} on="over" width={inner} />
         ))}
       </Part>
+      <Part name="The ticket: the corners, the holes, and does its QR scan?" inset>
+        <Ticket picture={p.bright} name="Friday Night Stand-up" when={DAY} place={PLACE} on="indigo" width={wide} parts={[qr('indigo', 168)]} />
+        <Ticket picture={p.white} name={LONG} when={DAY} place={PLACE} on="lilac" width={wide} parts={[bought('lilac', 'Early bird', '₹299'), bought('lilac', 'Front row', '₹499')]} />
+        <Ticket picture={p.yellow} name="Musi Fest 2027" when={DAY} place={PLACE} on="iris" width={wide} parts={[qr('iris', 200)]} />
+        <Ticket picture={NONE} name="Green Box Arena" when={DAY} place="5-a-side, Gachibowli" on="ink" width={wide} tear={256} parts={[qr('ink', 176)]} />
+        <Ticket picture={p.yellow} name="Friday Night Stand-up" when={DAY} place={PLACE} on="over" width={wide} tear={276} torn />
+        <View style={styles.torn}>
+          <Ticket picture={p.dark} name="Friday Night Stand-up" when="Tonight, 8 PM" place={PLACE} on="indigo" width={wide} torn />
+          <Stub name="You’re both in" say="7:12 PM" on="lilac" width={wide} />
+        </View>
+      </Part>
+      <Part name="Lying down, and what comes off it" inset>
+        <LyingTicket picture={p.bright} name="Friday Night Stand-up" when={DAY} on="indigo" width={wide} parts={[bought('indigo', '2 Early bird', '₹598')]} />
+        <LyingTicket picture={p.white} name="Musi Fest 2027" when="Sat 23 Jan, 10 AM" on="iris" width={wide} end={{ big: '3', small: 'tickets' }} />
+        <LyingTicket deck picture={p.yellow} name="Late Laughs: year-end open mic" when="Tonight, 9 PM to 11 PM" place={PLACE} on="ink" width={wide} parts={[qr('ink', 200)]} />
+        <Receipt
+          under={<LyingTicket picture={p.dark} name="Friday Night Stand-up" when={DAY} on="indigo" width={wide} />}
+          lines={[{ name: '2 Early bird, ₹299 each', amount: '₹598' }, { name: '20% off, ₹59.80 each', amount: '− ₹119.60' }, { name: 'Booking fee, 3%', amount: '₹14.35' }]}
+          total={{ name: 'Total', amount: '₹492.75' }}
+          width={wide}
+        />
+        <CodeSlip code="LAUGH20" onRemove={() => {}} width={wide} />
+        <View style={styles.seats}>
+          <Stub name="You" say="Your QR" on="indigo" width={wide} />
+          <Stub name="An open seat" on={null} act={<Button label="Share" on="indigo" steady onPress={() => {}} />} width={wide} />
+          <Stub name="Asha" on="indigo" act={<Button label="Take back" on="indigo" steady onPress={() => {}} />} width={wide} />
+        </View>
+        <Track steps={['You paid', 'Sent back', 'With your bank']} done={1} />
+      </Part>
       <Part name="Photos in their own shapes" inset>
         <View style={styles.row}>
           {all.map((x, i) => (
@@ -174,6 +216,8 @@ const styles = StyleSheet.create({
   label: { paddingHorizontal: gap.wide, paddingBottom: gap.wide },
   colour: { borderRadius: corner.ticket, borderCurve: 'continuous', padding: gap.wide, gap: gap.row },
   panel: { position: 'absolute', left: gap.part, right: gap.part, bottom: gap.part, padding: gap.block },
+  torn: { gap: 10 },
+  seats: { gap: gap.small },
   corner: { position: 'absolute', left: gap.part, top: gap.part, flexDirection: 'row', gap: gap.small },
   field: { minHeight: 52, fontFamily: font.text, fontSize: text.body.size, color: color.text, borderBottomWidth: 1, borderBottomColor: color.border },
 });
