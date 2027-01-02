@@ -3,12 +3,23 @@ import { test } from 'node:test';
 
 import { layoutOf } from './window.ts';
 
-test('the layout follows the window: a phone under 600, a portrait tablet to 999, landscape from 1000', () => {
-  assert.deepEqual(layoutOf(390), { layout: 'phone', margin: 20, content: 390 });
-  assert.equal(layoutOf(599).layout, 'phone');
-  assert.deepEqual(layoutOf(600), { layout: 'portrait', margin: 40, content: 600 });
-  assert.equal(layoutOf(999).layout, 'portrait');
-  assert.equal(layoutOf(1000).layout, 'landscape');
-  // The board's 1194: past the rail's 72 and the margin's 40, content runs from 112 to 1154.
-  assert.deepEqual(layoutOf(1194), { layout: 'landscape', margin: 40, content: 1122 });
+test('under 700 is the phone: small Android phones, iPhones, and an iPhone Duo shut and open', () => {
+  for (const width of [360, 402, 466, 599, 600, 669, 699])
+    assert.deepEqual(layoutOf(width), { layout: 'phone', margin: 20, content: width, rail: false, start: 20, columns: 1 }, String(width));
+});
+
+test('from 700 the tabs are on the left and a page starts at 128; from 1000 it may have two columns', () => {
+  for (const width of [700, 800, 999]) {
+    const at = layoutOf(width);
+    assert.deepEqual([at.layout, at.rail, at.start, at.columns, at.margin], ['portrait', true, 128, 1, 40], String(width));
+  }
+  for (const width of [1000, 1280]) {
+    const at = layoutOf(width);
+    assert.deepEqual([at.layout, at.rail, at.start, at.columns, at.margin], ['landscape', true, 128, 2, 40], String(width));
+  }
+});
+
+test('the old screens keep the room they had beside the old tabs', () => {
+  assert.equal(layoutOf(834).content, 834);
+  assert.equal(layoutOf(1194).content, 1122); // past the old rail's 72
 });
