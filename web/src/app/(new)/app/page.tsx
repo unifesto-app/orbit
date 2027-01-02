@@ -27,7 +27,7 @@ const THINGS = [
   ["Opens with no signal", "Your QR stays on the phone, so a basement club is no trouble.", <Tickets key="t" label="Your tickets in the Orbit app: tonight’s is open, with its QR" />],
   [
     "Buzzes when it matters",
-    "A seat frees up, or a host you follow adds a night.",
+    "A seat frees up, or a host you follow has a new event.",
     <Push key="p">
       <Lock />
     </Push>,
