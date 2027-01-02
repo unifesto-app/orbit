@@ -49,7 +49,8 @@ export function Contents({ title, sections }: { title: string; sections: readonl
   // The list beside the words scrolls by itself, and keeps the lit one in sight (only the list moves, never the page)
   useEffect(() => keep(list.current), [current]);
   // A modal <dialog> gives Esc, the focus trap, a page that's inert behind it, and the keyboard back to what opened it
-  const show = () => {
+  const show = (e: React.MouseEvent<HTMLElement>) => {
+    e.currentTarget.focus({ preventScroll: true }); // Safari's click doesn't, and then there'd be nothing to go back to
     sheet.current?.showModal();
     setOpen(true);
     keep(sheet.current!.querySelector("nav"));
