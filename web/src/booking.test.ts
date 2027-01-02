@@ -251,6 +251,8 @@ test("checkout's script is asked for once at a time, and again after it failed",
   assert.doesNotMatch(page, /next\/script|CHECKOUT_JS/);
   assert.match(page, /if \(!\(await loadCheckout\(\)\)\)/);
   assert.equal(page.match(/\bsweep\(me\.id\)/g)?.length, 2);
+  const shows = page.slice(page.indexOf("const onShow = "), page.indexOf("const onKept = "));
+  assert.ok(shows.length > 200 && !shows.includes("sweep("), "a kept page shows first, and sweeps only once it's known who is here");
   const kept = page.slice(page.indexOf("const onKept = "), page.indexOf("useEffect(", page.indexOf("const onKept = ")));
   assert.match(kept, /still\(me\.id\)\.then\(\s*\(r\) => \{\s*if \(!r\) sweep\(me\.id\);\s*else if \("other" in r \|\| \("out" in r && !keptOrder\(me\.id, e\.id\)\)\) location\.reload\(\);/);
 });
