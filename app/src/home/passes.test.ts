@@ -39,7 +39,7 @@ test('a Promoted pass is second, whatever its hour', () => {
 
 test('what they’re going to today leads, and a Promoted pass is still second', () => {
   const all = [ev('lake', '2026-12-31T20:00'), ev('run', '2027-01-01T06:00'), ev('far', '2027-01-30T19:00')];
-  const says = (plans: string[], paid?: string) => homeStack(plans, all, NOW, (e) => e.id === paid).map((i) => (i.kind === 'plan' ? `*${i.plan}` : i.kind === 'event' ? i.event.id : '+'));
+  const says = (plans: string[], paid?: string) => homeStack(plans, all, NOW, (e) => e.id === paid).map((i) => (i.kind === 'lead' ? `*${i.lead}` : i.kind === 'event' ? i.event.id : '+'));
   assert.deepEqual(says([], 'far'), ['lake', 'far', 'run']);
   assert.deepEqual(says(['late'], 'far'), ['*late', 'far', 'lake', 'run']);
   assert.deepEqual(says(['late', 'pitch'], 'far'), ['*late', 'far', '*pitch', 'lake', 'run']);

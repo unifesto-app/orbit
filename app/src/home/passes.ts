@@ -10,17 +10,17 @@ const SHOWN = 6;
 const LEAST = 3;
 
 export type Timed = { id: string; startsAt: string; endsAt?: string };
-export type Item<E, P = never> = { kind: 'plan'; plan: P } | ( { kind: 'event'; event: E } | { kind: 'more'; day: number; rest: E[] });
+export type Item<E, P = never> = { kind: 'lead'; lead: P } | ( { kind: 'event'; event: E } | { kind: 'more'; day: number; rest: E[] });
 
 const startOf = (e: Timed) => Date.parse(e.startsAt);
 /** Still to come or on now: until it ends, or its start when nothing says. */
 export const toCome = (e: Timed, now: number) => (e.endsAt ? Date.parse(e.endsAt) > now : startOf(e) >= now);
 
-/** The whole stack: what they're going to today is first, and a Promoted pass still second. `events` are the others. */
-export function homeStack<E extends Timed, P>(plans: readonly P[], events: readonly E[], now: number, promoted: (e: E) => boolean): Item<E, P>[] {
-  if (!plans.length) return stackOf(events, now, promoted);
+/** The whole stack: what's theirs is first (today's tickets, last night's thanks), and a Promoted pass still second. `events` are the others. */
+export function homeStack<E extends Timed, P>(leads: readonly P[], events: readonly E[], now: number, promoted: (e: E) => boolean): Item<E, P>[] {
+  if (!leads.length) return stackOf(events, now, promoted);
   const paid = events.filter((e) => toCome(e, now) && promoted(e)).sort((a, b) => startOf(a) - startOf(b))[0];
-  const [first, ...more] = plans.map((plan) => ({ kind: 'plan' as const, plan }));
+  const [first, ...more] = leads.map((lead) => ({ kind: 'lead' as const, lead }));
   return [first!, ...(paid ? [{ kind: 'event' as const, event: paid }] : []), ...more, ...stackOf(events.filter((e) => e !== paid), now)];
 }
 
