@@ -16,7 +16,7 @@ export function LyingTicket({ picture, name, when, place, on, width, deck = fals
   on: Tone;
   width: number;
   deck?: boolean;
-  end?: { big: string; small: string };
+  end?: { big: string; small?: string }; // one word alone is smaller, and has more room: "See all"
   height?: number; // with `end` only: 72 in Home's deck, 84 in Tickets
   parts?: readonly Part[];
   torn?: boolean;
@@ -25,7 +25,7 @@ export function LyingTicket({ picture, name, when, place, on, width, deck = fals
 }) {
   const c = tone[on];
   const grown = grownBy(useWindowDimensions().fontScale);
-  const stub = endWidth(grown);
+  const stub = endWidth(grown) + (end && end.small === undefined ? gap.part : 0);
   const words = (
     <View style={[styles.top, deck && styles.deck, end && { paddingRight: stub + 14 }]}>
       <Photo picture={picture} shape="wide" over={on === 'over'} round={deck ? corner.deck : corner.lying} mark={deck ? 34 : 21} style={deck ? styles.photoDeck : styles.photo} />
@@ -44,12 +44,14 @@ export function LyingTicket({ picture, name, when, place, on, width, deck = fals
       </View>
       {end && (
         <View style={[styles.end, { width: stub }]}>
-          <T size="big" line={1} ink={c.text}>
+          <T size={end.small === undefined ? 'body' : 'big'} strong line={1} ink={c.text}>
             {end.big}
           </T>
-          <T size="small" line={1.2} ink={c.soft} numberOfLines={1}>
-            {end.small}
-          </T>
+          {end.small !== undefined && (
+            <T size="small" line={1.2} ink={c.soft} numberOfLines={1}>
+              {end.small}
+            </T>
+          )}
         </View>
       )}
     </View>

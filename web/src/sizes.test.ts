@@ -7,8 +7,8 @@ import { fileURLToPath } from "node:url";
 // The new site has eight text sizes, and the button's own (docs/design/website/home-plan.md, Corrections and decision f).
 const root = fileURLToPath(new URL("./app/(new)", import.meta.url));
 const files = (ext: RegExp) => readdirSync(root, { recursive: true, encoding: "utf8" }).map((f) => f.replaceAll("\\", "/")).filter((f) => ext.test(f)).map((f) => [f, readFileSync(join(root, f), "utf8")] as const);
-// The Duo's screen is a picture of the app, scaled whole, so its text keeps the app's sizes (S8).
-const SCREEN = "_home/ticket.module.css";
+// A phone's screen is a picture of an app, scaled whole, so its text keeps the app's sizes (S8).
+const SCREENS = ["_home/ticket.module.css", "_phone/phone.module.css"];
 
 // The Event page's biggest word has sizes of its own where the eighth doesn't fit (the drawings' 100 and 52): on a tablet, and on a phone, where "tomorrow" is as wide as it can be and the narrowest have less of all of them.
 const WORD = { file: "_event/hero.module.css", sizes: ["var(--s8)", "min(var(--s8), calc((100vw - 2.5rem) * 0.212))", "min(6.25rem, calc((100vw - 6rem) * 0.149))", "min(3.25rem, calc((100vw - 2.5rem) * 0.148))"] };
@@ -41,7 +41,7 @@ test("every text size on the new site is one of the eight, or the button's", () 
   const css = files(/\.css$/);
   assert.ok(css.length > 3);
   for (const [f, src] of css) {
-    if (f === SCREEN) continue;
+    if (SCREENS.includes(f)) continue;
     // new.css sets the root's, which every rem is a part of
     assert.deepEqual(strays(f, f === "new.css" ? src.replace(/html \{[^}]*\}/, "") : src), [], f);
   }

@@ -2,13 +2,14 @@
 // development build opens it: `heyorbit://look`. It's a workbench, never a copy of a screen.
 import { Redirect } from 'expo-router';
 import { type ReactNode, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { type Ask, Bar } from '../look/Bar';
 import { Button, Round } from '../look/Button';
 import { LyingTicket } from '../look/Lying';
 import { Page, usePage } from '../look/Page';
 import { Panel } from '../look/Panel';
+import { Pass } from '../look/Pass';
 import { EventPhoto, FadedPhoto, Photo, type Picture } from '../look/Photo';
 import { Receipt } from '../look/Receipt';
 import { corner, gap, type Hour, text, type TextSize, type Tone, tone } from '../look/sizes';
@@ -171,6 +172,18 @@ function Workbench({ pictures: p }: { pictures: NonNullable<typeof PICTURES> }) 
             <Photo key={`over ${i}`} picture={x} over shape="square" style={styles.cell} />
           ))}
         </View>
+      </Part>
+      <Part name="A pass, in each hour's colour, with a white poster, a yellow one, a bright photo, a dark one and none" inset>
+        {(['pearl', 'lilac', 'iris', 'indigo', 'ink'] as const).map((on, i) => {
+          const pictures = PICTURES ? [...Object.values(PICTURES), NONE] : [NONE];
+          return (
+            <ScrollView key={on} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.torn}>
+              {pictures.map((p, k) => (
+                <Pass key={k} picture={p} on={on} width={Math.min(width, 378)} height={490} name={k === 2 ? LONG : 'Friday Night Stand-up'} start="Sat 2 Jan, 8 PM" until="to 10 PM" place="The Courtyard, Jubilee Hills" km="6.4 km" by={{ name: 'Punchline Collective' }} note={['Filling fast', '2 seats left', 'Promoted', '21+', 'On now'][(i + k) % 5]} acts={[{ label: 'Book ₹299', main: true, onPress: () => {} }, { label: 'Save', onPress: () => {} }]} />
+              ))}
+            </ScrollView>
+          );
+        })}
       </Part>
       <Part name="Text sizes" inset>
         {(Object.keys(text) as TextSize[]).map((s) => (

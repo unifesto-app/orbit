@@ -1,8 +1,8 @@
 import { depth, role } from "@orbit/tokens";
 
-// The four lit symbols on the indigo ramp (Take 3 board, approved 10 Dec 2026), once per page. Draw one with
+// The three lit symbols on the indigo ramp (Take 3 board, approved 10 Dec 2026), once per page. Draw one with
 // <svg viewBox="0 0 100 110"><use href={`#${lit.heart}`} /></svg>. Ids start "lit-".
-export const lit = { heart: "lit-heart", star: "lit-star", spark: "lit-spark", pearl: "lit-pearl" } as const;
+export const lit = { heart: "lit-heart", star: "lit-star", pearl: "lit-pearl" } as const;
 
 const SHADOW = role.shadow; // the soft shadow under each symbol
 
@@ -25,10 +25,6 @@ export function LitDefs() {
         <symbol id={lit.star} viewBox="0 0 100 110">
           <ellipse cx="50" cy="102" rx="30" ry="4" fill={SHADOW} filter="url(#lit-soft)" />
           <polygon points="50,8 61.8,37.8 93.7,39.8 69,60.2 77,91.2 50,74 23,91.2 31,60.2 6.3,39.8 38.2,37.8" fill="url(#lit-body)" stroke="url(#lit-body)" strokeWidth="8" strokeLinejoin="round" />
-        </symbol>
-        <symbol id={lit.spark} viewBox="0 0 100 110">
-          <ellipse cx="50" cy="102" rx="22" ry="3.5" fill={SHADOW} filter="url(#lit-soft)" />
-          <path d="M50 6 C53 36 64 47 94 50 C64 53 53 64 50 94 C47 64 36 53 6 50 C36 47 47 36 50 6Z" fill="url(#lit-body)" />
         </symbol>
         <symbol id={lit.pearl} viewBox="0 0 100 110">
           <ellipse cx="50" cy="100" rx="26" ry="4" fill={SHADOW} filter="url(#lit-soft)" />

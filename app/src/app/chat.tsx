@@ -48,7 +48,7 @@ import { COLUMN } from '../page';
 import { CircleButton, Figures } from '../rows';
 import { api, needsAccount, useSession } from '../session';
 import { RINGS } from '../splash/motion';
-import { BAR, type Layout, orbCentre } from '../tabBar';
+import { BAR, barTicket, type Layout, orbCentre } from '../tabBar';
 import { color, font, groundAt, space, stoneAt } from '../theme';
 import { useLayout } from '../useLayout';
 
@@ -111,7 +111,8 @@ export default function ChatScreen() {
   const { layout } = useLayout();
   const headTop = insets.top + (layout === 'phone' ? 4 : 8); // the back circle where every page's is (BackBar)
   const still = useAccessibility('reduceMotionChanged');
-  const { x, y } = orbCentre(width, height, insets.bottom, Platform.OS === 'ios', layout);
+  const [aside] = useState(() => !!barTicket()?.beside); // where the orb was as it was tapped
+  const { x, y } = orbCentre(width, height, insets.bottom, Platform.OS === 'ios', layout, aside);
   // The discs' radius at full size: the Charcoal, BAND inside the colours, still covers the far corner solidly.
   const rim = Math.hypot(Math.max(x, width - x), y) / SOLID + BAND;
   const from = BAR / 2 / rim; // the colours start as big as the orb

@@ -40,7 +40,7 @@ import { EventRow, Failed, HostRow, isPromoted, labelOf, OfflineNote, PersonRow,
 import { countLine, firstUnseen, MAX_QUERY, search, WHEN, type When } from '../../search';
 import { api, useDemo, useShown } from '../../session';
 import { indiaDay } from '../../status';
-import { useTabBarScroll, useTabBarSmall } from '../../tabBar';
+import { useTabBarScroll, useTabBarSmall, useTabTop } from '../../tabBar';
 import { color, figures, font, space, stoneAt } from '../../theme';
 import { useLayout } from '../../useLayout';
 
@@ -51,11 +51,12 @@ const BOX = 520; // the box's width in landscape, less when the chips need the r
 
 export default function Search() {
   const insets = useSafeAreaInsets();
-  const onTabScroll = useTabBarScroll(); // shrinks the tab bar on the way down
+  const onTabScroll = useTabBarScroll(); // folds the tab bar on the way down
+  const page = useTabTop('search');
   const { layout, margin, content: pageWidth } = useLayout();
   const phone = layout === 'phone';
   const landscape = layout === 'landscape';
-  const left = insets.left + margin; // under the tabs the left safe area is the rail's room (@orbit/mobile/tabs)
+  const left = insets.left + margin; // under the tabs the left safe area is the tabs' room on the left edge (src/look/TabBar.tsx)
   const inner = pageWidth - 2 * margin; // what the page has between its margins
   const content = useContent(); // Ask Orbit's chips, from Galaxy's App content (src/content.ts)
   const ad = useAds('search')[0];
@@ -153,7 +154,7 @@ export default function Search() {
     setCategory(undefined);
     setLanguage(undefined);
   };
-  // `when` in the link (Home's See all, under For you this week) turns that chip on alone. It's taken out of the link once
+  // `when` in the link (Home's See all) turns that chip on alone, or with `all` clears what was picked. It's taken out of the link once
   // read, so the tab's own button never brings it back, and it goes when you return to Home, unless you've changed
   // anything since.
   const { when: asked } = useLocalSearchParams<{ when?: string }>();
@@ -164,6 +165,7 @@ export default function Search() {
   if (asked !== link) {
     setLink(asked);
     const chip = WHEN.find((w) => w.id === asked)?.id;
+    if (asked === 'all') seeAll();
     if (chip) {
       seeAll();
       setWhen(chip);
@@ -220,6 +222,7 @@ export default function Search() {
       {/* A glow from the top (owner, 15 Nov 2026: "add accent from top"), fixed behind the page, in the orb's colours. */}
       <View style={[styles.glow, phone ? styles.glowPhone : styles.glowTablet]} />
       <ScrollView
+        ref={page}
         keyboardShouldPersistTaps="handled" // one tap on a chip works with the keyboard up
         keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}

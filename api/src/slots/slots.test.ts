@@ -1302,7 +1302,7 @@ test("places to play: public, live venues with a live station, tiled and nearest
     await w.station(B, w.pc(2, "Lounge PC")); // gaming and sports together read as sports
     const all = await listed();
     assert.deepEqual(all.map((p) => [p.name, p.tile, p.area, p.distanceKm]), [["Pixel Lounge", "gaming", "Madhapur", null], ["Turf Park", "sports", "Gachibowli", null]]);
-    assert.deepEqual(Object.keys(all[0]).sort(), ["area", "banner", "city", "distanceKm", "id", "kind", "logo", "name", "slug", "stations", "tile", "verified"]);
+    assert.deepEqual(Object.keys(all[0]).sort(), ["area", "banner", "city", "distanceKm", "freeFrom", "fromPaise", "id", "kind", "logo", "name", "slug", "stations", "tile", "verified"]);
     // banner: null until the host has one, then its link.
     assert.deepEqual(all.map((p) => p.banner), [null, null]);
     await t.db.update(hosts).set({ banner: "https://api.test/media/hosts/b.webp" }).where(eq(hosts.id, A));
@@ -1330,6 +1330,34 @@ test("places to play: public, live venues with a live station, tiled and nearest
     await t.db.update(hosts).set({ status: "suspended" }).where(eq(hosts.id, B));
     assert.deepEqual(await listed(), []);
     assert.ok(!(await listed()).some((p) => p.id === C));
+  } finally {
+    await t.close();
+  }
+});
+
+test("places to play say their cheapest hour and the next free start today (S10)", async () => {
+  const w = await world();
+  const { t, as, admin, booker, A } = w;
+  try {
+    const place = async () => { const p = (await t.call("GET", "/public/places")).body.places[0]; return [p.fromPaise, p.freeFrom === undefined ? undefined : p.freeFrom && ist(Date.parse(p.freeFrom))]; };
+    await w.setup(A, w.everyDay([11, 26]));
+    const pcs = await w.station(A, w.pc(2));
+    assert.deepEqual(await place(), [10000, "18:30"]); // never co-op's price, which is for two
+    const seven = w.base + 40 * MIN;
+    await w.claim(pcs.id, booker.me.id, w.base - 20 * MIN, seven, 2);
+    assert.deepEqual(await place(), [10000, "19:00"]);
+    // Cheaper off-peak is its cheapest hour, whenever that is; a station taken off says nothing for it.
+    await w.station(A, { name: "Lounge", unit: "PC", count: 1, pricePaise: 8000, tile: "gaming", offPeak: { from: 11, to: 15, weekdays: true, pricePaise: 5000 } });
+    assert.deepEqual(await place(), [5000, "18:30"]);
+    const lounge = (await t.db.select().from(stations).where(eq(stations.name, "Lounge")))[0]!;
+    assert.equal((await as(admin)("PATCH", `/venues/${A}/stations/${lounge.id}`, { archived: true })).status, 200);
+    // Taken till closing: full today. Closed today: no word at all.
+    await w.claim(pcs.id, booker.me.id, seven, w.base + 7 * HOUR + 40 * MIN, 2);
+    assert.deepEqual(await place(), [10000, null]);
+    const week = w.everyDay([11, 24]) as ([number, number] | null)[];
+    week[new Date(w.base + IST).getUTCDay()] = null;
+    await t.db.update(venues).set({ week: week as any }).where(eq(venues.hostId, A));
+    assert.deepEqual(await place(), [10000, undefined]);
   } finally {
     await t.close();
   }

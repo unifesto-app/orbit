@@ -20,6 +20,9 @@ export function forgetKept() {
   store.clear();
 }
 
+/** When the phone's copy of that answer came, if it has one. */
+export const keptAt = (as: string) => store.get(as)?.at ?? null;
+
 const SLOW_MS = 3000; // no answer for this long: the kept one while it's awaited
 const AGAIN_MS = 30_000; // with no signal and the page in view, how often it's asked for again
 

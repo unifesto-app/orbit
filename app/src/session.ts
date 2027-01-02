@@ -181,7 +181,7 @@ export const useSignedIn = () => useSession() !== null;
 // What this account is shown of a list of events: src/events.ts shownTo, for every screen where events are found.
 export function useShown() {
   const me = useAccount();
-  return <E extends { minAge?: number | null }>(list: readonly E[]) => shownTo(list, me, Date.now());
+  return useCallback(<E extends { minAge?: number | null }>(list: readonly E[]) => shownTo(list, me, Date.now()), [me]);
 }
 
 // Who Home and the pages draw for: once signed in, the account's initial, its follows, interests and upcoming tickets
@@ -292,6 +292,8 @@ export const useSignIn = () => useSyncExternalStore(subscribe, signInKey);
 
 export const useSaved = (eventId: string) => useSession()?.saved.some((x) => x.id === eventId) ?? false;
 export const useLoved = (eventId: string) => useSession()?.loved?.includes(eventId) ?? false;
+const noIds: readonly string[] = [];
+export const useLovedIds = () => useSession()?.loved ?? noIds;
 export const useInterested = (eventId: string) => useSession()?.interested?.includes(eventId) ?? false;
 export const useFollowing = (hostId: string) => useSession()?.follows.includes(hostId) ?? false;
 
@@ -413,6 +415,8 @@ export function hidePick(kind: HideKind, id: string, said: string) {
   void picks.hide(kind, id, true);
   showNote({ text: said, action: { label: 'Undo', run: () => void picks.hide(kind, id, false) }, ms: 10_000 });
 }
+/** Hidden or put back, where the page says so itself (Home's For you this week). */
+export const hideHere = (kind: HideKind, id: string, on: boolean) => void picks.hide(kind, id, on);
 export const showHostAgain = (hostId: string) => picks.hide('hosts', hostId, false);
 export const setPersonalise = (on: boolean) => picks.personalise(on);
 export const resetPicks = () => picks.startOver();
@@ -520,8 +524,8 @@ const saveEvent = (eventId: string, at = Date.now()) =>
 // account already had it. Signed out, the sign-in sheet comes first and the save lands after; no modal then, as the
 // sheet is still leaving and one opened over it goes astray. The star filling says it's saved.
 // A refusal (full, offline, the event gone) rolls the star back and says why (change above). The push ask on an event not on
-// sale yet waits for notifications.
-export function tapSave(eventId: string, on: boolean, fromMenu = false) {
+// sale yet waits for notifications. `tapped` is the event, for sign-in to show.
+export function tapSave(eventId: string, on: boolean, fromMenu = false, tapped?: Omit<Tapped, 'verb'>) {
   const signingIn = !current;
   const openLists = () => router.push(`/lists/${eventId}`);
   needsAccount(() => {
@@ -530,7 +534,7 @@ export function tapSave(eventId: string, on: boolean, fromMenu = false) {
     // Just signed in, the sheet still leaving: a note, drawn over it, says what happened instead.
     if (problem) showNote({ text: problem });
     else if (fromMenu) showNote({ text: 'Saved', action: { label: 'Add to a list', run: openLists } });
-  });
+  }, tapped && { verb: 'save', ...tapped });
 }
 // Add to a list, from an event's menu or a saved row's: the star's modal, saving first if it isn't.
 export const addToList = (eventId: string) => tapSave(eventId, true, true);

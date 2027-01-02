@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { BLOOM_END, bloomLayers, fit } from './motion.ts';
+import { BLOOM_END, bloomLayers, fit, lights, markWidth, slowRise } from './motion.ts';
+
+test('the letters light in turn and the last is lit as the time is up', () => {
+  const all = [0, 1, 2, 3, 4].map(lights);
+  assert.deepEqual([all[0]![0], all[4]![1]], [0, 1]);
+  all.slice(1).forEach(([from], i) => assert.ok(from > all[i]![0] && from < all[i]![1], `letter ${i + 1}`));
+});
+
+test('the first frame is the size the phone’s own picture is, and the mark goes no bigger than drawn', () => {
+  assert.deepEqual(markWidth(402, 'ios'), { drawn: 240, native: 240 });
+  assert.deepEqual(markWidth(669, 'ios'), { drawn: 240, native: 240 }); // an open Duo is a phone
+  assert.deepEqual(markWidth(360, 'android'), { drawn: 240, native: 144 });
+  assert.deepEqual(markWidth(1280, 'android'), { drawn: 320, native: 144 });
+  assert.equal(slowRise(874), 157);
+  for (const h of [678, 760, 800]) assert.ok(h / 2 - slowRise(h) - 215 / 2 > 24, `off the top at ${h}`);
+});
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-6, `${a} ≉ ${b}`);
 

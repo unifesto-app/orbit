@@ -1,0 +1,232 @@
+/* A sentence with two numbers in it, and what they come to. */
+
+.sum h2 {
+  font-size: var(--s5);
+  line-height: 1.1;
+}
+
+.say {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.say p {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s5);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* As wide as drawn, and wider for a longer number */
+.blank {
+  --least: 8rem;
+  --side: 1.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  box-sizing: border-box;
+  width: max(var(--least), calc(var(--n) * 1ch + 2 * var(--side) + 0.5rem));
+  height: 4rem;
+  padding-left: var(--side);
+  border-radius: 980px;
+  background: rgb(64 62 74 / 0.62);
+}
+
+.blank[data-rupees] {
+  --least: 11.75rem;
+}
+
+.blank span {
+  color: var(--orbit-text-2);
+}
+
+.blank input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--orbit-pearl);
+  outline: none;
+}
+
+.blank:has(:focus-visible) {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- The two plans ---------- */
+
+.plans {
+  display: flex;
+  gap: 2rem;
+  margin-top: 1.875rem;
+}
+
+.plans li {
+  flex: 1;
+  min-width: 0;
+  transition: opacity 240ms var(--ease);
+}
+
+.plans button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The other steps back: for the one you pressed, and for the one you point at, which wins */
+.plans[data-picked] li:not(:has([aria-pressed="true"])) {
+  opacity: 0.4;
+}
+
+@media (hover: hover) {
+  .plans:has(li:hover) li:not(:hover) {
+    opacity: 0.4;
+  }
+
+  .plans[data-picked]:has(li:hover) li:hover {
+    opacity: 1;
+  }
+}
+
+.get {
+  position: relative;
+  display: block;
+  color: var(--orbit-lilac);
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s6);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.get > span {
+  display: block;
+}
+
+/* Crores: a size down, as tall as the rest so nothing under it moves */
+.get[data-long] {
+  font-size: var(--s5);
+  line-height: var(--s6);
+}
+
+.was {
+  position: absolute;
+  inset: 0 auto auto 0;
+  opacity: 0;
+  animation: leave 240ms var(--ease);
+}
+
+.now {
+  animation: come 240ms var(--ease);
+}
+
+@keyframes leave {
+  from {
+    opacity: 1;
+  }
+  to {
+    translate: 0 -1rem;
+  }
+}
+
+@keyframes come {
+  from {
+    opacity: 0;
+    translate: 0 1rem;
+  }
+}
+
+.fee {
+  display: block;
+  margin-top: 0.625rem;
+  font-size: var(--s2);
+  line-height: 1.4;
+}
+
+.each {
+  display: block;
+  margin-top: 0.375rem;
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s3);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.small {
+  margin-top: 1.375rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.free {
+  margin-top: 1.875rem;
+}
+
+.free p {
+  margin-top: 0.625rem;
+  font-size: var(--s3);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+@media (width < 700px) {
+  .sum h2,
+  .say p {
+    font-size: var(--s6);
+  }
+
+  .say {
+    margin-top: 1.125rem;
+  }
+
+  .blank {
+    --least: 6.5rem;
+    --side: 1.125rem;
+    height: 3.5rem;
+  }
+
+  .blank[data-rupees] {
+    --least: 9.75rem;
+  }
+
+  .plans {
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .plans,
+  .free {
+    margin-top: 1.75rem;
+  }
+
+  .get,
+  .get[data-long] {
+    font-size: var(--s7);
+    line-height: 1;
+  }
+
+  .small {
+    margin-top: 1.25rem;
+  }
+}
