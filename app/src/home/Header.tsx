@@ -3,11 +3,12 @@
 // The city folds away with the tab bar. With no place set, the place is the one bright thing there is to tap.
 import { alpha, palette } from '@orbit/tokens';
 import { router } from 'expo-router';
-import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Glass } from '../glass';
 import { Icon } from '../icons';
 import { useUnread } from '../inboxStore';
+import { useOpenLocation } from '../location/open';
 import { Button, Round } from '../look/Button';
 import { SOLID, useSeeThrough } from '../look/Panel';
 import { fade, gap, grownBy, TAP } from '../look/sizes';
@@ -15,6 +16,7 @@ import { T } from '../look/T';
 import { needsAccount } from '../session';
 import { useTabBarSmall } from '../tabBar';
 import { color } from '../theme';
+import { useLayout } from '../useLayout';
 import type { Place } from './layout';
 import { placeRoom } from './words';
 
@@ -48,34 +50,49 @@ export function Header({ place, signedIn, initial, top, left, right, under, cove
 
 function Where({ place, signedIn }: { place: Place | null; signedIn: boolean }) {
   const { width, fontScale } = useWindowDimensions();
+  const { rail } = useLayout();
   const small = useTabBarSmall();
   const clear = useSeeThrough();
-  const ink = place ? palette.pearl : palette.ink;
   const room = signedIn ? 'all' : placeRoom(width, grownBy(fontScale));
-  const city = place ? place.city : room === 'all' ? 'Showing everywhere' : 'Everywhere';
+  const fill = (p: Place | null) => (p ? (clear ? alpha(palette.charcoal, 0.8) : SOLID) : alpha(palette.pearl, 0.94));
+  // How far over it the panel stands, as each of its boards has it.
+  const lift = rail ? 12 : Platform.OS === 'android' ? 0 : width > 440 ? 4 : 8;
+  const { at, open } = useOpenLocation(lift, (p) => ({ fill: fill(p), body: <Face place={p} room={room} small={small} /> }));
   return (
     <Pressable
-      onPress={() => router.push('/location')}
+      ref={at}
+      onPress={open}
       accessibilityRole="button"
       accessibilityLabel={place ? `Location: ${[place.area, place.city].filter(Boolean).join(', ')}. Change location` : 'Set location. Showing everywhere'}
       style={({ pressed }) => [styles.shrink, pressed && styles.pressed]}>
-      <Glass tint={place ? (clear ? alpha(palette.charcoal, 0.8) : SOLID) : alpha(palette.pearl, 0.94)} style={[styles.place, room === 'words' && styles.words]}>
-        {room !== 'words' && <Icon name="pin" size={20} color={place ? palette.lilac : palette.ink} />}
-        <View style={styles.shrink}>
-          <View style={styles.area}>
-            <T strong line={1.1} ink={ink} numberOfLines={1} style={styles.shrink}>
-              {place ? place.area : 'Set location'}
-            </T>
-            {(!!place || room !== 'words') && <Icon name="caretDown" size={12} color={place ? color.secondary : palette.ink} />}
-          </View>
-          {!small && !!city && (
-            <T size="small" line={1.15} ink={place ? color.secondary : alpha(palette.ink, 0.78)} numberOfLines={1}>
-              {city}
-            </T>
-          )}
-        </View>
+      <Glass tint={fill(place)} style={styles.button}>
+        <Face place={place} room={room} small={small} />
       </Glass>
     </Pressable>
+  );
+}
+
+// What's in the place button, which the panel that grows from it starts and ends as.
+function Face({ place, room, small }: { place: Place | null; room: ReturnType<typeof placeRoom>; small: boolean }) {
+  const ink = place ? palette.pearl : palette.ink;
+  const city = place ? place.city : room === 'all' ? 'Showing everywhere' : 'Everywhere';
+  return (
+    <View style={[styles.place, room === 'words' && styles.words]}>
+      {room !== 'words' && <Icon name="pin" size={20} color={place ? palette.lilac : palette.ink} />}
+      <View style={styles.shrink}>
+        <View style={styles.area}>
+          <T strong line={1.1} ink={ink} numberOfLines={1} style={styles.shrink}>
+            {place ? place.area : 'Set location'}
+          </T>
+          {(!!place || room !== 'words') && <Icon name="caretDown" size={12} color={place ? color.secondary : palette.ink} />}
+        </View>
+        {!small && !!city && (
+          <T size="small" line={1.15} ink={place ? color.secondary : alpha(palette.ink, 0.78)} numberOfLines={1}>
+            {city}
+          </T>
+        )}
+      </View>
+    </View>
   );
 }
 
@@ -93,7 +110,8 @@ const styles = StyleSheet.create({
   cover: { position: 'absolute', left: 0, right: 0, top: 0, pointerEvents: 'none', backgroundImage: `linear-gradient(180deg, ${palette.charcoal} 86%, ${fade(palette.charcoal, 1, 0, (t) => `${86 + t * 14}%`, 4)})` },
   header: { position: 'absolute', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: gap.row, pointerEvents: 'box-none' },
   right: { flexDirection: 'row', alignItems: 'center', gap: gap.small, flexShrink: 0 },
-  place: { minHeight: TAP, paddingVertical: 4, paddingLeft: 10, paddingRight: gap.part, borderRadius: TAP / 2, flexDirection: 'row', alignItems: 'center', gap: gap.small },
+  button: { minHeight: TAP, borderRadius: TAP / 2, justifyContent: 'center' },
+  place: { paddingVertical: 4, paddingLeft: 10, paddingRight: gap.part, flexDirection: 'row', alignItems: 'center', gap: gap.small },
   words: { paddingLeft: gap.row, paddingRight: gap.row },
   shrink: { flexShrink: 1 },
   area: { flexDirection: 'row', alignItems: 'center', gap: 6 },

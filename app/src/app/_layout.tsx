@@ -40,8 +40,8 @@ Sentry.init({
   beforeSendTransaction: scrubTransaction,
 });
 
-// The tabs always sit under the location sheet, even when the app opens or reloads on /location, so Close has a
-// screen to go back to (without it: "GO_BACK was not handled", and the sheet shows as a plain card).
+// The tabs always sit under Location, even when the app opens or reloads on /location, so Close has a
+// screen to go back to (without it: "GO_BACK was not handled").
 export const unstable_settings = { anchor: '(tabs)' };
 
 // On iOS every modal is see-through, so its own frosted glass shows (GlassFill in src/rows.tsx; owner, 15 Nov 2026: "Glass for
@@ -57,7 +57,9 @@ const SHEET = sheet({
   sheetGrabberVisible: true,
   contentStyle: BEHIND,
 } as const);
-const TALL = ['location', 'account/city']; // every city A to Z
+// A see-through screen over the page, whose own things do the moving.
+const OVER = { presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } } as const;
+const TALL = ['account/city']; // every city A to Z
 // The sheets with nothing to lose, which a tap on the dimmed page closes. The rest hold a running slot, a payment or
 // something typed, so a stray tap beside the card does nothing: they close by their X, or back.
 const LOOSE = [...TALL, 'person/[id]', 'venue/[slug]', 'agenda/[slug]', 'faq/[slug]', 'terms/[slug]', 'fest/[fest]/[item]', 'legal'];
@@ -115,13 +117,13 @@ function RootLayout() {
         >
           {/* A phone's first open starts here, over the tabs (src/app/+native-intent.ts). No swipe back: it's left by its buttons, or Android's back. */}
           <Stack.Screen name="welcome" options={{ animation: 'fade', gestureEnabled: false }} />
-          {/* The tabs, Home and Search (src/app/(tabs)/_layout.tsx), with the location as a sheet over them: swipe down
-              on iOS, back on Android. */}
-          <Stack.Screen name="location" options={MODAL} />
+          {/* Location: a panel that grows out of what opened it, over the page that stays in view (src/app/location.tsx),
+              so nothing of the system's moves. */}
+          <Stack.Screen name="location" options={OVER} />
           {/* The chat, from the orb beside the tab bar: a full screen, not a sheet (owner, 19 Nov 2026), drawn over the
               tabs with no animation of the system's, as its own colours spread from the orb (src/app/chat.tsx). Singular, so a quick
               second tap on the orb doesn't stack a second chat. */}
-          <Stack.Screen name="chat" dangerouslySingular options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+          <Stack.Screen name="chat" dangerouslySingular options={OVER} />
           {/* A speaker, guest or anyone on an event, as a sheet over the event page the same way. The event and host
               pages (event/[slug], host/[slug]) push over the tabs as plain screens. */}
           <Stack.Screen name="person/[id]" options={MODAL} />
@@ -164,7 +166,7 @@ function RootLayout() {
               at once (src/app/google.tsx). */}
           <Stack.Screen name="account/verify" options={MODAL} />
           <Stack.Screen name="account/passkey-name" options={MODAL} />
-          <Stack.Screen name="google" options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }} />
+          <Stack.Screen name="google" options={OVER} />
           {/* Saved lists (Saved events and lists doc): the heart's list modal, a full modal like the location's (owner,
               16 Nov 2026: "instead of toast use modal, when clicked on love", "fix that modal"; the short sheet cut its
               lists off); naming a list from Account › Saved or renaming one, a full modal too. */}

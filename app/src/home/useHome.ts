@@ -9,6 +9,8 @@ import { type Event, eventsApi, homeKept, type Host, hostsOf, knownKm, toEvent, 
 import { keptAt, useKept } from '../kept';
 import { fromWords } from '../keptRules';
 import { answered } from '../launch';
+import { whatsOnOf } from '../location/cities';
+import { whatsOnIs } from '../location/whatsOn';
 import { refreshPlace, usePlace } from '../place';
 import type { Picture } from '../look/Photo';
 import { api, picksAsked, useAccount, useDemo, useLovedIds, usePicks, useShown, useSlots, useTickets, useTicketsOnFocus } from '../session';
@@ -89,6 +91,9 @@ export function useHome() {
   useEffect(() => {
     if (lists) nearIs(near); // the widgets' near you this week
   }, [lists, near]);
+  // What each city has on, for the Location panel: only from an answer that's good now, never the phone's own copy.
+  const on = useMemo(() => (lists && !page.offline && !page.error ? whatsOnOf(lists) : null), [lists, page.offline, page.error]);
+  useEffect(() => whatsOnIs(on), [on]);
 
   // With nothing near to come, or no place, the page is about everywhere and each event says its city.
   const anyNear = near.some((c) => toCome(c, now));
