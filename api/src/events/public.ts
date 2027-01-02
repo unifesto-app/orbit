@@ -412,11 +412,12 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
     const had = units.length
       ? await db.select().from(stationClaims).where(and(inArray(stationClaims.stationId, units.map((s) => s.id)), gt(stationClaims.endsAt, at()), lt(stationClaims.startsAt, new Date(t + 2 * DAY)), or(ne(stationClaims.status, "held"), gt(stationClaims.holdEndsAt, at()))))
       : [];
-    const claims = had.map(toClaim);
+    const claims = new Map<string, ReturnType<typeof toClaim>[]>(); // by station, so a place looks through its own alone
+    for (const c of had.map(toClaim)) claims.set(c.stationId, [...(claims.get(c.stationId) ?? []), c]);
     const open = (r: (typeof rows)[number]): Pick<PlaceCard, "fromPaise" | "freeFrom"> => {
       const its = units.filter((s) => s.hostId === r.id);
       if (!its.length) return {};
-      const free = nextFree(claims, r.week, its.map((s): Station => ({ id: s.id, step: s.step as Station["step"], count: s.count })), t);
+      const free = nextFree(its.flatMap((s) => claims.get(s.id) ?? []), r.week, its.map((s): Station => ({ id: s.id, step: s.step as Station["step"], count: s.count })), t);
       return { fromPaise: Math.min(...its.map((s) => Math.min(s.pricePaise, s.offPeakPaise ?? Infinity))), ...(free !== undefined && { freeFrom: free === null ? null : new Date(free).toISOString() }) };
     };
     const places = rows.map((r, i): PlaceCard => ({
