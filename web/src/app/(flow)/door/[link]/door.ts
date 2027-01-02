@@ -1,6 +1,6 @@
 import { type ApiError, type DoorPage, type Me, type MyTickets, oldEnough, type PayOrder, tooYoungSays, type Verified } from "@orbit/contract";
 import type { Result } from "../../../../session";
-import { afterClosed, afterPaid, have, type Next, PAY_OPEN, paise, type Said, SIGNED_OUT, type Step } from "../../event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, have, type Next, PAY_OPEN, paise, type Said, SIGNED_OUT, type Step } from "../../../(new)/_book/next.ts";
 import { curly } from "../../../words.ts";
 import { ORDER } from "../../pay.ts";
 

@@ -1,6 +1,6 @@
 import type { PayOrder } from "@orbit/contract";
 import { palette } from "@orbit/tokens";
-import type { Said } from "./event/[slug]/book/next";
+import type { Said } from "../(new)/_book/next";
 
 // Razorpay's checkout, opened on an order the API made: event Book's and a venue slot's (WEB53). The page loads its script
 // (CHECKOUT_JS) and acts on what comes back; whether money moved is only ever the API's to say (pay.ts).

@@ -2,7 +2,7 @@ import type { MySlot, PayOrder } from "@orbit/contract";
 import { isId, type Result } from "../../../../../../session.ts";
 import { type Refusal, refusal, UNREACHED } from "../../../../../(home)/h/[slug]/venue.ts";
 import type { Paid } from "../../../../checkout";
-import type { Said } from "../../../../event/[slug]/book/next";
+import type { Said } from "../../../../../(new)/_book/next";
 import { statusOf, verifyPaid } from "../../../../pay.ts";
 import { BACK_CHANGED, canLetGo, canPay, isClear, type Money, moneyOf, notCancelled, stateOf, tried } from "./slot.ts";
 

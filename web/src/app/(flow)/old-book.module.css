@@ -1,4 +1,6 @@
-/* Book (plan F51 W27; Book boards, Take 1 and states 1, 8 and 9, at 1280 and 390, 16 Dec 2026). Tokens only. One
+/* What the Door (door/[link]), a held slot (h/[slug]/book/[claim]) and today's venue page (booker.tsx, its stepper) still
+   wear of the Book page before this one (plan F51 W27; Book boards, 16 Dec 2026). It goes once those three are rebuilt
+   (docs/design/website/build-order.md). Tokens only. One
    breakpoint, 768, and the column under the steps below 1024. Amounts, times and step numbers are .num (globals.css),
    never Resolution; anything carrying .num sets font longhands, since `font:` would reset its tabular figures. */
 
@@ -20,12 +22,6 @@
   max-width: 1280px;
   margin: 0 auto;
   padding: 48px clamp(20px, 5vw, 64px) 0;
-}
-
-/* The step rail, drawn as Explore's When rail: the number over the name, a Lilac bar under the step you're on */
-.rail {
-  display: flex;
-  gap: 40px;
 }
 
 .step {
@@ -55,18 +51,6 @@
 .on {
   border-bottom-color: var(--orbit-lilac);
   color: var(--orbit-text);
-}
-
-button.step {
-  cursor: pointer;
-}
-
-button.step:hover {
-  color: var(--orbit-text);
-}
-
-button.step:disabled {
-  cursor: progress;
 }
 
 /* The step's content and the order's column */
@@ -102,34 +86,6 @@ button.step:disabled {
   color: var(--orbit-text-2);
 }
 
-/* A ticket type: name and note, the price, the stepper */
-.tier {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 40px;
-  padding: 28px 0;
-  border-bottom: 1px solid var(--orbit-border);
-}
-
-.what {
-  min-width: 0;
-}
-
-.price {
-  font-size: 28px;
-  line-height: 1;
-  white-space: nowrap;
-}
-
-/* "a person", after a team ticket's price (APP23) */
-.per {
-  font-family: var(--text);
-  font-weight: var(--orbit-weight-text);
-  font-size: 15px;
-  color: var(--orbit-text-2);
-}
-
 .stepper {
   display: flex;
   align-items: center;
@@ -159,12 +115,6 @@ button.step:disabled {
 
 .has {
   color: var(--orbit-lilac);
-}
-
-.note {
-  margin-top: 24px;
-  font-size: 15px;
-  color: var(--orbit-text-2);
 }
 
 /* A fest group's names (APP18), in sign-in's fields */
@@ -222,12 +172,6 @@ button.step:disabled {
   -webkit-line-clamp: 2;
 }
 
-.with {
-  display: block;
-  margin-top: 4px;
-  overflow-wrap: anywhere;
-}
-
 /* Review: what's being booked, and who's booking */
 .fact {
   padding: 24px 0;
@@ -257,55 +201,6 @@ button.step:disabled {
 
 .statement {
   order: -3;
-}
-
-/* A coupon's code under the total (EVENT19), and why one didn't go on under that; the column draws both above the rest */
-.code {
-  order: -2;
-  margin-top: 28px;
-}
-
-.code form {
-  display: flex;
-  gap: 8px;
-}
-
-.code input {
-  flex: 1;
-  min-width: 0;
-  height: 48px;
-}
-
-.code input::placeholder {
-  color: var(--orbit-text-2);
-}
-
-.code button {
-  min-height: 48px;
-  max-width: 100%;
-  overflow-wrap: anywhere;
-}
-
-.code form button {
-  padding: 0 24px;
-}
-
-.code form button:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.codeSaid {
-  order: -1;
-  scroll-margin-bottom: 112px; /* clear of a phone's bar */
-  font-size: 14px;
-  line-height: 20px;
-}
-
-.codeSaid:not(:empty),
-.col:has(> .code) > .codeSaid {
-  min-height: 20px; /* held for it, so nothing moves */
-  margin: 8px 20px 0;
 }
 
 .top {
@@ -483,10 +378,6 @@ button.step:disabled {
   margin-top: 0;
 }
 
-.who {
-  margin-top: 48px;
-}
-
 /* Tablets: the column under the steps, no longer sticky */
 @media (768px <= width < 1024px) {
   .grid {
@@ -529,10 +420,6 @@ button.step:disabled {
     font-size: 15px;
   }
 
-  .rail {
-    gap: 32px;
-  }
-
   .step {
     padding-bottom: 12px;
   }
@@ -559,29 +446,9 @@ button.step:disabled {
     font-size: 14px;
   }
 
-  .tier {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "what stepper" "price stepper";
-    gap: 12px 16px;
-    padding: 24px 0;
-  }
-
-  .what {
-    grid-area: what;
-  }
-
-  .price {
-    grid-area: price;
-    font-size: 24px;
-  }
-
   .stepper {
     grid-area: stepper;
     gap: 8px;
-  }
-
-  .note {
-    font-size: 14px;
   }
 
   .col {
@@ -591,21 +458,7 @@ button.step:disabled {
     border-top: 0;
   }
 
-  .picking,
   .col .cta {
-    display: none;
-  }
-
-  .who {
-    margin-top: 40px;
-  }
-
-  /* One page: the bar says Free and holds Register, so the column keeps only the terms */
-  .col.one {
-    margin-top: 16px;
-  }
-
-  .one > :not(.terms) {
     display: none;
   }
 
@@ -646,9 +499,4 @@ button.step:disabled {
   .after {
     height: 120px;
   }
-}
-
-/* Every type they could pick is theirs (W31, BookHave): the status line, then See your ticket 32 under it */
-.mine > .said:not(:empty) {
-  margin-bottom: 0;
 }

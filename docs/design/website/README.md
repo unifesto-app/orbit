@@ -6,7 +6,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 |---|---|---|
 | Home | `home/` (26) | Built: this is `/` |
 | Event | `event/` (46) | Built: this is `/event/<slug>` |
-| Booking | `book/` (53) | The drawings are final. Build it after Event, as it takes over Event's ticket. It needs a short plan and the owner's yes before any code |
+| Booking | `book/` (53) | Built: this is `/event/<slug>/book` |
 | Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
 | Explore | `explore/` (26) | Built: this is `/explore` |
 | Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
@@ -83,6 +83,10 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - Ticket types come in the host's own order (`sortOrder`), never by price.
 - Sold out, closed, not open yet and too young keep the event's ticket, with the ways on where Add a person was.
 - On a phone a bar carries the total until the sum is on screen. It leads down to the sum, never straight to paying.
+- **As built** (owner, 2 January 2027): it's one page, so the order is made when Pay is pressed, and Razorpay opens only when that order comes to the total on the page (`_book/ask.ts`, `paying.ts`). "Your seat was let go" is left out of `book-failed-late`, as events hold no seat while someone pays. A payment started on another phone or tab is said to be still open, without its ticket or amount, as the API gives only its number. The email's subject is "Payment order_…", and the phone's bar says "Check and register" on a free ticket.
+- The tab keeps an order whose money may still land (`_book/kept.ts`), and a page that comes back asks about it once, before Pay shows. After that Check again is a tap.
+- A code goes back in its field when the ticket type changes, as it may not be for that one. `book-coupon-on` draws a fee of ₹14.35, but each seat's fee is rounded, so it's ₹14.36.
+- The Door, the held slot and today's venue page still wear `(flow)/old-book.tsx` and `old-book.module.css`. Delete both when those are rebuilt.
 
 ## Rules for the ticket page
 

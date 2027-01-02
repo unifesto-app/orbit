@@ -1,7 +1,7 @@
 import type { Ticket, Verified } from "@orbit/contract";
 import type { Result } from "../../session";
 import type { Paid } from "./checkout";
-import { CONFIRMING, type Next, SIGNED_OUT, type Step } from "./event/[slug]/book/next.ts";
+import { CONFIRMING, type Next, SIGNED_OUT, type Step } from "../(new)/_book/next.ts";
 
 // The two questions about a payment, for event Book's Server Actions, a venue slot's (WEB53) and the door's (EVENT15). What a browser sends is
 // anyone's to make up, so an id goes into a path only when it's written as Razorpay writes them. What each answer means

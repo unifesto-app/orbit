@@ -4,7 +4,7 @@ import { formatPrice, type PublicSlots, slotPrice } from "@orbit/contract";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import b from "../../../(flow)/event/[slug]/book/book.module.css";
+import b from "../../../(flow)/old-book.module.css";
 import { mySlot } from "../../../(flow)/h/[slug]/book/[claim]/actions";
 import { leftMs, stateOf } from "../../../(flow)/h/[slug]/book/[claim]/slot.ts";
 import { timeUp } from "../../../format";

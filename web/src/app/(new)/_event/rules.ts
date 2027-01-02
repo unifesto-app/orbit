@@ -27,14 +27,14 @@ const sameNight = (e: EventCard, from: number) => {
   return dayNo(last) === dayNo(from) || nightNo(last) === nightNo(from);
 };
 /** "10 PM", "9 PM on Sunday", "Mon 25 Jan": the end, as seen from the moment `from`. */
-function endWords(e: EventCard, from: number): string {
+export function endWords(e: EventCard, from: number): string {
   if (sameNight(e, from)) return endTime(e);
   const last = lastMoment(e);
   return dayNo(Date.parse(last)) - dayNo(from) === 1 ? `${endTime(e)} on ${WEEKDAY.format(Date.parse(last))}` : indiaDay(last);
 }
 
 /** "today" or "tonight" (by the event's own hour), "tomorrow", else "Sat 2 Jan". */
-function wordFor(at: string, now: number): { word: string; near: boolean } {
+export function wordFor(at: string, now: number): { word: string; near: boolean } {
   const start = Date.parse(at);
   const away = dayNo(start) - dayNo(now);
   if (away === 0) return { word: dayWord(start), near: true };
@@ -183,14 +183,19 @@ function fromPrice(tiers: readonly TierCard[]): string {
   return `${Math.max(...prices) > low ? "From " : ""}${formatPrice(low)} ${per}. `;
 }
 
-function closedLine(tiers: readonly TierCard[], now: number): string {
+/** "today at 6 PM", "on Sat 26 Dec at 6 PM": when the last of its types stopped selling; "" when none has. */
+export function closedAt(tiers: readonly TierCard[], now: number): string {
   const ends = tiers.flatMap((t) => (t.salesEndAt && Date.parse(t.salesEndAt) <= now ? [Date.parse(t.salesEndAt)] : []));
   if (!ends.length) return "";
   const last = Math.max(...ends);
   const at = new Date(last).toISOString();
   const ago = dayNo(now) - dayNo(last);
-  return `It closed ${ago === 0 ? "today" : ago === 1 ? "yesterday" : `on ${indiaDay(at)}`} at ${timeUp(at)}.`;
+  return `${ago === 0 ? "today" : ago === 1 ? "yesterday" : `on ${indiaDay(at)}`} at ${timeUp(at)}`;
 }
+const closedLine = (tiers: readonly TierCard[], now: number) => {
+  const at = closedAt(tiers, now);
+  return at && `It closed ${at}.`;
+};
 
 // `picked` can be past the second of more than four types, behind "5 more tickets": the screen has to show it.
 export function ticketOf(e: PublicEvent, now: number): Ticket | null {
@@ -268,7 +273,7 @@ export function nextDate(e: PublicEvent, host: readonly EventCard[], now: number
 }
 
 // A venue that names its area says it once.
-function where(p: PublicEvent["place"]): string {
+export function where(p: PublicEvent["place"]): string {
   if (!p) return "Online";
   return p.venue.toLowerCase().includes(p.area.toLowerCase()) ? p.venue : `${p.venue}, ${p.area}`;
 }

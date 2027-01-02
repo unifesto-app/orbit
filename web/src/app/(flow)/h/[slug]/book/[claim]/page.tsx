@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { ask, isOut } from "../../../../../../account";
 import { isId } from "../../../../../../session";
 import { readHost, readSlots } from "../../../../../(home)/h/[slug]/host";
-import s from "../../../../event/[slug]/book/book.module.css";
+import s from "../../../../old-book.module.css";
 import { mySlot } from "./actions";
 import { Down } from "./down";
 import { Hold } from "./hold";

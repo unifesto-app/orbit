@@ -1,11 +1,14 @@
 import { type Answer, Names, PayRequest, type Question, TeamName, YES_NO } from "@orbit/contract";
-import { isId } from "../../../../../session.ts";
+import { isId } from "../../../session.ts";
 
 // The names of a fest group (APP18): everyone but the booker, asked for only where the event says `askNames`; and a
 // hackathon team's (APP23). And the answers to the host's questions (EVENT18), one set a booking. Pure, so book.test.ts runs it on Node.
 
 /** How many names a pick of `n` tickets needs. */
 export const others = (askNames: boolean, n: number) => (askNames ? Math.max(0, n - 1) : 0);
+
+/** What a ticket for `n` does at the door. */
+export const letsIn = (n: number) => (n === 1 ? "One QR gets you in" : n === 2 ? "One QR lets both of you in" : `One QR lets all ${n} of you in`);
 
 const clean = (typed = "") => typed.replace(/\p{Cc}/gu, " ").trim();
 /** The team's name typed, as it's sent; null while it isn't one the API takes. */

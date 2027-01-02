@@ -71,6 +71,16 @@ const nextConfig: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      // Booking an event, which is paid for here: Razorpay gets heyorbit.in and never the address, as from a held slot,
+      // and no other site may show the page inside its own, as sign-in's.
+      {
+        source: "/event/:slug/book",
+        headers: [
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        ],
+      },
     ];
   },
   // A job application's PDF résumé passes through a Server Action: up to 5 MB, plus the form around it (the API caps

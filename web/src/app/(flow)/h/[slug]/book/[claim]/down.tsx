@@ -1,5 +1,5 @@
 import { Band } from "../../../../../(home)/band";
-import s from "../../../../event/[slug]/book/book.module.css";
+import s from "../../../../old-book.module.css";
 
 // Nothing to show, as event Book's: the message is the band's h1, and Try again loads the page afresh.
 export function Down({ href }: { href: string }) {

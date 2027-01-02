@@ -4,7 +4,7 @@ Written on 2 January 2027. The drawings of every page are final. Read [README.md
 
 ## Where it stands
 
-Home, the Event page, Explore, Sign in, and the host and performer pages are the new ones, at their own addresses, and the old ones' code is gone. Every page that isn't redrawn yet has the new navbar and footer, except the plain frame of booking, tickets and the door. Their drawings bring their own.
+Home, the Event page, Explore, Sign in, Booking, and the host and performer pages are the new ones, at their own addresses, and the old ones' code is gone. Every page that isn't redrawn yet has the new navbar and footer, except the old plain frame of tickets, claims, the door and a held slot. Their drawings bring their own.
 
 **Only the new, nowhere a second one** (owner, 2 January 2027). A new page takes the real address in the pull request that builds it, and the old page's code goes in the same one. No hidden or `-next` address, and no old copy kept beside it.
 

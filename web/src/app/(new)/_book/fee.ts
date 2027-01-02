@@ -1,13 +1,8 @@
 import { couponMath, EventFees, FeePlan, feeTerms, type FreeByCoupon, type PayOrder } from "@orbit/contract";
 
 /** The host's fee plan from the public event (W32), or null from an API before W32, which sends none (or a plan this web
- * doesn't know). Without it Book works as before: Tickets says "fee at Review", and Review finds the % from the fee. */
+ * doesn't know). Without it a paid ticket has no total to show, so Book says it can't load. */
 export const feesOf = (e: unknown): EventFees | null => EventFees.safeParse(e).data ?? null;
-
-/** Tickets' fee for a paid pick, before Review (W32): the contract's fee maths on the host's plan, as the API's order runs
- * it, so Review's statement says the same. Null without the plan, or with no paid pick. */
-export const ahead = (unitPaise: number, quantity: number, fees: EventFees | null) =>
-  fees && unitPaise > 0 && quantity > 0 ? feeTerms(unitPaise, quantity, fees.feePlan, fees.feeIncluded) : null;
 
 /** The buyer fee % behind an order's fee on top, for Review's "3% of ₹598" (plan F51, question 1). The host's plan from
  * the event (W32), when its fee is the order's. Else (no plan, or the host changed it since the page loaded) the fee is
@@ -35,7 +30,3 @@ export function review(o: PayOrder | FreeByCoupon | Pick<PayOrder, "amountPaise"
   const pct = fee !== null ? feePercent(price / n, n, fee, plan) : null;
   return { price, full, coupon, fee, total: "free" in o ? 0 : o.amountPaise, unit: n ? full / n : 0, pct: pct !== null && price * pct === fee! * 100 ? pct : null };
 }
-
-/** Book on one page (plan F51 W28): only when every ticket type is free, so there's no money to review. A paid event
- * with a free type keeps both steps (call 11), and so does a fee-included one (its prices are still above 0). */
-export const onePage = (tiers: { pricePaise: number }[]) => tiers.length > 0 && tiers.every((t) => t.pricePaise === 0);

@@ -202,8 +202,12 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: none;
   cursor: pointer;
+}
+
+/* No weight, so the Close buttons' glass is theirs whichever sheet the build puts first */
+:where(.icon) {
+  background: none;
 }
 
 .icon svg {

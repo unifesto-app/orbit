@@ -8,18 +8,25 @@ import { Opal } from "./opal";
 import s from "./plain.module.css";
 
 /** The frame with nothing to wander off to, for signing in and the pages of a booking: the wordmark, one control in the
- * corner, and a slim footer. It has no Who (who.tsx), so a move here lets go of the name the other pages had, and a move
+ * corner, and a slim footer. `name`: what's being booked, beside the wordmark on a phone. `main`: a page's own room, and
+ * `foot` off leaves the footer out while it loads. It has no Who (who.tsx), so a move here lets go of the name the other pages had, and a move
  * back asks again: someone else may have signed in. */
-export function Plain({ corner, children }: { corner: React.ReactNode; children: React.ReactNode }) {
+export function Plain({ corner, name, main = "", foot = true, children }: { corner: React.ReactNode; name?: { words: string; href: string }; main?: string; foot?: boolean; children: React.ReactNode }) {
   return (
     <div className={`new ${s.page}`}>
       <header className={s.header}>
         <Link href="/" aria-label="Orbit, home" className={s.mark}>
           <Opal tone="white" size="s" />
         </Link>
+        {name && (
+          <Link href={name.href} className={s.name}>
+            <span>{name.words}</span>
+          </Link>
+        )}
         {corner}
       </header>
-      <main className={s.main}>{children}</main>
+      <main className={`${s.main} ${main}`}>{children}</main>
+      {foot && (
       <footer className={s.footer}>
         <p>
           <Figures text={COPYRIGHT} />
@@ -32,6 +39,7 @@ export function Plain({ corner, children }: { corner: React.ReactNode; children:
           ))}
         </nav>
       </footer>
+      )}
     </div>
   );
 }
