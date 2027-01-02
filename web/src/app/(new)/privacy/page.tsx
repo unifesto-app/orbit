@@ -3,10 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { curly } from "../../words";
 import { CONTACT, OPEN_GRAPH, PRIVACY_UPDATED, X_HANDLE } from "../../site";
-import { Band } from "../band";
-import { Contents } from "../contents";
-import c from "../legal.module.css";
-import r from "../reading.module.css";
+import { Reading } from "../_reading/reading";
 
 // The website's privacy policy: exactly what the site and the API keep (the visit log, contract visit.ts; job
 // applications; Orbit accounts) and why. A draft written to India's DPDP Act; a lawyer reviews it before launch
@@ -477,29 +474,19 @@ const SECTIONS = [
     ),
   },
 ];
-const CONTENTS = SECTIONS.map(({ id, title }) => ({ id, title }));
 
 export default function Privacy() {
   return (
-    <>
-      <Band title="Privacy Policy">
-        <p className={c.updated}>Last updated {PRIVACY_UPDATED}</p>
-      </Band>
-      <div className={c.legal}>
-        <Contents sections={CONTENTS} dense />
-        <article className={r.read}>
-          <p className={c.intro}>
-            This policy covers the Orbit website at heyorbit.in (“Orbit”, “we”), the Orbit app, Orbit’s apps for hosts (Event
-            Partner and Play Partner), your Orbit account, and job applications sent from the careers pages.
-          </p>
-          {SECTIONS.map(({ id, title, body }) => (
-            <section key={id} id={id}>
-              <h2>{title}</h2>
-              {body}
-            </section>
-          ))}
-        </article>
-      </div>
-    </>
+    <Reading
+      title="Privacy Policy"
+      updated={PRIVACY_UPDATED}
+      intro={
+        <>
+          This policy covers the Orbit website at heyorbit.in (“Orbit”, “we”), the Orbit app, Orbit’s apps for hosts (Event Partner and Play Partner), your
+          Orbit account, and job applications sent from the careers pages.
+        </>
+      }
+      sections={SECTIONS}
+    />
   );
 }

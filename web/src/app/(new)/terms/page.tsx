@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { CONTACT, LEGAL_UPDATED, OPEN_GRAPH, X_HANDLE } from "../../site";
-import { Band } from "../band";
-import { Contents } from "../contents";
-import c from "../legal.module.css";
-import r from "../reading.module.css";
+import { Reading } from "../_reading/reading";
 
 // The terms for the website and the Orbit apps (the waitlist they were written for was removed on 4 Dec 2026; the apps and the no-tolerance section added 10 Dec 2026, for App Store guideline 1.2). A draft; a lawyer reviews it before launch (orbit-plan.md, open item 17).
 export const metadata: Metadata = {
@@ -55,29 +52,19 @@ const SECTIONS = [
   { id: "law", title: "Law", body: "These terms are governed by the laws of India, and the courts at Hyderabad, Telangana, decide any dispute." },
   { id: "contact", title: "Contact", body: <a href={`mailto:${CONTACT}`}>{CONTACT}</a> },
 ];
-const CONTENTS = SECTIONS.map(({ id, title }) => ({ id, title }));
 
 export default function Terms() {
   return (
-    <>
-      <Band title="Terms">
-        <p className={c.updated}>Last updated {LEGAL_UPDATED}</p>
-      </Band>
-      <div className={c.legal}>
-        <Contents sections={CONTENTS} />
-        <article className={r.read}>
-          <p className={c.intro}>
-            These terms cover the Orbit website at heyorbit.in and the Orbit apps (“Orbit”, “we”). By using Orbit you agree to these terms and to the{" "}
-            <Link href="/privacy">Privacy Policy</Link>.
-          </p>
-          {SECTIONS.map(({ id, title, body }) => (
-            <section key={id} id={id}>
-              <h2>{title}</h2>
-              <p>{body}</p>
-            </section>
-          ))}
-        </article>
-      </div>
-    </>
+    <Reading
+      title="Terms"
+      updated={LEGAL_UPDATED}
+      intro={
+        <>
+          These terms cover the Orbit website at heyorbit.in and the Orbit apps (“Orbit”, “we”). By using Orbit you agree to these terms and to the{" "}
+          <Link href="/privacy">Privacy Policy</Link>.
+        </>
+      }
+      sections={SECTIONS.map(({ body, ...s }) => ({ ...s, body: <p>{body}</p> }))}
+    />
   );
 }

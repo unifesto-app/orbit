@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { OPEN_GRAPH, X_HANDLE } from "../../../site";
 import { apply } from "../../_careers/actions";
 import { ApplyBar } from "../../_careers/apply-bar";
+import { Gone } from "../../_careers/gone";
 import { Letter } from "../../_careers/letter";
 import { opening } from "../../_careers/openings";
 import s from "../../_careers/opening.module.css";
@@ -14,12 +15,13 @@ import glass from "../../_shell/glass.module.css";
 import { Section } from "../../_shell/section";
 
 // One open opening (owner, 22 Nov 2026: "Openings + applications"): what it is, as staff wrote it in Galaxy, and the
-// letter that applies for it (docs/design/website/company/, opening-*). A draft or closed one is not-found.tsx's.
+// letter that applies for it (docs/design/website/company/, opening-*). A draft or closed one
+// is Gone: drawn here and not by a not-found.tsx, which Next would make, with its read of the roles, for every opening.
 
 export async function generateMetadata({ params }: PageProps<"/careers/[slug]">): Promise<Metadata> {
   const o = await opening((await params).slug);
-  // Couldn't read it: this "can't load" page stays out of search
-  if (!o) return { title: "Careers", robots: { index: false } };
+  // Closed, or couldn't be read: neither page is for search
+  if (!o || o === "missing") return { title: o ? "Not found" : "Careers", robots: { index: false } };
   const description = `${[o.team, o.place].join(" · ")}. ${o.about}`.replace(/\s+/g, " ").slice(0, 160);
   const url = `/careers/${o.slug}`;
   return {
@@ -41,6 +43,7 @@ export default function OpeningScreen({ params }: PageProps<"/careers/[slug]">) 
 
 async function Opening({ params }: { params: PageProps<"/careers/[slug]">["params"] }) {
   const o = await opening((await params).slug);
+  if (o === "missing") return <Gone />;
   if (!o)
     return (
       <Section tone="ww" className={`${c.page} ${s.short}`}>

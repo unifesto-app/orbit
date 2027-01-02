@@ -1,5 +1,5 @@
-/* A bar at the foot of the window, for what has scrolled away: an opening's Apply on a phone, and where you are in the
-   Terms. The page's last line makes room for it. */
+/* A bar at the foot of the window, for what has gone off its top: an opening's Apply on a phone, and where you are in the
+   Terms. It fades in where it stands, as no drawing moves it, and the page's last line makes room for it. */
 
 .bar {
   position: fixed;
@@ -15,17 +15,17 @@
   height: 4rem;
   padding: 0 0.625rem 0 1.5rem;
   border-radius: 980px;
-  background: rgb(24 24 28 / 0.94);
+  background: var(--ground, rgb(24 24 28 / 0.94));
+  opacity: 0;
   visibility: hidden;
-  translate: 0 6rem;
   transition:
-    translate 240ms var(--ease),
+    opacity 240ms var(--ease),
     visibility 240ms;
 }
 
 .bar[data-on] {
+  opacity: 1;
   visibility: visible;
-  translate: none;
 }
 
 :global(.new):has(.bar[data-on]) :global(footer) {
@@ -40,4 +40,13 @@
   line-height: 1.12;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@media (width >= 700px) {
+  .bar {
+    right: auto;
+    left: 50%;
+    width: 28.75rem;
+    margin-left: -14.375rem;
+  }
 }

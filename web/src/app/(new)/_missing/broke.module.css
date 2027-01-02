@@ -1,0 +1,10 @@
+/* A page tall, with nothing under its words */
+.broke.broke {
+  padding-bottom: calc(var(--gap) + 16.25rem);
+}
+
+@media (width < 700px) {
+  .broke.broke {
+    padding-bottom: calc(var(--gap) + 12.5rem);
+  }
+}

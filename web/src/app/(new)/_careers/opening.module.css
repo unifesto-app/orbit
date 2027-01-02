@@ -105,10 +105,6 @@
   margin-top: var(--gap);
 }
 
-.room {
-  height: 16.25rem;
-}
-
 /* ---------- Loading ---------- */
 
 .w1 {
@@ -275,10 +271,6 @@
 
   .short.short {
     padding-bottom: calc(var(--gap) + 12.5rem);
-  }
-
-  .room {
-    height: 12.5rem;
   }
 
   .w2 {

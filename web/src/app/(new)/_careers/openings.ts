@@ -1,5 +1,4 @@
 import type { OpeningCard, OpeningPage } from "@orbit/contract";
-import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { cache } from "react";
 import { API_URL } from "../../api";
@@ -19,10 +18,10 @@ export const openings = cache(async (): Promise<OpeningCard[] | null> => {
   return r?.openings ?? null;
 });
 
-// A draft, closed or made-up link is the site's 404.
-export const opening = cache(async (slug: string): Promise<OpeningPage | null> => {
-  if (!/^[a-z0-9-]{1,100}$/.test(slug)) notFound();
+// "missing": a draft, closed or made-up link. Null when it couldn't be read.
+export const opening = cache(async (slug: string): Promise<OpeningPage | "missing" | null> => {
+  if (!/^[a-z0-9-]{1,100}$/.test(slug)) return "missing";
   const res = await get(`/public/openings/${slug}`);
-  if (res?.status === 404) notFound();
+  if (res?.status === 404) return "missing";
   return res?.ok ? await res.json().catch(() => null) : null;
 });

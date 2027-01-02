@@ -1,0 +1,135 @@
+.these {
+  margin-top: 6rem;
+}
+
+.these h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 1rem;
+  line-height: 1.05;
+}
+
+.when {
+  color: var(--orbit-lilac);
+}
+
+.these ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.5rem;
+  margin-top: 2.75rem;
+}
+
+.these a {
+  display: block;
+}
+
+/* Over Art's own shadow and its lift under the pointer, as no drawing here has them */
+.photo.photo.photo {
+  border-radius: 0.375rem;
+  box-shadow: none;
+  translate: none;
+}
+
+.photo.photo::after {
+  display: none;
+}
+
+.title {
+  display: block;
+  margin-top: 1rem;
+  color: var(--orbit-text);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s5);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.these a:hover .title {
+  color: var(--orbit-lilac);
+}
+
+.line {
+  display: block;
+  margin-top: 0.375rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.4;
+}
+
+/* With nothing to list, the page is still a page tall */
+.room {
+  height: 16.25rem;
+}
+
+.wait .head {
+  width: 28.75rem;
+  height: 3.25rem;
+}
+
+.wait li i:nth-child(1) {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.wait li i:nth-child(2) {
+  width: 15rem;
+  height: 2.25rem;
+  margin-top: 1.125rem;
+}
+
+.wait li i:nth-child(3) {
+  width: 12.5rem;
+  height: 1.25rem;
+  margin-top: 0.625rem;
+}
+
+@media (width < 1080px) {
+  .these ul {
+    gap: 1.5rem;
+  }
+
+  .title {
+    font-size: var(--s4);
+  }
+}
+
+@media (width < 700px) {
+  .these {
+    margin-top: 4rem;
+  }
+
+  .these h2 {
+    gap: 0 0.625rem;
+  }
+
+  .these ul {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.75rem;
+    margin-top: 1.75rem;
+  }
+
+  .title {
+    font-size: var(--s5);
+  }
+
+  .line {
+    font-size: var(--s3);
+  }
+
+  .room {
+    height: 12.5rem;
+  }
+
+  .wait .head {
+    width: 16.25rem;
+    height: 1.875rem;
+  }
+
+  .wait li i:nth-child(2) {
+    height: 1.875rem;
+  }
+}

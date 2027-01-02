@@ -1,0 +1,93 @@
+/* A page to read: one measure of text, its headings well apart. */
+
+.updated {
+  margin-top: 0.875rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.5;
+}
+
+.reading {
+  display: grid;
+  grid-template-columns: 23rem minmax(0, 42.5rem);
+  column-gap: 2.5rem;
+  align-items: start;
+  margin-top: 4.5rem;
+}
+
+.read {
+  font-size: var(--s3);
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+
+.read p {
+  margin-top: 1.125rem;
+  text-wrap: pretty;
+}
+
+.read > p:first-child {
+  margin-top: 0;
+}
+
+.read section {
+  margin-top: 6rem;
+  scroll-margin-top: calc(var(--bar) + 1.25rem);
+}
+
+.read h2 {
+  color: var(--orbit-pearl);
+}
+
+.read ul {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  margin-top: 1rem;
+  padding-left: 2rem;
+}
+
+.read li {
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* As page.module.css's link, for the words that come with their own */
+.read.read a {
+  display: inline-block;
+  margin: -0.8125rem -0.375rem;
+  padding: 0.8125rem 0.375rem;
+  text-decoration: underline;
+  text-underline-offset: 0.1875rem;
+}
+
+.read.read a:hover {
+  color: var(--orbit-lilac);
+}
+
+@media (width < 1080px) {
+  .reading {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 4.5rem;
+    margin-top: 3rem;
+  }
+}
+
+@media (width < 700px) {
+  .updated {
+    font-size: var(--s3);
+  }
+
+  .reading {
+    row-gap: 3rem;
+    margin-top: 1.5rem;
+  }
+
+  .read section {
+    margin-top: 4rem;
+  }
+
+  .read ul {
+    padding-left: 1.25rem;
+  }
+}
