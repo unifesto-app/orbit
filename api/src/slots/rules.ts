@@ -161,6 +161,19 @@ export function fits(claims: readonly Claim[], s: Station, start: number, end: n
   return true;
 }
 
+/**
+ * The next start today that has an hour free for one, on any of a place's `stations` (GET /public/places). Today is the
+ * opening `now` is in, as the public slots read has it. Null: there are starts left and every one is taken. Undefined: no
+ * start is left to take, as it's closed today or nearly closing.
+ */
+export function nextFree(claims: readonly Claim[], week: Week, stations: readonly Station[], now: number): number | null | undefined {
+  const { opens, closes } = hours(week, now);
+  const starts = stations.flatMap((s) => publicStarts(opens, closes, s.step, now).filter((at) => at + HOUR <= closes).map((at) => ({ s, at })));
+  if (!starts.length) return undefined;
+  const free = starts.filter(({ s, at }) => fits(claims, s, at, at + HOUR, 1, now)).map(({ at }) => at);
+  return free.length ? Math.min(...free) : null;
+}
+
 const live = (c: Claim, now: number) => c.kind === "booking" && counts(c, now) && c.end > now;
 
 /** The bookings that wouldn't fit if the station had only `count`: every one on a moment that needs more than that. Only
