@@ -2,8 +2,8 @@ import type { Answer, DoorPage, FreeByCoupon, Me, MyTickets, PayOrder, Ticket } 
 import type { Result } from "../../../../session";
 import type { Paid } from "../../checkout";
 import { isLink } from "../../claim/[link]/link.ts";
-import { seatsOf } from "../../event/[slug]/book/names.ts";
-import { reopen, UNREACHED } from "../../event/[slug]/book/next.ts";
+import { seatsOf } from "../../../(new)/_book/names.ts";
+import { reopen, UNREACHED } from "../../../(new)/_book/next.ts";
 import { statusOf, ticketOf, verifyPaid } from "../../pay.ts";
 import { type Did, linked, type On, PRICE_CHANGED, refused, standing, type View, viewOf } from "./door.ts";
 

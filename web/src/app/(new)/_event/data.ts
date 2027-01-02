@@ -7,7 +7,7 @@ import { event } from "../../(home)/event/[slug]/event";
 // The Event page's reads: the event as today's page reads it, then what else its host has coming (the shape
 // (home)/h/[slug]/host.ts reads). Once per request.
 
-async function upcoming(hostSlug: string): Promise<EventCard[]> {
+export async function upcoming(hostSlug: string): Promise<EventCard[]> {
   await connection();
   const res = await fetch(`${API_URL}/public/hosts/${hostSlug}/events`, { signal: AbortSignal.timeout(3000) }).catch(() => null);
   const r: { upcoming?: EventCard[] } | null = res?.ok ? await res.json().catch(() => null) : null;

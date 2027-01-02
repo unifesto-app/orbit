@@ -2,7 +2,7 @@ import { type ApiError, formatPrice, indiaDay, type MySlot, type PayOrder, refun
 import type { Result } from "../../../../../../session";
 import { timeUp } from "../../../../../format.ts";
 import { hoursOf, type Refusal, refusal, units, UNREACHED } from "../../../../../(home)/h/[slug]/venue.ts";
-import { afterClosed, afterPaid, CONFIRMING, FAILED_LATE, type Said } from "../../../../event/[slug]/book/next.ts";
+import { afterClosed, afterPaid, CONFIRMING, FAILED_LATE, type Said } from "../../../../../(new)/_book/next.ts";
 import type { Look, Mine } from "./look";
 
 // What a slot's page says, from the API's answers alone (WEB52): no React and no clock of its own, so slot.test.ts runs it

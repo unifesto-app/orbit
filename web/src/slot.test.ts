@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type MySlot, PAYMENT_STATUSES, type PayOrder, type StationRow, type Verified } from "@orbit/contract";
-import { CONFIRMING, FAILED_LATE } from "./app/(flow)/event/[slug]/book/next.ts";
+import { CONFIRMING, FAILED_LATE } from "./app/(new)/_book/next.ts";
 import { onLeave, leaving } from "./app/(flow)/leave.ts";
 import { forget, remember, remembered } from "./app/(home)/h/[slug]/held.ts";
 import { cancel, letGo, look, paidFor } from "./app/(flow)/h/[slug]/book/[claim]/look.ts";

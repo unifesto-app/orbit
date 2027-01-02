@@ -35,6 +35,11 @@
   height: 100%;
 }
 
+/* What's being booked, after a Lilac bar: on a phone alone, where the page's title has taken its place */
+.name {
+  display: none;
+}
+
 /* Two classes, to outrank the button's own padding whichever sheet the build puts first */
 .header .close {
   width: var(--tap);
@@ -88,6 +93,34 @@
   .mark {
     width: 5.825rem;
     height: 1.25rem;
+  }
+
+  .name {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    min-height: var(--tap);
+    margin: 0 auto 0 -0.25rem; /* 12 from the wordmark, 16 from the corner */
+    font-family: var(--num);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    font-size: var(--s2);
+    line-height: 1.2;
+  }
+
+  .name::before {
+    content: "";
+    flex: none;
+    width: 2px;
+    height: 1.125rem;
+    background: var(--orbit-lilac);
+  }
+
+  .name span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .main {

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import type { DoorPage, Me, MyTickets, PayOrder, Verified } from "@orbit/contract";
 import { book, check, order, readDoor, type Want } from "./app/(flow)/door/[link]/ask.ts";
 import { type Did, DOWN, GAP, GONE, goSays, keepAfter, keepOrder, keptOrder, mayHaveRead, noRefund, type On, onOf, openKept, pacer, payNow, PRICE_CHANGED, refused, shownOf, shutOf, standing, TIMES, type View, viewOf, waitOf } from "./app/(flow)/door/[link]/door.ts";
-import { ALREADY, CONFIRMING, FAILED_LATE, PAY_OPEN, refunded, UNREACHED } from "./app/(flow)/event/[slug]/book/next.ts";
+import { ALREADY, CONFIRMING, FAILED_LATE, PAY_OPEN, refunded, UNREACHED } from "./app/(new)/_book/next.ts";
 import { cameFrom } from "./app/site.ts";
 
 // The Door's QR page (EVENT15): looking never takes the QR, checkout opens only on the total shown, and while money may

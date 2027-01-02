@@ -1,0 +1,763 @@
+/* Booking an event (docs/design/website/book/): the title, the ticket (ticket.module.css), then what's left to say in
+   columns, with the sum in the one right after it. Sizes that change between a laptop and a phone have a name here. */
+
+.book {
+  --name: var(--s3); /* 21: a row's words and amounts */
+  --head: var(--s4); /* 26 */
+  --note: var(--s1); /* 15, and 16 on a phone */
+  --way: var(--s2); /* 17, and 18 on a phone */
+}
+
+/* Beside the frame's own, doubled: whichever sheet the build puts first */
+.room.room {
+  padding-block: 2rem 4.5rem;
+}
+
+.room.tall {
+  box-sizing: border-box;
+  min-height: 32.5rem;
+}
+
+.title {
+  outline: none;
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s6);
+  line-height: 1.02;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.line {
+  max-width: 60rem;
+  margin-top: 0.625rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s3);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.line:empty {
+  min-height: 1.4em;
+}
+
+.at {
+  margin-top: 2rem;
+}
+
+/* The ticket comes over from the event, and the title is there when it lands */
+.book[data-over] .at {
+  animation: over 380ms var(--ease) backwards;
+}
+
+.book[data-over] :is(.title, .line):not([data-fresh]) {
+  animation: fade 380ms var(--ease) backwards;
+}
+
+@keyframes over {
+  from {
+    transform: translateY(7.5rem);
+  }
+}
+
+/* News takes the title: the new words rise into its place */
+.title[data-fresh] {
+  animation: rise 240ms var(--ease) backwards;
+}
+
+.line[data-fresh] {
+  animation: fade 240ms var(--ease) backwards;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.875rem);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Columns ---------- */
+
+.parts {
+  display: grid;
+  grid-template-columns: repeat(3, 23rem);
+  gap: 2.5rem;
+  align-items: start;
+  margin-top: 3rem;
+}
+
+.left {
+  display: contents;
+}
+
+.parts [data-dim] {
+  opacity: 0.5;
+}
+
+/* With both, who's booking is under the tickets, and what's asked has the second column. Two rows only then, as an empty
+   one would leave its gap under the page */
+.parts:has(> [data-both]) {
+  grid-template-rows: auto 1fr;
+}
+
+.left[data-both] .kinds {
+  grid-area: 1 / 1;
+}
+
+.left[data-both] .who {
+  grid-area: 2 / 1;
+}
+
+.left[data-both] .more {
+  grid-area: 1 / 2 / span 2;
+}
+
+.left[data-both] + .sum {
+  grid-area: 1 / 3 / span 2;
+}
+
+.more > * + * {
+  margin-top: 2.5rem;
+}
+
+.parts section {
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  margin-bottom: 0.25rem;
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--head);
+  line-height: 1.1;
+}
+
+.small {
+  color: var(--orbit-text-2);
+  font-size: var(--note);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* A way on, in words */
+.link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--orbit-text);
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--way);
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link > span {
+  text-decoration: underline 1px rgb(223 218 215 / 0.22);
+  text-underline-offset: 5px;
+}
+
+.link:hover:not(:disabled) {
+  color: var(--orbit-lilac);
+}
+
+.link:disabled {
+  cursor: default;
+}
+
+/* ---------- The ticket types ---------- */
+
+.types {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.type {
+  position: relative; /* holds its hidden radio */
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3rem;
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--name);
+  line-height: 1.15;
+  cursor: pointer;
+}
+
+.type:has(:focus-visible) {
+  border-radius: 0.5rem;
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+.type:has(:disabled) {
+  cursor: default;
+}
+
+.type[data-off]:not([data-held]) {
+  opacity: 0.5;
+}
+
+.dot {
+  flex: none;
+  box-sizing: border-box;
+  width: 1.375rem;
+  height: 1.375rem;
+  border: 2px solid var(--orbit-text-2);
+  border-radius: 50%;
+}
+
+.type:has(:checked) .dot {
+  border: 7px solid var(--orbit-text);
+}
+
+/* One that can't be picked has no circle, and its words stay in line */
+.type[data-off] .dot {
+  border-color: transparent;
+}
+
+.kind {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.kind > span {
+  display: block;
+  color: var(--orbit-text-2);
+  font-family: var(--text);
+  font-weight: 400;
+  font-size: var(--note);
+  line-height: 1.35;
+}
+
+.price {
+  line-height: 1.12;
+}
+
+/* ---------- Who's booking ---------- */
+
+.person {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3rem;
+}
+
+.disc {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap);
+  height: var(--tap);
+  border-radius: 50%;
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--way);
+  line-height: 1;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--name);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.name > span {
+  display: block;
+  color: var(--orbit-text-2);
+  font-family: var(--text);
+  font-weight: 400;
+  font-size: var(--note);
+  line-height: 1.35;
+}
+
+/* ---------- What's asked ---------- */
+
+.box {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  height: var(--tap);
+  padding: 0 1.25rem;
+  border-radius: 1.375rem;
+}
+
+.box input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--orbit-text);
+  font-size: var(--way);
+}
+
+.box input::placeholder {
+  color: rgb(223 218 215 / 0.72);
+  opacity: 1;
+}
+
+.box:focus-within {
+  outline: 2px solid var(--orbit-text);
+  outline-offset: 2px;
+}
+
+.names {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0.25rem 0 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.names li {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+}
+
+.names li > :first-child {
+  min-width: 1.125rem;
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--head);
+  line-height: 1;
+}
+
+.names li > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.asks {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.ask {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: var(--orbit-text-2);
+  font-size: var(--note);
+  line-height: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.ask b {
+  color: var(--orbit-text);
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--way);
+  line-height: 1.12;
+}
+
+.ask > .now {
+  color: var(--orbit-lilac);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.choice.choice {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.choice:has(:checked) {
+  background: var(--orbit-pearl);
+}
+
+.choice:has(:focus-visible) {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- The sum ---------- */
+
+/* Room for its three rows, so the total and Pay never move */
+.rows {
+  min-height: 7.75rem;
+}
+
+.rows[data-short] {
+  min-height: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.5rem;
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--name);
+  line-height: 1.12;
+}
+
+.row:first-child {
+  min-height: 2.75rem;
+}
+
+.row > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.row small {
+  margin-left: 0.625rem;
+  color: var(--orbit-text-2);
+  font-family: var(--text);
+  font-weight: 400;
+  font-size: var(--note);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.amount {
+  flex: none;
+  white-space: nowrap;
+}
+
+.amount[data-quiet] {
+  color: var(--orbit-text-2);
+}
+
+.remove {
+  margin: -0.25rem 0 -0.25rem 0.75rem;
+}
+
+.coupon {
+  display: flex;
+  align-items: center;
+  height: 2.5rem;
+}
+
+.coupon[data-off] {
+  opacity: 0.5;
+}
+
+.code {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.25rem 0;
+}
+
+.code > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.code input {
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.apply:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.said:not(:empty) {
+  margin: 0.5rem 0 0.5rem 1.25rem;
+  color: var(--orbit-lilac);
+  font-size: var(--note);
+  line-height: 1.4;
+}
+
+/* A coupon's row takes its place */
+.row[data-fresh],
+.code {
+  animation: fade 240ms var(--ease) backwards;
+}
+
+/* A very long total has its button under it */
+.total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.25rem;
+  margin-top: 0.625rem;
+}
+
+.total > :first-child {
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s6);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.total[data-words] > :first-child {
+  color: var(--orbit-text);
+  font-size: var(--head);
+  line-height: 1.12;
+}
+
+.total > [data-fresh] {
+  animation: rise 240ms var(--ease) backwards;
+}
+
+.pay:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.wide {
+  width: 7.5rem;
+}
+
+.label {
+  margin-top: 0.125rem;
+  color: var(--orbit-text-2);
+  font-size: var(--note);
+  line-height: 1.5;
+}
+
+.after {
+  margin-top: 0.25rem;
+}
+
+.terms {
+  margin-top: 1.25rem;
+  color: var(--orbit-text-2);
+  font-size: var(--note);
+  line-height: 1.45;
+}
+
+.terms p + p {
+  margin-top: 0.5rem;
+}
+
+.terms p {
+  text-wrap: pretty;
+}
+
+.terms a {
+  display: inline-block;
+  margin: -0.8125rem -0.375rem;
+  padding: 0.8125rem 0.375rem;
+  color: var(--orbit-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* A phone's alone */
+@media (width >= 700px) {
+  .bar.bar {
+    display: none;
+  }
+}
+
+/* ---------- While it's read, and when it can't be ---------- */
+
+.wait i {
+  display: block;
+  border-radius: 6px;
+  background: var(--orbit-pearl);
+  opacity: 0.1;
+}
+
+.wait > :nth-child(2) {
+  width: 13.75rem;
+  height: 2rem;
+  margin-top: 0.25rem;
+}
+
+.wait > :nth-child(3) {
+  width: 17.5rem;
+  height: 1.125rem;
+  margin-top: 1.25rem;
+}
+
+.wait > :nth-child(4) {
+  width: 48.5rem;
+  max-width: 100%;
+  height: 15rem;
+  margin-top: 3.125rem;
+  border-radius: 1.75rem;
+}
+
+.wait .parts i {
+  height: 2.5rem;
+  margin-top: 0.75rem;
+}
+
+.wait .parts i:first-child {
+  width: 60%;
+  height: 1.5rem;
+  margin-top: 0.625rem;
+}
+
+.wait .parts i:nth-child(2) {
+  margin-top: 1.25rem;
+}
+
+.shut .title,
+.shut .line {
+  max-width: 48.5rem;
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 2rem;
+}
+
+/* ---------- A tablet: the sum beside the rest ---------- */
+
+@media (700px <= width < 1080px) {
+  .room.room {
+    padding-block: 1.5rem 3rem;
+  }
+
+  .parts {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .parts:has(> [data-both]) {
+    grid-template-rows: none;
+  }
+
+  .left,
+  .left[data-both] {
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+    min-width: 0;
+  }
+
+  .left:empty {
+    display: none;
+  }
+
+  .left[data-both] + .sum {
+    grid-area: auto;
+  }
+
+  .total:not([data-words]) > :first-child {
+    font-size: var(--s5);
+  }
+}
+
+/* ---------- A phone ---------- */
+
+@media (width < 700px) {
+  .book {
+    --name: var(--s4);
+    --head: var(--s5);
+    --note: var(--s2);
+    --way: var(--s3);
+  }
+
+  .room.room {
+    padding-block: 0.75rem 2rem;
+  }
+
+  .room.tall {
+    min-height: 26.25rem;
+  }
+
+  .title {
+    font-size: var(--s7);
+  }
+
+  /* A question's line breaks evenly, a statement's as it falls */
+  .line:not([data-said]) {
+    text-wrap: balance;
+  }
+
+  .at {
+    margin-top: 1.5rem;
+  }
+
+  .parts {
+    display: block;
+    margin-top: 0;
+  }
+
+  .left {
+    display: block;
+  }
+
+  .parts :is(.kinds, .more, .who, .sum),
+  .left > section {
+    margin-top: 2.5rem;
+  }
+
+  .ways {
+    margin-top: 1.5rem;
+  }
+
+  .bar.bar > p > :last-child {
+    line-height: 1.5rem;
+  }
+
+  .wait {
+    padding-bottom: 1.75rem;
+  }
+
+  .total > :first-child {
+    font-size: var(--s7);
+  }
+
+  .wait > :nth-child(3) {
+    margin-top: 0.875rem;
+  }
+
+  .wait > :nth-child(4) {
+    width: 100%;
+    height: 21.0625rem;
+  }
+
+  .wait .parts > :last-child {
+    display: none;
+  }
+
+  .wait .parts > * {
+    margin-top: 2.5rem;
+  }
+}

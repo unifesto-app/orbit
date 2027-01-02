@@ -1,5 +1,5 @@
 /* A slot held, paid for, then booked (WEB52, WEB53; Venue boards, states 6 to 9 at 1280 and 390, 17 Dec 2026). The steps' look, the
-   column and the rows are Book's (book.module.css), the ticket is t/[link]'s; here is only what neither has. Tokens only. */
+   column and the rows are the old Book's (old-book.module.css), the ticket is t/[link]'s; here is only what neither has. Tokens only. */
 
 .status {
   margin-top: 12px;

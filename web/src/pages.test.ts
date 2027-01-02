@@ -47,8 +47,8 @@ test("only the hold action makes a hold, and only the two buttons' files name it
   assert.deepEqual(who(/\/holds`/), ["(home)/h/[slug]/actions.ts"]);
   assert.deepEqual(who(/import \{[^}]*\bhold\b[^}]*\} from "[^"]*actions"/), ["(flow)/h/[slug]/book/[claim]/hold.tsx", "(home)/h/[slug]/booker.tsx"]);
   // Nor an order (WEB53): hold.tsx asks for a slot's once it's open, and only its first draw is the server's.
-  // The Door's QR page asks for one on Pay (EVENT15).
-  assert.deepEqual(who(/\/pay`/), ["(flow)/door/[link]/ask.ts", "(flow)/event/[slug]/book/actions.ts", "(flow)/h/[slug]/book/[claim]/look.ts"]);
+  // The Door's QR page asks for one on Pay (EVENT15), and so does event Book, or for a code that's applied.
+  assert.deepEqual(who(/\/pay`/), ["(flow)/door/[link]/ask.ts", "(flow)/h/[slug]/book/[claim]/look.ts", "(new)/_book/ask.ts"]);
   assert.deepEqual(who(/\b(?:look|paidFor)\(/), ["(flow)/h/[slug]/book/[claim]/actions.ts", "(flow)/h/[slug]/book/[claim]/hold.tsx", "(flow)/h/[slug]/book/[claim]/look.ts"]);
 });
 
@@ -62,6 +62,18 @@ test("sign-in is a page of its own frame, private, and the proxy leaves it alone
   assert.doesNotMatch(read("(plain)/login/page.tsx"), /<(?:Who|Navbar)\b/);
   assert.match(read("(plain)/login/page.tsx"), /robots: \{ index: false \}/);
   assert.doesNotMatch(read("../proxy.ts"), /source: "\/login|^\s*"\/login/m);
+});
+
+// Booking is paid for on its page, so no other site may show it inside its own; Razorpay hears the site's name, as it only
+// takes payments from the website it knows (WEB53).
+test("booking an event has the plain frame, is never indexed, and can't be framed", async () => {
+  const rule = (await config.headers!()).find((r) => r.source === "/event/:slug/book")!;
+  assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "strict-origin-when-cross-origin", "X-Robots-Tag": "noindex, nofollow", "Content-Security-Policy": "frame-ancestors 'none'" });
+  const read = (f: string) => readFileSync(new URL(`./app/${f}`, import.meta.url), "utf8");
+  for (const f of ["(plain)/event/[slug]/book/page.tsx", "(new)/_book/states.tsx"]) assert.doesNotMatch(read(f), /<(?:Who|Navbar)\b/, f);
+  assert.match(read("(plain)/event/[slug]/book/page.tsx"), /robots: \{ index: false, follow: false \}/);
+  // Its actions are renewed by the proxy, and a signed-out visitor is sent to sign in
+  assert.match(read("../proxy.ts"), /^\s*"\/event\/:slug\/book",/m);
 });
 
 // The web reports a view of every page it shows (app/visit.tsx), and the API keeps only paths in the contract's PAGES:

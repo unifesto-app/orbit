@@ -1,0 +1,463 @@
+/* Book's ticket (docs/design/website/book/): Pearl, with the event's picture melting into it. 240 tall on a laptop, and as
+   wide as who's coming: 776 for one and two, then 102 more for each, and 1184 from six. --n is that count, from 2 to 6. */
+
+.ticket {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  width: calc(48.5rem + (var(--n) - 2) * 6.375rem);
+  max-width: 100%;
+  min-height: 15rem;
+  overflow: hidden;
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+  background: linear-gradient(90deg, var(--orbit-pearl) 31.75rem, #c6bcea 74rem);
+  color: var(--orbit-ink);
+  transition:
+    width 240ms var(--ease),
+    opacity 240ms var(--ease);
+}
+
+.ticket[data-dim] {
+  opacity: 0.5;
+}
+
+/* ---------- The picture ---------- */
+
+.photo,
+.glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 14.875rem;
+  height: 100%;
+  overflow: hidden;
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo::after,
+.glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    rgb(245 238 224 / 0) 52%,
+    rgb(245 238 224 / 0.017) 55.8%,
+    rgb(245 238 224 / 0.067) 59.7%,
+    rgb(245 238 224 / 0.146) 63.5%,
+    rgb(245 238 224 / 0.25) 67.3%,
+    rgb(245 238 224 / 0.371) 71.2%,
+    rgb(245 238 224 / 0.5) 75%,
+    rgb(245 238 224 / 0.629) 78.8%,
+    rgb(245 238 224 / 0.75) 82.7%,
+    rgb(245 238 224 / 0.854) 86.5%,
+    rgb(245 238 224 / 0.933) 90.3%,
+    rgb(245 238 224 / 0.983) 94.2%,
+    rgb(245 238 224 / 1) 98%
+  );
+}
+
+.glow {
+  width: 17.875rem;
+}
+
+.glow img {
+  position: absolute;
+  top: -7.5rem;
+  left: -3.125rem;
+  width: 28.75rem;
+  height: 38.3rem;
+  object-fit: cover;
+  filter: blur(30px);
+}
+
+.poster {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 11.25rem;
+  height: 15rem;
+  object-fit: cover;
+  -webkit-mask-image: linear-gradient(to right, #000 78%, rgb(0 0 0 / 0.5) 89%, transparent);
+  mask-image: linear-gradient(to right, #000 78%, rgb(0 0 0 / 0.5) 89%, transparent);
+}
+
+/* ---------- The words ---------- */
+
+.body {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1rem;
+  box-sizing: border-box;
+  width: 33.625rem;
+  padding: 2rem 1.375rem 1.875rem 14.75rem;
+}
+
+.ticket[data-pic="poster"] .body {
+  padding-left: 16.25rem;
+}
+
+.ticket[data-pic="none"] .body {
+  padding-left: 2rem;
+}
+
+/* With nobody on it yet the words have it all */
+.body:last-child {
+  flex: 1;
+  width: auto;
+}
+
+.body h2 {
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s4);
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.when {
+  margin-top: 0.5rem;
+  font-size: var(--s2);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.where {
+  color: rgb(42 35 66 / 0.74);
+  font-size: var(--s1);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+/* ---------- Who's coming ---------- */
+
+.people {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.75rem;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 2rem 0 1.875rem;
+}
+
+.people ul {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  flex: none;
+  width: 6.375rem;
+}
+
+.people li[data-fresh] {
+  animation: in 240ms var(--ease) backwards;
+}
+
+.people li:first-child {
+  width: 8.5rem;
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateX(-1.125rem);
+  }
+}
+
+.one {
+  display: block;
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s7);
+  line-height: 0.84;
+}
+
+/* From seven they stand in two rows, smaller */
+.ticket[data-many] li {
+  width: 8.075rem;
+}
+
+.ticket[data-many] .one {
+  font-size: var(--s6);
+}
+
+.whose {
+  display: block;
+  margin-top: 0.375rem;
+  padding-right: 0.625rem;
+  font-size: var(--s1);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.type {
+  display: flex;
+  align-items: center;
+  min-height: var(--tap);
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s3);
+  line-height: 1.15;
+}
+
+/* ---------- What can be done about it ---------- */
+
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.add svg,
+.less svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+
+.less.less {
+  width: var(--tap);
+  padding: 0;
+}
+
+.add:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.less:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---------- Paid, and it becomes their ticket ---------- */
+
+.booked {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 0 1.75rem;
+  animation: booked 380ms var(--ease) backwards;
+}
+
+.booked svg {
+  width: 9.375rem;
+  height: 9.375rem;
+  fill: var(--orbit-ink);
+}
+
+.booked p {
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s5);
+  line-height: 1.05;
+}
+
+@keyframes booked {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+
+.ticket[data-booked] > :not(.booked) {
+  opacity: 0;
+  transition: opacity 380ms var(--ease);
+}
+
+/* ---------- A tablet ---------- */
+
+@media (700px <= width < 1080px) {
+  .ticket {
+    width: 100%;
+    background: linear-gradient(90deg, var(--orbit-pearl) 25.25rem, #c6bcea 56.25rem);
+  }
+
+  .photo {
+    width: 10.75rem;
+  }
+
+  .photo img {
+    object-position: 76% 50%;
+  }
+
+  .photo::after {
+    background: linear-gradient(
+      to right,
+      rgb(245 238 224 / 0) 46%,
+      rgb(245 238 224 / 0.017) 50.3%,
+      rgb(245 238 224 / 0.067) 54.7%,
+      rgb(245 238 224 / 0.146) 59%,
+      rgb(245 238 224 / 0.25) 63.3%,
+      rgb(245 238 224 / 0.371) 67.7%,
+      rgb(245 238 224 / 0.5) 72%,
+      rgb(245 238 224 / 0.629) 76.3%,
+      rgb(245 238 224 / 0.75) 80.7%,
+      rgb(245 238 224 / 0.854) 85%,
+      rgb(245 238 224 / 0.933) 89.3%,
+      rgb(245 238 224 / 0.983) 93.7%,
+      rgb(245 238 224 / 1) 98%
+    );
+  }
+
+  .body {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+    padding-left: 10.5rem;
+  }
+
+  .people {
+    flex: none;
+    width: 14.875rem;
+  }
+
+  .ticket[data-many] li {
+    width: 4.95rem;
+  }
+}
+
+/* ---------- A phone: the picture over the words, and the numbers under them ---------- */
+
+@media (width < 700px) {
+  .ticket {
+    display: block;
+    width: auto;
+    min-height: 0;
+    padding: 7rem 1.5rem 1.5rem;
+    background: linear-gradient(180deg, var(--orbit-pearl) 10.625rem, #cfc6ea 30rem);
+  }
+
+  .ticket[data-pic="poster"] {
+    padding-top: 11rem;
+  }
+
+  .ticket[data-pic="none"] {
+    padding-top: 1.5rem;
+  }
+
+  .photo,
+  .glow {
+    width: 100%;
+    height: 9.25rem;
+  }
+
+  .glow {
+    height: 12rem;
+  }
+
+  .photo img {
+    object-position: 50% 8%;
+  }
+
+  .photo::after {
+    background: linear-gradient(
+      to bottom,
+      rgb(245 238 224 / 0) 30%,
+      rgb(245 238 224 / 0.017) 35.6%,
+      rgb(245 238 224 / 0.067) 41.2%,
+      rgb(245 238 224 / 0.146) 46.8%,
+      rgb(245 238 224 / 0.25) 52.3%,
+      rgb(245 238 224 / 0.371) 57.9%,
+      rgb(245 238 224 / 0.5) 63.5%,
+      rgb(245 238 224 / 0.629) 69.1%,
+      rgb(245 238 224 / 0.75) 74.7%,
+      rgb(245 238 224 / 0.854) 80.3%,
+      rgb(245 238 224 / 0.933) 85.8%,
+      rgb(245 238 224 / 0.983) 91.4%,
+      rgb(245 238 224 / 1) 97%
+    );
+  }
+
+  .glow::after {
+    background: linear-gradient(
+      to bottom,
+      rgb(245 238 224 / 0) 48%,
+      rgb(245 238 224 / 0.017) 52.1%,
+      rgb(245 238 224 / 0.067) 56.2%,
+      rgb(245 238 224 / 0.146) 60.3%,
+      rgb(245 238 224 / 0.25) 64.3%,
+      rgb(245 238 224 / 0.371) 68.4%,
+      rgb(245 238 224 / 0.5) 72.5%,
+      rgb(245 238 224 / 0.629) 76.6%,
+      rgb(245 238 224 / 0.75) 80.7%,
+      rgb(245 238 224 / 0.854) 84.8%,
+      rgb(245 238 224 / 0.933) 88.8%,
+      rgb(245 238 224 / 0.983) 92.9%,
+      rgb(245 238 224 / 1) 97%
+    );
+  }
+
+  .poster {
+    width: 8.25rem;
+    height: 11rem;
+    -webkit-mask-image: linear-gradient(to right, #000 78%, rgb(0 0 0 / 0.5) 89%, transparent), linear-gradient(to bottom, #000 84%, rgb(0 0 0 / 0.5) 92%, transparent);
+    mask-image: linear-gradient(to right, #000 78%, rgb(0 0 0 / 0.5) 89%, transparent), linear-gradient(to bottom, #000 84%, rgb(0 0 0 / 0.5) 92%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
+  .ticket[data-pic] .body {
+    display: block;
+    width: auto;
+    padding: 0;
+  }
+
+  .body h2 {
+    font-size: var(--s5);
+  }
+
+  .where {
+    font-size: var(--s2);
+  }
+
+  .acts {
+    margin-top: 1rem;
+  }
+
+  .people {
+    display: block;
+    margin-top: 1.25rem;
+    padding: 0;
+  }
+
+  .people ul {
+    gap: 0.875rem 1.75rem;
+  }
+
+  .ticket .people li {
+    width: auto;
+  }
+
+  .ticket .one {
+    font-size: var(--s6);
+    line-height: 1;
+  }
+
+  .type,
+  .whose {
+    display: none;
+  }
+}

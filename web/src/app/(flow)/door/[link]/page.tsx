@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { tell } from "../../../../account";
 import { apiFetch, type Result } from "../../../../session";
 import { now } from "../../../(home)/event/[slug]/event";
-import s from "../../event/[slug]/book/book.module.css";
+import s from "../../old-book.module.css";
 import { readDoor } from "./ask.ts";
 import { DOWN, GONE } from "./door.ts";
 import { Door, Shut } from "./view";
