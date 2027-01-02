@@ -72,16 +72,16 @@ export const Past = ({ events, now }: { events: EventCard[]; now: number }) => (
 /** Its part of the long picture. With only a poster, the poster is as wide as the words and melts at its foot and sides,
  * over its own blurred colours. `lazy`: far along the picture, or down the page, so it's fetched on the way there. */
 const Photo = ({ e, lazy }: { e: EventCard; lazy: boolean }) => {
-  const how = { alt: "", loading: lazy ? "lazy" : undefined } as const;
+  const loading = lazy ? "lazy" : undefined;
   return e.wide || !e.poster ? (
-    <span className={s.photo}>{e.wide && <img src={e.wide} {...how} />}</span>
+    <span className={s.photo}>{e.wide && <img src={e.wide} alt="" loading={loading} />}</span>
   ) : (
     <>
       <span className={s.photo}>
-        <img src={e.poster} className={s.blur} {...how} />
+        <img src={e.poster} alt="" className={s.blur} loading={loading} />
       </span>
       <span className={s.poster}>
-        <img src={e.poster} {...how} />
+        <img src={e.poster} alt="" loading={loading} />
       </span>
     </>
   );

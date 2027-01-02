@@ -75,7 +75,9 @@
   gap: 1.5rem;
 }
 
+/* Placed, so the picture's shadow falls behind its words and not on them */
 .stage + .row {
+  position: relative;
   justify-content: space-between;
   gap: 1rem;
   margin-top: 1rem;
