@@ -386,7 +386,12 @@
     min-height: 2.125rem;
   }
 
-  /* It starts a line of its own here */
+  /* It starts a line of its own here. A block, as a flex box has no first letter */
+  .say[data-or] {
+    display: block;
+    line-height: 2.125rem;
+  }
+
   .say[data-or]::first-letter {
     text-transform: uppercase;
   }
