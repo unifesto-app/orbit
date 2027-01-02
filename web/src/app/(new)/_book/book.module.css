@@ -369,20 +369,18 @@
 .ask {
   display: block;
   margin-bottom: 0.5rem;
-  font-family: var(--num);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  font-size: var(--s2);
+  color: var(--orbit-text-2);
+  font-size: var(--note);
   line-height: 1.5rem;
   overflow-wrap: anywhere;
 }
 
-.ask > span {
-  margin-left: 0.25rem;
-  color: var(--orbit-text-2);
-  font-family: var(--text);
-  font-weight: 400;
-  font-size: var(--note);
+.ask b {
+  color: var(--orbit-text);
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--way);
+  line-height: 1.12;
 }
 
 .ask > .now {
@@ -728,14 +726,6 @@
   .parts :is(.kinds, .more, .who, .sum),
   .left > section {
     margin-top: 2.5rem;
-  }
-
-  .ask {
-    font-size: var(--s3);
-  }
-
-  .ask:has(> span) {
-    line-height: 1.46875rem;
   }
 
   .ways {

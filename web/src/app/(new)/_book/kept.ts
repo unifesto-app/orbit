@@ -26,6 +26,16 @@ const get = (key: string): string | undefined => {
   }
 };
 
+/** Takes out of this tab what somebody else left in it: on a shared computer the next one to sign in has no business with what
+ * they were paying for. If they come back, the API still knows of their order, and refuses a second. */
+export function sweep(me: string) {
+  const theirs = (k: string) => /^orbit\.(order|coupon)\./.test(k) && !k.startsWith(`orbit.order.${me}.`) && !k.startsWith(`orbit.coupon.${me}.`);
+  for (const k of [...memory.keys()].filter(theirs)) memory.delete(k);
+  try {
+    for (const k of Object.keys(sessionStorage).filter(theirs)) sessionStorage.removeItem(k);
+  } catch {}
+}
+
 // The coupon that's on (EVENT19): after a reload, or back from sign-in, it's in its field again, to be applied.
 const coupon = (me: string, eventId: string) => `orbit.coupon.${me}.${eventId}`;
 /** Keeps the code that's on, or forgets it when none is. */

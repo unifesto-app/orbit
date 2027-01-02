@@ -13,17 +13,25 @@ declare global {
   }
 }
 
-/** Whether checkout is here, fetching its script again when it isn't: Next never asks twice for one that failed to load. */
-export const loadCheckout = () =>
-  new Promise<boolean>((done) => {
-    if (window.Razorpay) return done(true);
+let coming: Promise<boolean> | null = null;
+/** Whether checkout is here, fetching its script when it isn't. One at a time, and one that failed is asked for again the next
+ * time, which next/script never does. */
+export function loadCheckout(): Promise<boolean> {
+  if (window.Razorpay) return Promise.resolve(true);
+  return (coming ??= new Promise<boolean>((done) => {
     const el = document.createElement("script");
-    const end = () => done(!!window.Razorpay);
+    const end = () => {
+      const here = !!window.Razorpay;
+      if (!here) el.remove();
+      coming = null;
+      done(here);
+    };
     el.src = CHECKOUT_JS;
     el.onload = el.onerror = end;
     setTimeout(end, 10_000);
     document.head.append(el);
-  });
+  }));
+}
 
 /** What checkout hands back when it says paid: checked by the API before anything's booked. */
 export type Paid = { paymentId: string; signature: string };

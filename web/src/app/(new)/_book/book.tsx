@@ -3,9 +3,8 @@
 import { type Answer, formatPrice, type Me as Person, type PayOrder, questionsFor } from "@orbit/contract";
 import Link from "next/link";
 import { unstable_isUnrecognizedActionError, usePathname, useRouter } from "next/navigation";
-import Script from "next/script";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { CHECKOUT_JS, loadCheckout, openCheckout, type Paid } from "../../(flow)/checkout";
+import { loadCheckout, openCheckout, type Paid } from "../../(flow)/checkout";
 import { CHECKING } from "../../(flow)/door/[link]/door";
 import { initials } from "../../format";
 import { PAYING, payingNote, showPhone } from "../../words";
@@ -15,7 +14,7 @@ import type { Want } from "./ask";
 import { Asks, Names, Team } from "./asks";
 import { Bar } from "./bar";
 import s from "./book.module.css";
-import { type Bill, keepAfter, keepCode, keepOrder, keptCode, keptOrder } from "./kept";
+import { type Bill, keepAfter, keepCode, keepOrder, keptCode, keptOrder, sweep } from "./kept";
 import { cameOver, Fresh, Moves } from "./moves";
 import { answersOf, namesOf, others, teamNameOf, unanswered } from "./names";
 import { type Opened, openOn, pickOf, turnsTo } from "./next";
@@ -50,6 +49,7 @@ export function Book({ reading, me, want: wants }: Props) {
   }
   const p = { ...(late ?? reading), want: wants };
   const { e, tiers } = p;
+  const paid = tiers.some((t) => t.pricePaise > 0);
   const router = useRouter();
   const path = usePathname();
   const login = `/login?next=${encodeURIComponent(path)}`;
@@ -382,6 +382,8 @@ export function Book({ reading, me, want: wants }: Props) {
   const onShow = useEffectEvent(() => {
     shown.current = true;
     onTop.current = false;
+    sweep(me.id);
+    if (paid && !p.shut) void loadCheckout(); // here before it's needed
     stop();
     setDone(null);
     const kept = keptOrder(me.id, e.id);
@@ -399,6 +401,8 @@ export function Book({ reading, me, want: wants }: Props) {
     visit.current++;
     onShow();
     reread(); // as old as when they left it
+    // Somebody else's now, or nobody's: drawn again, before their name or ticket is anyone's to see
+    void still(me.id).then((r) => r && ("other" in r || "out" in r) && location.reload(), () => {});
   });
   useEffect(() => {
     const first = visit.current;
@@ -448,7 +452,6 @@ export function Book({ reading, me, want: wants }: Props) {
     ...(p.shut?.see ? [{ label: "See it", href: `/event/${p.shut.see.slug}`, spoken: `See it, ${p.shut.see.day}` }] : p.shut?.explore ? [{ label: "What else is on", href: "/explore" }] : []),
     { label: "Back to the event", href: `/event/${e.slug}` },
   ];
-  const paid = tiers.some((t) => t.pricePaise > 0);
   const bill = wait?.bill ?? (back ? spent : undefined);
   const billed = bill && tiers.find((t) => t.id === bill.tierId);
   const contact = me.email ?? (me.phone && showPhone(me.phone));
@@ -656,7 +659,6 @@ export function Book({ reading, me, want: wants }: Props) {
   return (
     <Moves value={moved}>
       <div ref={root} className={s.book} data-over={over ? "" : undefined}>
-        {paid && !p.shut && <Script src={CHECKOUT_JS} strategy="afterInteractive" />}
         <Fresh key={says.title}>
           {(on) => (
             <h1 data-new={on} tabIndex={-1} aria-label={face === "shut" || face === "mine" ? undefined : `${says.title.replace(/\?$/, "")}, ${e.title}`} className={s.title}>

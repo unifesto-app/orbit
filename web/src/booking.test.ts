@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { couponPrice, feeTerms, type FreeByCoupon, type MyTickets, type PayOrder, PAYMENT_STATUSES, type PublicEvent, REFUND_BANK, refundWhy, type Verified } from "@orbit/contract";
 import { check, order, register } from "./app/(new)/_book/ask.ts";
-import { keepAfter, keepOrder, keptOrder } from "./app/(new)/_book/kept.ts";
+import { keepAfter, keepCode, keepOrder, keptCode, keptOrder, sweep } from "./app/(new)/_book/kept.ts";
 import { PAY_OPEN, pickOf } from "./app/(new)/_book/next.ts";
 import { type Face, faceOf, isOver, type News, type On, opensAt, payNow, remember, refused, standing, type Turn } from "./app/(new)/_book/paying.ts";
 import { feeRate, offOf, readingOf, shutOf, sumOf, sumsOf, whenOf } from "./app/(new)/_book/rules.ts";
@@ -319,7 +319,9 @@ test("the sum on the page is the order the API would make, with a code on or not
 test("the order kept is the person's and the event's, and anything that isn't one is nothing", () => {
   const all = new Map<string, string>();
   const was = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
-  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: { getItem: (k: string) => all.get(k) ?? null, setItem: (k: string, v: string) => void all.set(k, v), removeItem: (k: string) => void all.delete(k) } });
+  const store = { keys: (): string[] => [], getItem: (k: string) => all.get(k) ?? null, setItem: (k: string, v: string) => void all.set(k, v), removeItem: (k: string) => void all.delete(k) };
+  // Object.keys on a browser's storage is its entries' names
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: new Proxy(store, { ownKeys: () => store.keys(), getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }) });
   try {
     const bill = { tierId: TIER, n: 2, breakdown: { ...breakdown, fullPaise: 30000, coupon: { code: "ONUS", offPaise: 100, percent: null } } };
     keepOrder("asha", "e1", { on: paid, bill, was: "lastOpen" });
@@ -335,6 +337,15 @@ test("the order kept is the person's and the event's, and anything that isn't on
       keepAfter("asha", "e1", t);
       assert.deepEqual([keptOrder("asha", "e1"), all.size], [null, 0], JSON.stringify(t));
     }
+    // The next one to sign in here finds nothing of the last one's, in storage or in memory
+    keepOrder("asha", "e1", { on });
+    keepCode("asha", "e1", "ONUS");
+    keepOrder("ravi", "e1", { on: paid });
+    all.set("orbit.paying", "1 /x");
+    store.keys = () => [...all.keys()];
+    sweep("ravi");
+    assert.deepEqual([keptOrder("asha", "e1"), keptCode("asha", "e1"), keptOrder("ravi", "e1")!.on], [null, undefined, paid]);
+    assert.deepEqual([...all.keys()].sort(), ["orbit.order.ravi.e1", "orbit.paying"]);
     const from = (v: unknown) => (all.set("orbit.order.asha.e9", typeof v === "string" ? v : JSON.stringify(v)), keptOrder("asha", "e9"));
     for (const junk of ["{", "null", "[]", {}, { on: { orderId: "../me", paid: true } }, { on: { orderId: 5 } }]) assert.equal(from(junk), null, JSON.stringify(junk));
     assert.deepEqual(from({ on: { orderId: "order_A", amountPaise: "9", paid: "yes" }, was: "x" }), { on: { orderId: "order_A", amountPaise: undefined, paid: false }, bill: undefined, was: undefined });

@@ -44,7 +44,9 @@ export const Team = ({ typed, off, onType }: { typed: string; off: boolean; onTy
     <h2 className={s.head}>Your team</h2>
     <div className={s.asks}>
       <label>
-        <span className={s.ask}>Team name</span>
+        <span className={s.ask}>
+          <b>Team name</b>
+        </span>
         <Box value={typed} onChange={(e) => onType(e.target.value)} maxLength={TEAM_NAME_MAX} required readOnly={off} />
       </label>
     </div>
@@ -70,7 +72,7 @@ function Ask({ q, answer, off, onChange }: { q: Asked; answer: string; off: bool
   const choices = choicesOf(q);
   const head = (
     <span id={`ask-${q.id}`} className={s.ask}>
-      {q.ask}
+      <b>{q.ask}</b>{" "}
       {!q.must ? <span>Optional</span> : choices && !answer && <span className={s.now}>Pick one</span>}
     </span>
   );
