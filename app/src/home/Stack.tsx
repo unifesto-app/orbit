@@ -22,9 +22,11 @@ export function Stack({ items, width, height, children }: { items: readonly { ke
   const count = items.length;
   // The front one is known by its key, so one that's added or gone before it never changes what they're looking at; when
   // it's the one that's gone, the next takes its place.
-  const [front, setFront] = useState<{ i: number; key?: string }>({ i: 0 });
+  const [front, setFront] = useState<{ i: number; key?: string }>({ i: 0, key: items[0]?.key });
   const found = items.findIndex((p) => p.key === front.key);
   const now = found >= 0 ? found : Math.min(front.i, count - 1);
+  // Set while rendering, as React suggests for state that follows a prop: the one in its place is the one to keep from here.
+  if (found < 0 && items[now] && front.key !== items[now].key) setFront({ i: now, key: items[now].key });
   const keys = items.map((p) => p.key).join(' ');
   const order = useRef(items);
   useEffect(() => {

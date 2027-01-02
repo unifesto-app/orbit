@@ -2,7 +2,7 @@
 // whether the last read got through. The screen draws from this, and so does every section on it.
 import type { EventCard, HostCard, PlaceCard } from '@orbit/contract';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { usePromoted } from '../content';
 import { type Event, eventsApi, homeKept, type Host, hostsOf, knownKm, toEvent, toHost, whereKept, whereOf } from '../events';
@@ -68,6 +68,12 @@ export function useHome() {
   useEffect(() => {
     if (again) readPlaces();
   }, [again, readPlaces]);
+  // A refusal isn't asked about again while they look, only when they come back.
+  const refused = useRef(false);
+  useEffect(() => {
+    refused.current = !!placeList.error;
+  }, [placeList.error]);
+  useFocusEffect(useCallback(() => void (refused.current && readPlaces()), [readPlaces]));
   const who = useAccount()?.id;
   const thanked = useThanked(who);
   const loved = useLovedIds();
@@ -104,7 +110,7 @@ export function useHome() {
       : page.error && lists
         ? page.asOf
           ? `Orbit didn’t answer, so this is from ${fromWords(page.asOf, now)}.`
-          : place && `${place.area} didn’t load. Showing everywhere.`
+          : place && !anyNear && `${place.area} didn’t load. Showing everywhere.`
         : lists && place && !page.loading && !anyNear && events.length
           ? `Nothing near ${place.area} yet. Showing everywhere.`
           : undefined;
@@ -125,6 +131,6 @@ export function useHome() {
   const allowed = (c: EventCard) => shown([c]).length > 0;
   // Your hosts' events are theirs wherever they are, so the ones far off are there for that section alone.
   const afar = useMemo(() => (anyNear ? far.map((c) => toEvent(c, false)) : noEvents), [anyNear, far]);
-  return { after, allowed, afar, says: says ?? undefined, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, cardOf, promoted, freshPlaces };
+  return { after, allowed, afar, says: says || undefined, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, cardOf, promoted, freshPlaces };
 }
 export type Home = ReturnType<typeof useHome>;
