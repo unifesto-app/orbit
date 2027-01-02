@@ -10,7 +10,9 @@
 // disc solid to SOLID of its radius and fading out by the rim (orb-field.png), and the chat's 55% Charcoal as the same
 // soft disc (orb-shade.png). Scaled up from the orb they grow soft-edged floods; a sweep round its own centre looks the
 // same at any scale, so only the edge moves.
-// Run: node app/scripts/chat-orb.cjs (from the repo root). Writes mobile/assets/orb.png, @2x, @3x, and app/assets/orb-field.png, orb-shade.png.
+// And the orb beside the app's own tab bar since 2 Jan 2027 (src/look/TabBar.tsx), the sweep alone with no rings, as drawn in
+// docs/design/app/inbox/inbox-bar.html: app/assets/orb.png. `node app/scripts/chat-orb.cjs bar` writes only that one.
+// Run: node app/scripts/chat-orb.cjs (from the repo root). Writes mobile/assets/orb.png, @2x, @3x, and app/assets/orb*.png.
 /* global __dirname, Buffer */
 const sharp = require('sharp');
 const path = require('path');
@@ -32,7 +34,7 @@ const SWEEP = [
   [360, P.indigo],
 ].map(([at, hex]) => [at, rgb(hex)]);
 
-function sweep(px) {
+function sweep(px, soft = px * 0.035) {
   const buf = Buffer.alloc(px * px * 3);
   const c = px / 2;
   for (let y = 0; y < px; y++) {
@@ -44,7 +46,7 @@ function sweep(px) {
       for (let k = 0; k < 3; k++) buf[(y * px + x) * 3 + k] = Math.round(ca[k] + (cb[k] - ca[k]) * f);
     }
   }
-  return sharp(buf, { raw: { width: px, height: px, channels: 3 } }).blur(px * 0.035);
+  return sharp(buf, { raw: { width: px, height: px, channels: 3 } }).blur(soft);
 }
 
 // The splash's rings in a 100-unit disc, K units per ring radius, so the widest nearly meets the rim.
@@ -83,7 +85,17 @@ function softDisc(px, alpha, paint) {
   return sharp(buf, { raw: { width: px, height: px, channels: 4 } }).png();
 }
 
+// Drawn 56 across with 6 of it out of sight on every side, softened by 1.6; the big one's size, which the phone draws smaller.
+async function bar(scale) {
+  const [whole, seen] = [68 * scale, 56 * scale];
+  const field = await sweep(whole, 1.6 * scale).png().toBuffer();
+  const cut = await sharp(field).extract({ left: 6 * scale, top: 6 * scale, width: seen, height: seen }).ensureAlpha().png().toBuffer();
+  await sharp(cut).composite([{ input: round(seen), blend: 'dest-in' }]).png().toFile(path.join(__dirname, '..', 'assets', `orb${scale > 1 ? `@${scale}x` : ''}.png`));
+}
+
 (async () => {
+  for (const scale of [1, 2, 3]) await bar(scale);
+  if (process.argv[2] === 'bar') return;
   const FIELD = 640; // shown some 2,500pt across: it's blurred colour, so it holds up
   const colours = await sweep(FIELD).raw().toBuffer();
   await softDisc(FIELD, 1, (i) => colours.subarray(i * 3, i * 3 + 3)).toFile(path.join(__dirname, '..', 'assets', 'orb-field.png'));

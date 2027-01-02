@@ -9,7 +9,8 @@ import { Glass, useAccessibility } from '../glass';
 import { corner } from './sizes';
 
 const GLASS = isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
-const SOLID = '#1d1c25';
+/** What stands in for glass where there's none. */
+export const SOLID = '#1d1c25';
 const TINT = alpha('#1c1b22', 0.9);
 
 /** Whether glass is really see-through here, so what stands on it can be lighter. */

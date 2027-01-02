@@ -19,7 +19,6 @@ test('from 700 the tabs are on the left and a page starts at 128; from 1000 it m
   }
 });
 
-test('the old screens keep the room they had beside the old tabs', () => {
-  assert.equal(layoutOf(834).content, 834);
-  assert.equal(layoutOf(1194).content, 1122); // past the old rail's 72
+test('the old screens have what the tabs on the left leave, so with their own 40 they start at 128 too', () => {
+  for (const width of [834, 1194]) assert.equal(layoutOf(width).content, width - 88);
 });
