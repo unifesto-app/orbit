@@ -2,7 +2,8 @@
 import { formatPrice } from '@orbit/contract';
 import { router } from 'expo-router';
 
-import type { Event, Host } from '../events';
+import { ageTag, type Event, type Host } from '../events';
+import { passNote } from '../labels';
 import { Pass, type PassAct } from '../look/Pass';
 import type { Picture } from '../look/Photo';
 import { hourOf } from '../look/sizes';
@@ -21,14 +22,16 @@ export const tappedOf = (e: Event) => ({ name: e.title, photo: ((e.wide?.source 
 // At this width the buttons stand beside the words and there's room for the venue alone (home-tablet-wide).
 const brief = (width: number) => width >= 600 && width < 630;
 
-export function EventPass({ event: e, host, now, width, height, city }: { event: Event; host: Host; now: number; width: number; height: number; city: boolean }) {
+/** `ticket`: the id of theirs for it. */
+export function EventPass({ event: e, host, now, width, height, city, ticket, promoted = false }: { event: Event; host: Host; now: number; width: number; height: number; city: boolean; ticket?: string; promoted?: boolean }) {
   const saved = useSaved(e.id);
   const status = eventStatus(e, now);
   const start = Date.parse(e.startsAt);
   const when = whenWords(start, e.endsAt ? Date.parse(e.endsAt) : undefined, now);
   const book = bookAction(status, !e.pricePaise);
   const label = status.kind === 'waitlist' ? book.label : e.pricePaise ? `Book ${formatPrice(e.pricePaise)}` : 'Register';
-  const acts: PassAct[] = [
+  // With a ticket there's nothing to book or to keep for later: the ticket is what it opens.
+  const acts: PassAct[] = ticket !== undefined ? [{ label: 'Open ticket', says: `Open your ticket, ${e.title}`, main: true, onPress: () => router.push(`/ticket/${ticket}`) }] : [
     ...(book.can ? [{ label, says: `${label}, ${e.title}`, main: true, onPress: () => needsAccount(() => router.push(`/book/${e.slug}`), { verb: 'book', ...tappedOf(e) }) }] : []),
     { label: saved ? 'Saved' : 'Save', says: saved ? `Saved, ${e.title}` : `Save ${e.title}`, onPress: () => tapSave(e.id, !saved, false, tappedOf(e)) },
   ];
@@ -44,7 +47,7 @@ export function EventPass({ event: e, host, now, width, height, city }: { event:
       place={placeWords({ venue: e.venue.name, area: brief(width) ? '' : e.area, city: e.city }, city)}
       km={kmWords(e.km)}
       by={{ name: host.name, onPress: () => router.push(`/host/${host.slug}`) }}
-      note={seatsLine(e, status) ?? (isNews(status) ? status.short : undefined)}
+      note={passNote({ going: ticket !== undefined, promoted, age: ageTag(e), seats: seatsLine(e, status), status: isNews(status) ? status.short : undefined })}
       acts={acts}
       onOpen={() => router.push(`/event/${e.slug}`)}
     />

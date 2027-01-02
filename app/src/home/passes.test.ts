@@ -27,6 +27,16 @@ test('a full evening: six passes, then one for the rest, then tomorrow', () => {
   assert.equal(stackOf(many(7), NOW).length, 7); // never a pass that says one more
 });
 
+test('a Promoted pass is second, whatever its hour', () => {
+  const all = [ev('lake', '2026-12-31T20:00'), ev('jam', '2026-12-31T22:00'), ev('run', '2027-01-01T06:00'), ev('far', '2027-01-30T19:00'), ev('farther', '2027-02-06T19:00')];
+  const with_ = (...paid: string[]) => ids(stackOf(all, NOW, (e) => paid.includes(e.id)));
+  assert.deepEqual(with_('far'), ['lake', 'far', 'jam', 'run']);
+  assert.deepEqual(with_('run'), ['lake', 'run', 'jam', 'far']); // it was in the stack already, and isn't there twice
+  assert.deepEqual(with_('farther', 'far'), ['lake', 'far', 'jam', 'run']); // one at most
+  assert.deepEqual(with_('lake'), ['lake', 'jam', 'run']); // the soonest is first already
+  assert.deepEqual(ids(stackOf([all[3]!], NOW, () => true)), ['far']);
+});
+
 test('a pass is as tall as drawn on every screen', () => {
   const h = (top: number, foot: number, pocket = false, grown = 0, beside = false) => passHeight({ top, foot, pocket, grown, beside });
   assert.equal(h(142, 800), 558); // home-next-pass

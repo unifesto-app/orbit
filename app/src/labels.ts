@@ -28,6 +28,15 @@ export function eventLabel(
   return undefined;
 }
 
+/** The line across from an event's host on its pass: that it's yours, or that its place was paid for, its age, and what's
+ * news about booking it, in that order. Nothing when there's nothing to say. */
+export function passNote({ going, promoted, age, seats, status }: { going?: boolean; promoted?: boolean; age?: string; seats?: string; status?: string }): string | undefined {
+  if (going) return 'You’re going';
+  const all = [promoted && 'Promoted', age, seats ?? status].filter((x): x is string => !!x);
+  // One line of words, so after the first each starts small: "Promoted, filling fast".
+  return all.length ? all.map((x, i) => (i ? x[0]!.toLowerCase() + x.slice(1) : x)).join(', ') : undefined;
+}
+
 /** A host that joined in the last NEW days: New on Orbit on its events, and in Search's New on Orbit. */
 export const isNewHost = (host: { joined: string }, now: number) => now - Date.parse(host.joined) < NEW;
 

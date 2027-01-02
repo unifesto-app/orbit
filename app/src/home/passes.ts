@@ -1,5 +1,6 @@
 // Home's stack of passes (APP54 S14): what's in it and in what order, and how tall a pass is. Soonest first: what's left of
-// tonight, then tomorrow, and on to the days after while it's short. Pure, so passes.test.ts runs it on Node.
+// tonight, then tomorrow, and on to the days after while it's short. One that's Promoted stands second, whatever its hour
+// (the owner, 2 Jan 2027): a late one would never be seen. Pure, so passes.test.ts runs it on Node.
 import { nightOf } from './words.ts';
 
 /** An evening with more than this many has the first few as passes, and then one pass that lists the next of the rest. */
@@ -15,11 +16,20 @@ const startOf = (e: Timed) => Date.parse(e.startsAt);
 /** Still to come or on now: until it ends, or its start when nothing says. */
 export const toCome = (e: Timed, now: number) => (e.endsAt ? Date.parse(e.endsAt) > now : startOf(e) >= now);
 
-/** The passes, in order. */
-export function stackOf<E extends Timed>(events: readonly E[], now: number): Item<E>[] {
+/** The passes, in order. `promoted`: whose place was paid for. One of them at most, the soonest, and it's never counted twice;
+ * one that's the soonest of all is first anyway. */
+export function stackOf<E extends Timed>(events: readonly E[], now: number, promoted: (e: E) => boolean = () => false): Item<E>[] {
+  const coming = events.filter((x) => toCome(x, now)).sort((a, b) => startOf(a) - startOf(b));
+  const paid = coming.find(promoted);
+  if (!paid || paid === coming[0]) return inOrder(coming, now);
+  const [first, ...rest] = inOrder(coming.filter((e) => e !== paid), now);
+  return [first!, { kind: 'event', event: paid }, ...rest];
+}
+
+function inOrder<E extends Timed>(coming: readonly E[], now: number): Item<E>[] {
   const today = nightOf(now);
   const days = new Map<number, E[]>();
-  for (const e of events.filter((x) => toCome(x, now)).sort((a, b) => startOf(a) - startOf(b))) {
+  for (const e of coming) {
     const day = Math.max(today, nightOf(startOf(e))); // one that began days ago and is still on is today's
     days.set(day, [...(days.get(day) ?? []), e]);
   }

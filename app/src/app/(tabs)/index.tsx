@@ -38,7 +38,7 @@ function useRoom() {
 
 export default function Home() {
   const home = useHome();
-  const { now, place, page, events, everywhere, hostOf } = home;
+  const { now, place, page, events, everywhere, hostOf, mine, promoted } = home;
   const me = useViewer();
   const room = useRoom();
   const fold = useTabBarScroll(); // folds the tab bar on the way down
@@ -47,7 +47,7 @@ export default function Home() {
   const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: fold }), [fold, y]);
   const under = useMemo(() => y.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: 'clamp' }), [y]);
 
-  const stack = useMemo(() => stackOf(events, now), [events, now]);
+  const stack = stackOf(events, now, promoted);
   const items = stack.map((p) =>
     p.kind === 'event'
       ? { key: p.event.id, on: hourOf(Date.parse(p.event.startsAt)), says: `${p.event.title}, ${startWords(Date.parse(p.event.startsAt), now)}` }
@@ -66,7 +66,7 @@ export default function Home() {
           <View style={{ marginLeft: room.side, width: room.pass }}>
             <Stack {...size} items={items}>
               {stack.map((p, i) => {
-                if (p.kind === 'event') return <EventPass key={p.event.id} {...size} event={p.event} host={hostOf(p.event)} now={now} city={everywhere} />;
+                if (p.kind === 'event') return <EventPass key={p.event.id} {...size} event={p.event} host={hostOf(p.event)} now={now} city={everywhere} ticket={mine.get(p.event.id)?.id} promoted={promoted(p.event)} />;
                 const after = stack[i + 1];
                 return <MorePass key={`more ${p.day}`} {...size} rest={p.rest} now={now} after={after?.kind === 'event' ? Date.parse(after.event.startsAt) : undefined} />;
               })}

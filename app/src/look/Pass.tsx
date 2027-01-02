@@ -1,16 +1,17 @@
 // The pass (APP54 S14): an event as one piece of its hour's colour, its photo fading into it, its words and buttons at the
-// foot, so Book is at one height on every pass. Large text and a long name take their room from the photo. From 600 wide the
-// buttons stand beside the words.
+// foot, so Book is at one height on every pass. Large text and a long name take their room from the photo. With only a
+// poster that stands whole on it, and with no picture its host's initials do. From 600 wide the buttons stand beside the words.
 import { alpha } from '@orbit/tokens';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, type TextLayoutEvent, View } from 'react-native';
 
 import { useLargeText, useMove } from '../useLayout';
 import { Button } from './Button';
 import { time } from './motion';
-import { FadedPhoto, type Picture } from './Photo';
+import { BigInitials, FadedPhoto, Photo, type Picture } from './Photo';
 import { corner, gap, type Tone, tone } from './sizes';
 import { T } from './T';
+import { guessName, type NameSize, sizeFor } from './ticketSums';
 
 const WIDE = 600;
 const SHORT = 460; // a pass under this has its name and its time a size down
@@ -50,21 +51,28 @@ export function Pass({ picture, on, width, height, name, start, until, place, km
   const large = useLargeText();
   const wide = width >= WIDE;
   const short = height < SHORT;
+  const [long, setLong] = useState(false);
   const [words, setWords] = useState(wide ? 156 : 220); // till they're measured
+  const room = Math.max(0, height - words);
   const spoken = [says, name, [start, until].filter(Boolean).join(' '), place, km, note].filter(Boolean).join(', ');
   return (
     <PassSheet on={on} width={width} height={height}>
       <Pressable onPress={onOpen} disabled={!onOpen} accessible={false} style={StyleSheet.absoluteFill}>
-        <FadedPhoto picture={picture} on={on} width={width} height={Math.max(0, height - words) + UNDER} focus={0.5} />
+        {!picture.source ? (
+          <BigInitials text={picture.initials} on={on} width={width} height={room} />
+        ) : picture.shape === 'tall' ? (
+          <Photo picture={picture} style={[styles.poster, { height: Math.max(0, room - gap.wide), width: (Math.max(0, room - gap.wide) * 3) / 4 }]} />
+        ) : (
+          <FadedPhoto picture={picture} on={on} width={width} height={room + UNDER} focus={0.5} />
+        )}
       </Pressable>
       <View onLayout={(e) => setWords(Math.round(e.nativeEvent.layout.height))} style={[styles.words, wide && styles.beside]}>
         <View style={wide && styles.grow}>
           <Pressable onPress={onOpen} disabled={!onOpen} accessibilityRole={onOpen ? 'button' : undefined} accessibilityLabel={spoken}>
-            <T size={short ? 'big' : 'title'} line={1.04} ink={c.text} numberOfLines={2}>
-              {name}
-            </T>
+            {/* Measured afresh for another name or another width. */}
+            <Name key={`${name} ${width} ${short}`} name={name} ink={c.text} width={width - 2 * gap.wide - (wide ? BESIDE : 0)} short={short} onLong={setLong} />
             <View style={styles.when}>
-              <T size={short ? 'name' : 'big'} line={1.1} ink={c.text}>
+              <T size={short || long ? 'name' : 'big'} line={1.1} ink={c.text}>
                 {start}
               </T>
               {until !== undefined && (
@@ -117,6 +125,20 @@ export function Pass({ picture, on, width, height, name, start, until, place, km
   );
 }
 
+const BESIDE = 290; // what the buttons take of the words' width when they stand beside them
+
+// The name is 34 on two lines at most; one that needs a third is 26 on three, and its time goes down with it.
+function Name({ name, ink, width, short, onLong }: { name: string; ink: string; width: number; short: boolean; onLong: (long: boolean) => void }) {
+  const [size, setSize] = useState<NameSize>(() => (short ? 'big' : guessName(name, width).size));
+  useEffect(() => onLong(!short && size === 'big'), [onLong, short, size]);
+  const onTextLayout = ({ nativeEvent }: TextLayoutEvent) => size === 'title' && setSize(sizeFor(nativeEvent.lines.length));
+  return (
+    <T size={size} line={1.04} ink={ink} numberOfLines={size === 'big' ? 3 : undefined} onTextLayout={onTextLayout}>
+      {name}
+    </T>
+  );
+}
+
 /** One thing taking another's place where it stands: Save turns to Saved. */
 export function Turn({ on, children }: { on: string; children: ReactNode }) {
   const move = useMove();
@@ -141,6 +163,7 @@ const styles = StyleSheet.create({
   words: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: gap.block, paddingHorizontal: gap.wide, paddingBottom: gap.wide, gap: gap.block },
   beside: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: gap.wide },
   grow: { flex: 1 },
+  poster: { alignSelf: 'center', marginTop: gap.wide, boxShadow: [{ offsetX: 0, offsetY: 14, blurRadius: 34, color: alpha(SHADE, 0.5) }] },
   shrink: { flexShrink: 1 },
   when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 7, marginTop: gap.small },
   place: { flexDirection: 'row', columnGap: 5, marginTop: gap.hair },
