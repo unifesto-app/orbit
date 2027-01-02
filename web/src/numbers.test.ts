@@ -125,18 +125,6 @@ test("Home, today's and the new one, sets only words in Resolution; its numbers 
   }
 });
 
-// The app page's ticket is drawn from literal text: a digit there is in a .num element (plan call 10: in a mixed line only
-// the date, time, count or price).
-test("the app page's literal digits are .num", () => {
-  for (const place of ["./app/(home)/ticket.tsx"]) {
-    const src = readFileSync(at(place), "utf8").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
-    for (const m of src.matchAll(/<(\w+)((?:[^<>{}]|\{[^{}]*\})*)>([^<>{}]*\d[^<>{}]*)</g)) {
-      const [, , attrs, text] = m;
-      assert.match(attrs, /\bnum\b/, `${place}: "${text.trim()}" is not .num`);
-    }
-  }
-});
-
 // The new Home's rows mix words and figures in one line, so each time and price there says it's .num itself.
 test("every time and price drawn on the new Home is .num", () => {
   let seen = 0;

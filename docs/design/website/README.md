@@ -14,7 +14,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Venues and held slots | `venue/` (78) | The drawings are final: `venue-*` is `/h/<slug>` for a venue, `hold-*` is `/h/<slug>/book/<id>`, the hour held and then booked. Build it after Home's frame and Booking, whose payment rules it shares. It needs a short plan and the owner's yes before any code |
 | Sign in | `login/` (60) | Built: this is `/login`, all but its notice step, which waits for the owner's words |
 | Account | `account/` (40) | The drawings are final: this is `/account`. Build it after Sign in, whose code field it uses, and after Tickets and Venues, which it opens. It needs a short plan and the owner's yes before any code |
-| Company pages | `company/` (49) | Built: `careers`, `opening` (`/careers/<slug>`), `for-hosts`, `terms`, `privacy`, `delete-account`, and `not-found` for any address with no page. `app` (`/app`) is built in a pull request of its own, merged once the app in both stores does all it shows. `refunds`, `contact` and `ordering` wait for the owner's final words |
+| Company pages | `company/` (49) | Built: `careers`, `opening` (`/careers/<slug>`), `for-hosts`, `terms`, `privacy`, `delete-account`, and `not-found` for any address with no page. `app` is `/app`, live only while the app in both stores does all it shows. `refunds`, `contact` and `ordering` wait for the owner's final words |
 
 **What to build next is in [build-order.md](build-order.md).** Home's frame, navbar, button, sizes and footer (`web/src/app/(new)/_shell`) are what every other page uses. Booking, Tickets and claims, the Door and the held slot have a plainer frame, with a control in the corner and a slim footer: `_shell/plain.tsx`, as Sign in has it.
 

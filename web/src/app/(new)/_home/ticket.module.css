@@ -51,136 +51,11 @@
   height: 3.25rem;
 }
 
-/* ---------- The Duo ---------- */
-
-/* --u is one pixel of the app's own screen on a phone this tall */
-.duo {
+/* The phone is _phone/phone.module.css's; how tall it stands here, and where */
+.pocket {
   --tall: 45rem;
-  --u: calc(var(--tall) / 731.34);
-  position: relative;
   flex: none;
-  width: calc(var(--tall) * 0.71736);
-  height: var(--tall);
   margin: -4rem 2.5rem 0 0;
-}
-
-.duo > img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.screen {
-  position: absolute;
-  top: calc(26.71 * var(--u));
-  left: calc(29.35 * var(--u));
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  width: calc(466 * var(--u));
-  height: calc(678 * var(--u));
-  padding: calc(30 * var(--u)) calc(22 * var(--u)) calc(22 * var(--u));
-  border-radius: 0 calc(52 * var(--u)) calc(52 * var(--u)) 0;
-  overflow: hidden;
-  background: var(--orbit-ground);
-  color: var(--orbit-text);
-}
-
-.screen :is(.title, b, .name, .event) {
-  font-family: var(--num);
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.title {
-  margin-bottom: calc(20 * var(--u));
-  font-size: calc(38 * var(--u));
-  line-height: 1;
-}
-
-.row,
-.open {
-  position: relative;
-  border-radius: calc(30 * var(--u));
-  corner-shape: squircle;
-}
-
-.row {
-  display: grid;
-  flex: none;
-  grid-template-columns: calc(52 * var(--u)) minmax(0, 1fr) auto;
-  align-items: center;
-  height: calc(96 * var(--u));
-  padding: 0 calc(22 * var(--u)) calc(34 * var(--u));
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.3),
-    0 calc(-10 * var(--u)) calc(24 * var(--u)) rgb(8 6 16 / 0.34);
-}
-
-.sat {
-  background: var(--orbit-indigo);
-  color: var(--orbit-pearl);
-  --sub: var(--orbit-pearl-2);
-}
-
-.sun {
-  margin-top: calc(-34 * var(--u));
-  background: var(--orbit-accent);
-  color: var(--orbit-ink);
-  --sub: rgb(42 35 66 / 0.84);
-}
-
-.screen b {
-  font-size: calc(23 * var(--u));
-  line-height: 1.12;
-}
-
-.name {
-  font-size: calc(21 * var(--u));
-  line-height: 1.12;
-  white-space: nowrap;
-}
-
-.screen small {
-  display: block;
-  color: var(--sub);
-  font-size: calc(16 * var(--u));
-  line-height: 1.5;
-}
-
-.open {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  margin-top: calc(-34 * var(--u));
-  padding: calc(20 * var(--u)) calc(22 * var(--u));
-  background: var(--orbit-pearl);
-  box-shadow: 0 calc(-10 * var(--u)) calc(24 * var(--u)) rgb(8 6 16 / 0.34);
-  color: var(--orbit-ink);
-  --sub: var(--orbit-ink-2);
-}
-
-.event {
-  font-size: calc(32 * var(--u));
-  line-height: 1.1;
-}
-
-.facts {
-  display: flex;
-  gap: calc(34 * var(--u));
-  margin-top: calc(10 * var(--u));
-}
-
-.facts b {
-  display: block;
-}
-
-.open svg {
-  width: calc(258 * var(--u));
-  height: calc(258 * var(--u));
-  margin: auto;
-  fill: var(--orbit-ink);
 }
 
 @media (700px <= width < 1080px) {
@@ -215,7 +90,7 @@
     height: 2.75rem;
   }
 
-  .duo {
+  .pocket {
     --tall: min(27.5rem, (100vw - 28.125rem) * 1.394); /* leaves the words the 330 their heading needs */
     margin: -3rem 0 0;
   }
@@ -249,8 +124,9 @@
     height: 2.875rem;
   }
 
-  .duo {
+  .pocket {
     --tall: min(29.375rem, (100vw - 2 * var(--edge)) * 1.39);
+    width: fit-content;
     margin: 3rem auto 0;
   }
 }
