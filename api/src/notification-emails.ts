@@ -197,7 +197,9 @@ const WORDS: Partial<Record<NoticeKind, (d: Data) => Words>> = {
   // Paying (payments/routes.ts): `reason` is the check that failed when the money landed.
   soldOutWhilePaying: (d) => ({
     subject: "We refunded your payment",
-    line: `${UNCONFIRMED[str(d.reason)] ?? "We couldn’t confirm your ticket"} while you were paying, so we refunded you in full, fee included.`,
+    line: d.reason === "otherTicket"
+      ? "Your first payment for this event came through after you booked another ticket, so we refunded it in full, fee included. Your ticket stands."
+      : `${UNCONFIRMED[str(d.reason)] ?? "We couldn’t confirm your ticket"} while you were paying, so we refunded you in full, fee included.`,
   }),
   paidTwice: () => ({ subject: "We refunded your payment", line: "You already have this ticket, so we refunded this payment in full." }),
   // The line stands alone: it is also the inbox row and the push. refundPaise is what this cancel sends back (a remainder after a part refund).

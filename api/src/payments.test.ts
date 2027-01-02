@@ -6,6 +6,7 @@ import sharp from "sharp";
 import { type EventEarnings, feeTerms, HOST_AGREEMENT, MySlot, type SlotTicket, PHONE_HEADER } from "@orbit/contract";
 import { runDeletions } from "./auth/deletion.ts";
 import { keyed } from "./http.ts";
+import { words } from "./notification-emails.ts";
 import { testApp } from "./testkit.ts";
 import { auditLog, bookings, documents, events, failedWebhooks, hosts, inboxItems, payoutAccounts, payments, payouts, razorpayEvents, refundRequests, refunds, sessions, signatures, staffGrants, stationClaims, stations, teamRoles, ticketTypes, users } from "./db/schema.ts";
 import { galaxyEventsRoutes } from "./events/galaxy.ts";
@@ -686,11 +687,15 @@ test("late money on a failed or expired order, another type of the event booked 
     assert.deepEqual(await typesOf(b), [vip.tier], status);
     // Said again by the webhook and the app: still one refund.
     await lands(late);
-    assert.equal((await verify(b, o.orderId, late.id)).body.status, "refundPending");
+    assert.deepEqual((await verify(b, o.orderId, late.id)).body, { status: "refundPending", bookingId: null, reason: "otherTicket" }, status);
     const back = await t.db.select().from(refunds).where(eq(refunds.paymentId, row.id));
     assert.deepEqual(back.map((r) => [r.amountPaise, r.kind, r.razorpayPaymentId]), [[o.amountPaise, "auto", late.id]], status);
     assert.equal(rzState.refunds.filter((r) => r.payment_id === late.id).length, 1, status);
     assert.equal((await paymentOf(next.orderId)).status, "paid", status); // the ticket they kept stays paid for
+    // Told once, in words that are true of it: the ticket they hold isn't the one this paid for.
+    const told = t.notices.filter((x) => ["soldOutWhilePaying", "paidTwice"].includes(x.kind) && "userId" in x.to && x.to.userId === b.me.id);
+    assert.deepEqual(told.map((x) => [x.kind, x.data?.reason, x.key]), [["soldOutWhilePaying", "otherTicket", `refund:${back[0]!.id}`]], status);
+    assert.equal(words(told[0]!.kind, told[0]!.data!).line, "Your first payment for this event came through after you booked another ticket, so we refunded it in full, fee included. Your ticket stands.");
   }
 });
 
