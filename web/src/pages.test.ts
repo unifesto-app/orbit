@@ -15,16 +15,16 @@ test("only the two old links are sent to Home", async () => {
   ]);
 });
 
-// A ticket's link is the ticket: its page sends no Referer and is never indexed, as headers from the first byte.
-test("a ticket's page goes out with no-referrer and noindex headers", async () => {
+// A ticket's link is the ticket: its page sends no Referer, is never indexed, and can't be framed, as headers from the first byte.
+test("a ticket's page goes out with no-referrer and noindex headers, and can't be framed", async () => {
   const [rule] = await config.headers!();
   assert.equal(rule!.source, "/t/:link");
-  assert.deepEqual(Object.fromEntries(rule!.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow" });
+  assert.deepEqual(Object.fromEntries(rule!.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow", "Content-Security-Policy": "frame-ancestors 'none'" });
 });
 
-test("a claim link's page is never indexed and sends its address to no other site", async () => {
+test("a claim link's page is never indexed, sends its address to no other site, and can't be framed", async () => {
   const rule = (await config.headers!()).find((r) => r.source === "/claim/:link")!;
-  assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow" });
+  assert.deepEqual(Object.fromEntries(rule.headers.map((h) => [h.key, h.value])), { "Referrer-Policy": "same-origin", "X-Robots-Tag": "noindex, nofollow", "Content-Security-Policy": "frame-ancestors 'none'" });
 });
 
 // As a claim's, but Razorpay hears the site's name, as it only takes payments from the website it knows (WEB53).
@@ -76,6 +76,23 @@ test("booking an event has the plain frame, is never indexed, and can't be frame
   assert.match(read("../proxy.ts"), /^\s*"\/event\/:slug\/book",/m);
 });
 
+// Whoever has a ticket's link has the ticket, and a claim's gives one: each goes to the API in a body, where no log has it,
+// and the one thing a ticket's page shares is its event.
+test("a ticket's and a claim's pages are never indexed, and share no ticket's link", () => {
+  const read = (f: string) => readFileSync(new URL(`./app/${f}`, import.meta.url), "utf8");
+  for (const f of ["(plain)/t/[link]/page.tsx", "(plain)/claim/[link]/page.tsx"]) {
+    assert.match(read(f), /robots: \{ index: false, follow: false \}/, f);
+    assert.doesNotMatch(read(f), /<(?:Who|Navbar)\b/, f);
+  }
+  assert.match(read("(plain)/t/[link]/page.tsx"), /referrer: "no-referrer"/);
+  assert.match(read("(plain)/claim/[link]/page.tsx"), /referrer: "same-origin"/);
+  const shares = (f: string) => [...read(f).matchAll(/useShare\((.*)\);/g)].map((m) => m[1]!.split(", ").at(-1));
+  assert.deepEqual(shares("(new)/_ticket/view.tsx"), ["`/event/${t.slug}`"]);
+  assert.deepEqual(shares("(new)/_claim/claim.tsx"), ["`/claim/${link}`"]); // their own, to send to a friend
+  assert.match(read("(new)/_ticket/read.ts"), /"POST", "\/public\/ticket", \{ body: \{ link \}/);
+  assert.match(read("(plain)/claim/[link]/page.tsx"), /"POST", "\/public\/claim", \{ body: \{ link \}/);
+});
+
 // The web reports a view of every page it shows (app/visit.tsx), and the API keeps only paths in the contract's PAGES:
 // a page the footer links to but PAGES leaves out is never counted (as /delete-account wasn't, until 7 Dec 2026).
 test("visits name a page by its pattern, one the API counts, never its slug, id or link", () => {
@@ -98,11 +115,13 @@ test("every page in the footer is one the API counts", () => {
 
 // Signed in, the header said Sign in (owner, 25 Dec 2026): each header draws the link that asks, never the words.
 test("every header's sign-in link knows who is signed in", () => {
-  const src = readFileSync(new URL("./app/(flow)/corner.tsx", import.meta.url), "utf8");
-  assert.match(src, /<MeLink\b/);
-  assert.doesNotMatch(src, /href="\/account"/);
-  // The navbar and its menu: one file has the link, and it asks who's looking
   const read = (f: string) => readFileSync(new URL(`./app/(new)/_shell/${f}.tsx`, import.meta.url), "utf8");
+  // A ticket's and a claim's corner: those pages are made for each request, so it's drawn from the cookie, and neither word
+  // stands there till it's read
+  assert.match(read("plain"), /signedIn === undefined \?/);
+  assert.match(read("plain"), /\{signedIn \? "Account" : "Sign in"\}/);
+  assert.match(readFileSync(new URL("./app/(new)/_ticket/frame.tsx", import.meta.url), "utf8"), /<Mine signedIn=\{await signedIn\(\)\} \/>/);
+  // The navbar and its menu: one file has the link, and it asks who's looking
   assert.equal(read("sign-in").match(/href="\/account"/g)?.length, 2);
   assert.match(read("sign-in"), /\{useMe\(\) \? "Account" : "Sign in"\}/);
   assert.match(read("sign-in"), /aria-label=\{mine \? "Your account" : undefined\}/);

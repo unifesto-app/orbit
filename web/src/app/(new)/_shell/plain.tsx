@@ -44,6 +44,16 @@ export function Plain({ corner, name, main = "", foot = true, children }: { corn
   );
 }
 
+/** The way to their own account, or to signing in. Neither till it's known which: it only keeps its place. */
+export const Mine = ({ signedIn }: { signedIn?: boolean }) =>
+  signedIn === undefined ? (
+    <span aria-hidden="true" className={`${glass.btn} ${s.unknown}`} />
+  ) : (
+    <Link href="/account" prefetch={false} className={`${glass.btn} ${glass.clear}`}>
+      {signedIn ? "Account" : "Sign in"}
+    </Link>
+  );
+
 export const Close = ({ href, label = "Close" }: { href: string; label?: string }) => (
   <Link href={href} aria-label={label} className={`${s.close} ${glass.btn} ${glass.clear}`}>
     <CloseIcon />

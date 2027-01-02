@@ -1,0 +1,54 @@
+/* What the ticket's and the claim's pages share (docs/design/website/ticket/): the room they stand in, and the page with
+   nothing to show. */
+
+/* Each has its own room: a phone's code runs from edge to edge. Two classes, to outrank the frame's. */
+.room.room {
+  padding: 0;
+}
+
+.nothing {
+  box-sizing: border-box;
+  min-height: 30rem;
+  padding: 2rem var(--edge) 4.5rem;
+}
+
+.nothing h1 {
+  max-width: 48.5rem;
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s6);
+  line-height: 1.02;
+  text-wrap: balance;
+}
+
+.nothing p {
+  max-width: 38.75rem;
+  margin-top: 0.625rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s3);
+  line-height: 1.4;
+  text-wrap: pretty;
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 2rem;
+}
+
+@media (width < 700px) {
+  .nothing {
+    min-height: 26.25rem;
+    padding-block: 0.75rem 2rem;
+  }
+
+  .nothing h1 {
+    font-size: var(--s7);
+  }
+
+  .ways {
+    margin-top: 1.75rem;
+  }
+}

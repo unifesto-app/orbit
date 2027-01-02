@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          // Nor does any other site show it inside its own page, as with sign-in's
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
       },
       // A claim link's the same, but same-origin: no-referrer can blank the Origin its button's Server Action is checked by.
@@ -27,6 +29,8 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "Referrer-Policy", value: "same-origin" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          // One tap on it takes the ticket, and tells its holder who did
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
         ],
       },
       // Sign-in's ?next= may hold a claim's or a door's link, and its page has Cloudflare's check and a host's photo on it:

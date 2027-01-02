@@ -1,0 +1,724 @@
+/* A ticket's page (docs/design/website/ticket/): the photo, when and where, and the code to be let in by. Three columns on a
+   laptop; the photo beside the words with the code across the page on a tablet; one column on a phone, where the day changes
+   which comes first (data-first). */
+
+.ticket {
+  --soft: rgb(42 35 66 / 0.74); /* Ink on the card, quiet */
+  padding: 2.25rem var(--edge) 3.75rem;
+}
+
+.top {
+  display: grid;
+  grid-template: "pic mid card" auto "says mid card" 1fr / 23rem minmax(0, 1fr) 23rem;
+  align-items: start;
+  column-gap: 2.5rem;
+}
+
+/* With only a poster, or no picture, the host's word has the width under it all */
+.ticket[data-pic="poster"] .top {
+  grid-template: "pic mid card" auto "says says says" auto / 23rem minmax(0, 1fr) 23rem;
+}
+
+.ticket[data-pic="none"] .top {
+  grid-template: "mid card" auto "says says" auto / minmax(0, 1fr) 23rem;
+}
+
+/* ---------- The picture ---------- */
+
+.pic {
+  grid-area: pic;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  box-shadow:
+    0 2.125rem 3.75rem -0.75rem rgb(0 0 0 / 0.75),
+    0 0.625rem 1.375rem rgb(0 0 0 / 0.5);
+}
+
+.pic::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
+}
+
+.pic {
+  position: relative;
+}
+
+.pic img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+  object-position: 50% 30%;
+}
+
+.ticket[data-pic="poster"] .pic {
+  aspect-ratio: 3 / 4;
+  box-shadow: 0 1.5rem 3rem rgb(8 6 16 / 0.5);
+}
+
+.ticket[data-pic="poster"] .pic::after {
+  content: none;
+}
+
+.ticket[data-pic="poster"] .pic img {
+  object-position: 50% 50%;
+}
+
+/* ---------- When and where ---------- */
+
+.mid {
+  grid-area: mid;
+  min-width: 0;
+}
+
+.title,
+.name,
+.venue,
+.fact,
+.admits,
+.code,
+.went,
+.age > p:first-child,
+.word,
+.read,
+.disc,
+.sayer {
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.title {
+  color: var(--orbit-pearl);
+  font-size: var(--s6);
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.title > span {
+  display: block;
+}
+
+.narrow,
+.comma {
+  display: none;
+}
+
+/* Beside one column alone, the title has the room to be bigger, and its day stands on the first line */
+.ticket[data-pic="none"] .title {
+  font-size: var(--s7);
+}
+
+.ticket[data-pic="none"] .title > span:not(.time) {
+  display: inline;
+}
+
+.event,
+.place {
+  margin-top: 1.25rem;
+}
+
+.name {
+  font-size: var(--s4);
+  line-height: 1.15;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* 44 to tap */
+.name a {
+  display: inline-block;
+  margin: -0.4375rem 0;
+  padding: 0.4375rem 0;
+}
+
+.name a span,
+.by a > span,
+.read span {
+  text-decoration: underline 1px rgb(223 218 215 / 0.22);
+  text-underline-offset: 0.375rem;
+}
+
+.name a:hover span,
+.by a:hover > span,
+.read:hover span {
+  text-decoration-color: currentColor;
+}
+
+.by {
+  margin-top: 1.125rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.by a,
+.host {
+  padding: 0.6875rem 0;
+  color: var(--orbit-text);
+}
+
+.by svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  vertical-align: -0.1875rem;
+}
+
+.venue {
+  font-size: var(--s3);
+  line-height: 1.2;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.venue ~ p {
+  margin-top: 0.125rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.45;
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+/* ---------- The card ---------- */
+
+.card {
+  grid-area: card;
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+}
+
+/* As wide as its own quiet border allows, and never wider: a scanner needs it. The words stand on the code's own edge, which
+   is four of its 37 modules in. */
+.qr {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.words {
+  padding: 0 10.8% 2.5rem;
+}
+
+.admits {
+  position: relative;
+  font-size: var(--s6);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.admits > span {
+  display: block;
+}
+
+.code {
+  margin-top: 0.625rem;
+  font-size: var(--s5);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.line {
+  margin-top: 0.625rem;
+  color: var(--soft);
+  font-size: var(--s1);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.age {
+  margin-top: 1rem;
+}
+
+.age > p:first-child {
+  font-size: var(--s3);
+  line-height: 1.15;
+}
+
+.age .line {
+  margin-top: 0;
+}
+
+/* Where to join, when it's online */
+.join {
+  padding: 2rem;
+}
+
+.join .admits {
+  white-space: normal;
+}
+
+.join a {
+  margin-top: 1.5rem;
+}
+
+/* One dark line, once it has done its work */
+.dark,
+.out {
+  padding: 2rem;
+  background: var(--orbit-ink);
+  color: var(--orbit-pearl);
+}
+
+.dark .code,
+.out .code {
+  margin-top: 0;
+}
+
+.dark .line,
+.out .line {
+  margin-top: 0.5rem;
+  color: rgb(245 238 224 / 0.76);
+}
+
+.went {
+  font-size: var(--s5);
+  line-height: 1;
+}
+
+/* ---------- The host's word ---------- */
+
+.says {
+  grid-area: says;
+  min-width: 0;
+  margin-top: 2rem;
+}
+
+.word {
+  max-width: 48.5rem;
+  font-size: var(--s3);
+  line-height: 1.35;
+  text-wrap: pretty;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.word[data-cut] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+
+.ticket:is([data-pic="poster"], [data-pic="none"]) .says {
+  margin-top: 4.5rem;
+}
+
+.ticket:is([data-pic="poster"], [data-pic="none"]) .word {
+  font-size: var(--s4);
+}
+
+.read {
+  min-height: var(--tap);
+  margin-top: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--orbit-text);
+  font-size: var(--s2);
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.read + .who {
+  margin-top: 0.5rem;
+}
+
+.disc {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+  font-size: var(--s2);
+  line-height: 1;
+  object-fit: cover;
+}
+
+.sayer,
+.when {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.sayer {
+  font-size: var(--s2);
+  line-height: 1.25;
+}
+
+.when {
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.35;
+}
+
+/* ---------- What was booked, and what to know ---------- */
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.5rem;
+  margin-top: 4.5rem;
+}
+
+.fact {
+  font-size: var(--s3);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.fact + p {
+  margin-top: 0.25rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s1);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* In a line of words, with 44 to tap around it */
+.fact + p .link {
+  display: inline-block;
+  margin: -0.8125rem -0.375rem;
+  padding: 0.8125rem 0.375rem;
+  border: 0;
+  background: none;
+  color: var(--orbit-text);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.fact + p .link:hover {
+  color: var(--orbit-lilac);
+}
+
+/* ---------- What moves while it's open (ticket-motion) ---------- */
+
+.is {
+  animation: in 240ms var(--ease) backwards;
+}
+
+.was {
+  position: absolute;
+  inset: 0;
+  animation: out 240ms var(--ease) forwards;
+}
+
+@keyframes in {
+  from {
+    opacity: 0;
+    transform: translateY(0.875rem);
+  }
+}
+
+@keyframes out {
+  to {
+    opacity: 0;
+    transform: translateY(-0.875rem);
+  }
+}
+
+/* Everyone is in: its light goes out, and then it folds */
+.out {
+  position: absolute;
+  inset: 0;
+  animation: dark 380ms var(--ease) both;
+}
+
+@keyframes dark {
+  from {
+    opacity: 0;
+  }
+}
+
+.says[data-fresh] {
+  animation: say 240ms var(--ease) backwards;
+}
+
+@keyframes say {
+  from {
+    opacity: 0;
+    transform: translateY(1.125rem);
+  }
+}
+
+/* ---------- A tablet ---------- */
+
+@media (700px <= width < 1080px) {
+  .ticket {
+    padding-top: 1.5rem;
+  }
+
+  .ticket .top,
+  .ticket[data-pic="poster"] .top {
+    grid-template: "pic mid" auto "card card" auto "says says" auto / 19.75rem minmax(0, 1fr);
+    column-gap: 2rem;
+  }
+
+  .ticket[data-pic="none"] .top {
+    grid-template: "mid" auto "card" auto "says" auto / minmax(0, 1fr);
+  }
+
+  .ticket[data-first] .top,
+  .ticket[data-first][data-pic="poster"] .top {
+    grid-template: "card card" auto "pic mid" auto "says says" auto / 19.75rem minmax(0, 1fr);
+  }
+
+  .ticket[data-first][data-pic="none"] .top {
+    grid-template: "card" auto "mid" auto "says" auto / minmax(0, 1fr);
+  }
+
+  .ticket:not([data-first]) .card,
+  .ticket[data-first] :is(.pic, .mid) {
+    margin-top: 3rem;
+  }
+
+  .ticket .says,
+  .ticket:is([data-pic="poster"], [data-pic="none"]) .says {
+    margin-top: 4.5rem;
+  }
+
+  .word {
+    font-size: var(--s4);
+  }
+
+  /* The code at the card's left, its words beside it */
+  .card:has(.qr) {
+    display: flex;
+    align-items: center;
+  }
+
+  .qr {
+    flex: none;
+    width: 19rem;
+  }
+
+  .words {
+    flex: 1;
+    min-width: 0;
+    padding: 0 2rem 0 0;
+  }
+
+  .out {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+/* ---------- A phone ---------- */
+
+@media (width < 700px) {
+  .ticket {
+    padding: 0.75rem 0 2.25rem;
+  }
+
+  .ticket[data-first] {
+    padding-top: 0;
+  }
+
+  .ticket .top {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .mid {
+    display: contents;
+  }
+
+  .pic,
+  .mid > *,
+  .says,
+  .facts {
+    margin-inline: var(--edge);
+  }
+
+  .ticket[data-pic="poster"] .pic {
+    align-self: flex-start;
+    width: 11.25rem;
+  }
+
+  .ticket .title,
+  .ticket[data-pic="none"] .title {
+    margin-top: 1.5rem;
+    font-size: var(--s7);
+  }
+
+  .top > .mid:first-child .title {
+    margin-top: 0;
+  }
+
+  .title > span:not(.time) {
+    display: inline;
+  }
+
+  /* "Booked for 2, see you" has a line of its own, and the rest goes on after it */
+  .title[data-just] > span:first-child {
+    display: block;
+  }
+
+  .title[data-just] > .time,
+  .comma,
+  .narrow {
+    display: inline;
+  }
+
+  .wide {
+    display: none;
+  }
+
+  .name {
+    font-size: var(--s5);
+  }
+
+  .by {
+    font-size: var(--s3);
+  }
+
+  .venue,
+  .fact,
+  .age > p:first-child {
+    font-size: var(--s4);
+  }
+
+  .venue ~ p,
+  .fact + p,
+  .line,
+  .when {
+    font-size: var(--s2);
+  }
+
+  .card {
+    margin-top: 3rem;
+  }
+
+  .words {
+    padding-bottom: 2.625rem;
+  }
+
+  .admits {
+    font-size: var(--s7);
+  }
+
+  .code,
+  .went {
+    font-size: var(--s6);
+  }
+
+  .join,
+  .dark,
+  .out {
+    padding: 2rem var(--edge);
+  }
+
+  .ticket .says,
+  .ticket:is([data-pic="poster"], [data-pic="none"]) .says {
+    margin-top: 3rem;
+  }
+
+  .ticket .word,
+  .ticket:is([data-pic="poster"], [data-pic="none"]) .word {
+    font-size: var(--s4);
+  }
+
+  .disc,
+  .read,
+  .sayer {
+    font-size: var(--s3);
+  }
+
+  .facts {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    margin-top: 3rem;
+  }
+
+  /* On the day the code comes first, then getting there, and what it is last */
+  .ticket[data-first] .card {
+    margin-top: 0;
+  }
+
+  .ticket[data-first] .title {
+    order: 1;
+    margin-top: 3rem;
+  }
+
+  .ticket[data-first] .ways {
+    order: 2;
+  }
+
+  .ticket[data-first] .says {
+    order: 3;
+    margin-top: 2rem;
+  }
+
+  .ticket[data-first] .pic {
+    order: 4;
+    margin-top: 2rem;
+  }
+
+  .ticket[data-first] .event {
+    order: 5;
+    margin-top: 1.5rem;
+  }
+
+  .ticket[data-first][data-pic="none"] .event {
+    margin-top: 2rem;
+  }
+
+  .ticket[data-first] .place {
+    order: 6;
+  }
+
+  /* They change places */
+  .ticket .top[data-swapped] .card {
+    animation: up 380ms var(--ease) backwards;
+  }
+
+  .ticket .top[data-swapped] :is(.pic, .title, .event, .place, .ways) {
+    animation: down 380ms var(--ease) backwards;
+  }
+}
+
+@keyframes up {
+  from {
+    transform: translateY(9.375rem);
+  }
+}
+
+@keyframes down {
+  from {
+    transform: translateY(-9.375rem);
+  }
+}

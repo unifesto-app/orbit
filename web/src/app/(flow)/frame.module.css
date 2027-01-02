@@ -1,11 +1,6 @@
 /* The plain frame (plan F51 W26; Book and Ticket boards, Take 1, 16 Dec 2026): the corner's control and the slim
    footer. The header is Home's (shell.module.css). Tokens only. One breakpoint, 768. */
 
-.signIn {
-  min-height: 48px;
-  padding: 0 24px;
-}
-
 .close {
   width: 48px;
   min-height: 48px;
@@ -43,10 +38,6 @@
 }
 
 @media (width < 768px) {
-  .signIn {
-    min-height: 44px;
-  }
-
   .close {
     width: 44px;
     min-height: 44px;

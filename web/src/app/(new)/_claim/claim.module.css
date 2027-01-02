@@ -1,0 +1,424 @@
+/* A claim link's page (docs/design/website/ticket/claim-*): a friend's ticket comes apart. Their Indigo piece has the event,
+   and the Pearl one beside it says You. They stand 12 apart, with small corners where they face each other. A whole ticket is
+   one Pearl piece. Side by side on a laptop, one over the other on a tablet and a phone. */
+
+.claim {
+  --soft: rgb(42 35 66 / 0.74); /* Ink on Pearl, quiet */
+  --piece: 73 63 111; /* Indigo, for the photo to melt into */
+  box-sizing: border-box;
+  min-height: 35rem;
+  padding: 2rem var(--edge) 6rem;
+}
+
+.claim[data-whole] {
+  --piece: 245 238 224;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.head h1,
+.disc,
+.theirs h2,
+.venue,
+.friend,
+.you,
+.type,
+.said,
+.why {
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.head h1 {
+  min-width: 0;
+  outline: none;
+  color: var(--orbit-pearl);
+  font-size: var(--s7);
+  line-height: 1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.disc {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+  background: var(--orbit-lilac);
+  color: var(--orbit-ink);
+  font-size: var(--s5);
+  line-height: 1;
+}
+
+.pieces {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  margin-top: 3rem;
+}
+
+.claim[data-whole] .pieces {
+  gap: 0;
+}
+
+/* ---------- Their piece ---------- */
+
+.theirs {
+  position: relative;
+  z-index: 1; /* yours comes out from under it */
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 20rem;
+  padding: 2rem 2rem 2rem 25.5rem;
+  overflow: hidden;
+  border-radius: 1.75rem 0.5rem 0.5rem 1.75rem;
+  corner-shape: squircle;
+  background: rgb(var(--piece));
+  color: var(--orbit-pearl);
+}
+
+.theirs[data-bare] {
+  padding-left: 2rem;
+}
+
+.claim[data-whole] .theirs {
+  border-radius: 1.75rem 0 0 1.75rem;
+  color: var(--orbit-ink);
+}
+
+.photo {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 26.25rem;
+}
+
+.photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 20%;
+}
+
+.photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    rgb(var(--piece) / 0) 44%,
+    rgb(var(--piece) / 0.017) 48.5%,
+    rgb(var(--piece) / 0.067) 53%,
+    rgb(var(--piece) / 0.146) 57.5%,
+    rgb(var(--piece) / 0.25) 62%,
+    rgb(var(--piece) / 0.371) 66.5%,
+    rgb(var(--piece) / 0.5) 71%,
+    rgb(var(--piece) / 0.629) 75.5%,
+    rgb(var(--piece) / 0.75) 80%,
+    rgb(var(--piece) / 0.854) 84.5%,
+    rgb(var(--piece) / 0.933) 89%,
+    rgb(var(--piece) / 0.983) 93.5%,
+    rgb(var(--piece)) 98%
+  );
+}
+
+.what,
+.where {
+  position: relative;
+  overflow-wrap: anywhere;
+}
+
+.theirs h2 {
+  font-size: var(--s5);
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.what p {
+  margin-top: 0.625rem;
+  font-size: var(--s3);
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.where {
+  margin-top: 1.5rem;
+}
+
+.venue {
+  font-size: var(--s2);
+  line-height: 1.25;
+}
+
+.venue + p {
+  color: rgb(245 238 224 / 0.76);
+  font-size: var(--s1);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.claim[data-whole] .venue + p {
+  color: var(--soft);
+}
+
+.friend {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  font-size: var(--s2);
+  line-height: 1.12;
+}
+
+.friend span {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+  line-height: 1;
+}
+
+/* ---------- Yours ---------- */
+
+.yours {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+  box-sizing: border-box;
+  width: 23rem;
+  min-height: 20rem;
+  padding: 2rem;
+  border-radius: 0.5rem 1.75rem 1.75rem 0.5rem;
+  corner-shape: squircle;
+  background: var(--orbit-pearl);
+  color: var(--orbit-ink);
+  animation: part 380ms var(--ease) backwards;
+}
+
+@keyframes part {
+  from {
+    transform: translateX(-1.75rem);
+  }
+}
+
+.claim[data-whole] .yours {
+  border-radius: 0 1.75rem 1.75rem 0;
+  background: linear-gradient(90deg, var(--orbit-pearl), #cfc6ea);
+  animation: none;
+}
+
+.you {
+  font-size: var(--s7);
+  line-height: 0.84;
+}
+
+.type {
+  margin-top: 1rem;
+  font-size: var(--s3);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.small {
+  color: var(--soft);
+  font-size: var(--s1);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.note {
+  margin-top: 0.75rem;
+}
+
+.said {
+  margin-bottom: 0.875rem;
+  font-size: var(--s2);
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
+.go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.why {
+  font-size: var(--s4);
+  line-height: 1.25;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+@media (width < 1080px) {
+  .pieces {
+    flex-direction: column;
+  }
+
+  .theirs,
+  .yours {
+    width: auto;
+  }
+
+  .theirs {
+    border-radius: 1.75rem 1.75rem 0.5rem 0.5rem;
+  }
+
+  .yours {
+    border-radius: 0.5rem 0.5rem 1.75rem 1.75rem;
+  }
+
+  .claim[data-whole] .theirs {
+    border-radius: 1.75rem 1.75rem 0 0;
+  }
+
+  .claim[data-whole] .yours {
+    border-radius: 0 0 1.75rem 1.75rem;
+    background: linear-gradient(180deg, var(--orbit-pearl), #cfc6ea);
+  }
+
+  @keyframes part {
+    from {
+      transform: translateY(-1.75rem);
+    }
+  }
+}
+
+@media (700px <= width < 1080px) {
+  .head h1 {
+    font-size: var(--s6);
+  }
+
+  .theirs {
+    flex: none;
+    min-height: 16.25rem;
+    padding-left: 20.625rem;
+  }
+
+  .photo {
+    width: 21.875rem;
+  }
+
+  .yours {
+    flex-direction: row;
+    align-items: center;
+    gap: 2rem;
+    min-height: 0;
+  }
+
+  .act {
+    max-width: 18.75rem;
+  }
+}
+
+@media (width < 700px) {
+  .claim {
+    min-height: 0;
+    padding-block: 0.75rem 2.5rem;
+  }
+
+  .head {
+    gap: 1rem;
+  }
+
+  .disc {
+    width: 4rem;
+    height: 4rem;
+  }
+
+  .pieces {
+    margin-top: 1.5rem;
+  }
+
+  .theirs,
+  .theirs[data-bare] {
+    display: block;
+    min-height: 0;
+    padding: 8rem 1.5rem 1.5rem;
+  }
+
+  .theirs[data-bare] {
+    padding-top: 1.5rem;
+  }
+
+  .claim[data-whole] .theirs {
+    padding-bottom: 0;
+  }
+
+  .photo {
+    inset: 0 0 auto;
+    width: auto;
+    height: 10.5rem;
+  }
+
+  .photo::after {
+    background: linear-gradient(
+      to bottom,
+      rgb(var(--piece) / 0) 26%,
+      rgb(var(--piece) / 0.017) 31.9%,
+      rgb(var(--piece) / 0.067) 37.8%,
+      rgb(var(--piece) / 0.146) 43.8%,
+      rgb(var(--piece) / 0.25) 49.7%,
+      rgb(var(--piece) / 0.371) 55.6%,
+      rgb(var(--piece) / 0.5) 61.5%,
+      rgb(var(--piece) / 0.629) 67.4%,
+      rgb(var(--piece) / 0.75) 73.3%,
+      rgb(var(--piece) / 0.854) 79.2%,
+      rgb(var(--piece) / 0.933) 85.2%,
+      rgb(var(--piece) / 0.983) 91.1%,
+      rgb(var(--piece)) 97%
+    );
+  }
+
+  .where {
+    margin-top: 0.625rem;
+  }
+
+  .venue,
+  .friend,
+  .said {
+    font-size: var(--s3);
+  }
+
+  .venue + p,
+  .small {
+    font-size: var(--s2);
+  }
+
+  .yours {
+    gap: 1.25rem;
+    min-height: 0;
+    padding: 1.5rem;
+  }
+
+  .you {
+    font-size: var(--s8);
+  }
+
+  .type {
+    margin-top: 0.75rem;
+    font-size: var(--s4);
+  }
+
+  .why {
+    font-size: var(--s5);
+  }
+}

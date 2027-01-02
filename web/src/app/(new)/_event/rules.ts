@@ -12,22 +12,25 @@ const DAY = 24 * HOUR;
 const IST = 330 * MINUTE;
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", weekday: "long" });
 
-const dayNo = (at: number) => Math.floor((at + IST) / DAY);
+/** India's days, counted. */
+export const dayNo = (at: number) => Math.floor((at + IST) / DAY);
 const hourOf = (at: number) => new Date(at + IST).getUTCHours();
 
+type Ends = Pick<EventCard, "endsAt">;
 // An end at 12 AM is the midnight that closes the day before, not the start of the next.
-const atMidnight = (e: EventCard) => (Date.parse(e.endsAt) + IST) % DAY === 0;
-const lastMoment = (e: EventCard) => new Date(Date.parse(e.endsAt) - (atMidnight(e) ? 1 : 0)).toISOString();
-const endTime = (e: EventCard) => (atMidnight(e) ? "midnight" : timeUp(e.endsAt));
+const atMidnight = (e: Ends) => (Date.parse(e.endsAt) + IST) % DAY === 0;
+export const lastMoment = (e: Ends) => new Date(Date.parse(e.endsAt) - (atMidnight(e) ? 1 : 0)).toISOString();
+/** "10 PM", or "midnight". */
+export const endTime = (e: Ends) => (atMidnight(e) ? "midnight" : timeUp(e.endsAt));
 /** Which night a moment is in: one runs to 6 the next morning. */
 const nightNo = (at: number) => dayNo(at - 6 * HOUR);
 /** Whether it ends on the day of `from`, or in that night's small hours. */
-const sameNight = (e: EventCard, from: number) => {
+export const sameNight = (e: Ends, from: number) => {
   const last = Date.parse(lastMoment(e));
   return dayNo(last) === dayNo(from) || nightNo(last) === nightNo(from);
 };
 /** "10 PM", "9 PM on Sunday", "Mon 25 Jan": the end, as seen from the moment `from`. */
-export function endWords(e: EventCard, from: number): string {
+export function endWords(e: Ends, from: number): string {
   if (sameNight(e, from)) return endTime(e);
   const last = lastMoment(e);
   return dayNo(Date.parse(last)) - dayNo(from) === 1 ? `${endTime(e)} on ${WEEKDAY.format(Date.parse(last))}` : indiaDay(last);
