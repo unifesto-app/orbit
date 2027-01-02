@@ -2,6 +2,7 @@
 // under it, and at the foot the pocket with what they're going to next. What it reads is src/home/useHome.ts, what's in the
 // stack src/home/passes.ts, and each part has its own file beside them.
 import { type ComponentRef, useEffect, useMemo, useRef, useState } from 'react';
+import { router } from 'expo-router';
 import { Animated, Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,13 +11,17 @@ import { AfterPass, afterTitle } from '../../home/AfterPass';
 import { EventPass } from '../../home/EventPass';
 import { Header, headerHeight } from '../../home/Header';
 import { MorePass, moreTitle } from '../../home/MorePass';
+import { MeetHost } from '../../home/Hosts';
+import { Days, Nights } from '../../home/Nights';
 import { homeStack, type Item, passHeight } from '../../home/passes';
 import { PlanPass } from '../../home/PlanPass';
+import { Play } from '../../home/Play';
 import { isToday, type Plan, pocketOf } from '../../home/plans';
 import { DeckOver, Pocket, useDeck } from '../../home/Pocket';
 import { LINE, LoadingPass, SaysLine, SaysPass } from '../../home/Says';
 import { Stack } from '../../home/Stack';
 import { useHome } from '../../home/useHome';
+import { useSections } from '../../home/useSections';
 import { dayWord, startWords } from '../../home/words';
 import { edge, gap, grownBy, hourOf } from '../../look/sizes';
 import { useViewer } from '../../session';
@@ -57,7 +62,6 @@ export default function Home() {
   const home = useHome();
   const { after, says, plans, planPicture, planKm, now, place, page, events, everywhere, hostOf, mine, promoted } = home;
   const me = useViewer();
-  const window = useWindowDimensions();
   const large = useLargeText();
   const next = plans[0];
   const today = plans.filter((p) => isToday(p, now));
@@ -92,7 +96,21 @@ export default function Home() {
   const close = deck.go;
   useEffect(() => onTabAgain('index', () => (close(false), top.current?.scrollTo({ y: 0 }))), [close, top]);
 
-  const column = room.rail ? room.inner : undefined;
+  // Under the stack, each 112 from the next. On a wide tablet they stand in two columns, the first of them beside the stack.
+  const start = (p: (typeof stack)[number]) => (p.kind === 'lead' ? p.lead.plan?.start : Date.parse(p.kind === 'event' ? p.event.startsAt : p.rest[0]!.startsAt));
+  const inStack = new Set([...ours, ...stack.flatMap((p) => (p.kind === 'event' ? p.event.id : p.kind === 'more' ? p.rest.map((e) => e.id) : []))]);
+  const s = useSections(home, inStack, stack.map(start).find((at) => at !== undefined), room.rail && !room.two ? 4 : 3);
+  const width = room.two ? room.inner - room.pass - gap.far : room.inner;
+  const bare = stack.length === 0; // nothing's on: the places are a list, to be seen without a scroll
+  const meet = s.meet.length > 0 && <MeetHost key="meet" hosts={s.meet} follows={s.follows} first={s.starting} now={now} />;
+  const play = s.places.length > 0 && <Play key="play" places={s.places} as={room.two || bare ? 'list' : room.rail ? 'across' : 'large'} part={s.part} now={now} fresh={home.freshPlaces} width={width} />;
+  const nights = s.nights.length > 0 && <Nights key="nights" nights={s.nights} now={now} width={room.two ? room.pass : width} across={room.rail && !room.two} />;
+  const days = s.days.length > 0 && <Days key="days" title={s.daysTitle} days={s.days} now={now} city={everywhere} all={{ label: s.seeAll, onPress: () => router.navigate('/search') }} />;
+  const all = page.data ? (s.starting ? [meet, play, nights, days] : [play, nights, days, meet]).filter(Boolean) : [];
+  // The days go beside the stack too, unless nothing else would be under it.
+  const alone = !nights && (!meet || s.starting);
+  const beside = room.two ? all.filter((x) => x === play || (x === days && !alone) || (x === meet && s.starting)) : [];
+  const below = all.filter((x) => !beside.includes(x));
   return (
     <View style={styles.screen}>
       <Animated.ScrollView
@@ -103,6 +121,7 @@ export default function Home() {
         importantForAccessibility={deck.open ? 'no-hide-descendants' : 'auto'}
         contentContainerStyle={{ paddingTop: room.line, paddingBottom: room.bottom }}>
         {says !== undefined && <SaysLine text={says} left={room.start} right={room.margin} />}
+        <View style={room.two && { flexDirection: 'row', gap: gap.far }}>
         <View style={{ marginLeft: room.side, width: room.pass }}>
           {stack.length > 0 ? (
             <Stack {...size} items={items}>
@@ -126,12 +145,16 @@ export default function Home() {
               <SaysPass width={room.pass} {...whyNot(home)} />
             </View>
           )}
+          {/* Set in from the pass's own edge, which is nearer the screen's than the page's. */}
+          <View style={[styles.sections, { marginHorizontal: room.start - room.side }]}>{below}</View>
+        </View>
+        {beside.length > 0 && <View style={[styles.sections, styles.beside, { width }]}>{beside}</View>}
         </View>
       </Animated.ScrollView>
       <Header place={place} signedIn={me.signedIn} initial={me.initial} top={room.row} left={room.start} right={room.margin} under={under} />
       {next && pocket && room.pocket && <Pocket says={pocket} deck={deck} label={label!} top={room.sill} left={room.side} right={room.rail ? room.margin : room.side} rail={room.rail} away={folded && !deck.there} />}
       {next && deck.there && (
-        <DeckOver plans={plans} deck={deck} now={now} top={room.row + 2} left={room.start} width={Math.min(DECK, column ?? window.width - 2 * room.start)} bottom={room.over} pictureOf={planPicture} placeOf={placeOf} />
+        <DeckOver plans={plans} deck={deck} now={now} top={room.row + 2} left={room.start} width={Math.min(DECK, room.inner)} bottom={room.over} pictureOf={planPicture} placeOf={placeOf} />
       )}
     </View>
   );
@@ -157,4 +180,4 @@ function whyNot({ page, plans }: ReturnType<typeof useHome>) {
   return { title: 'Can’t reach Orbit', line: `Check your connection.${tickets}`, act: act('Try again') };
 }
 
-const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: color.ground }, alone: { paddingTop: 20 } });
+const styles = StyleSheet.create({ screen: { flex: 1, backgroundColor: color.ground }, alone: { paddingTop: 20 }, sections: { marginTop: gap.apart, gap: gap.section }, beside: { marginTop: 20 } });

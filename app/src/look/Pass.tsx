@@ -181,7 +181,7 @@ const styles = StyleSheet.create({
   by: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 14, rowGap: gap.hair, marginTop: gap.hair },
   // 44 to tap in the room of its line.
   host: { paddingVertical: 12, marginVertical: -12, flexShrink: 1 },
-  acts: { flexDirection: 'row', alignItems: 'center', gap: gap.small },
+  acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: gap.small }, // large words on a small phone take a second line
   held: { flexShrink: 0 },
   stacked: { flexDirection: 'column', alignItems: 'flex-start' }, // large text has an answer a line
   next: { marginLeft: 'auto' },
