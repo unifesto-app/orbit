@@ -1,6 +1,6 @@
 # What won't match the drawings
 
-Each row is a detail on a locked board that Orbit can't truthfully say, or a phone can't draw. The rest of the board is built as drawn.
+Each row is a detail on a locked board that Orbit can't truthfully say, a phone can't draw, or the owner has since chosen otherwise. The rest of the board is built as drawn.
 
 | Board | Drawn | What's true | What gets built |
 |---|---|---|---|
@@ -12,6 +12,7 @@ Each row is a detail on a locked board that Orbit can't truthfully say, or a pho
 | `tix-doors`, `play-desk` | '3 of 4 in, last at 7:12'. | The API keeps the first let-in time only. | '3 of 4 in, first at 7:12'. |
 | `tix-share` | 'You're both in, 7:12 PM'. | True only if both came in together. | 'Both in', and the time as 'first at'. |
 | `event-motion`, `home-motion` | A pass opens into its event as one moving shape, 380 ms. | The app has no shared-element move, and adding one is the riskiest motion in the set. | The pass's photo grows as the page fades in, in 380 ms. |
+| `home-signed-out` | 'Sign in' alone at the right of Home's header. | Account, and with it Appearance, Permissions, Help and Legal, couldn't be opened without signing in. The owner, 2 Jan 2027: let them in. | 'Sign in' as drawn, and after it the round Account button with a person in it, as someone signed in has with no name yet. It opens Account as `acct-rest` draws it signed out. On a narrow phone, or with large text, the place beside them says less, so 'Set location' still fits: 'Everywhere' for 'Showing everywhere', then no pin. |
 | `location-area` | Typing an area finds its city. | Orbit has no list of areas. | S10 sends the areas that have an event or a place. Other areas give 'no match'. |
 | `home-play-gaps`, `search-sports` | Price an hour and 'Free from 8 PM' on a place. | The places read has neither today. | S10 adds both. When either is missing the line is left out, which the boards allow. |
 | search-browse and the kind boards | A count under each kind. | The phone counts from Home's list: 200 events at most, one date of a series. | Counts from that list, and the search's own total once a day is picked. Can be a little low in a very busy city. |
