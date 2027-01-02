@@ -79,6 +79,8 @@ export function useHome() {
   const events = useMemo(() => (anyNear ? near : [...near, ...far]).map((c) => toEvent(c, anyNear)), [anyNear, near, far]);
   const hosts = useMemo(() => new Map(hostsOf([...near, ...far, ...(tickets?.upcoming ?? []).map((t) => t.event)]).map((h) => [h.id, h])), [near, far, tickets]);
   const hostOf = (e: Event): Host => hosts.get(e.hostId)!;
+  const cards = useMemo(() => new Map([...near, ...far].map((c) => [c.host.id, c.host])), [near, far]);
+  const cardOf = (e: Event): HostCard => cards.get(e.hostId)!;
   // Theirs: an event's ticket, by the event. And the events staff marked Promoted (Galaxy's App content), while they can be
   // booked and aren't theirs.
   const mine = useMemo(() => new Map((tickets?.upcoming ?? []).filter((t) => t.status === 'confirmed').map((t) => [t.event.id, t])), [tickets]);
@@ -108,6 +110,6 @@ export function useHome() {
   // Last night's, to say thanks for: with no signal the past isn't read, so there's none.
   const went = who ? afterOf(thanksOf(tickets, now), thanked.seen, loved, thanked.here, now) : undefined;
   const after = went && who ? { event: went, who, picture: cardPicture(went) } : undefined;
-  return { after, says, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, promoted };
+  return { after, says, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, cardOf, promoted, freshPlaces: !placeList.offline };
 }
 export type Home = ReturnType<typeof useHome>;
