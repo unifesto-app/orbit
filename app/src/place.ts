@@ -1,4 +1,4 @@
-// The viewer's location, the place Home shows events near. Chosen on the location screen (src/app/location.tsx) from
+// The viewer's location, the place Home shows events near. Chosen in Location's panel (src/app/location.tsx) from
 // the city list in @orbit/contract or the phone's position, the way the web's navbar picker works
 // (web/src/app/location-button.tsx).
 // Saved on the phone (owner, 15 Nov 2026: "save the location to the phone") and read back synchronously when the app
@@ -57,15 +57,20 @@ export class Blocked extends Error {}
 const within = <T,>(ms: number, work: Promise<T>) =>
   Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timed out')), ms))]);
 
+/** The phone's own question, where it can still come up, and whether Orbit may look now. */
+export async function askLocation(): Promise<boolean> {
+  const Location = await import('expo-location');
+  const now = await Location.getForegroundPermissionsAsync();
+  return now.granted || (now.canAskAgain && (await Location.requestForegroundPermissionsAsync()).granted);
+}
+
 // The phone's position, named by the phone's own geocoder (Apple's or Google's: no key, no server), rounded to about
 // 100 m first as on the web. A position from the last 10 minutes will do; a fresh one gets 10 seconds, so "Locating…"
 // can't stick. `ask: false` never shows the permission prompt. expo-location loads only when asked, so Home still runs
 // on a build made before it was added.
 export async function locate({ ask = true } = {}) {
   const Location = await import('expo-location');
-  let permission = await Location.getForegroundPermissionsAsync();
-  if (ask && !permission.granted && permission.canAskAgain) permission = await Location.requestForegroundPermissionsAsync();
-  if (!permission.granted) throw new Blocked();
+  if (!(ask ? await askLocation() : (await Location.getForegroundPermissionsAsync()).granted)) throw new Blocked();
   const position =
     (await Location.getLastKnownPositionAsync({ maxAge: 600_000 })) ??
     (await within(10_000, Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })));
@@ -77,8 +82,8 @@ export async function locate({ ask = true } = {}) {
   return { ...name, lat: +latitude.toFixed(3), lng: +longitude.toFixed(3) };
 }
 
-// Where location stands for Orbit (locationStatusOf), read without ever showing the phone's prompt, so Orbit's own sheet
-// (src/app/allow.tsx) can come first. Loaded only when asked, as locate is.
+// Where location stands for Orbit (locationStatusOf), read without ever showing the phone's prompt, so Orbit's own word
+// (src/location/Finding.tsx, and src/app/allow.tsx from Account › Permissions) can come first. Loaded only when asked, as locate is.
 export async function locationStatus() {
   const Location = await import('expo-location');
   return locationStatusOf(await Location.getForegroundPermissionsAsync());

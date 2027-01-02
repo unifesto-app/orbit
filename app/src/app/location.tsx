@@ -14,18 +14,21 @@ import { Box, Shade } from '../location/Box';
 import { opensWide, panelEdges, panelWidth, placeOf } from '../location/cities';
 import { Every } from '../location/Every';
 import { cityOf, findCities } from '../location/find';
+import { FindingActs, findingSays, useFinding } from '../location/Finding';
 import { boxRoom, First, nowSays, PAD, Twelve } from '../location/First';
 import { Found } from '../location/Found';
 import { forgetOpener, openedFrom } from '../location/open';
 import { useWhatsOn } from '../location/whatsOn';
 import { useKeyboard } from '../look/Bar';
-import { Button, Round } from '../look/Button';
+import { Round } from '../look/Button';
 import { Grow } from '../look/Grow';
 import { time } from '../look/motion';
 import { fade, gap, TAP } from '../look/sizes';
 import { T } from '../look/T';
-import { Blocked, locate, locationStatus, setPlace, usePlace } from '../place';
+import { setPlace, usePlace } from '../place';
 import { useLessMotion, useMove } from '../useLayout';
+
+const FOUND_MS = 900;
 
 export default function Location() {
   const insets = useSafeAreaInsets();
@@ -44,18 +47,28 @@ export default function Location() {
   const [tall, setTall] = useState<number>();
   const box = useRef<ComponentRef<typeof TextInput>>(null);
 
-  const { status, find, stop } = useFind();
+  const finding = useFinding();
+  const { now, find } = finding;
   const shut = () => {
-    stop();
+    finding.stop();
     Keyboard.dismiss();
     setOpen(false);
   };
-  const choose = (next: Place) => {
-    setPlace(next);
+  // They've gone to pick for themselves, where nothing says it's looking and there's no Stop: a place found now would take
+  // the panel from under their finger.
+  const onward = () => now !== 'ask' && now !== 'off' && finding.stop(); // those two keep their words
+  const pick = (c: City) => {
+    setPlace(placeOf(c));
     shut();
   };
-  const pick = (c: City) => choose(placeOf(c));
   const mine = cityOf(place);
+  const marked = (c: City) => c === mine && (place?.source === 'pick' || now === 'found');
+  // Found: said for a moment, and then it closes by itself.
+  useEffect(() => {
+    if (now !== 'found') return;
+    const t = setTimeout(() => setOpen(false), FOUND_MS);
+    return () => clearTimeout(t);
+  }, [now]);
   const still = useLessMotion();
 
   const finds = query.trim() !== '';
@@ -99,6 +112,7 @@ export default function Location() {
               setSlides(false);
             }}
             onFocus={() => {
+              onward();
               setSlides(view === 'first');
               setTyping(true);
             }}
@@ -114,24 +128,17 @@ export default function Location() {
                   place={place}
                   on={on}
                   onPick={pick}
-                  onAll={() => setEvery(true)}
-                  act={
-                    <>
-                      <Button main label={status === 'locating' ? 'Locating…' : 'Use my current location'} disabled={status === 'locating'} onPress={() => void find((name) => choose({ ...name, source: 'gps', nearAreas: [] }))} />
-                      {status === 'failed' && (
-                        <T accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.failed}>
-                          Couldn’t find where you are. Try again, or pick your city.
-                        </T>
-                      )}
-                    </>
-                  }
+                  onAll={() => (onward(), setEvery(true))}
+                  says={findingSays(now)}
+                  marked={marked}
+                  act={<FindingActs {...finding} />}
                 />
               </View>
             </ScrollView>
           )}
           {view === 'twelve' && (
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[styles.twelve, { paddingBottom: room }]}>
-              <Twelve on={on} marked={(c) => place?.source === 'pick' && c === mine} onPick={pick} onAll={() => (setEvery(true), box.current?.blur())} />
+              <Twelve on={on} marked={marked} onPick={pick} onAll={() => (setEvery(true), box.current?.blur())} />
             </ScrollView>
           )}
           {view === 'every' && <Every on={on} mine={mine} tall={height - edges.top - edges.bottom} wide={wide > 600} short={up} onPick={pick} />}
@@ -141,7 +148,7 @@ export default function Location() {
         {view !== 'first' && <Head place={place} still={still || tall === undefined} />}
         <View style={styles.right}>
           {/* A wide window opens on every city, where the button that finds you isn't. */}
-          {view === 'every' && opensWide(width) && <Round icon="locate" label="Use my current location" onPress={() => (setEvery(false), void find((name) => choose({ ...name, source: 'gps', nearAreas: [] })))} />}
+          {view === 'every' && opensWide(width) && <Round icon="locate" label="Use my current location" onPress={() => (box.current?.blur(), setEvery(false), void find())} />}
           <Round icon="close" label="Close" onPress={shut} />
         </View>
       </Grow>
@@ -181,45 +188,11 @@ function Arrive({ still, slides, children }: { still: boolean; slides: boolean; 
   return <Animated.View style={[styles.fill, { opacity: lit ? 1 : there, transform: [{ translateY: there.interpolate({ inputRange: [0, 1], outputRange: [rise, 0] }) }] }]}>{children}</Animated.View>;
 }
 
-// Finding where the phone is. An answer that comes after it's been stopped, or after the panel has gone, is let go.
-function useFind() {
-  const [status, setStatus] = useState<'idle' | 'locating' | 'failed'>('idle');
-  const turn = useRef(0);
-  const stop = () => {
-    turn.current++;
-    setStatus('idle');
-  };
-  useEffect(() => () => void turn.current++, []);
-  // Allowed already: find it now. Not yet, or blocked: Orbit's sheet says why first (src/app/allow.tsx).
-  const allow = (kind: 'location' | 'location-off') => {
-    stop();
-    router.navigate({ pathname: '/allow', params: { kind, from: 'location' } });
-  };
-  const find = async (onFound: (name: Awaited<ReturnType<typeof locate>>) => void) => {
-    const mine = ++turn.current;
-    const late = () => mine !== turn.current;
-    setStatus('locating');
-    try {
-      const now = await locationStatus();
-      if (late()) return;
-      if (now !== 'on') return allow(now === 'ask' ? 'location' : 'location-off');
-      const name = await locate({ ask: false });
-      if (!late()) onFound(name);
-    } catch (e) {
-      if (late()) return;
-      if (e instanceof Blocked) allow('location-off'); // turned off between the two reads
-      else setStatus('failed');
-    }
-  };
-  return { status, find, stop };
-}
-
 const UNDER = '#1d1c25';
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   measure: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   fill: { flex: 1 },
-  failed: { marginTop: gap.row },
   twelve: { paddingTop: 84, paddingHorizontal: PAD.side, alignItems: 'flex-start' },
   cover: { position: 'absolute', left: 0, right: 0, top: 0, height: 86, pointerEvents: 'none', backgroundImage: `linear-gradient(180deg, ${fade(UNDER, 1, 0, (t) => `${74 + t * 12}px`, 4)})` },
   head: { marginTop: PAD.top, height: TAP, marginLeft: PAD.side, marginRight: PAD.side + TAP + gap.part, flexDirection: 'row', alignItems: 'center', gap: gap.row, transformOrigin: 'left center' },

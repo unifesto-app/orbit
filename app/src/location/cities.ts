@@ -12,9 +12,6 @@ export function sayPlace(p: Place): { big: string; small: string } {
   return { big: p.area, small: rest.join(', ') };
 }
 
-/** Whether that city is the one picked. Older saved places have no state. */
-export const isPicked = (p: Place | null, c: City) => p?.source === 'pick' && p.area === c.name && (p.state ?? p.city) === c.state;
-
 /** What's on where, from Home's list. Null when it isn't known: an API from before it, an old answer, or no signal. */
 export type WhatsOn = Required<Pick<Discover, 'cities' | 'areas'>> | null;
 export const whatsOnOf = (d: Pick<Discover, 'cities' | 'areas'>): WhatsOn => (d.cities && d.areas ? { cities: d.cities, areas: d.areas } : null);

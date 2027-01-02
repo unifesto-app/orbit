@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { cityLabel, eventsIn, eventsWords, isPicked, opensWide, panelEdges, panelWidth, placeOf, sayPlace, whatsOnOf } from './cities.ts';
+import { cityLabel, eventsIn, eventsWords, opensWide, panelEdges, panelWidth, placeOf, sayPlace, whatsOnOf } from './cities.ts';
 
 const hyderabad = { name: 'Hyderabad', state: 'Telangana' };
 const delhi = { name: 'Delhi', state: 'Delhi' };
@@ -16,15 +16,6 @@ test('no name is said twice, nor an empty one', () => {
   assert.deepEqual(sayPlace(placeOf(delhi)), { big: 'Delhi', small: '' });
   assert.deepEqual(sayPlace({ area: 'Delhi', city: 'Delhi', state: 'Delhi', nearAreas: [] }), { big: 'Delhi', small: '' }); // picked before this
   assert.deepEqual(sayPlace({ area: 'Gachibowli', city: 'Hyderabad', nearAreas: [] }), { big: 'Gachibowli', small: 'Hyderabad' }); // saved before states
-});
-
-test('only a picked city is marked, and its own state is known to it', () => {
-  assert.equal(isPicked(placeOf(hyderabad), hyderabad), true);
-  assert.equal(isPicked({ area: 'Hyderabad', city: 'Telangana', source: 'pick', nearAreas: [] }, hyderabad), true); // saved before states
-  assert.equal(isPicked(placeOf(delhi), delhi), true);
-  assert.equal(isPicked(placeOf(delhi), hyderabad), false);
-  assert.equal(isPicked({ ...placeOf(hyderabad), source: 'gps' }, hyderabad), false);
-  assert.equal(isPicked(null, hyderabad), false);
 });
 
 test('a city with nothing on is known to have nothing; without an answer nobody knows', () => {
