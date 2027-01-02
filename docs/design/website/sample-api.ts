@@ -264,6 +264,10 @@ const links: Record<string, LinkedTicket> = {
   [L("f")]: linked(E.firstrun, { quantity: 1 }),
   [L("o")]: linked(by("online-critique"), { quantity: 1, onlineLink: "https://meet.example/critique", paidPaise: 46350 }),
   [L("m")]: linked(E.hack, { quantity: 1, teamName: "Late Commit", teamOpen: 2, paidPaise: 82400 }),
+  [L("n")]: linked(by("online-critique"), { quantity: 1, paidPaise: 46350 }), // no link to join yet
+  [L("d")]: linked(by("over-21"), { quantity: 1, paidPaise: 61697 }),
+  [L("p")]: linked(E.film, { quantity: 1, paidPaise: 61800 }), // a poster alone
+  [L("e")]: linked(past[1]!, { admitted: 2 }),
 };
 const claims: Record<string, ClaimOffer> = {
   [L("s")]: { from: "Aarav", whole: false, ticketType: { name: "Early bird" }, minAge: null, event: card(E.comedy) },

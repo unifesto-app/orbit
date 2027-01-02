@@ -1,7 +1,7 @@
 import type { Answer, DoorPage, FreeByCoupon, Me, MyTickets, PayOrder, Ticket } from "@orbit/contract";
 import type { Result } from "../../../../session";
 import type { Paid } from "../../checkout";
-import { isLink } from "../../claim/[link]/link.ts";
+import { isLink } from "../../../(new)/_claim/link.ts";
 import { seatsOf } from "../../../(new)/_book/names.ts";
 import { reopen, UNREACHED } from "../../../(new)/_book/next.ts";
 import { statusOf, ticketOf, verifyPaid } from "../../pay.ts";

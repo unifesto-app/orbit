@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { useTurnstile } from "../../turnstile";
 import { resendCode, sendCode, signOut } from "../../(new)/_login/actions";
 import { useSend } from "../../(new)/_login/use-send";
+import { forgetTickets } from "../../(new)/_ticket/forget";
 import { codeTo, curly, DELETED, longDay, sentTo, showPhone } from "../../words";
 import { confirmFresh, deleteAccount, keep } from "./actions";
 import own from "./account.module.css";
@@ -12,7 +13,7 @@ import { Alert, Code } from "./code";
 import styles from "./code.module.css";
 
 // Sign out, then load the homepage as a new page: Next keeps visited pages alive in the browser (React's Activity), and
-// none of this account's should outlive it on a shared computer.
+// none of this account's should outlive it on a shared computer. Nor do the tickets kept here for when there's no signal.
 export function SignOut() {
   const [error, setError] = useState<string | null>(null);
   const [busy, start] = useSend(setError);
@@ -27,6 +28,7 @@ export function SignOut() {
           onClick={() =>
             start(async () => {
               await signOut();
+              await forgetTickets();
               location.replace("/");
             })
           }
@@ -42,7 +44,7 @@ export function SignOut() {
 // afresh. A redirect thrown while this page streams would stay in the copy Next keeps of it, and send the next sign-in
 // straight back to /login.
 export function Leave() {
-  useEffect(() => location.replace("/login?next=%2Faccount"), []);
+  useEffect(() => void forgetTickets("mine").then(() => location.replace("/login?next=%2Faccount")), []);
   return null;
 }
 
@@ -92,6 +94,7 @@ function Stages({ info, on, phone, email, take }: Props & { take: () => Promise<
     // Deleted and signed out: sign-in, loaded afresh, says when it goes. Nothing of the account stays in this tab.
     if (r.dueAt) {
       sessionStorage.setItem(DELETED, r.dueAt);
+      await forgetTickets();
       return location.replace("/login");
     }
     const to = codeTo(r.code, tried, phone, email);

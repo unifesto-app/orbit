@@ -7,7 +7,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Home | `home/` (26) | Built: this is `/` |
 | Event | `event/` (46) | Built: this is `/event/<slug>` |
 | Booking | `book/` (53) | Built: this is `/event/<slug>/book` |
-| Tickets and claims | `ticket/` (40) | The drawings are final: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. Build it after Booking. It needs a short plan and the owner's yes before any code |
+| Tickets and claims | `ticket/` (40) | Built: `ticket-*` is `/t/<link>`, `claim-*` is `/claim/<link>`. The saved ticket (`ticket-no-signal`) is built too, and off until the owner has tried it on real phones |
 | Explore | `explore/` (26) | Built: this is `/explore` |
 | Door | `door/` (52) | The drawings are final: this is `/door/<link>`, what a walk-in's phone opens from the crew's QR. Build it after Booking, as it pays the same way. It needs a short plan and the owner's yes before any code |
 | Hosts and performers | `hosts/` (37) | Built: `host-*` is `/h/<slug>` for every host but a venue, which keeps today's page until its own is built, and `person-*` is `/p/<id>`, without the round photo until the API has one |
@@ -97,10 +97,14 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - **The code's size:** as wide as its own quiet border of four modules allows, so 390 on a phone with the border (306 of code) and 368 on a laptop (288). Never wider: a scanner needs that border. Always dark on Pearl. The words under it stand on the code's own edge.
 - On the day a phone shows the code, the greeting, Directions, the host's word, the photo, then the rest. Before the day the photo comes first.
 - The greeting follows the clock: See you tomorrow, See you tonight, It's on now, 1 of 3 in, You're in, It ended at 10 PM, That was Thu 24 Dec. Straight after paying it's "Booked for 2, see you tomorrow" on a phone and "Booked, see you tomorrow" on a laptop. After a claim it's "It's yours, see you tomorrow". The link can't know those two, so Booking and Claim have to pass it on.
-- `ticket-no-signal` is new work: a ticket opened once on this device shows again without signal, and says it's a saved one. Plan how it's kept and when it's cleared, as anyone with the ticket can get in.
 - The only thing shared from this page is the event, never the ticket's own link. Keep the page out of search and send no referrer, as today.
 - `paidPaise` is null for a free ticket and for a claimed seat, so say "Nothing to pay", never "It was free".
 - A link stops when the booking or the event is cancelled, or a free ticket is passed on whole. The page can't tell which.
+- **As built** (owner, 2 January 2027): a stopped link's button says Get the app until the account page lists tickets. Account's own pull request turns it into See my tickets, to `/account` (`GetTheApp` in `_ticket/nothing.tsx`). One person who's in reads "Scanned".
+- On a phone the code stays first until the door closes, as `ticket-just-ended` draws it, and it's lit from the day it's booked, as `ticket-team` does. So nothing anyone sees changes 24 hours before.
+- Booking and Claim leave a note for the ticket's page (`_ticket/just.ts`): a cookie for that one address, gone in a minute or once it's read. It says booked or claimed, and the friend's first name. Never put it in the address, which is the ticket.
+- The open page reads its ticket again by itself on the day, every 20 seconds while it's in view, through `/t/again`, with the link in the body. A read that fails changes nothing: only the API's own word ends a ticket that's on screen.
+- **The saved ticket** is behind `TICKET_SAVED=1` in web.env, read for each request. A ticket is kept in the browser under a lock only its own link opens (`_ticket/keep.ts`), and a worker for `/t/` alone shows it when the network gives no answer (`_ticket/worker.ts`). Copies go at the door's close, once everyone is in, when the link stops, and when anyone signs out or in. The new account page must keep that: `forgetTickets` at sign-out, at delete, and where its session has ended. It must open a ticket with a full load too, never the router, as `Mine` in `_shell/plain.tsx` does for the way there: a page keeps its ticket as it loads. A change to what's kept (`Kept`) needs a new `v1`.
 
 ## Rules for the claim page
 
@@ -108,6 +112,7 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - What's in the way is said on your piece, with the way on. The words come from the API's answers in `api/src/claims.ts`.
 - The page knows the friend's first name only: no photo, no number of seats, and not whether it was paid. "Nothing to pay" is always true; "Paid for by Aarav" might not be.
 - Signed out, say that Claim signs you in first.
+- **As built**: the drawings' words stand in for the API's by its codes (`_claim/rules.ts`), and a test reads `api/src/claims.ts`, so a new answer there is seen. With no name for the friend it says "A friend", with no circle. A link that closed between looking and tapping says so, with See my ticket when they have one.
 
 ## Rules for the Explore page
 

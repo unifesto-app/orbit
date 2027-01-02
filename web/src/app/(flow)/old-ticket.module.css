@@ -1,73 +1,12 @@
-/* A ticket's page (plan F51 W26; Ticket boards, Take 1 and states 10 to 12, at 1280 and 390, 16 Dec 2026). Tokens only.
-   One breakpoint, 768, and the ticket over the rest below 1024. Amounts are .num (globals.css), never Resolution. */
+/* What the held slot's page (h/[slug]/book) still wears of the old ticket's, a booked one's QR among it (old-qr.tsx). It goes
+   when that page is rebuilt. Tokens only. One breakpoint, 768, and the ticket over the rest below 1024. */
 
-.space {
-  min-height: 100vh; /* held while the ticket streams in: the footer waits below the fold, so nothing on screen jumps */
-}
-
-/* The band: title (a link to the event, drawn as plain text), by host, the status (and on a phone Share beside it) */
-
-.band h1 {
-  line-height: 1.04;
-}
-
-.by {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
-  font-size: 18px;
-}
-
-/* The host's name, underlined in Lilac (classes counted to outrank the shell's `.shell a` and its hover) */
-.by.by.by .link,
-.by.by.by .link:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--orbit-lilac);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 5px;
-}
-
-.state {
-  margin-top: 12px;
-}
-
-.status {
-  font: var(--orbit-weight-label) 16px var(--text);
-  color: var(--orbit-lilac);
-}
-
-/* Share, and the pills beside it; "Link copied" on a line under them */
 .rounds {
   position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-}
-
-.round.round {
-  width: 56px;
-  min-height: 56px;
-  padding: 0;
-}
-
-.desk {
-  display: contents;
-}
-
-.phone {
-  display: none;
-}
-
-.line {
-  position: absolute; /* under the buttons, out of the flow, so nothing moves while it shows */
-  top: calc(100% + 8px);
-  left: 0;
-  font-size: 14px;
-  white-space: nowrap;
-  color: var(--orbit-text-2);
 }
 
 .pill {
@@ -180,46 +119,12 @@
   font-size: 15px;
 }
 
-/* The rest: the host's word, when and where, the pills, the notes */
+/* The rest: when and where, the pills, the notes */
 .rest {
   display: flex;
   flex-direction: column;
   gap: 48px;
   min-width: 0;
-}
-
-.says {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-}
-
-.mark {
-  flex: none;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.words {
-  min-width: 0;
-}
-
-.bubble {
-  padding: 14px 18px;
-  border-radius: 22px 22px 22px 6px;
-  background: var(--orbit-ink);
-  font-size: 17px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.said {
-  display: block;
-  margin-top: 8px;
-  font-size: 14px;
-  color: var(--orbit-text-2);
 }
 
 .facts {
@@ -248,31 +153,6 @@
   text-underline-offset: 4px;
 }
 
-/* No ticket to show (states 11 and 12): the band carries it */
-.gone h1 {
-  text-wrap: balance;
-}
-
-.say {
-  margin-top: 16px;
-  max-width: 560px;
-  font-size: 18px;
-  color: var(--orbit-text-2);
-}
-
-.then {
-  margin-top: 40px;
-}
-
-.act {
-  min-height: 48px;
-  padding: 0 24px;
-}
-
-.after {
-  height: 160px;
-}
-
 /* Tablets: two columns leave the rest too narrow, so the ticket sits over it */
 @media (768px <= width < 1024px) {
   .tk {
@@ -286,40 +166,6 @@
 }
 
 @media (width < 768px) {
-  .by {
-    margin-top: 12px;
-    font-size: 17px;
-  }
-
-  .state {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-  }
-
-  .status {
-    font-size: 15px;
-  }
-
-  .phone {
-    display: flex;
-  }
-
-  .phone .line {
-    left: auto;
-    right: 0;
-  }
-
-  .desk {
-    display: none;
-  }
-
-  .round.round {
-    width: 52px;
-    min-height: 52px;
-  }
-
   .tk {
     grid-template-columns: minmax(0, 1fr);
     gap: 56px;
@@ -347,10 +193,6 @@
     gap: 40px;
   }
 
-  .bubble {
-    font-size: 16px;
-  }
-
   .facts {
     gap: 24px;
   }
@@ -358,18 +200,5 @@
   .notes {
     padding-top: 24px;
     font-size: 14px;
-  }
-
-  .say {
-    margin-top: 12px;
-    font-size: 16px;
-  }
-
-  .then {
-    margin-top: 32px;
-  }
-
-  .after {
-    height: 120px;
   }
 }

@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { MeLink } from "../(home)/me-link";
 import { Icon } from "../icons";
 import f from "./frame.module.css";
 import { leaving } from "./leave";
 
 // The frame's one control, as the boards draw it: Close back to the venue from a slot held there (WEB52; it lets the slot go first, leave.ts), Close back Home at the door (EVENT15; its path
-// doesn't say the event), Sign in or Account on a ticket.
+// doesn't say the event).
 export function Corner() {
   const path = usePathname();
   const venue = /^\/h\/([^/]+)\/book\/[^/]+$/.exec(path)?.[1];
@@ -29,11 +28,9 @@ export function Corner() {
         <Icon name="close" size={18} />
       </Link>
     );
-  if (path.startsWith("/door/"))
-    return (
-      <Link href="/" aria-label="Close" className={`button ${f.close}`}>
-        <Icon name="close" size={18} />
-      </Link>
-    );
-  return <MeLink className={`button ${f.signIn}`} />;
+  return (
+    <Link href="/" aria-label="Close" className={`button ${f.close}`}>
+      <Icon name="close" size={18} />
+    </Link>
+  );
 }

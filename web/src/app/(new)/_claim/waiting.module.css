@@ -1,0 +1,88 @@
+/* A claim link while it's read (docs/design/website/ticket/claim-loading.html): the same places as claim.module.css. */
+
+.wait {
+  padding: 2rem var(--edge) 6rem;
+}
+
+.wait i {
+  display: block;
+  border-radius: 6px;
+  background: var(--orbit-pearl);
+  opacity: 0.1;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.wait .head i:first-child {
+  flex: none;
+  width: 5.5rem;
+  height: 5.5rem;
+  border-radius: 50%;
+}
+
+.wait .head i:last-child {
+  width: 37.5rem;
+  height: 4rem;
+}
+
+.pieces {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 3rem;
+}
+
+.wait .pieces i {
+  flex: 1;
+  height: 20rem;
+  border-radius: 1.75rem;
+}
+
+.wait .pieces i:last-child {
+  flex: none;
+  width: 23rem;
+}
+
+@media (width < 1080px) {
+  .pieces {
+    flex-direction: column;
+  }
+
+  .wait .pieces i,
+  .wait .pieces i:last-child {
+    flex: none;
+    width: auto;
+    height: 16.25rem;
+  }
+}
+
+@media (width < 700px) {
+  .wait {
+    padding-block: 0.75rem 3.75rem;
+  }
+
+  .head {
+    gap: 1rem;
+  }
+
+  .wait .head i:first-child {
+    width: 4rem;
+    height: 4rem;
+  }
+
+  .wait .head i:last-child {
+    width: 12.5rem;
+    height: 4.5rem;
+  }
+
+  .pieces {
+    margin-top: 1.5rem;
+  }
+
+  .wait .pieces i {
+    height: 16.5rem;
+  }
+}

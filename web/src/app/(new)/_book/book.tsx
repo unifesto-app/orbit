@@ -9,6 +9,7 @@ import { CHECKING } from "../../(flow)/door/[link]/door";
 import { initials } from "../../format";
 import { PAYING, payingNote, showPhone } from "../../words";
 import glass from "../_shell/glass.module.css";
+import { leaveJust } from "../_ticket/just";
 import { check, fresh, order, register, still } from "./actions";
 import type { Want } from "./ask";
 import { Asks, Names, Team } from "./asks";
@@ -176,7 +177,10 @@ export function Book({ reading, me, want: wants }: Props) {
     setNews(null);
     setUp(false);
     setDone({ qr });
-    const go = () => location.assign(new URL(`/t/${link}`, location.origin));
+    const go = () => {
+      leaveJust(link, { as: "booked" }); // "Booked, see you tomorrow"
+      location.assign(new URL(`/t/${link}`, location.origin));
+    };
     if (document.visibilityState === "hidden" || matchMedia("(prefers-reduced-motion: reduce)").matches) go();
     else setTimeout(go, 400);
   };

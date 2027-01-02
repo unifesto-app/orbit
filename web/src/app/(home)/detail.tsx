@@ -23,13 +23,6 @@ export const Part = ({ title, children }: { title: string; children: React.React
   </section>
 );
 
-/** A monogram on Ink, `size` px across, or sized by `className` where it changes at 768. */
-export const Disc = ({ name, size, className }: { name: string; size?: number; className?: string }) => (
-  <span aria-hidden="true" className={className ? `${d.disc} ${className}` : d.disc} style={size ? { width: size, height: size, fontSize: Math.round(size * 0.36) } : undefined}>
-    {initials(name)}
-  </span>
-);
-
 /** The phone's bar: a glass pill along the bottom with the price over when, and
  * the button (a link to `href`, or the page's own button as `act`, styled by `barGo`). Hidden from 768. */
 export const BuyBar = ({
