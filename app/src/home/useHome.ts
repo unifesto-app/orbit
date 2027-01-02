@@ -11,11 +11,14 @@ import { fromWords } from '../keptRules';
 import { answered } from '../launch';
 import { refreshPlace, usePlace } from '../place';
 import type { Picture } from '../look/Photo';
-import { api, picksAsked, useDemo, usePicks, useShown, useSlots, useTickets, useTicketsOnFocus } from '../session';
+import { api, picksAsked, useAccount, useDemo, useLovedIds, usePicks, useShown, useSlots, useTickets, useTicketsOnFocus } from '../session';
 import { useNow } from '../useNow';
 import { eventLabel } from '../labels';
 import { eventStatus } from '../status';
 import { nearIs } from '../widgets/host';
+import { thanksOf } from '../tickets';
+import { afterOf } from './after';
+import { useThanked } from './thanked';
 import { forgetMissed, landed, notLanded, useMissed } from './landed';
 import { toCome } from './passes';
 import { type Plan, plansOf } from './plans';
@@ -55,6 +58,9 @@ export function useHome() {
   // Places to play (GET /public/places), nearest first.
   const placeList = useKept(JSON.stringify([where, demo]), () => eventsApi(api).places(where), { keep: true, as: `places|${whereKept(where)}` });
   const places = placeList.data?.places ?? noPlaces;
+  const who = useAccount()?.id;
+  const thanked = useThanked(who);
+  const loved = useLovedIds();
 
   useTicketsOnFocus();
   const tickets = useTickets().data;
@@ -99,6 +105,9 @@ export function useHome() {
     const km = p.event ? [...near, ...far].find((c) => c.id === p.event.id)?.distanceKm : venueOf(p)?.distanceKm;
     return km !== undefined && knownKm(km) ? km : undefined;
   };
-  return { says, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, promoted };
+  // Last night's, to say thanks for: with no signal the past isn't read, so there's none.
+  const went = who ? afterOf(thanksOf(tickets, now), thanked.seen, loved, thanked.here, now) : undefined;
+  const after = went && who ? { event: went, who, picture: cardPicture(went) } : undefined;
+  return { after, says, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, promoted };
 }
 export type Home = ReturnType<typeof useHome>;

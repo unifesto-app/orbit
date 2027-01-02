@@ -292,6 +292,8 @@ export const useSignIn = () => useSyncExternalStore(subscribe, signInKey);
 
 export const useSaved = (eventId: string) => useSession()?.saved.some((x) => x.id === eventId) ?? false;
 export const useLoved = (eventId: string) => useSession()?.loved?.includes(eventId) ?? false;
+const noIds: readonly string[] = [];
+export const useLovedIds = () => useSession()?.loved ?? noIds;
 export const useInterested = (eventId: string) => useSession()?.interested?.includes(eventId) ?? false;
 export const useFollowing = (hostId: string) => useSession()?.follows.includes(hostId) ?? false;
 

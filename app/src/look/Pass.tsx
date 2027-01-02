@@ -5,6 +5,7 @@ import { alpha } from '@orbit/tokens';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, type TextLayoutEvent, View } from 'react-native';
 
+import { useAccessibility } from '../glass';
 import { useLargeText, useMove } from '../useLayout';
 import { Button } from './Button';
 import { time } from './motion';
@@ -28,15 +29,16 @@ export function PassSheet({ on, width, height, children }: { on: Tone; width: nu
   return <View style={[styles.sheet, { width, height, backgroundColor: tone[on].fill }]}>{children}</View>;
 }
 
-/** `start` and `until` are when; `place` gives way to `km` when they don't both fit; `by` is its host; `note` is the one thing
+/** `start` and `until` are when, or one that's over has a `line` in place of when and where; `place` gives way to `km` when they don't both fit; `by` is its host; `note` is the one thing
  * to know ("Filling fast"). `onOpen` opens what it's for, from anywhere on it. */
-export function Pass({ picture, on, width, height, name, start, until, place, km, by, note, acts, onOpen, says }: {
+export function Pass({ picture, on, width, height, name, line, start, until, place, km, by, note, acts, onOpen, says }: {
   picture: Picture;
   on: Tone;
   width: number;
   height: number;
   name: string;
-  start: string;
+  line?: string;
+  start?: string;
   until?: string;
   place?: string;
   km?: string;
@@ -46,7 +48,10 @@ export function Pass({ picture, on, width, height, name, start, until, place, km
   onOpen?: () => void;
   says?: string; // what a screen reader adds to its words: "Promoted"
 }) {
-  const next = useContext(NextPass);
+  // One that only asks something has no Next drawn on it: a swipe goes past it. A screen reader can't swipe it, so has one.
+  const read = useAccessibility('screenReaderChanged');
+  const forward = useContext(NextPass);
+  const next = line === undefined || read ? forward : undefined;
   const c = tone[on];
   const large = useLargeText();
   const wide = width >= WIDE;
@@ -54,7 +59,7 @@ export function Pass({ picture, on, width, height, name, start, until, place, km
   const [long, setLong] = useState(false);
   const [words, setWords] = useState(wide ? 156 : 220); // till they're measured
   const room = Math.max(0, height - words);
-  const spoken = [says, name, [start, until].filter(Boolean).join(' '), place, km, note].filter(Boolean).join(', ');
+  const spoken = [says, name, line, [start, until].filter(Boolean).join(' '), place, km, note].filter(Boolean).join(', ');
   return (
     <PassSheet on={on} width={width} height={height}>
       <Pressable onPress={onOpen} disabled={!onOpen} accessible={false} style={StyleSheet.absoluteFill}>
@@ -71,7 +76,12 @@ export function Pass({ picture, on, width, height, name, start, until, place, km
           <Pressable onPress={onOpen} disabled={!onOpen} accessibilityRole={onOpen ? 'button' : undefined} accessibilityLabel={spoken}>
             {/* Measured afresh for another name or another width. */}
             <Name key={`${name} ${width} ${short}`} name={name} ink={c.text} width={width - 2 * gap.wide - (wide ? BESIDE : 0)} short={short} onLong={setLong} />
-            <View style={styles.when}>
+            {line !== undefined && (
+              <T ink={c.soft} textBreakStrategy="balanced" style={styles.line}>
+                {line}
+              </T>
+            )}
+            {start !== undefined && <View style={styles.when}>
               <T size={short || long ? 'name' : 'big'} line={1.1} ink={c.text}>
                 {start}
               </T>
@@ -80,7 +90,7 @@ export function Pass({ picture, on, width, height, name, start, until, place, km
                   {until}
                 </T>
               )}
-            </View>
+            </View>}
             {place !== undefined && (
               <View style={styles.place}>
                 {/* One line, the distance always whole; large text has two, and the distance goes where the words end. */}
@@ -108,7 +118,7 @@ export function Pass({ picture, on, width, height, name, start, until, place, km
             </View>
           )}
         </View>
-        <View style={[styles.acts, wide && styles.held]}>
+        <View style={[styles.acts, wide && styles.held, large && line !== undefined && styles.stacked]}>
           {acts.map((a) => (
             <Turn key={a.main ? 'main' : 'other'} on={a.label}>
               <Button {...a} on={on} />
@@ -166,12 +176,14 @@ const styles = StyleSheet.create({
   poster: { alignSelf: 'center', marginTop: gap.wide, boxShadow: [{ offsetX: 0, offsetY: 14, blurRadius: 34, color: alpha(SHADE, 0.5) }] },
   shrink: { flexShrink: 1 },
   when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 7, marginTop: gap.small },
+  line: { marginTop: gap.small },
   place: { flexDirection: 'row', columnGap: 5, marginTop: gap.hair },
   by: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 14, rowGap: gap.hair, marginTop: gap.hair },
   // 44 to tap in the room of its line.
   host: { paddingVertical: 12, marginVertical: -12, flexShrink: 1 },
   acts: { flexDirection: 'row', alignItems: 'center', gap: gap.small },
   held: { flexShrink: 0 },
+  stacked: { flexDirection: 'column', alignItems: 'flex-start' }, // large text has an answer a line
   next: { marginLeft: 'auto' },
   pressed: { opacity: 0.7 },
 });

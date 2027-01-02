@@ -6,6 +6,7 @@ import { Animated, Platform, StyleSheet, useWindowDimensions, View } from 'react
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Event } from '../../events';
+import { AfterPass, afterTitle } from '../../home/AfterPass';
 import { EventPass } from '../../home/EventPass';
 import { Header, headerHeight } from '../../home/Header';
 import { MorePass, moreTitle } from '../../home/MorePass';
@@ -47,11 +48,14 @@ function useRoom(line: boolean, held: 'day' | 'later' | null) {
   return { rail, two, line: head + gap.row, start, margin, inner, row, head, pass, front, tall, pocket, sill, side: rail ? start : edge.pass, bottom: (pocket ? height - sill : insets.bottom) + gap.apart, over: insets.bottom + gap.block };
 }
 
+/** What stands in front of the events: a ticket for today, or last night's. */
+type Lead = { plan: Plan; after?: undefined } | { after: NonNullable<ReturnType<typeof useHome>['after']>; plan?: undefined };
+
 const placeOf = (p: Plan) => (p.slot ? [slotOf(p.slot), p.slot.area].join(', ') : p.event.place ? [...new Set([p.event.place.venue, p.event.place.area])].join(', ') : 'Online');
 
 export default function Home() {
   const home = useHome();
-  const { says, plans, planPicture, planKm, now, place, page, events, everywhere, hostOf, mine, promoted } = home;
+  const { after, says, plans, planPicture, planKm, now, place, page, events, everywhere, hostOf, mine, promoted } = home;
   const me = useViewer();
   const window = useWindowDimensions();
   const large = useLargeText();
@@ -65,12 +69,15 @@ export default function Home() {
   const onScroll = useMemo(() => Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: fold }), [fold, y]);
   const under = useMemo(() => y.interpolate({ inputRange: [0, 24], outputRange: [0, 1], extrapolate: 'clamp' }), [y]);
 
-  // Today's own are at the front of the stack, so they aren't in it again.
+  // Today's own lead the stack, then last night's to say thanks for. Neither is in it again.
   const ours = new Set(today.flatMap((p) => p.event?.id ?? []));
-  const stack: Item<Event, Plan>[] = page.data ? homeStack(today, events.filter((e) => !ours.has(e.id)), now, promoted) : [];
+  const lead: Lead[] = [...today.map((plan) => ({ plan })), ...(after ? [{ after }] : [])];
+  const stack: Item<Event, Lead>[] = page.data ? homeStack(lead, events.filter((e) => !ours.has(e.id)), now, promoted) : [];
   const items = stack.map((p) =>
-    p.kind === 'plan'
-      ? { key: p.plan.id, on: hourOf(p.plan.start), says: `${p.plan.title}, ${startWords(p.plan.start, now)}` }
+    p.kind === 'lead'
+      ? p.lead.plan
+        ? { key: p.lead.plan.id, on: hourOf(p.lead.plan.start), says: `${p.lead.plan.title}, ${startWords(p.lead.plan.start, now)}` }
+        : { key: `after ${p.lead.after.event.id}`, on: 'over' as const, says: afterTitle(p.lead.after.event) }
       : p.kind === 'event'
         ? { key: p.event.id, on: hourOf(Date.parse(p.event.startsAt)), says: `${p.event.title}, ${startWords(Date.parse(p.event.startsAt), now)}` }
         : { key: `more ${p.day}`, on: 'ink' as const, says: moreTitle(p.rest, now) },
@@ -100,7 +107,10 @@ export default function Home() {
           {stack.length > 0 ? (
             <Stack {...size} items={items}>
               {stack.map((p, i) => {
-                if (p.kind === 'plan') return <PlanPass key={p.plan.id} {...size} plan={p.plan} picture={planPicture(p.plan)} km={planKm(p.plan)} now={now} />;
+                if (p.kind === 'lead') {
+                  const { plan, after: last } = p.lead;
+                  return plan ? <PlanPass key={plan.id} {...size} plan={plan} picture={planPicture(plan)} km={planKm(plan)} now={now} /> : <AfterPass key={`after ${last.event.id}`} {...size} {...last} now={now} />;
+                }
                 if (p.kind === 'event')
                   return (
                     <EventPass key={p.event.id} {...size} event={p.event} host={hostOf(p.event)} now={now} city={everywhere} ticket={mine.get(p.event.id)?.id} promoted={promoted(p.event)} offline={!!page.offline} quiet={!place} />
