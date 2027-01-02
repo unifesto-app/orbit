@@ -14,7 +14,7 @@ import { refreshAccount } from '../session';
 import { sheet, SheetCard } from '../sheetCard';
 import { scrubBreadcrumb, scrubEvent, scrubSpan, scrubTransaction } from '../scrub';
 import { Splash } from '../splash/Splash';
-import { color } from '../theme';
+import { color, RESOLUTION } from '../theme';
 import { useNewVersion } from '../versions';
 import { WidgetHost } from '../widgets/host';
 import { layoutOf } from '../window';
@@ -66,6 +66,7 @@ function RootLayout() {
     DMSans_600SemiBold,
     Sacramento_400Regular,
     'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf'), // titles and numbers: font.headline, font.title and `figures` in the theme
+    [RESOLUTION]: require('@orbit/tokens/fonts/Resolution.otf'), // big initials where a photo would be
   });
   // On a font load error, carry on with the system font rather than a stuck splash.
   const ready = loaded || !!error;
