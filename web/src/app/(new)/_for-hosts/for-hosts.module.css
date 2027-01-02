@@ -159,6 +159,7 @@
 
 .stores {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem;
 }
@@ -298,7 +299,7 @@
 
   .app,
   .app[id="pp"] {
-    --tall: 29.375rem;
+    --tall: min(29.375rem, (100vw - 2 * var(--edge)) / 0.71736); /* no wider than the page's words */
     display: block;
   }
 

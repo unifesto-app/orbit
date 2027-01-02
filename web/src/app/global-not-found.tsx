@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
-import { Missing } from "./(new)/_missing/missing";
-import New from "./(new)/layout";
+// In this order, as every other page has them: the build puts the stylesheets in the order it meets them here too, and with
+// the root's after the rest, globals.css outweighed rules of Home's, the Event page's and sign-in's.
 import RootLayout from "./layout";
+import New from "./(new)/layout";
+import { Missing } from "./(new)/_missing/missing";
 
 // Any address with no page (docs/design/website/company/, not-found-*): a real 404, whole from the server. Next makes this
 // one alone, where app/not-found.tsx is made with every page of the site, and its list of what's on would have the Terms

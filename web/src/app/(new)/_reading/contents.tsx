@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import b from "../_company/bar.module.css";
 import glass from "../_shell/glass.module.css";
 import s from "./contents.module.css";
@@ -50,6 +50,11 @@ export function Contents({ title, sections }: { title: string; sections: readonl
   }, [sections]);
   // The list beside the words scrolls by itself, and keeps the lit one in sight (only the list moves, never the page)
   useEffect(() => keep(list.current), [current]);
+  // Shut by hand, the keyboard goes back to what opened it; a link leaves it where it went
+  const shut = useCallback(() => {
+    setOpen(false);
+    opener.current?.focus({ preventScroll: true });
+  }, []);
   useEffect(() => {
     if (!open) return;
     keep(sheet.current);
@@ -57,11 +62,7 @@ export function Contents({ title, sections }: { title: string; sections: readonl
     const close = (e: KeyboardEvent) => e.key === "Escape" && shut();
     addEventListener("keydown", close);
     return () => removeEventListener("keydown", close);
-  }, [open]);
-  const shut = () => {
-    setOpen(false);
-    opener.current?.focus({ preventScroll: true });
-  };
+  }, [open, shut]);
   const toggle = (e: React.MouseEvent<HTMLElement>) => {
     if (open) return shut();
     opener.current = e.currentTarget;
