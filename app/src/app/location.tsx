@@ -39,7 +39,11 @@ export default function Location() {
   const navigation = useNavigation();
   const [from] = useState(openedFrom);
   useEffect(forgetOpener, []);
-  useEffect(() => letPlaceGo, []); // once the panel's gone
+  // The pages have the new place once the panel's gone, whether it was picked or found.
+  useEffect(() => {
+    holdPlace();
+    return letPlaceGo;
+  }, []);
   const [open, setOpen] = useState(true);
   const [every, setEvery] = useState(() => opensWide(width));
   const [typing, setTyping] = useState(false);
@@ -59,7 +63,6 @@ export default function Location() {
   // the panel from under their finger.
   const onward = () => now !== 'ask' && now !== 'off' && finding.stop(); // those two keep their words
   const pick = (c: City) => {
-    holdPlace();
     setPlace(placeOf(c));
     shut();
   };
