@@ -42,7 +42,7 @@ export const Nothing = ({ title, line, corner, children }: { title: string; line
   <Plain corner={corner} main={`${s.room} ${s.tall}`}>
     <div className={s.shut}>
       <h1 className={s.title}>{title}</h1>
-      <p className={s.line}>{line}</p>
+      <p data-said="" className={s.line}>{line}</p>
       <div className={s.ways}>{children}</div>
     </div>
   </Plain>

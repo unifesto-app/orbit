@@ -119,6 +119,7 @@
 
 .body h2 {
   font-family: var(--num);
+  font-variant-numeric: tabular-nums;
   font-size: var(--s4);
   line-height: 1.1;
   text-wrap: balance;

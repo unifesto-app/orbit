@@ -5,7 +5,7 @@ import { curly } from "../../../words.ts";
 import { ORDER } from "../../pay.ts";
 
 // What the page the Door's QR opens shows and does (EVENT15; plan choices 1 to 13), from the API's answers: ask.ts asks,
-// view.tsx draws it. The rules for money are Book's (book/next.ts), with one more: while a payment may still land, there's
+// view.tsx draws it. The rules for money are Book's ((new)/_book/next.ts), with one more: while a payment may still land, there's
 // no Pay at all, only Check again. Pure, so door.test.ts runs it on Node.
 
 /** The page as it's drawn. `ticket`: the link to theirs, paid on this QR; `held`: one of this type they had already. */

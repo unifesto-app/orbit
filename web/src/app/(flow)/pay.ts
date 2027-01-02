@@ -5,7 +5,7 @@ import { CONFIRMING, type Next, SIGNED_OUT, type Step } from "../(new)/_book/nex
 
 // The two questions about a payment, for event Book's Server Actions, a venue slot's (WEB53) and the door's (EVENT15). What a browser sends is
 // anyone's to make up, so an id goes into a path only when it's written as Razorpay writes them. What each answer means
-// is the page's (book/next.ts; h/[slug]/book/[claim]/slot.ts; door/[link]/door.ts). `call`: the page's way of asking the API as whoever is
+// is the page's ((new)/_book/next.ts; h/[slug]/book/[claim]/slot.ts; door/[link]/door.ts). `call`: the page's way of asking the API as whoever is
 // signed in, null when nobody is.
 
 export const ORDER = /^order_[A-Za-z0-9]{1,40}$/;

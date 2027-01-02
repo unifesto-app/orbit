@@ -267,10 +267,11 @@ export function Book(p: Props) {
     onTop.current = false;
     const on: On = { orderId: o.orderId, amountPaise: o.amountPaise, paid: !!paid };
     if (paid) paidOn.current = o.orderId;
-    await follow({ kind: paid ? "confirming" : "checking", on, bill: bills.current.get(o.orderId) }, paid);
+    tapped.current = true;
+    await follow({ kind: paid ? "confirming" : "checking", on, bill: bills.current.get(o.orderId) }, paid ?? "closed");
   };
-  /** Where an order stands, asked now. */
-  const follow = async (w: Waiting, paid?: Paid) => {
+  /** Where an order stands, asked now. `by`: checkout just said so, with its proof or by closing. */
+  const follow = async (w: Waiting, by?: Paid | "closed") => {
     going.current = true;
     setBusy(true);
     keep(w);
@@ -279,9 +280,9 @@ export function Book(p: Props) {
     setWait(w);
     if (w.bill) bills.current.set(w.on.orderId, w.bill);
     const here = visit.current;
-    const r = await check(me.id, w.on, { paid, was: w.kind }).catch(lostOn(w.on, w.kind));
+    const r = await check(me.id, w.on, { paid: by === "closed" ? undefined : by, was: w.kind }).catch(lostOn(w.on, w.kind));
     if (visit.current !== here) return; // left: asked again when it's back
-    if (paidOn.current === w.on.orderId && !w.on.paid) return; // it said paid while the close was asked about, and that is being asked
+    if (by === "closed" && paidOn.current === w.on.orderId) return; // it said paid while the close was asked about, and that is being asked
     take(r, w.on.orderId);
   };
   const again = () => {
@@ -384,7 +385,7 @@ export function Book(p: Props) {
   // For the first time or again (the phone dropped it, or Next or the browser kept it): what was on its way is over, and an
   // order still open is asked about before anything else.
   const onShow = useEffectEvent(() => {
-    if (onTop.current) return; // checkout came back with the page, and says how it ended
+    onTop.current = false;
     stop();
     setDone(null);
     const kept = keptOrder(me.id, e.id);
@@ -399,7 +400,6 @@ export function Book(p: Props) {
     }
   });
   const onKept = useEffectEvent(() => {
-    if (onTop.current) return;
     visit.current++;
     onShow();
     reread(); // as old as when they left it
@@ -407,7 +407,7 @@ export function Book(p: Props) {
   useEffect(() => {
     const first = visit.current;
     const soon = setTimeout(() => (first ? onKept() : onShow())); // so development's mount, unmount, mount is one showing
-    const kept = (x: PageTransitionEvent) => x.persisted && onKept();
+    const kept = (x: PageTransitionEvent) => x.persisted && !onTop.current && onKept(); // checkout came back with the page, and says how it ended
     window.addEventListener("pageshow", kept);
     return () => {
       clearTimeout(soon);
@@ -442,6 +442,7 @@ export function Book(p: Props) {
   }, [busy, up, wait, news]);
 
   const event = `/event/${e.slug}`;
+  const paid = tiers.some((t) => t.pricePaise > 0);
   const bill = wait?.bill ?? (back ? spent : undefined);
   const billed = bill && tiers.find((t) => t.id === bill.tierId);
   const contact = me.email ?? (me.phone && showPhone(me.phone));
@@ -511,7 +512,7 @@ export function Book(p: Props) {
     const button =
       wait.kind === "out" ? (
         // Sign-in then says it's about their ticket
-        <Link href={login} prefetch={false} data-go="" className={bright} onClick={() => sessionStorage.setItem(PAYING, payingNote(path, Date.now()))}>
+        <Link href={login} prefetch={false} data-go="" className={`${bright} ${s.wide}`} onClick={() => sessionStorage.setItem(PAYING, payingNote(path, Date.now()))}>
           Sign in
         </Link>
       ) : (
@@ -592,7 +593,8 @@ export function Book(p: Props) {
           n={n}
           sum={tier ? (free ? { full: 0, unit: 0, off: null, fee: { note: "", paise: null }, total: 0 } : sumOf(sums!, n, p.fees!.feePlan)) : null}
           free={!!free}
-          rate={p.fees && tiers.some((t) => t.pricePaise > 0) ? (p.fees.feeIncluded ? { note: "Nothing on top", words: "Included" } : { words: feeRate(p.fees) }) : null}
+          short={!paid}
+          rate={p.fees && paid ? (p.fees.feeIncluded ? { note: "Nothing on top", words: "Included" } : { words: feeRate(p.fees) }) : null}
           coupon={
             takes || off
               ? {
@@ -634,11 +636,11 @@ export function Book(p: Props) {
 
   return (
     <div ref={root} className={s.book} data-moved={moved ? "" : undefined}>
-      {tiers.some((t) => t.pricePaise > 0) && !p.shut && <Script src={CHECKOUT_JS} strategy="afterInteractive" />}
+      {paid && !p.shut && <Script src={CHECKOUT_JS} strategy="afterInteractive" />}
       <h1 key={says.title} tabIndex={-1} aria-label={p.shut || mine ? undefined : `${says.title.replace(/\?$/, "")}, ${e.title}`} className={s.title}>
         {says.title}
       </h1>
-      <p key={says.line} className={s.line}>
+      <p key={says.line} data-said={!said && (mine || p.shut) ? "" : undefined} className={s.line}>
         {says.line}
       </p>
       <p role="status" className="sr-only">

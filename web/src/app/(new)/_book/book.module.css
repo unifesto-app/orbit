@@ -320,7 +320,7 @@
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  margin: 0.5rem 0 1rem;
+  margin: 0.25rem 0 1rem;
   padding: 0;
   list-style: none;
 }
@@ -363,7 +363,7 @@
 }
 
 .ask > span {
-  margin-left: 0.625rem;
+  margin-left: 0.25rem;
   color: var(--orbit-text-2);
   font-family: var(--text);
   font-weight: 400;
@@ -496,8 +496,10 @@
   animation: fade 240ms var(--ease) backwards;
 }
 
+/* A very long total has its button under it */
 .total {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -513,11 +515,6 @@
   font-size: var(--s6);
   line-height: 1;
   white-space: nowrap;
-}
-
-/* Past ₹99,999 it makes room for its button */
-.total:has(> [data-long]) {
-  flex-wrap: wrap;
 }
 
 .total[data-words] > :first-child {
@@ -667,6 +664,10 @@
   .left[data-both] + .sum {
     grid-area: auto;
   }
+
+  .total:not([data-words]) > :first-child {
+    font-size: var(--s5);
+  }
 }
 
 /* ---------- A phone ---------- */
@@ -691,7 +692,8 @@
     font-size: var(--s7);
   }
 
-  .line {
+  /* A question's line breaks evenly, a statement's as it falls */
+  .line:not([data-said]) {
     text-wrap: balance;
   }
 
@@ -715,6 +717,22 @@
 
   .ask {
     font-size: var(--s3);
+  }
+
+  .ask:has(> span) {
+    line-height: 1.4375rem;
+  }
+
+  .ways {
+    margin-top: 1.5rem;
+  }
+
+  .bar.bar > p > :last-child {
+    line-height: 1.5rem;
+  }
+
+  .wait {
+    padding-bottom: 1.75rem;
   }
 
   .total > :first-child {

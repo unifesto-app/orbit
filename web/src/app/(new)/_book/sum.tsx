@@ -12,7 +12,7 @@ export const PAY = "pay";
 export type Coupon = { open: boolean; code: string; said: string | null; busy: boolean; show: () => void; type: (to: string) => void; apply: () => void; remove: () => void };
 
 /** What's paid, in rows that keep their room, so the total and its button stay at one height whatever is picked. `sum` null:
- * none picked. `short`: nothing more can come into it, so no room is kept. The total's place and its button are its children. */
+ * none picked. `short`: nothing more can come into it, whatever is picked, so no room is kept. The total's place and its button are its children. */
 export function Sums({ name, n, sum, free, rate, coupon, off, short, children }: { name?: string; n: number; sum: Sum | null; free: boolean; rate: { note?: string; words: string } | null; coupon: Coupon | null; off?: boolean; short?: boolean; children: React.ReactNode }) {
   const row = (what: React.ReactNode, amount: React.ReactNode, quiet?: boolean) => (
     <div className={s.row}>
@@ -24,7 +24,7 @@ export function Sums({ name, n, sum, free, rate, coupon, off, short, children }:
   );
   return (
     <section aria-label="What you pay" className={s.sum}>
-      <div className={s.rows} data-short={free || short ? "" : undefined}>
+      <div className={s.rows} data-short={short ? "" : undefined}>
         {!sum || !name ? (
           <>
             {row("Ticket", "Not picked", true)}
