@@ -492,6 +492,11 @@ test("a ticket by its link: a body over 1 KB is answered as one that can't be re
   assert.equal(big.status, 404);
   assert.equal(big.headers.get("cache-control"), "no-store");
   assert.deepEqual(await big.json(), await (await ask("short")).json());
+  // The same when its length is given, as browsers and the website do: it's refused before any of it is read.
+  const body = JSON.stringify({ link: tk.link, ...BIG });
+  const told = await t.app.request("/public/ticket", { method: "POST", headers: { "content-type": "application/json", "content-length": String(body.length), "x-forwarded-for": "198.51.100.1" }, body });
+  assert.equal(told.status, 404);
+  assert.equal(told.headers.get("cache-control"), "no-store");
 });
 
 test("a ticket by its link: one link asked for far too often waits a minute, wherever it's asked from, and no other does", async (x) => {
@@ -509,7 +514,7 @@ test("a ticket by its link: one link asked for far too often waits a minute, whe
   for (const no of [tk.link!, other.link!, "198.51.100."]) assert.ok(!keys.some((k) => k.includes(no)));
   t.tick(MIN);
   assert.deepEqual(await asks(121, () => ask(tk.link)), { 200: 120, 429: 1 });
-  // A link that stops says so at once, however often it's been asked for.
+  // A link that stops is a 404 at once, however often it's been read.
   assert.equal((await as(b)("POST", `/me/tickets/${tk.id}/cancel`)).status, 200);
   assert.equal((await ask(tk.link)).status, 404);
 });
@@ -529,7 +534,7 @@ test("a ticket by its link: an address with too many 404s waits a minute for the
   assert.equal((await ask(NONE, wifi)).status, 404);
 });
 
-test("a ticket by its link: still read when its limits can't be counted, as someone may be at the door", async (x) => {
+test("a ticket by its link: still read when its limits can't be counted, as someone may be at the door", { timeout: 30_000 }, async (x) => {
   const a = await join(), b = await join();
   const tk = (await book(b, await publish(a))).body as Ticket;
   const down: (() => Promise<number>)[] = [

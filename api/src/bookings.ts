@@ -388,9 +388,9 @@ export function bookingsRoutes({ db, store, notify, secret, now = Date.now, fest
   // TicketLink). No sign-in: the link is the ticket. Its booking and holder stay out; what was paid and the host's
   // newest word to holders come in (one not-checked-in message only while nobody on it is in, as it was sent).
   // Its limits answer 429, never 404, which takes a good ticket off the page showing it. A link's reads are counted once
-  // it's found, by its hash: a made-up one never fills the store, and one that has stopped says so. An address's 404s are
-  // counted, never its good reads, as a whole venue may share one. Not counted in time is not limited: someone may be at
-  // the door.
+  // it's found, by its hash: a made-up one never fills the store, and one that has stopped is a 404 however often it was
+  // read. An address's 404s are counted, never its good reads, as a whole venue may share one. Not counted in time is not
+  // limited: someone may be at the door.
   const over = (key: string, most: number) =>
     Promise.race([store.incr(key, MIN).then((n) => n > most, () => false), new Promise<false>((r) => setTimeout(r, COUNT_WAIT, false))]);
   const slowDown = (c: Context) => fail(c, 429, "tooMany", "Too many tries. Wait a minute.");
