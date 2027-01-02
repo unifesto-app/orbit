@@ -1,7 +1,7 @@
 // The tab bar's numbers and its orb's words (APP53 S13), pure so tabBar.test.ts runs them on Node; src/look/TabBar.tsx draws
 // it. It folds to one disc while a tab's page scrolls down and opens out when it scrolls up: a tab's screen passes its scroll
 // on with useTabBarScroll. Orbit's own since 2 Jan 2027: HQ keeps the one they shared (mobile/src/tabs.tsx).
-import { type ComponentRef, createContext, useContext, useEffect, useRef } from 'react';
+import { type ComponentRef, createContext, useContext, useEffect, useRef, useSyncExternalStore } from 'react';
 import type { NativeScrollEvent, NativeSyntheticEvent, ScrollView } from 'react-native';
 
 export const TabBarScroll = createContext<(y: number) => void>(() => {});
@@ -33,10 +33,10 @@ export const lineRoom = (width: number, fontScale: number) => Math.floor((2 * (w
 /** How far up the bar sits: on iOS low over the home indicator, as the system's bar does; on Android above its own. */
 export const barBottom = (insetBottom: number, ios: boolean) => (ios ? Math.max(insetBottom - 12, 12) : insetBottom + 12);
 
-/** The orb's centre on a `width` by `height` screen, which the chat's colours spread from. */
-export function orbCentre(width: number, height: number, insetBottom: number, ios: boolean, layout: Layout = 'phone') {
+/** The orb's centre on a `width` by `height` screen, which the chat's colours spread from. `aside`: a ticket stands beside it. */
+export function orbCentre(width: number, height: number, insetBottom: number, ios: boolean, layout: Layout = 'phone', aside = false) {
   if (layout !== 'phone') return { x: SIDE + RAIL / 2, y: height / 2 + (RAIL_TABS + RAIL_GAP) / 2 };
-  return { x: width - barSide(width) - BAR / 2, y: height - barBottom(insetBottom, ios) - BAR / 2 };
+  return { x: width - barSide(width) - (aside ? BESIDE + GAP : 0) - BAR / 2, y: height - barBottom(insetBottom, ios) - BAR / 2 };
 }
 
 /** After a scroll step of `dy` points ending at `y`: true to fold, false to open out, null to stay as it is. */
@@ -63,6 +63,24 @@ export function useTabTop(tab: string) {
   useEffect(() => onTabAgain(tab, () => page.current?.scrollTo({ y: 0 })), [tab]);
   return page;
 }
+
+/** The ticket in the bar, on Home: between its disc and the orb once the page is scrolled, or `beside` the orb all the time
+ * where the screen's too short for a pocket (an iPhone Duo shut). `open`: its deck is over the page. */
+export type BarTicket = { pearl: boolean; big: string; small: string; says: string; onPress: () => void; beside: boolean; open: boolean };
+let ticket: BarTicket | null = null;
+const watching = new Set<() => void>();
+export function setBarTicket(next: BarTicket | null) {
+  ticket = next;
+  watching.forEach((l) => l());
+}
+export const barTicket = () => ticket;
+const watch = (l: () => void) => {
+  watching.add(l);
+  return () => void watching.delete(l);
+};
+export const useBarTicket = () => useSyncExternalStore(watch, barTicket);
+/** How wide it is beside the orb. */
+export const BESIDE = 148;
 
 // The orb's line, asking people to ask Orbit (docs/design/app/inbox/inbox-bar.html). It fits the tab, the hour and the day;
 // `roll` (0 to 1) picks among them, so it differs from one showing to the next. None longer than `most` letters: null when

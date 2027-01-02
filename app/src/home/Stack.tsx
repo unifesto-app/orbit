@@ -43,7 +43,8 @@ export function Stack({ items, width, height, children }: { items: readonly { ke
     AccessibilityInfo.announceForAccessibility(items[to]!.says);
   };
   return (
-    <View style={{ height: height + BACK, marginHorizontal: -SIDE }}>
+    // Isolated: the passes' order over one another is theirs alone, and never puts one over something else on the page.
+    <View style={{ height: height + BACK, marginHorizontal: -SIDE, isolation: 'isolate' }}>
       <Animated.ScrollView
         ref={pager}
         horizontal

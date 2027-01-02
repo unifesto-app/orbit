@@ -41,4 +41,5 @@ test('where it is says each name once, and the city only to someone elsewhere', 
 
 test('how long till it starts', () => {
   assert.deepEqual([inWords(NOW + 150 * 60_000, NOW), inWords(NOW + 25 * 60_000, NOW), inWords(NOW + 120 * 60_000, NOW), inWords(NOW, NOW)], ['In 2 h 30 min', 'In 25 min', 'In 2 h', undefined]);
+  assert.deepEqual([inWords(at('2027-01-01T18:30'), NOW), inWords(at('2027-01-02T20:00'), NOW), inWords(at('2027-01-01T17:00'), NOW)], ['In 1 day', 'In 2 days', 'In 22 h 30 min']);
 });

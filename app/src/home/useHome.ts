@@ -1,24 +1,31 @@
 // What Home reads (APP54): what's coming up near the place and then everywhere (GET /public/discover), who hosts it, and
 // whether the last read got through. The screen draws from this, and so does every section on it.
-import type { EventCard } from '@orbit/contract';
+import type { EventCard, HostCard, PlaceCard } from '@orbit/contract';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo } from 'react';
 
 import { usePromoted } from '../content';
-import { type Event, eventsApi, homeKept, type Host, hostsOf, toEvent, whereOf } from '../events';
+import { type Event, eventsApi, homeKept, type Host, hostsOf, knownKm, toEvent, toHost, whereKept, whereOf } from '../events';
 import { keptAt, useKept } from '../kept';
 import { fromWords } from '../keptRules';
 import { answered } from '../launch';
 import { refreshPlace, usePlace } from '../place';
-import { api, picksAsked, useDemo, usePicks, useShown, useTickets, useTicketsOnFocus } from '../session';
+import type { Picture } from '../look/Photo';
+import { api, picksAsked, useDemo, usePicks, useShown, useSlots, useTickets, useTicketsOnFocus } from '../session';
 import { useNow } from '../useNow';
 import { eventLabel } from '../labels';
 import { eventStatus } from '../status';
 import { nearIs } from '../widgets/host';
 import { forgetMissed, landed, notLanded, useMissed } from './landed';
 import { toCome } from './passes';
+import { type Plan, plansOf } from './plans';
 
 const none: EventCard[] = [];
+const noPlaces: PlaceCard[] = [];
+const initialsOf = (h: HostCard) => toHost(h).initials;
+
+/** A picture as an event's card has it: its 4:3 one, its poster, or its host's initials. */
+const cardPicture = (e: EventCard): Picture => ({ source: e.wide ? { uri: e.wide } : e.poster ? { uri: e.poster } : null, shape: e.wide ? 'wide' : 'tall', initials: initialsOf(e.host) });
 
 export function useHome() {
   const now = useNow();
@@ -45,8 +52,14 @@ export function useHome() {
     if (!page.loading) answered('home'); // the launch parts onto it now
   }, [page.loading]);
 
+  // Places to play (GET /public/places), nearest first.
+  const placeList = useKept(JSON.stringify([where, demo]), () => eventsApi(api).places(where), { keep: true, as: `places|${whereKept(where)}` });
+  const places = placeList.data?.places ?? noPlaces;
+
   useTicketsOnFocus();
   const tickets = useTickets().data;
+  const slots = useSlots().data;
+  const plans = plansOf(tickets?.upcoming ?? [], slots ?? [], now); // what they're going to, soonest first
   const shown = useShown(); // without the 21+ ones for someone under 21
   const lists = page.data;
   const near = useMemo(() => shown(lists?.near ?? none), [lists, shown]);
@@ -75,6 +88,17 @@ export function useHome() {
         : lists && place && !anyNear && events.length
           ? `Nothing near ${place.area} yet. Showing everywhere.`
           : undefined;
-  return { says, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, promoted };
+  // What the page knows of somewhere they're going: a slot's place to play has its banner and how far it is.
+  const venueOf = (p: Plan) => (p.slot ? places.find((x) => x.id === p.slot.venue.id) : undefined);
+  const planPicture = (p: Plan): Picture => {
+    if (p.event) return cardPicture(p.event);
+    const banner = venueOf(p)?.banner;
+    return { source: banner ? { uri: banner } : null, shape: 'wide', initials: initialsOf(p.slot.venue) };
+  };
+  const planKm = (p: Plan) => {
+    const km = p.event ? [...near, ...far].find((c) => c.id === p.event.id)?.distanceKm : venueOf(p)?.distanceKm;
+    return km !== undefined && knownKm(km) ? km : undefined;
+  };
+  return { says, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, promoted };
 }
 export type Home = ReturnType<typeof useHome>;

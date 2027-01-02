@@ -47,10 +47,14 @@ export const kmWords = (km: number | undefined) => (km === undefined ? undefined
 export const placeWords = (e: { venue: string; area: string; city?: string }, city: boolean) =>
   [...new Set([e.venue, e.area, ...(city && e.city ? [e.city] : [])].filter(Boolean))].join(', ');
 
-/** How long till something starts: "In 2 h 30 min", "In 25 min". Nothing once it has. */
+/** How long till something starts: "In 25 min", "In 2 h 30 min", and from a day away "In 2 days". Nothing once it has. */
 export function inWords(at: number, now: number): string | undefined {
   const mins = Math.ceil((at - now) / MIN);
   if (mins <= 0) return undefined;
+  if (mins >= 24 * 60) {
+    const days = dayAt(at) - dayAt(now);
+    return `In ${days} ${days === 1 ? 'day' : 'days'}`;
+  }
   const [h, m] = [Math.floor(mins / 60), mins % 60];
   return `In ${[h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ')}`;
 }
