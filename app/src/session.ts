@@ -520,8 +520,8 @@ const saveEvent = (eventId: string, at = Date.now()) =>
 // account already had it. Signed out, the sign-in sheet comes first and the save lands after; no modal then, as the
 // sheet is still leaving and one opened over it goes astray. The star filling says it's saved.
 // A refusal (full, offline, the event gone) rolls the star back and says why (change above). The push ask on an event not on
-// sale yet waits for notifications.
-export function tapSave(eventId: string, on: boolean, fromMenu = false) {
+// sale yet waits for notifications. `tapped` is the event, for sign-in to show.
+export function tapSave(eventId: string, on: boolean, fromMenu = false, tapped?: Omit<Tapped, 'verb'>) {
   const signingIn = !current;
   const openLists = () => router.push(`/lists/${eventId}`);
   needsAccount(() => {
@@ -530,7 +530,7 @@ export function tapSave(eventId: string, on: boolean, fromMenu = false) {
     // Just signed in, the sheet still leaving: a note, drawn over it, says what happened instead.
     if (problem) showNote({ text: problem });
     else if (fromMenu) showNote({ text: 'Saved', action: { label: 'Add to a list', run: openLists } });
-  });
+  }, tapped && { verb: 'save', ...tapped });
 }
 // Add to a list, from an event's menu or a saved row's: the star's modal, saving first if it isn't.
 export const addToList = (eventId: string) => tapSave(eventId, true, true);

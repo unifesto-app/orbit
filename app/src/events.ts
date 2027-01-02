@@ -42,6 +42,8 @@ export type Event = PlanEvent &
   // common vivid colour, or its dominant one when it has almost none. It tints that page's cards.
   tone: string;
   venue: { name: string; address: string };
+  city?: string; // none for an online one
+  km?: number; // how far, when the API was told where they are
   about: string;
   tiers?: Tier[]; // ticket types, when there's more than one; pricePaise is then the card's price
   agenda?: { time: string; item: string }[]; // the event's slots, in order, shown when When is tapped
@@ -117,6 +119,9 @@ export const toPlace = (c: PlaceCard): Host & { tile: CategorySlug } => ({
 // An agenda slot's time in India: "7:30 PM" on a one-day event, "Sat 9:00 AM" when it spans days.
 const slot = (at: string, sameDay: boolean) => indiaWhen(at).replace(sameDay ? /^.* · / : /^(\w+) \d+ \w+ · /, sameDay ? '' : '$1 ');
 
+// The copy the phone keeps says 25 for near and 26 for not, never how far (src/keptRules.ts), so neither is shown as a distance.
+export const knownKm = (km: number | null): km is number => km !== null && km !== 25 && km !== 26;
+
 // `near` is whether discover put it near you (Home's plan reads it instead of an area list).
 export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
   const t = c.tiers;
@@ -137,6 +142,8 @@ export function toEvent(c: EventCard | PublicEvent, near?: boolean): Event {
     when: indiaWhen(c.startsAt),
     area: c.place?.area ?? 'Online',
     venue: c.place ? { name: c.place.venue, address: c.place.address } : { name: 'Online', address: '' },
+    ...(c.place?.city && { city: c.place.city }),
+    ...(knownKm(c.distanceKm) && { km: c.distanceKm }),
     cancelled: c.status === 'cancelled',
     // ponytail: null (a published event with no tickets) reads as free; the API can't publish one, so it's only a guard.
     pricePaise: c.pricePaise ?? 0,
