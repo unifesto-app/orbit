@@ -8,6 +8,8 @@ const LINES = {
   fewer: 'M5 12h14',
   more: 'M12 5v14M5 12h14',
   home: 'M4.5 11 12 4.5 19.5 11v7.5a1 1 0 0 1-1 1h-4.2v-5h-4.6v5H5.5a1 1 0 0 1-1-1z',
+  bell: 'M6.2 16.5V11a5.8 5.8 0 0 1 11.6 0v5.5l1.4 1.8H4.8zM10.2 20.6h3.6',
+  person: 'M12 12.2a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4zM4.8 19.6c1.2-3 4-4.6 7.2-4.6s6 1.6 7.2 4.6',
   search: 'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0zM16 16l4 4',
 } as const;
 export type LineName = keyof typeof LINES | 'dots';
