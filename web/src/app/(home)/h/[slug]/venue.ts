@@ -1,5 +1,5 @@
 import { type ApiError, formatPrice, indiaDay, type OffPeak, type PublicSlots, type StationRow, type Week } from "@orbit/contract";
-import { curly, twoLines } from "../../../(flow)/login/words.ts";
+import { curly, twoLines } from "../../../words.ts";
 import { timeUp } from "../../../format.ts";
 import { fromPrice, indiaDate, startsFor } from "../../slots.ts";
 

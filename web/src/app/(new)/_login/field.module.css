@@ -1,0 +1,332 @@
+/* What sign-in's field holds (field.tsx). The field itself, its glass and its ring are sign-in.module.css's. */
+
+.line,
+.still,
+.drawn {
+  font-family: var(--num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--s6);
+  line-height: 1.1;
+}
+
+/* As tall as the field, so a tap anywhere in it lands on the line */
+.line {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  caret-color: var(--orbit-lilac);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* A long answer is a size down, so more of it shows */
+.line[data-long="all"] {
+  font-size: var(--s5);
+}
+
+/* The cursor stands before the prompt, not on it */
+.line::placeholder {
+  color: var(--orbit-text-2);
+  opacity: 1;
+  text-indent: 0.6875rem;
+}
+
+/* The browser fills a saved number in on its own ground: its ground goes, its words stay */
+.line:-webkit-autofill {
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: var(--orbit-pearl);
+}
+
+.still {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- The code ---------- */
+
+/* Over its places, and unseen */
+.under,
+.under:-webkit-autofill {
+  position: absolute;
+  inset: 0;
+  color: transparent;
+  caret-color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+.under::selection {
+  background: transparent;
+}
+
+.places {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  margin-right: 4.5rem;
+}
+
+.place {
+  display: flex;
+  align-items: center;
+  width: 2.75rem;
+  height: var(--s7);
+  font-family: var(--num);
+  font-size: var(--s7);
+  line-height: 1;
+}
+
+.place b {
+  font-variant-numeric: tabular-nums;
+  animation: land 120ms var(--ease) both;
+}
+
+@keyframes land {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+.place i {
+  width: 2rem;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--orbit-text-2);
+}
+
+/* The cursor, while the line under them has it */
+.places:has(~ input:focus) i[data-here] {
+  width: 3px;
+  height: 4rem;
+  background: var(--orbit-lilac);
+  animation: here 1.1s steps(1) infinite;
+}
+
+@keyframes here {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ---------- The date ---------- */
+
+.date {
+  color-scheme: dark;
+}
+
+.date[data-empty] {
+  color: var(--orbit-text-2);
+}
+
+/* Chrome's and Safari's parts: the slashes get their room, and the calendar stays at the end */
+.date::-webkit-datetime-edit {
+  padding: 0;
+}
+
+.date::-webkit-datetime-edit-text {
+  padding: 0 0.2em;
+}
+
+.date::-webkit-datetime-edit-fields-wrapper {
+  padding: 0;
+}
+
+.date::-webkit-datetime-edit-day-field,
+.date::-webkit-datetime-edit-month-field,
+.date::-webkit-datetime-edit-year-field {
+  padding: 0;
+  border-radius: 0.375rem;
+}
+
+.date::-webkit-calendar-picker-indicator {
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0.5rem;
+  cursor: pointer;
+}
+
+.drawn {
+  display: none;
+}
+
+/* A finger has the phone's own picker: the date is drawn, and the real field takes the tap */
+@media (pointer: coarse) {
+  .drawn {
+    display: block;
+    flex: 1;
+    white-space: nowrap;
+  }
+
+  .drawn[data-empty] {
+    color: var(--orbit-text-2);
+  }
+
+  .date {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+}
+
+/* ---------- Someone ---------- */
+
+.person {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.disc {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  background: var(--orbit-indigo);
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s4);
+}
+
+.who {
+  flex: 1;
+  min-width: 0;
+}
+
+.who b,
+.who small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who b {
+  font-family: var(--num);
+  font-size: var(--s6);
+  line-height: 1.1;
+}
+
+.who b[data-long="all"] {
+  font-size: var(--s5);
+}
+
+.who small {
+  margin-top: 0.125rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.35;
+}
+
+.tick {
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+}
+
+.person[data-lit] {
+  color: var(--orbit-ink);
+}
+
+.person[data-lit] .disc {
+  background: var(--orbit-ink);
+}
+
+.person[data-lit] small {
+  color: var(--orbit-ink-2);
+}
+
+@media (width < 700px) {
+  .line::placeholder {
+    text-indent: 0.5625rem;
+  }
+
+  .line[data-long] {
+    font-size: var(--s4);
+  }
+
+  .places {
+    margin: 0 0 0 -0.25rem;
+  }
+
+  .place {
+    justify-content: center;
+    width: 2.25rem;
+  }
+
+  .place i {
+    width: 1.125rem;
+  }
+
+  .places:has(~ input:focus) i[data-here] {
+    height: 2rem;
+  }
+
+  .person {
+    gap: 0.625rem;
+  }
+
+  .disc {
+    width: 3.25rem;
+    height: 3.25rem;
+    font-size: var(--s3);
+  }
+
+  .who b {
+    font-size: var(--s5);
+  }
+
+  .who b[data-long] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    font-size: var(--s2);
+    white-space: normal;
+  }
+
+  .tick {
+    width: 2.25rem;
+    height: 2.25rem;
+  }
+}
+
+/* Where a size down is what shows the whole prompt: the narrowest phones, and a tablet's narrowest */
+@media (width < 360px) {
+  .line::placeholder {
+    font-size: var(--s4);
+  }
+}
+
+@media (700px <= width < 760px) {
+  .line::placeholder {
+    font-size: var(--s5);
+  }
+}
+
+/* Someone's own colours: the line itself shows, as its places may not */
+@media (forced-colors: active) {
+  .places {
+    display: none;
+  }
+
+  .under {
+    position: static;
+    color: FieldText;
+    caret-color: auto;
+    -webkit-text-fill-color: FieldText;
+  }
+}

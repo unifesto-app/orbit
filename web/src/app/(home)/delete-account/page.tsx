@@ -1,7 +1,7 @@
 import { DELETION } from "@orbit/contract";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { curly } from "../../(flow)/login/words";
+import { curly } from "../../words";
 import { CONTACT, OPEN_GRAPH, X_HANDLE } from "../../site";
 import { Band } from "../band";
 import r from "../reading.module.css";

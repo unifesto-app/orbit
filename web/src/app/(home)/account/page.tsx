@@ -4,7 +4,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ask, isOut } from "../../../account";
-import { deletesOn, showPhone } from "../../(flow)/login/words";
+import { deletesOn, showPhone } from "../../words";
 import { Band } from "../band";
 import { Fact, Mono, Part } from "../detail";
 import own from "./account.module.css";

@@ -23,7 +23,7 @@ Eleven steps, built hidden at `/home-next`, then swapped in. The drawings are in
 ## Facts to know first
 
 - Tablet (768) and large screen (1920) are drawn too.
-- `isIn` lives in `web/src/app/(flow)/login/actions.ts`; `me-link.tsx` only imports it.
+- `isIn` lives in `web/src/app/(new)/_login/actions.ts`; `me-link.tsx` only imports it.
 - **And these matter:**
   - The API's `Search` schema is not strict. An API that doesn't know a parameter ignores it silently and returns everything upcoming, so the web must never trust that a new filter was applied.
   - `web/src/pages.test.ts` asserts `/home-next` is sent to `/`, and names `(home)/hero`, `(home)/header`, `(home)/menu` as files that must draw `<MeLink`. Both need editing with the work.

@@ -41,6 +41,17 @@ const nextConfig: NextConfig = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
+      // Sign-in's ?next= may hold a claim's or a door's link, and its page has Cloudflare's check and a host's photo on it:
+      // other sites get heyorbit.in and never the address. Never indexed; the log masks it too.
+      {
+        source: "/login",
+        headers: [
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          // No other site may show it inside its own page, where what's around it could lie about what it's for
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        ],
+      },
       // The Door's QR (EVENT15), whose link takes one order: never indexed, and masked in the log too. Other sites get
       // heyorbit.in and never the link: a claim's same-origin would tell Razorpay nothing, and it only takes payments from
       // the website it knows (WEB53).

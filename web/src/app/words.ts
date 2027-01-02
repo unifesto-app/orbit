@@ -1,4 +1,4 @@
-// How sign-in and the account page say numbers, places and days, as the app does (app/src/signin.ts, account/rules.ts).
+// How sign-in, the account page and others say numbers, places and days, as the app does (app/src/signin.ts, account/rules.ts).
 
 // "+91 98765 43210"
 export const showPhone = (e164: string) => `+91 ${e164.slice(3, 8)} ${e164.slice(8)}`;
@@ -17,6 +17,14 @@ export function codeTo(refusal: string | undefined, tried: string | undefined, p
 }
 // The day an account just deleted goes, kept for this tab's sign-in page: in the address, anyone could link a scare.
 export const DELETED = "orbit.deleted";
+// Where someone was sent to sign in from while their payment was being confirmed, kept the same way and for the same
+// reason: sign-in then says it's about their ticket. For half an hour, as it's settled by then.
+export const PAYING = "orbit.paying";
+export const payingNote = (path: string, now: number) => `${now} ${path}`;
+export function payingAt(note: string | null, now: number) {
+  const [, at, path] = /^(\d+) (\/.*)$/.exec(note ?? "") ?? [];
+  return path && now - Number(at) < 30 * 60_000 ? path : null;
+}
 // The day a deletion asked for now runs: 30 days on (api/src/auth/deletion.ts, GRACE_DAYS).
 export const deletesOn = () => longDay(Date.now() + 30 * 24 * 3600 * 1000);
 // The API's fixed lines (the delete lists; its messages from W40) send straight apostrophes; the web shows curly ones (owner, plan

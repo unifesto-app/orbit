@@ -2,7 +2,6 @@
 
 import { type AuthStep, QR_BROWSERS, QR_SYSTEMS, type QrStarted, type QrWait } from "@orbit/contract";
 import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { userAgent } from "next/server";
 import { signedIn } from "../../../account";
 import { ACCESS, apiFetch, DEVICE, forget, keep, keepDevice, REFRESH, type Result, safeNext } from "../../../session";
@@ -12,14 +11,26 @@ import { ACCESS, apiFetch, DEVICE, forget, keep, keepDevice, REFRESH, type Resul
 // action answers only what the page shows next; the tokens go into httpOnly cookies here and never reach the browser's
 // scripts.
 
-// What the page shows next. `go`: signed in, with questions to ask first, then this path.
+// What the page shows next. `go`: signed in, with any questions to ask first, then this path.
 export type Next =
   | { at: "code"; to: string; signup?: string; wait: number }
   | { at: "whose"; ticket: string; name: string; since: number }
   | { at: "phone"; signup: string }
   | { at: "about"; signup: string; name: string | null };
 export type Question = { at: "link"; email: string; token: string } | { at: "keep"; due: string };
-export type Outcome = { error?: string; expired?: boolean; retryIn?: number; next?: Next; questions?: Question[]; go?: string };
+// `me`: who signed in, sent only once they have. `code`, `until` and `opensOn` are the API's own, beside its message.
+export type Outcome = {
+  error?: string;
+  code?: string;
+  until?: string | null;
+  opensOn?: string;
+  expired?: boolean;
+  retryIn?: number;
+  next?: Next;
+  questions?: Question[];
+  go?: string;
+  me?: { name: string | null; since: string };
+};
 
 const xff = async () => (await headers()).get("x-forwarded-for");
 
@@ -32,7 +43,7 @@ async function device() {
 }
 
 // The API's no, as the page shows it. `expired`: a step token or ticket ran out, so the page starts again.
-const no = (r: Extract<Result<unknown>, { ok: false }>): Outcome => ({ error: r.error.message, expired: r.error.error === "expired", retryIn: r.error.retryIn });
+const no = ({ error: e }: Extract<Result<unknown>, { ok: false }>): Outcome => ({ error: e.message, code: e.error, until: e.until, opensOn: e.opensOn, expired: e.error === "expired", retryIn: e.retryIn });
 
 // A code to a phone (WhatsApp) or an email. `turnstile`: the page's Turnstile token, which the API checks. A code sent
 // there under 30 seconds ago still works, so "too soon" goes on to it, as the app does.
@@ -110,13 +121,13 @@ async function finish(step: AuthStep, next: string): Promise<Outcome> {
     ...(step.addEmail ? [{ at: "link" as const, email: step.addEmail.email, token: step.addEmail.token }] : []),
     ...(step.me.deletionDue ? [{ at: "keep" as const, due: step.me.deletionDue }] : []),
   ];
-  if (!questions.length) redirect(safeNext(next));
-  return { questions, go: safeNext(next) };
+  // The page says who's in, asks what there is to ask, and goes where this says: never anywhere it was told itself.
+  return { questions, go: safeNext(next), me: { name: step.me.name, since: step.me.since } };
 }
 
 // The questions after signing in post to /login, which the proxy never renews (sign-in has to work signed out). Past the
 // access token's 14.5 minutes they can't run, so they say so rather than send someone still signed in back to the start.
-const LATE: Outcome = { error: "This question timed out. Choose Not now to go on." };
+const LATE: Outcome = { error: "This question timed out. You’re signed in.", code: "late" };
 const late = async () => !(await cookies()).has(ACCESS);
 
 // "Add this email to your account?": signed in already, by the number.
