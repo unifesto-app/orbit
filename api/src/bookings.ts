@@ -1,14 +1,16 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { BookRequest, CODE_ALPHABET, CODE_LENGTH, type LinkedTicket, type MyTickets, oldEnough, type Question, questionsFor, type Ticket, TicketAnswers, TicketLink, TicketNames, tooYoungSays } from "@orbit/contract";
 import type { Store } from "./auth/store.ts";
+import { sha256 } from "./auth/tokens.ts";
 import { freeCoupon } from "./coupons.ts";
 import type { Db } from "./db/index.ts";
 import { announcements, bookings, doorSales, events, hosts, payments, refundRequests, ticketTypes, users } from "./db/schema.ts";
 import { doorOn, takeDoor } from "./door.ts";
 import { cards, openable } from "./events/public.ts";
-import { fail, invalid, isUuid, parse, type Notify, signedIn, taken, type Env } from "./http.ts";
+import { bucketOf, fail, invalid, ipOf, isUuid, parse, type Notify, signedIn, taken, type Env } from "./http.ts";
 import { mine } from "./saves.ts";
 import { notAllowed, objectionable } from "./words.ts";
 import { ANSWERS, answersFor } from "./questions.ts";
@@ -31,6 +33,12 @@ type Row = typeof bookings.$inferSelect;
 const nothing = (c: Context) => fail(c, 404, "notFound", "There's nothing here.");
 // To an app from before APP23, which has nowhere to type it.
 export const NAME_IT = "Name your team to book this. If you can't, update Orbit.";
+// POST /public/ticket's limits, a minute. One link's reads: its page reads every 20 seconds on the day, so a ticket for 10
+// open on 10 phones is 30. One address's 404s: a venue's Wi-Fi, with an event called off while its tickets are open.
+const MIN = 60_000;
+const READS = 120;
+const MISSES = 300;
+const COUNT_WAIT = 500; // ms for the store to count, usually 1: its client tries for over a minute when Redis is down
 // 32 characters (24 random bytes, URL-safe): fits the app's QR encoder and a link. Slot tickets use both (slots/hold.ts).
 export const token = () => randomBytes(24).toString("base64url");
 export const code = () => Array.from({ length: CODE_LENGTH }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join("");
@@ -379,13 +387,24 @@ export function bookingsRoutes({ db, store, notify, secret, now = Date.now, fest
   // POST /public/ticket {link}: a confirmed ticket by its link, for the heyorbit.in/t/<link> page (contract
   // TicketLink). No sign-in: the link is the ticket. Its booking and holder stay out; what was paid and the host's
   // newest word to holders come in (one not-checked-in message only while nobody on it is in, as it was sent).
-  // ponytail: no rate limit; a link is 192 random bits, so asking at random finds nothing. Add one if reads get heavy.
-  app.post("/public/ticket", async (c) => {
+  // Its limits answer 429, never 404, which takes a good ticket off the page showing it. A link's reads are counted once
+  // it's found, by its hash: a made-up one never fills the store, and one that has stopped is a 404 however often it was
+  // read. An address's 404s are counted, never its good reads, as a whole venue may share one. Not counted in time is not
+  // limited: someone may be at the door.
+  const over = (key: string, most: number) =>
+    Promise.race([store.incr(key, MIN).then((n) => n > most, () => false), new Promise<false>((r) => setTimeout(r, COUNT_WAIT, false))]);
+  const slowDown = (c: Context) => fail(c, 429, "tooMany", "Too many tries. Wait a minute.");
+  const none = async (c: Context) => {
+    c.header("cache-control", "no-store");
+    return (await over(`ticket:none:${bucketOf(ipOf(c))}`, MISSES)) ? slowDown(c) : nothing(c);
+  };
+  app.post("/public/ticket", bodyLimit({ maxSize: 1024, onError: none }), async (c) => {
     c.header("cache-control", "no-store");
     const b = await parse(c, TicketLink);
-    if (!b) return nothing(c);
+    if (!b) return none(c);
     const [row] = await db.select().from(bookings).where(and(eq(bookings.link, b.link), eq(bookings.status, "confirmed")));
-    if (!row) return nothing(c);
+    if (!row) return none(c);
+    if (await over(`ticket:read:${sha256(b.link)}`, READS)) return slowDown(c);
     const [tk] = await ticketsOf(db, [row], now());
     const [paid] = await db.select({ n: payments.amountPaise }).from(payments).where(eq(payments.bookingId, row.id)).limit(1);
     const [says] = await db

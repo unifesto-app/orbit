@@ -193,7 +193,7 @@ export function doorRoutes({ db, store, notify, secret, razorpay: rz, now = Date
 
   // POST /public/door {link}: what the QR's page shows, before signing in too. An unknown link is a 404, as is one of an
   // event that can't be opened.
-  // ponytail: no rate limit, as POST /public/ticket.
+  // ponytail: no rate limit; a link is 192 random bits, so asking at random finds nothing. Add POST /public/ticket's if reads get heavy.
   app.post("/public/door", bodyLimit({ maxSize: 1024, onError: (c) => invalid(c) }), maybeSignedIn(db, secret, now), async (c) => {
     c.header("cache-control", "no-store");
     const b = await parse(c, TicketLink);
