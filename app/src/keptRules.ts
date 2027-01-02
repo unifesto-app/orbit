@@ -77,6 +77,13 @@ export function drawnOf<T>(
   return { data: drawn?.data ?? null, offline: noSignal && drawn?.as === as ? (drawn?.at ?? null) : null };
 }
 
+/** When the phone kept something, to go after "kept": "at 5:50 PM", "yesterday at 5:50 PM", "on Fri 1 Jan". */
+export function keptWords(at: Date, now = Date.now()) {
+  const iso = at.toISOString();
+  const day = dayLabel(iso, now);
+  return day === 'Today' ? `at ${timeLabel(iso)}` : day === 'Yesterday' ? `yesterday at ${timeLabel(iso)}` : `on ${day}`;
+}
+
 /** Over a page as it was last loaded, in India time: "No signal · As of 6:40 PM", with the day when it isn't today. */
 export function offlineLine(at: Date, now = Date.now()) {
   const iso = at.toISOString();

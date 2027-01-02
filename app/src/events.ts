@@ -192,6 +192,8 @@ export function whereOf(p: Place | null): Where {
 
 /** Where, as an answer is kept on the phone under it: the city's name, never the position (src/place.ts). */
 export const whereKept = (w: Where) => w.city ?? (w.lat === undefined ? '' : 'here');
+/** What Home's list is kept on the phone under. */
+export const homeKept = (w: Where) => `discover|${whereKept(w)}`;
 
 export type Filters = { q: string; when?: WhenChip; free: boolean; category?: CategorySlug; language?: LanguageSlug };
 const query = (o: Record<string, string | number | boolean | undefined>) => {

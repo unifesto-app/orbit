@@ -19,9 +19,10 @@ import { planHome, type Viewer } from '../../home/layout';
 import { Icon } from '../../icons';
 import { Columns, COLUMN, columnOf } from '../../columns';
 import { useAds, useFeatured, useOffered, usePromoted } from '../../content';
-import { ageTag, type Event, eventsApi, type Host, hostsOf, toEvent, toHost, toPlace, whereKept, whereOf } from '../../events';
+import { ageTag, type Event, eventsApi, type Host, hostsOf, homeKept, toEvent, toHost, toPlace, whereKept, whereOf } from '../../events';
 import { useKept } from '../../kept';
 import { useUnread } from '../../inboxStore';
+import { answered } from '../../launch';
 import { OrbitAdStrip, STRIP } from '../../orbitAd';
 import { OrbitSays } from '../../orbitSays';
 import { refreshPlace, usePlace } from '../../place';
@@ -92,7 +93,10 @@ export default function Home() {
   const picks = usePicks(where);
   // keep: a new place never blanks the page. With no signal, what was last loaded for this place (src/kept.ts).
   const demo = useDemo(); // a review account's lists are others: signing in reads them again
-  const page = useKept(JSON.stringify([where, demo]), async () => (await Promise.all([eventsApi(api).discover(where), picksAsked()]))[0], { keep: true, as: `discover|${whereKept(where)}` });
+  const page = useKept(JSON.stringify([where, demo]), async () => (await Promise.all([eventsApi(api).discover(where), picksAsked()]))[0], { keep: true, as: homeKept(where) });
+  useEffect(() => {
+    if (!page.loading) answered('home'); // the launch parts onto it now
+  }, [page.loading]);
   const now = Date.now();
   // Your tickets (GET /me/tickets): an event you booked that discover doesn't list (link-only, or far away) still
   // joins Home's ticket stack; planHome keeps booked events out of every other section.

@@ -2,19 +2,24 @@ import { DMSans_400Regular, DMSans_500Medium, DMSans_600SemiBold } from '@expo-g
 import { Sacramento_400Regular } from '@expo-google-fonts/sacramento';
 import * as Sentry from '@sentry/react-native';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, usePathname } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { Dimensions, Platform, View } from 'react-native';
+import { Animated, Dimensions, Platform } from 'react-native';
 
+import { homeKept, whereOf } from '../events';
 import { GateScreen, useGate } from '../gates';
+import { keptAt } from '../kept';
+import { useAnswered } from '../launch';
 import { NoteHost } from '../note';
+import { usePlace } from '../place';
 import { PushHost } from '../push';
 import { refreshAccount } from '../session';
 import { sheet, SheetCard } from '../sheetCard';
 import { scrubBreadcrumb, scrubEvent, scrubSpan, scrubTransaction } from '../scrub';
 import { Splash } from '../splash/Splash';
 import { color, RESOLUTION } from '../theme';
+import { useLessMotion } from '../useLayout';
 import { useNewVersion } from '../versions';
 import { WidgetHost } from '../widgets/host';
 import { layoutOf } from '../window';
@@ -68,8 +73,12 @@ function RootLayout() {
     'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf'), // titles and numbers: font.headline, font.title and `figures` in the theme
     [RESOLUTION]: require('@orbit/tokens/fonts/Resolution.otf'), // big initials where a photo would be
   });
-  // On a font load error, carry on with the system font rather than a stuck splash.
+  // On a font load error, carry on with the system font rather than a stuck launch.
   const ready = loaded || !!error;
+  const answered = useAnswered(usePathname());
+  const where = whereOf(usePlace());
+  const still = useLessMotion();
+  const [opened] = useState(() => new Animated.Value(0)); // the launch's halves parting, which the app comes forward by
   const [splashLeaving, setSplashLeaving] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
   const gate = useGate();
@@ -82,12 +91,15 @@ function RootLayout() {
   return (
     <>
       <StatusBar style="light" />
-      {/* Home mounts underneath as soon as it can draw, so the splash fades away over it; and if the
-          splash starts leaving through its cap first, Home mounts then, never a blank screen. */}
+      {/* The first screen mounts underneath as soon as it can draw and is asked for, so the launch parts onto it; and if
+          they go in before that, it mounts then, never a blank screen. */}
       {(ready || splashLeaving) && (
-        // Out of a screen reader's reach on Android while a gate covers it; on iOS the gate is modal. Never collapsed:
-        // coming and going with the gate, it would take every screen off and put it back.
-        <View collapsable={false} style={{ flex: 1 }} importantForAccessibility={gate ? 'no-hide-descendants' : 'auto'}>
+        // Out of a screen reader's reach on Android while a gate or the launch covers it; on iOS those are modal. Never
+        // collapsed: coming and going with them, it would take every screen off and put it back.
+        <Animated.View
+          collapsable={false}
+          style={[{ flex: 1 }, !splashDone && !still && { transform: [{ scale: opened.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] }]}
+          importantForAccessibility={gate || !splashDone ? 'no-hide-descendants' : 'auto'}>
         <Stack
           // On a tablet Account's menu stays put beside its pages (src/account/page.tsx), so they fade rather than slide.
           screenOptions={({ route }) => ({
@@ -168,18 +180,18 @@ function RootLayout() {
           {/* Edit profile's city for new events, the same city sheet as the location's. */}
           <Stack.Screen name="account/city" options={MODAL} />
         </Stack>
-        </View>
+        </Animated.View>
       )}
       {/* The widgets and the icon's long-press menu, whose taps open a screen too (src/widgets/host.tsx). */}
       {(ready || splashLeaving) && <WidgetHost />}
       {/* What stands in front of the app, if anything: an update, a suspension, a deletion or new terms (src/gates.tsx).
-          Once the splash is gone, as on iOS it's drawn over it. Keyed, so one gate's error never shows on the next. */}
+          Once the launch is gone, as on iOS it's drawn over it. Keyed, so one gate's error never shows on the next. */}
       {splashDone && gate && <GateScreen key={gate.is} gate={gate} />}
       {/* The note (Undo after removing saves, and the like), over every screen (src/note.tsx). */}
       <NoteHost />
       {/* Push: a tapped push opens its screen, so only once the screens are there (src/push.tsx). */}
       {(ready || splashLeaving) && <PushHost />}
-      {!splashDone && <Splash ready={ready} onLeave={() => setSplashLeaving(true)} onDone={() => setSplashDone(true)} />}
+      {!splashDone && <Splash ready={ready && answered} keptAt={() => keptAt(homeKept(where))} opened={opened} onLeave={() => setSplashLeaving(true)} onDone={() => setSplashDone(true)} />}
     </>
   );
 }

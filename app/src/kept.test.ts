@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type Answer, drawnOf, keeper, LONGEST, MOST, offlineLine } from './keptRules.ts';
+import { type Answer, drawnOf, keeper, keptWords, LONGEST, MOST, offlineLine } from './keptRules.ts';
 
 function phone() {
   const m = new Map<string, string>();
@@ -89,7 +89,11 @@ test('the copy is drawn with no answer or a slow one, never after a refusal; the
 test('the line says when, in India, with the day when it isn’t today', () => {
   const now = Date.parse('2026-12-26T21:00:00+05:30');
   const line = (at: string) => offlineLine(new Date(at), now);
+  const words = (at: string) => keptWords(new Date(at), now);
   assert.equal(line('2026-12-26T18:40:00+05:30'), 'No signal · As of 6:40 PM');
   assert.equal(line('2026-12-25T18:40:00+05:30'), 'No signal · As of yesterday, 6:40 PM');
   assert.equal(line('2026-12-23T09:05:00+05:30'), 'No signal · As of Wed 23 Dec, 9:05 AM');
+  assert.equal(words('2026-12-26T18:40:00+05:30'), 'at 6:40 PM');
+  assert.equal(words('2026-12-25T18:40:00+05:30'), 'yesterday at 6:40 PM');
+  assert.equal(words('2026-12-23T09:05:00+05:30'), 'on Wed 23 Dec');
 });
