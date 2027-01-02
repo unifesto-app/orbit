@@ -1,0 +1,5 @@
+@media (width >= 700px) {
+  .phone {
+    display: none;
+  }
+}

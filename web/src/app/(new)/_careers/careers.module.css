@@ -1,0 +1,85 @@
+/* On a laptop the words and the photo stand beside the roles; else the roles come in right under the first line, and the
+   rest follows them. */
+
+.careers {
+  display: grid;
+  grid-template:
+    "lead open" auto
+    "soft open" auto
+    "photo open" 1fr
+    / 23rem minmax(0, 1fr);
+  column-gap: 2.5rem;
+  align-items: start;
+  margin-top: 2.75rem;
+}
+
+.lead {
+  grid-area: lead;
+  font-size: var(--s3);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.soft {
+  grid-area: soft;
+  margin-top: 1rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.photo {
+  grid-area: photo;
+  aspect-ratio: 4 / 3;
+  margin-top: 2.5rem;
+}
+
+.open {
+  grid-area: open;
+  min-width: 0;
+}
+
+@media (width < 1080px) {
+  .careers {
+    grid-template:
+      "lead lead" auto
+      "open open" auto
+      "photo soft" auto
+      / 20rem minmax(0, 1fr);
+    column-gap: 2rem;
+    margin-top: 1.125rem;
+  }
+
+  .open {
+    margin-top: 3rem;
+  }
+
+  .photo {
+    margin-top: 4.5rem;
+  }
+
+  .soft {
+    margin-top: 5.5rem;
+  }
+}
+
+@media (width < 700px) {
+  .careers {
+    grid-template:
+      "lead" auto
+      "open" auto
+      "photo" auto
+      "soft" auto
+      / minmax(0, 1fr);
+  }
+
+  .open {
+    margin-top: 2.5rem;
+  }
+
+  .soft {
+    margin-top: 1.75rem;
+    font-size: var(--s3);
+  }
+}

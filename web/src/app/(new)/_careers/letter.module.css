@@ -1,0 +1,436 @@
+/* A letter with blanks in it. What's needed is bright, what isn't is quiet, and each blank is a field as wide as what
+   goes in it. Sent, the glass goes from the words and it reads as written. */
+
+.part {
+  margin-top: var(--gap);
+  scroll-margin-top: calc(var(--bar) + 1.5rem);
+}
+
+.quiet {
+  margin-top: 0.625rem;
+  color: var(--orbit-text-2);
+  font-size: var(--s3);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.letter {
+  display: flex;
+  flex-direction: column;
+  gap: 1.75rem;
+  margin-top: 3rem;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.875rem 1.125rem;
+  min-width: 0;
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.75rem 1.125rem;
+}
+
+.say {
+  display: flex;
+  align-items: center;
+  min-height: 4rem;
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s5);
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.say[data-quiet] {
+  color: var(--orbit-text-2);
+}
+
+/* ---------- A blank ---------- */
+
+.blank {
+  --wide: 28.75rem;
+  width: var(--wide);
+  max-width: 100%;
+}
+
+.blank[data-blank="name"] {
+  --wide: 26.25rem;
+}
+
+.blank[data-blank="email"] {
+  --wide: 25rem;
+}
+
+.blank[data-blank="phone"] {
+  --wide: 20rem;
+}
+
+.blank[data-blank="resume"] {
+  --wide: 27.5rem;
+}
+
+.blank[data-blank="linkedin"] {
+  --wide: 35rem;
+}
+
+.glass {
+  --hint: var(--orbit-text-2);
+  display: flex;
+  align-items: center;
+  height: 4rem;
+  border-radius: 980px;
+  background: rgb(44 43 51 / 0.62);
+}
+
+.glass[data-need] {
+  --hint: var(--orbit-text);
+  background: rgb(88 84 108 / 0.72);
+}
+
+.glass[data-bad] {
+  box-shadow: 0 0 0 2px var(--orbit-lilac);
+}
+
+.glass input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 1.625rem;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s4);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+}
+
+.glass input::placeholder {
+  color: var(--hint);
+  opacity: 1;
+}
+
+/* The browser fills a saved name in on its own ground: its ground goes, its words stay */
+.glass input:-webkit-autofill {
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: var(--orbit-pearl);
+}
+
+.chosen {
+  overflow: hidden;
+  padding: 0 1.625rem;
+  color: var(--hint);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s4);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chosen[data-chosen] {
+  color: var(--orbit-pearl);
+}
+
+.glass .file {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+/* The picker is unseen, so its blank shows that the keyboard is on it */
+.glass:has(.file:focus-visible) {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+.bad {
+  max-width: 48.5rem;
+  margin-top: 0.625rem;
+  color: var(--orbit-lilac);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s3);
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.note {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 48.5rem;
+  min-height: 9.375rem;
+  margin-top: 0.25rem;
+  padding: 1.25rem 1.625rem;
+  border: 0;
+  border-radius: 1.75rem;
+  background: rgb(44 43 51 / 0.9);
+  color: var(--orbit-pearl);
+  font-family: var(--text);
+  font-size: var(--s3);
+  line-height: 1.5;
+  resize: none;
+}
+
+.note::placeholder {
+  color: rgb(223 218 215 / 0.72);
+  opacity: 1;
+}
+
+/* ---------- The box, and Send ---------- */
+
+.end {
+  margin-top: 0.5rem;
+}
+
+.agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  max-width: 40rem;
+  min-height: 2.75rem;
+  font-size: var(--s2);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.box {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: rgb(245 238 224 / 0.14);
+  color: var(--orbit-ink);
+}
+
+.box:has(:checked) {
+  background: var(--orbit-pearl);
+}
+
+.box[data-bad] {
+  box-shadow: 0 0 0 2px var(--orbit-lilac);
+}
+
+.box:has(:focus-visible) {
+  outline: 2px solid var(--orbit-accent);
+  outline-offset: 2px;
+}
+
+.box input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.box svg {
+  visibility: hidden;
+}
+
+.box :checked + svg {
+  visibility: visible;
+}
+
+/* Cloudflare's own check takes no room until it asks for a click */
+.check {
+  line-height: 0;
+}
+
+.check[data-asking] {
+  margin-top: 1.5rem;
+}
+
+.send {
+  margin-top: 1.75rem;
+}
+
+.why {
+  margin-bottom: 1.25rem;
+}
+
+.why p:first-child {
+  color: var(--orbit-pearl);
+  font-family: var(--num);
+  font-weight: 700;
+  font-size: var(--s4);
+  line-height: 1.2;
+}
+
+.why p + p {
+  margin-top: 0.25rem;
+  font-size: var(--s2);
+  line-height: 1.45;
+}
+
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.go button:disabled {
+  cursor: default;
+}
+
+.go p {
+  color: var(--orbit-text-2);
+  font-size: var(--s2);
+  line-height: 1.5;
+}
+
+/* ---------- Sent, or closed meanwhile ---------- */
+
+.part h2:focus {
+  outline: none;
+}
+
+.thanks.thanks,
+.closed.closed {
+  color: var(--orbit-pearl);
+  overflow-wrap: anywhere;
+  scroll-margin-top: calc(var(--bar) + 1.5rem);
+}
+
+.thanks.thanks {
+  font-size: var(--s7);
+  line-height: 1.04;
+}
+
+.next {
+  margin-top: 0.875rem;
+  font-size: var(--s3);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.read {
+  display: flex;
+  flex-direction: column;
+  gap: 1.125rem;
+  max-width: 48.5rem;
+  margin-top: 4.5rem;
+  font-size: var(--s4);
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+
+.read b {
+  border-radius: 980px;
+  color: var(--orbit-pearl);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: settle 380ms var(--ease);
+}
+
+.more {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+@keyframes settle {
+  from {
+    background: rgb(88 84 108 / 0.72);
+    box-shadow: 0 0 0 0.375rem rgb(88 84 108 / 0.72);
+  }
+}
+
+@media (width < 1080px) {
+  .pair {
+    flex-direction: column;
+    gap: 1.75rem;
+  }
+}
+
+@media (width < 700px) {
+  .letter {
+    gap: 1.5rem;
+    margin-top: 2rem;
+  }
+
+  .row,
+  .pair {
+    gap: 0.5rem 1.125rem;
+  }
+
+  .pair {
+    gap: 1.5rem;
+  }
+
+  .say {
+    min-height: 2.125rem;
+  }
+
+  /* It starts a line of its own here */
+  .say[data-or]::first-letter {
+    text-transform: uppercase;
+  }
+
+  .blank[data-blank] {
+    --wide: 100%;
+  }
+
+  .row[data-short] {
+    flex-wrap: nowrap;
+    gap: 0.875rem;
+  }
+
+  .row[data-short] .say {
+    min-height: 3.25rem;
+  }
+
+  .row[data-short] .blank {
+    flex: 1;
+  }
+
+  .glass {
+    height: 3.25rem;
+  }
+
+  .glass input,
+  .chosen {
+    padding: 0 1.25rem;
+    font-size: var(--s3);
+  }
+
+  .note {
+    min-height: 8.25rem;
+    margin-top: 0.5rem;
+    padding: 1rem 1.25rem;
+  }
+
+  .end {
+    margin-top: 0.75rem;
+  }
+
+  .agree,
+  .why p + p,
+  .go p {
+    font-size: var(--s3);
+  }
+
+  .read {
+    gap: 1rem;
+    margin-top: 3rem;
+  }
+}
