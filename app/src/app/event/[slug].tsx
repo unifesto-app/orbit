@@ -20,6 +20,7 @@ import { Fact, FactCard } from '../../fact';
 import { DARK_TINT } from '../../glass';
 import { COLUMN, Columns, columnOf } from '../../columns';
 import { Facts, kindSections, WithActs } from '../../kindSections';
+import { answered } from '../../launch';
 import { hasRoom } from '../../rooms';
 import { ageTag, type Event, type Host, shareLine } from '../../events';
 import { markOf } from '../../hosts';
@@ -64,6 +65,9 @@ const WEEK = 7 * 86_400_000; // Thanks for coming shows for a week after, as on 
 export default function EventPage() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const found = useEvent(slug);
+  useEffect(() => {
+    if (!found.loading) answered('event'); // the launch parts onto it, when a link opened the app here
+  }, [found.loading]);
   // An old link: the answer carries the event's current slug, so the page moves there.
   const moved = found.e && found.slug !== slug ? found.slug : undefined;
   useEffect(() => {
