@@ -7,7 +7,7 @@ import { AccessibilityInfo, Animated, type NativeScrollEvent, type NativeSynthet
 import { NextPass } from '../look/Pass';
 import { corner, edge, type Tone, tone } from '../look/sizes';
 import { useLessMotion } from '../useLayout';
-import { behind } from './passes';
+import { behind, type Front, frontAt, frontOf } from './passes';
 
 const BACK = 20; // how far the two behind stand out over the front one
 const SIDE = edge.pass; // round it, so its shadow shows and it goes off past the screen's edge
@@ -20,17 +20,15 @@ export function Stack({ items, width, height, children }: { items: readonly { ke
   const [x] = useState(() => new Animated.Value(0));
   const pager = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
   const count = items.length;
-  // The front one is known by its key, so one that's added or gone before it never changes what they're looking at; when
-  // it's the one that's gone, the next takes its place.
-  const [front, setFront] = useState<{ i: number; key?: string }>({ i: 0, key: items[0]?.key });
-  const found = items.findIndex((p) => p.key === front.key);
-  const now = found >= 0 ? found : Math.min(front.i, count - 1);
-  // Set while rendering, as React suggests for state that follows a prop: the one in its place is the one to keep from here.
-  if (found < 0 && items[now] && front.key !== items[now].key) setFront({ i: now, key: items[now].key });
-  const keys = items.map((p) => p.key).join(' ');
-  const order = useRef(items);
+  const keys = items.map((p) => p.key);
+  const [was, setFront] = useState<Front>({ i: 0 });
+  const front = frontOf(keys, was);
+  const now = front.i;
+  // Set while rendering, as React suggests for state that follows a prop: where it is now is where to go on from.
+  if (front.i !== was.i || front.key !== was.key) setFront(front);
+  const order = useRef(keys);
   useEffect(() => {
-    order.current = items;
+    order.current = keys;
   });
   const passes = Children.toArray(children);
 
@@ -38,18 +36,21 @@ export function Stack({ items, width, height, children }: { items: readonly { ke
   useEffect(() => {
     pager.current?.scrollTo({ x: now * page, animated: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a swipe changes `now` too, and has already gone there
-  }, [keys, page]);
+  }, [keys.join(' '), page]);
 
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
         useNativeDriver: true,
         listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-          const i = Math.max(0, Math.round(e.nativeEvent.contentOffset.x / page));
-          setFront((was) => (was.i === i && was.key === order.current[i]?.key ? was : { i, key: order.current[i]?.key }));
+          const i = Math.round(e.nativeEvent.contentOffset.x / page);
+          setFront((old) => {
+            const at = frontAt(i, order.current);
+            return old.i === at.i && old.key === at.key ? old : at;
+          });
         },
       }),
-    [page, x],
+    [page, setFront, x],
   );
   const go = (to: number) => {
     pager.current?.scrollTo({ x: to * page, animated: !still && to > now });

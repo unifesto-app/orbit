@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { behind, homeStack, passHeight, stackOf } from './passes.ts';
+import { behind, frontAt, frontOf, homeStack, passHeight, stackOf } from './passes.ts';
 
 const at = (s: string) => new Date(Date.parse(`${s}+05:30`)).toISOString();
 const NOW = Date.parse(at('2026-12-31T18:30'));
@@ -44,6 +44,24 @@ test('what they’re going to today leads, and a Promoted pass is still second',
   assert.deepEqual(says(['late'], 'far'), ['*late', 'far', 'lake', 'run']);
   assert.deepEqual(says(['late', 'pitch'], 'far'), ['*late', 'far', '*pitch', 'lake', 'run']);
   assert.deepEqual(says(['late', 'pitch']).slice(0, 3), ['*late', '*pitch', 'lake']);
+});
+
+test('at the first pass they see whatever is first: a ticket or a thank-you that comes late is in front', () => {
+  assert.deepEqual(frontOf(['a', 'b'], { i: 0 }), { i: 0 });
+  assert.deepEqual(frontOf(['after x', 'a', 'b'], { i: 0 }), { i: 0 });
+  assert.deepEqual(frontOf(['after x', 'a', 'b'], frontAt(0, ['a', 'b'])), { i: 0 }); // gone on, and come back to it
+});
+
+test('once they’ve gone on, the pass they’re at stays in front, and the next takes its place when it ends', () => {
+  const at = frontAt(1, ['a', 'b', 'c']);
+  assert.deepEqual(frontOf(['after x', 'a', 'b', 'c'], at), { i: 2, key: 'b' });
+  assert.deepEqual(frontOf(['b', 'c'], at), { i: 0, key: 'b' });
+  assert.deepEqual(frontOf(['after x', 'b', 'c'], frontOf(['b', 'c'], at)), { i: 1, key: 'b' });
+  assert.deepEqual(frontOf(['a', 'c'], at), { i: 1, key: 'c' });
+  assert.deepEqual(frontOf(['a'], at), { i: 0 });
+  // What was before it went first, and then it: the next one, from where it had come to be.
+  assert.deepEqual(frontOf(['c', 'd'], frontOf(['b', 'c', 'd'], at)), { i: 0 });
+  assert.deepEqual(frontOf([], at), { i: 0 });
 });
 
 test('a pass is as tall as drawn on every screen', () => {

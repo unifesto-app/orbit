@@ -51,6 +51,17 @@ function inOrder<E extends Timed>(coming: readonly E[], now: number): Item<E>[] 
   return out;
 }
 
+/** The pass in front: which it is, and its key once they've gone on from the first. */
+export type Front = { i: number; key?: string };
+export const frontAt = (i: number, keys: readonly string[]): Front => (i > 0 ? { i, key: keys[i] } : { i: 0 });
+/** Which is in front now that the passes are `keys`. At the first they see whatever is first, so a ticket or a thank-you that
+ * comes late is seen. Past it, the one they're at stays in front whatever's added or gone before it, and when it's the one
+ * that's gone, the next takes its place. */
+export function frontOf(keys: readonly string[], was: Front): Front {
+  const found = was.key === undefined ? -1 : keys.indexOf(was.key);
+  return found >= 0 ? { i: found, key: was.key } : frontAt(Math.max(0, Math.min(was.i, keys.length - 1)), keys);
+}
+
 // As the drawings have it: from the pass to the next section's title, which is half seen under it, and from there to the
 // bar or the tickets at the foot. Where that leaves too short a pass, the title waits below.
 const TITLE = 40 + 36;

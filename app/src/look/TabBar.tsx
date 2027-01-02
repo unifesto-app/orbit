@@ -255,7 +255,7 @@ function TabButton({ tab, index, folded, words, rail, onUnfold, onOpen, isFocuse
   return (
     <Pressable
       {...props}
-      hitSlop={PAD} // the bar's whole height: a solid bar's own edge leaves the tab itself a little under 44
+      hitSlop={{ top: PAD, bottom: PAD }} // the bar's whole height: a solid bar's own edge leaves the tab itself a little under 44
       onPress={folded ? onUnfold : isFocused ? () => tabAgain(tab.name) : onPress}
       accessibilityRole="tab"
       accessibilityLabel={tab.label}
