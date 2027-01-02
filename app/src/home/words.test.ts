@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { clock, dayWord, inWords, kmWords, placeWords, startWords, whenWords } from './words.ts';
+import { clock, dayWord, inWords, kmWords, placeRoom, placeWords, startWords, whenWords } from './words.ts';
 
 const at = (s: string) => Date.parse(`${s}+05:30`);
 const NOW = at('2026-12-31T18:30'); // Thursday evening, as Home is drawn
@@ -42,4 +42,9 @@ test('where it is says each name once, and the city only to someone elsewhere', 
 test('how long till it starts', () => {
   assert.deepEqual([inWords(NOW + 150 * 60_000, NOW), inWords(NOW + 25 * 60_000, NOW), inWords(NOW + 120 * 60_000, NOW), inWords(NOW, NOW)], ['In 2 h 30 min', 'In 25 min', 'In 2 h', undefined]);
   assert.deepEqual([inWords(at('2027-01-01T18:30'), NOW), inWords(at('2027-01-02T20:00'), NOW), inWords(at('2027-01-01T17:00'), NOW)], ['In 1 day', 'In 2 days', 'In 22 h 30 min']);
+});
+
+test('beside Sign in and Account the place says less on a narrow phone, and less again with large text', () => {
+  assert.deepEqual([320, 360, 375, 390, 402, 466, 800].map((w) => placeRoom(w, 0)), ['words', 'short', 'short', 'all', 'all', 'all', 'all']);
+  assert.deepEqual([320, 360, 375, 390, 402, 466, 800].map((w) => placeRoom(w, 1)), ['words', 'words', 'words', 'words', 'short', 'all', 'all']);
 });

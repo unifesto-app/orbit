@@ -239,7 +239,7 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 ## Rules for the company pages
 
 - **Get the app** (`/app`): three real phones, each doing something only the app does. Before it goes live, the app in both stores must do all three: open a ticket with no signal, pass a seat on, and send the push. The QR is today's app link.
-- **For hosts:** the sum opens the page. What's typed goes through `feeTerms()` in `contract/src/money.ts`, for both plans at once, with Indian commas. The phones show an example, and say so: no counts, and no made-up numbers anywhere.
+- **For hosts:** the sum opens the page. What's typed goes through `feeTerms()` in `contract/src/money.ts`, for both plans at once, with Indian commas. The phones show an example, and say so: no counts, and no made-up numbers anywhere. Under the sum it says "You start on the first, and can switch in the app" (owner, 2 January 2027), not the drawings' "You choose one of the two when you start": a new host is on 3% + 2% until an Admin changes it under Money.
 - **Careers:** the roles come in right under the headline, by city, A to Z. An opening has no photo, so none is shown for it.
 - **An opening:** you apply by finishing a letter. Every blank is a real field with its own label and autofill. Bright ones are needed (name, email, résumé) and quiet ones aren't. An error stands under its own blank, the page moves to it, and one line says it again beside Send. Once it's sent, the letter reads as plain sentences.
 - **Delete account** (`/delete-account`) is the app stores' link and must never move. The three lists are `contract/src/deletion.ts`, as they come. The steps in each app must match the apps.

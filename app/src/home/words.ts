@@ -47,6 +47,10 @@ export const kmWords = (km: number | undefined) => (km === undefined ? undefined
 export const placeWords = (e: { venue: string; area: string; city?: string }, city: boolean) =>
   [...new Set([e.venue, e.area, ...(city && e.city ? [e.city] : [])].filter(Boolean))].join(', ');
 
+/** Signed out, Sign in and Account both stand beside the place in Home's header. `grown` is how large the text is, 0 to 1. On
+ * a narrow phone its second line is the shorter 'Everywhere' ('short'); narrower still its words stand alone ('words'). */
+export const placeRoom = (width: number, grown: number): 'all' | 'short' | 'words' => (width < 345 + 55 * grown ? 'words' : width < 380 + 80 * grown ? 'short' : 'all');
+
 /** How long till something starts: "In 25 min", "In 2 h 30 min", and from a day away "In 2 days". Nothing once it has. */
 export function inWords(at: number, now: number): string | undefined {
   const mins = Math.ceil((at - now) / MIN);
