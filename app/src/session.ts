@@ -181,7 +181,7 @@ export const useSignedIn = () => useSession() !== null;
 // What this account is shown of a list of events: src/events.ts shownTo, for every screen where events are found.
 export function useShown() {
   const me = useAccount();
-  return <E extends { minAge?: number | null }>(list: readonly E[]) => shownTo(list, me, Date.now());
+  return useCallback(<E extends { minAge?: number | null }>(list: readonly E[]) => shownTo(list, me, Date.now()), [me]);
 }
 
 // Who Home and the pages draw for: once signed in, the account's initial, its follows, interests and upcoming tickets
@@ -415,6 +415,8 @@ export function hidePick(kind: HideKind, id: string, said: string) {
   void picks.hide(kind, id, true);
   showNote({ text: said, action: { label: 'Undo', run: () => void picks.hide(kind, id, false) }, ms: 10_000 });
 }
+/** Hidden or put back, where the page says so itself (Home's For you this week). */
+export const hideHere = (kind: HideKind, id: string, on: boolean) => void picks.hide(kind, id, on);
 export const showHostAgain = (hostId: string) => picks.hide('hosts', hostId, false);
 export const setPersonalise = (on: boolean) => picks.personalise(on);
 export const resetPicks = () => picks.startOver();

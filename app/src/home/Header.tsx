@@ -21,14 +21,15 @@ const LARGE = 56; // what's tapped here, with large text
 /** How tall it is for how large the words are. */
 export const headerHeight = (fontScale: number) => TAP + Math.round((LARGE - TAP) * grownBy(fontScale));
 
-/** `top`, `left` and `right` are where it stands. `under`: what the page has scrolled by, 0 to 1, for the dark behind it. */
-export function Header({ place, signedIn, initial, top, left, right, under }: { place: Place | null; signedIn: boolean; initial?: string; top: number; left: number; right: number; under: Animated.AnimatedInterpolation<number> }) {
+/** `top`, `left` and `right` are where it stands. `under`: what the page has scrolled by, 0 to 1, for the dark behind it.
+ * `covered`: something's open over it. */
+export function Header({ place, signedIn, initial, top, left, right, under, covered }: { place: Place | null; signedIn: boolean; initial?: string; top: number; left: number; right: number; under: Animated.AnimatedInterpolation<number>; covered: boolean }) {
   const { fontScale } = useWindowDimensions();
   const size = headerHeight(fontScale);
   return (
     <>
       <Animated.View style={[styles.cover, { height: top + size + 16, opacity: under }]} />
-      <View style={[styles.header, { top, left, right, minHeight: size }]}>
+      <View style={[styles.header, { top, left, right, minHeight: size }]} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
         <Where place={place} />
         {signedIn ? (
           <View style={styles.right}>

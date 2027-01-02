@@ -2,7 +2,7 @@
 // up from it: the front ticket with its QR, and the rest lying under it. The pocket follows the finger up and a tap opens it
 // too; with less motion the deck fades in. At the door the screen is at its brightest for as long as the deck is open.
 import { alpha, palette } from '@orbit/tokens';
-import { type Href, router } from 'expo-router';
+import { type Href, router, useNavigation } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, BackHandler, Easing, PanResponder, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
@@ -171,8 +171,9 @@ function Open({ onPress, label, children }: { onPress: () => void; label: string
   );
 }
 
-// Android's back button closes the deck before it leaves the app.
-function useBackCloses(open: boolean, close: () => void) {
+/** Android's back button closes what's open over the page before it does anything else, while this page is the one in view. */
+export function useBackCloses(open: boolean, close: () => void) {
+  const navigation = useNavigation();
   const now = useRef(close);
   useEffect(() => {
     now.current = close;
@@ -180,11 +181,12 @@ function useBackCloses(open: boolean, close: () => void) {
   useEffect(() => {
     if (!open) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused()) return false;
       now.current();
       return true;
     });
     return () => sub.remove();
-  }, [open]);
+  }, [navigation, open]);
 }
 
 const styles = StyleSheet.create({

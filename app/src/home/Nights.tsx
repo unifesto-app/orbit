@@ -14,10 +14,11 @@ import { SHADE } from '../look/Pass';
 import { Photo, type Picture } from '../look/Photo';
 import { corner, gap, grownBy } from '../look/sizes';
 import { T } from '../look/T';
-import { needsAccount } from '../session';
+import { hidePick, needsAccount, tapSave, useSaved } from '../session';
 import { bookAction, eventStatus, isNews, seatsLine } from '../status';
 import { useLargeText, useMove } from '../useLayout';
 
+import { Aside, type RowAct } from './Aside';
 import { pictureOf, tappedOf } from './EventPass';
 import { Section } from './Section';
 import { dateOf } from './sections';
@@ -30,6 +31,9 @@ const newsOf = (e: Event, now: number) => {
   const st = eventStatus(e, now);
   return passNote({ age: ageTag(e), seats: seatsLine(e, st), status: isNews(st) ? st.short : undefined });
 };
+
+/** Who it's from, and the city too when it isn't near them. */
+const byOf = (e: Event, host: Host) => [host.name, !e.near && e.city].filter(Boolean).join(', ');
 
 /** The one button: book it, or its page when there's nothing to book. */
 function Go({ event: e, now }: { event: Event; now: number }) {
@@ -66,7 +70,7 @@ function One({ event: e, host, now }: Row & { now: number }) {
           <T strong style={styles.when}>
             {startWords(Date.parse(e.startsAt), now)}
           </T>
-          <T quiet style={styles.by}>{[host.name, newsOf(e, now)].filter(Boolean).join(', ')}</T>
+          <T quiet style={styles.by}>{[byOf(e, host), newsOf(e, now)].filter(Boolean).join(', ')}</T>
         </Pressable>
         <View style={styles.go}>
           <Go event={e} now={now} />
@@ -132,12 +136,12 @@ function NightRow({ event: e, host, now, front, onFront }: Row & { now: number; 
   const [day, hour] = startWords(Date.parse(e.startsAt), now).match(/^(.*?),? (\d+(?::\d+)? [AP]M)$/)!.slice(1) as [string, string];
   return (
     <View style={[styles.row, large && styles.column]}>
-      <Pressable onPress={front ? () => open(e) : onFront} accessibilityRole="button" accessibilityHint={front ? 'Opens it' : 'Brings its poster forward'} style={!large && styles.grow} accessibilityLabel={[e.title, host.name, `${day} ${hour}`, news].filter(Boolean).join(', ')}>
+      <Pressable onPress={front ? () => open(e) : onFront} accessibilityRole="button" accessibilityHint={front ? 'Opens it' : 'Brings its poster forward'} style={!large && styles.grow} accessibilityLabel={[e.title, byOf(e, host), `${day} ${hour}`, news].filter(Boolean).join(', ')}>
         <T size="name" numberOfLines={2}>
           {e.title}
         </T>
         <T size="small" line={1.4} quiet numberOfLines={1} style={styles.by}>
-          {host.name}
+          {byOf(e, host)}
         </T>
         {front && (
           <T size="small" line={1.4}>
@@ -172,7 +176,7 @@ function Across({ nights, now, width }: { nights: readonly Row[]; now: number; w
             {e.title}
           </T>
           <T size="small" line={1.4} quiet numberOfLines={1} style={styles.by}>
-            {host.name}
+            {byOf(e, host)}
           </T>
           <T size="small" line={1.4}>
             {startWords(Date.parse(e.startsAt), now)}
@@ -183,13 +187,14 @@ function Across({ nights, now, width }: { nights: readonly Row[]; now: number; w
   );
 }
 
-/** One event a day, as rows under a line each. `city`: the page is about everywhere, so each says its city. */
-export function Days({ title, days, now, city, all }: { title: string; days: readonly Row[]; now: number; city: boolean; all: { label: string; onPress: () => void } }) {
+/** One event a day, as rows under a line each. `city`: the page is about everywhere, so each says its city. `hides`: they can
+ * say one isn't for them, which is while For you this week is on for them. */
+export function Days({ title, days, now, city, hides, all }: { title: string; days: readonly Row[]; now: number; city: boolean; hides: boolean; all: { label: string; onPress: () => void } }) {
   return (
     <Section title={title}>
       <View style={styles.days}>
         {days.map((r) => (
-          <Day key={r.event.id} {...r} now={now} city={city} />
+          <Day key={r.event.id} {...r} now={now} city={city} hides={hides} />
         ))}
       </View>
       <View style={styles.all}>
@@ -199,7 +204,17 @@ export function Days({ title, days, now, city, all }: { title: string; days: rea
   );
 }
 
-function Day({ event: e, host, now, city }: Row & { now: number; city: boolean }) {
+function Day({ event: e, host, now, city, hides }: Row & { now: number; city: boolean; hides: boolean }) {
+  const saved = useSaved(e.id);
+  const acts: RowAct[] = [
+    { label: saved ? 'Saved' : 'Save', aside: saved ? 'Saved' : 'Save', onPress: () => tapSave(e.id, !saved, false, tappedOf(e)) },
+    ...(hides
+      ? [
+          { label: 'Not for me', aside: 'Not\nfor me', onPress: () => hidePick('events', e.id, 'You won’t see this one here') },
+          { label: `Hide ${host.name}`, onPress: () => hidePick('hosts', host.id, `${host.name} is hidden here`) },
+        ]
+      : []),
+  ];
   const large = useLargeText();
   const grown = grownBy(useWindowDimensions().fontScale);
   const at = Date.parse(e.startsAt);
@@ -224,15 +239,19 @@ function Day({ event: e, host, now, city }: Row & { now: number; city: boolean }
     </View>
   );
   return (
-    <Pressable onPress={() => open(e)} accessibilityRole="button" accessibilityLabel={`${date.whole}, ${e.title}, ${where}, ${what}`} style={({ pressed }) => [styles.day, pressed && styles.pressed]}>
-      <View style={styles.dayLine}>
-        {day}
-        {large && <View style={styles.grow} />}
-        {!large && <DayWords title={e.title} where={where} what={what} />}
-        {photo}
-      </View>
-      {large && <DayWords title={e.title} where={where} what={what} />}
-    </Pressable>
+    <Aside acts={acts}>
+      {({ onLongPress, a11y }) => (
+        <Pressable onPress={() => open(e)} onLongPress={onLongPress} {...a11y} accessibilityRole="button" accessibilityLabel={`${date.whole}, ${e.title}, ${where}, ${what}`} style={({ pressed }) => [styles.day, pressed && styles.pressed]}>
+          <View style={styles.dayLine}>
+            {day}
+            {large && <View style={styles.grow} />}
+            {!large && <DayWords title={e.title} where={where} what={what} />}
+            {photo}
+          </View>
+          {large && <DayWords title={e.title} where={where} what={what} />}
+        </Pressable>
+      )}
+    </Aside>
   );
 }
 const DayWords = ({ title, where, what }: { title: string; where: string; what: string }) => (

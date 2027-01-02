@@ -19,22 +19,35 @@ export function Stack({ items, width, height, children }: { items: readonly { ke
   const page = width + 2 * SIDE;
   const [x] = useState(() => new Animated.Value(0));
   const pager = useRef<ComponentRef<typeof Animated.ScrollView>>(null);
-  const [front, setFront] = useState(0);
   const count = items.length;
-  const now = Math.min(front, count - 1);
+  // The front one is known by its key, so one that's added or gone before it never changes what they're looking at; when
+  // it's the one that's gone, the next takes its place.
+  const [front, setFront] = useState<{ i: number; key?: string }>({ i: 0, key: items[0]?.key });
+  const found = items.findIndex((p) => p.key === front.key);
+  const now = found >= 0 ? found : Math.min(front.i, count - 1);
+  // Set while rendering, as React suggests for state that follows a prop: the one in its place is the one to keep from here.
+  if (found < 0 && items[now] && front.key !== items[now].key) setFront({ i: now, key: items[now].key });
+  const keys = items.map((p) => p.key).join(' ');
+  const order = useRef(items);
+  useEffect(() => {
+    order.current = items;
+  });
   const passes = Children.toArray(children);
 
-  // Fewer passes than before (one ended, one was booked), or another width: the same pass, where it is now.
+  // Other passes than before, or another width: the same pass, where it is now.
   useEffect(() => {
     pager.current?.scrollTo({ x: now * page, animated: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a swipe changes `now` too, and has already gone there
-  }, [count, page]);
+  }, [keys, page]);
 
   const onScroll = useMemo(
     () =>
       Animated.event([{ nativeEvent: { contentOffset: { x } } }], {
         useNativeDriver: true,
-        listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => setFront(Math.round(e.nativeEvent.contentOffset.x / page)),
+        listener: (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+          const i = Math.max(0, Math.round(e.nativeEvent.contentOffset.x / page));
+          setFront((was) => (was.i === i && was.key === order.current[i]?.key ? was : { i, key: order.current[i]?.key }));
+        },
       }),
     [page, x],
   );

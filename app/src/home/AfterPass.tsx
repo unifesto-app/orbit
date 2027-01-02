@@ -6,7 +6,7 @@ import { useEffect } from 'react';
 
 import { Pass, type PassAct } from '../look/Pass';
 import type { Picture } from '../look/Photo';
-import { sayWhy } from '../rows';
+import { offerFollow, sayWhy } from '../rows';
 import { setLoved, useLoved } from '../session';
 import { answer, shown } from './thanked';
 
@@ -19,6 +19,7 @@ export function AfterPass({ event: e, who, picture, now, width, height }: { even
   const love = (on: boolean) => {
     setLoved(e.id, on);
     answer(who, e.id, now, true);
+    if (on) void offerFollow(e); // whoever was on it, if they don't follow them yet
   };
   const acts: PassAct[] = e.inRoom
     ? [{

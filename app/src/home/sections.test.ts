@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import type { PlaceCard } from '@orbit/contract';
-import { dateOf, daysAfter, hostsToMeet, isQuiet, nextLine, nightsOf, partOfDay, placeSays, placesNear } from './sections.ts';
+import { whereOf } from '../events.ts';
+import { dateOf, daysAfter, forYou, holdPlaces, hostsToMeet, isFresh, isQuiet, nextLine, nightsOf, partOfDay, placeSays, placesNear } from './sections.ts';
 
 const at = (s: string) => Date.parse(`${s}+05:30`);
 const NOW = at('2026-12-31T18:30');
@@ -35,6 +36,20 @@ test('one event a day after tonight, of a kind they like if there’s one that d
   assert.deepEqual(ids(daysAfter(all, new Set(['run', 'brunch']), ['comedy'], NOW)), ['fri', 'fives', 'five', 'build']);
   assert.equal(daysAfter(all, new Set(), [], NOW, 2).length, 2);
   assert.deepEqual(daysAfter([lake], new Set(), [], NOW), []); // tonight isn't after tonight
+});
+
+test('for you: in the API’s own order, and only when there are enough of them', () => {
+  const ranked = [fives, run, pottery, fri, five, build].map((event) => ({ event }));
+  const says = (shown: string[], least = 4, most = 6) => forYou(ranked, new Set(shown), least, NOW, most).map((p) => p.event.id);
+  assert.deepEqual(says(['run']), ['fives', 'pottery', 'fri', 'five', 'build']);
+  assert.deepEqual(says(['run', 'fives', 'fri']), []); // three isn't a list
+  assert.equal(says([], 4, 2).length, 2);
+});
+
+test('what was hidden just now keeps its place till its line goes', () => {
+  const [a, b, c, d] = [fives, run, pottery, fri].map((event) => ({ event }));
+  assert.deepEqual(holdPlaces([a!, c!], [{ pick: d!, at: 3 }, { pick: b!, at: 1 }]).map((p) => p.event.id), ['fives', 'run', 'pottery', 'fri']);
+  assert.deepEqual(holdPlaces([a!, b!], [{ pick: b!, at: 1 }]).length, 2); // the API's answer isn't here yet
 });
 
 test('a day row’s date: the weekday within a week, then the month', () => {
@@ -71,6 +86,15 @@ test('the places near: within 25 km, or in the city when there’s no distance, 
   const list = [place({ id: 'a' }), place({ id: 'far', distanceKm: 40 }), place({ id: 'city', distanceKm: null }), place({ id: 'pune', distanceKm: null, city: 'Pune' })];
   assert.deepEqual(placesNear(list, false, 'hyderabad').map((p) => p.id), ['a', 'city']);
   assert.equal(placesNear(list, true).length, 4);
+});
+
+test('someone found with no neighbourhood has places too: their city is what the API is asked about', () => {
+  const found = { area: 'Hyderabad', city: 'Telangana', state: 'Telangana', nearAreas: [], source: 'gps' as const };
+  assert.equal(placesNear([place({ id: 'city', distanceKm: null })], false, whereOf(found).city).length, 1);
+});
+
+test('free hours are said for five minutes after they’re read, and never from the phone’s own copy', () => {
+  assert.deepEqual([isFresh(new Date(NOW - 60_000), NOW), isFresh(new Date(NOW - 6 * 60_000), NOW), isFresh(null, NOW)], [true, false, false]);
 });
 
 test('what’s next from a host', () => {

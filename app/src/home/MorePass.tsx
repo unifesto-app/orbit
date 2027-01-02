@@ -7,6 +7,7 @@ import { useContext } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import type { Event } from '../events';
+import { useAccessibility } from '../glass';
 import { Button } from '../look/Button';
 import { NextPass, PassSheet } from '../look/Pass';
 import { gap, grownBy, TAP } from '../look/sizes';
@@ -24,6 +25,7 @@ export const moreTitle = (rest: readonly Event[], now: number) => {
 /** `after`: when the next pass starts, if there's one. */
 export function MorePass({ rest, now, width, height, after }: { rest: readonly Event[]; now: number; width: number; height: number; after?: number }) {
   const next = useContext(NextPass);
+  const read = useAccessibility('screenReaderChanged');
   const { fontScale } = useWindowDimensions();
   const grown = grownBy(fontScale);
   // As many as have a row tall enough to tap, in what the title and the buttons leave.
@@ -51,7 +53,8 @@ export function MorePass({ rest, now, width, height, after }: { rest: readonly E
         </View>
         <View style={styles.acts}>
           <Button label="See all" main on="ink" onPress={() => router.navigate({ pathname: '/search', params: { when: today ? 'today' : 'week' } })} />
-          {next && onward && <Button label={onward === 'Today' || onward === 'Tonight' ? 'Next' : `On to ${/\d/.test(onward) ? onward : onward.toLowerCase()}`} on="ink" onPress={next} />}
+          {/* A screen reader can't swipe back from the last one, so it always has a way on. */}
+          {next && (onward !== undefined || read) && <Button label={onward === undefined || onward === 'Today' || onward === 'Tonight' ? 'Next' : `On to ${/\d/.test(onward) ? onward : onward.toLowerCase()}`} on="ink" onPress={next} />}
         </View>
       </View>
     </PassSheet>

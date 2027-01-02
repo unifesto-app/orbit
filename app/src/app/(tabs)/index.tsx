@@ -8,10 +8,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { Event } from '../../events';
 import { AfterPass, afterTitle } from '../../home/AfterPass';
+import { HoldPage } from '../../home/Aside';
 import { EventPass } from '../../home/EventPass';
+import { ForYou } from '../../home/ForYou';
+import { FromOrbit, Mood } from '../../home/FromOrbit';
 import { Header, headerHeight } from '../../home/Header';
 import { MorePass, moreTitle } from '../../home/MorePass';
 import { MeetHost } from '../../home/Hosts';
+import { Likes } from '../../home/Likes';
 import { Days, Nights } from '../../home/Nights';
 import { homeStack, type Item, passHeight } from '../../home/passes';
 import { PlanPass } from '../../home/PlanPass';
@@ -94,6 +98,11 @@ export default function Home() {
   const label = next && pocket && `Your tickets: ${next.title}, ${[pocket.small, pocket.side].filter(Boolean).join(', ')}`;
   useInBar(next && pocket && !room.rail ? { pearl: pocket.on === 'pearl', open: deck.open, beside: !room.pocket, says: label!, ...(room.pocket ? { big: pocket.big, small: large ? dayWord(next.start, now) : pocket.small } : pocket.brief) } : null, deck.go);
   const close = deck.go;
+  // The last ticket's over, or they've signed out: there's no deck to be open.
+  const held = next !== undefined;
+  useEffect(() => {
+    if (!held) close(false);
+  }, [close, held]);
   useEffect(() => onTabAgain('index', () => (close(false), top.current?.scrollTo({ y: 0 }))), [close, top]);
 
   // Under the stack, each 112 from the next. On a wide tablet they stand in two columns, the first of them beside the stack.
@@ -102,61 +111,70 @@ export default function Home() {
   const s = useSections(home, inStack, stack.map(start).find((at) => at !== undefined), room.rail && !room.two ? 4 : 3);
   const width = room.two ? room.inner - room.pass - gap.far : room.inner;
   const bare = stack.length === 0; // nothing's on: the places are a list, to be seen without a scroll
-  const meet = s.meet.length > 0 && <MeetHost key="meet" hosts={s.meet} follows={s.follows} first={s.starting} now={now} />;
+  const meet = s.meet.length > 0 && <MeetHost key={`meet ${place?.area}`} hosts={s.meet} follows={s.follows} first={s.starting} near={!everywhere} now={now} />;
   const play = s.places.length > 0 && <Play key="play" places={s.places} as={room.two || bare ? 'list' : room.rail ? 'across' : 'large'} part={s.part} now={now} fresh={home.freshPlaces} width={width} />;
   const nights = s.nights.length > 0 && <Nights key="nights" nights={s.nights} now={now} width={room.two ? room.pass : width} across={room.rail && !room.two} />;
-  const days = s.days.length > 0 && <Days key="days" title={s.daysTitle} days={s.days} now={now} city={everywhere} all={{ label: s.seeAll, onPress: () => router.navigate('/search') }} />;
-  const all = page.data ? (s.starting ? [meet, play, nights, days] : [play, nights, days, meet]).filter(Boolean) : [];
+  const days = s.days.length > 0 && <Days key="days" title={s.daysTitle} days={s.days} now={now} city={everywhere} hides={s.hides} all={{ label: s.seeAll, onPress: () => router.navigate({ pathname: '/search', params: { when: 'all' } }) }} />;
+  const forYou = s.forYou.length > 0 && <ForYou key="for you" picks={s.forYou} hidden={s.hidden} gone={s.gone} now={now} onHide={s.hide} onUndo={s.undo} />;
+  // As wide as a pass, so it stands out past the section's own edge.
+  const likes = s.asks && <View key="likes" style={{ marginHorizontal: room.side - room.start }}><Likes width={room.pass} /></View>;
+  const orbit = s.slide && <FromOrbit key="orbit" slide={s.slide} />;
+  const mood = s.slide && <Mood key="mood" />;
+  const middle = [nights, forYou, likes, orbit, mood];
+  const all = page.data ? (s.starting ? [meet, play, ...middle, days] : [play, ...middle, days, meet]).filter(Boolean) : [];
   // The days go beside the stack too, unless nothing else would be under it.
-  const alone = !nights && (!meet || s.starting);
+  const alone = !middle.some(Boolean) && (!meet || s.starting);
   const beside = room.two ? all.filter((x) => x === play || (x === days && !alone) || (x === meet && s.starting)) : [];
   const below = all.filter((x) => !beside.includes(x));
   return (
-    <View style={styles.screen}>
-      <Animated.ScrollView
-        ref={top}
-        showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
-        onScroll={onScroll}
-        importantForAccessibility={deck.open ? 'no-hide-descendants' : 'auto'}
-        contentContainerStyle={{ paddingTop: room.line, paddingBottom: room.bottom }}>
-        {says !== undefined && <SaysLine text={says} left={room.start} right={room.margin} />}
-        <View style={room.two && { flexDirection: 'row', gap: gap.far }}>
-        <View style={{ marginLeft: room.side, width: room.pass }}>
-          {stack.length > 0 ? (
-            <Stack {...size} items={items}>
-              {stack.map((p, i) => {
-                if (p.kind === 'lead') {
-                  const { plan, after: last } = p.lead;
-                  return plan ? <PlanPass key={plan.id} {...size} plan={plan} picture={planPicture(plan)} km={planKm(plan)} now={now} /> : <AfterPass key={`after ${last.event.id}`} {...size} {...last} now={now} />;
-                }
-                if (p.kind === 'event')
-                  return (
-                    <EventPass key={p.event.id} {...size} event={p.event} host={hostOf(p.event)} now={now} city={everywhere} ticket={mine.get(p.event.id)?.id} promoted={promoted(p.event)} offline={!!page.offline} quiet={!place} />
-                  );
-                const after = stack[i + 1];
-                return <MorePass key={`more ${p.day}`} {...size} rest={p.rest} now={now} after={after?.kind === 'event' ? Date.parse(after.event.startsAt) : undefined} />;
-              })}
-            </Stack>
-          ) : page.loading && !page.data ? (
-            <LoadingPass {...size} />
-          ) : (
-            <View style={styles.alone}>
-              <SaysPass width={room.pass} {...whyNot(home)} />
+    <HoldPage>
+      <View style={styles.screen}>
+        <Animated.ScrollView
+          ref={top}
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={onScroll}
+          importantForAccessibility={deck.open ? 'no-hide-descendants' : 'auto'}
+          contentContainerStyle={{ paddingTop: room.line, paddingBottom: room.bottom }}>
+          {says !== undefined && <SaysLine text={says} left={room.start} right={room.margin} />}
+          <View style={room.two && { flexDirection: 'row', gap: gap.far }}>
+            <View style={{ marginLeft: room.side, width: room.pass }}>
+              {stack.length > 0 ? (
+                // Another place is another stack, from its first pass.
+                <Stack key={`${place?.area} ${place?.city}`} {...size} items={items}>
+                  {stack.map((p, i) => {
+                    if (p.kind === 'lead') {
+                      const { plan, after: last } = p.lead;
+                      return plan ? <PlanPass key={plan.id} {...size} plan={plan} picture={planPicture(plan)} km={planKm(plan)} now={now} /> : <AfterPass key={`after ${last.event.id}`} {...size} {...last} now={now} />;
+                    }
+                    if (p.kind === 'event')
+                      return (
+                        <EventPass key={p.event.id} {...size} event={p.event} host={hostOf(p.event)} now={now} city={everywhere} ticket={mine.get(p.event.id)?.id} promoted={promoted(p.event)} offline={!!page.offline} quiet={!place} />
+                      );
+                    const after = stack[i + 1];
+                    return <MorePass key={`more ${p.day}`} {...size} rest={p.rest} now={now} after={after?.kind === 'event' ? Date.parse(after.event.startsAt) : undefined} />;
+                  })}
+                </Stack>
+              ) : page.loading && !page.data ? (
+                <LoadingPass {...size} />
+              ) : (
+                <View style={styles.alone}>
+                  <SaysPass width={room.pass} {...whyNot(home)} />
+                </View>
+              )}
+              {/* Set in from the pass's own edge, which is nearer the screen's than the page's. */}
+              <View style={[styles.sections, { marginHorizontal: room.start - room.side }]}>{below}</View>
             </View>
-          )}
-          {/* Set in from the pass's own edge, which is nearer the screen's than the page's. */}
-          <View style={[styles.sections, { marginHorizontal: room.start - room.side }]}>{below}</View>
-        </View>
-        {beside.length > 0 && <View style={[styles.sections, styles.beside, { width }]}>{beside}</View>}
-        </View>
-      </Animated.ScrollView>
-      <Header place={place} signedIn={me.signedIn} initial={me.initial} top={room.row} left={room.start} right={room.margin} under={under} />
-      {next && pocket && room.pocket && <Pocket says={pocket} deck={deck} label={label!} top={room.sill} left={room.side} right={room.rail ? room.margin : room.side} rail={room.rail} away={folded && !deck.there} />}
-      {next && deck.there && (
-        <DeckOver plans={plans} deck={deck} now={now} top={room.row + 2} left={room.start} width={Math.min(DECK, room.inner)} bottom={room.over} pictureOf={planPicture} placeOf={placeOf} />
-      )}
-    </View>
+            {beside.length > 0 && <View style={[styles.sections, styles.beside, { width }]}>{beside}</View>}
+          </View>
+        </Animated.ScrollView>
+        <Header place={place} signedIn={me.signedIn} initial={me.initial} top={room.row} left={room.start} right={room.margin} under={under} covered={deck.open} />
+        {next && pocket && room.pocket && <Pocket says={pocket} deck={deck} label={label!} top={room.sill} left={room.side} right={room.rail ? room.margin : room.side} rail={room.rail} away={folded && !deck.there} />}
+        {next && deck.there && (
+          <DeckOver plans={plans} deck={deck} now={now} top={room.row + 2} left={room.start} width={Math.min(DECK, room.inner)} bottom={room.over} pictureOf={planPicture} placeOf={placeOf} />
+        )}
+      </View>
+    </HoldPage>
   );
 }
 

@@ -31,6 +31,20 @@ export function hostsToMeet<E extends Ev>(events: readonly E[], follows: readonl
   return [...by].map(([id, all]) => ({ id, next: all[0]!, n: all.length })).sort((a, b) => b.n - a.n || startOf(a.next) - startOf(b.next)).map(({ id, next }) => ({ id, next }));
 }
 
+/** What was hidden just now, back in its place in a list that's come since without it. */
+export function holdPlaces<P extends { event: Ev }>(ranked: readonly P[], gone: readonly { pick: P; at: number }[]): P[] {
+  const out = [...ranked];
+  for (const g of [...gone].sort((a, b) => a.at - b.at)) if (!out.some((p) => p.event.id === g.pick.event.id)) out.splice(Math.min(g.at, out.length), 0, g.pick);
+  return out;
+}
+
+/** For you this week: the API's order, without what's shown further up. It takes enough of them to be a list, counting what
+ * was hidden since, so a tap never takes the whole section away. */
+export function forYou<P extends { event: Ev }>(ranked: readonly P[], shown: ReadonlySet<string>, least: number, now: number, most = 6): P[] {
+  const all = ranked.filter((p) => toCome(p.event, now) && !shown.has(p.event.id));
+  return all.length >= least ? all.slice(0, most) : [];
+}
+
 /** One event a day after tonight: of that day's, one of a kind they like if there is one, else the soonest. */
 export function daysAfter<E extends Ev>(events: readonly E[], shown: ReadonlySet<string>, liked: readonly string[], now: number, most = 9): E[] {
   const days = new Map<number, E>();
@@ -61,6 +75,11 @@ export function partOfDay(first: number | undefined, now: number): 'tonight' | '
 /** The places near them, or everywhere while the page is about everywhere. */
 export const placesNear = (places: readonly PlaceCard[], everywhere: boolean, city?: string) =>
   everywhere ? [...places] : places.filter((p) => (p.distanceKm === null ? !city || p.city?.toLowerCase() === city.toLowerCase() : p.distanceKm <= 25));
+
+/** How long a place's free hours are worth saying: past this they're read again, and aren't said till they are. */
+export const FREE_FOR = 5 * 60_000;
+/** Whether what was read `at` still says who's booked. Nothing read, as with the phone's own copy, never does. */
+export const isFresh = (at: Date | null, now: number) => at !== null && now - at.getTime() < FREE_FOR;
 
 /** What a place says of itself: what's there and how far, when it's next free, and what an hour costs. The last two are left
  * out when the API doesn't say, and `fresh` is false for the phone's own copy, which can't know who's booked since. */

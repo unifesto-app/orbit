@@ -48,6 +48,9 @@ export function usePlace(): Place | null {
   return useSyncExternalStore(subscribe, () => chosen) ?? null;
 }
 
+/** It now, for what isn't drawn. */
+export const placeNow = (): Place | null => chosen ?? null;
+
 // Location isn't allowed for Orbit (or, with `ask: false`, not allowed yet).
 export class Blocked extends Error {}
 
