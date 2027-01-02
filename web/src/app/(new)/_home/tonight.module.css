@@ -360,7 +360,8 @@
     scale 320ms var(--ease);
 }
 
-.book {
+/* Twice, as the button's own pale words have to give way whichever sheet the build puts last */
+.book.book {
   position: absolute;
   top: 0;
   right: 0;
