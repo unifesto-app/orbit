@@ -46,12 +46,27 @@
   margin-top: 2rem;
 }
 
+/* The ticket comes over from the event, and the title is there when it lands */
+.book[data-over] .at {
+  animation: over 380ms var(--ease) backwards;
+}
+
+.book[data-over] :is(.title, .line):not([data-new]) {
+  animation: fade 380ms var(--ease) backwards;
+}
+
+@keyframes over {
+  from {
+    transform: translateY(7.5rem);
+  }
+}
+
 /* News takes the title: the new words rise into its place */
-.book[data-moved] .title {
+.title[data-new] {
   animation: rise 240ms var(--ease) backwards;
 }
 
-.book[data-moved] .line {
+.line[data-new] {
   animation: fade 240ms var(--ease) backwards;
 }
 
@@ -491,7 +506,7 @@
 }
 
 /* A coupon's row takes its place */
-.book[data-moved] .row:nth-child(2),
+.row[data-new],
 .code {
   animation: fade 240ms var(--ease) backwards;
 }
@@ -523,7 +538,7 @@
   line-height: 1.12;
 }
 
-.book[data-moved] .total > :first-child {
+.total > [data-new] {
   animation: rise 240ms var(--ease) backwards;
 }
 
@@ -720,7 +735,7 @@
   }
 
   .ask:has(> span) {
-    line-height: 1.4375rem;
+    line-height: 1.46875rem;
   }
 
   .ways {

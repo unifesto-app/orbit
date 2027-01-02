@@ -1,10 +1,12 @@
-import { couponPrice, type EventCard, type EventFees, type FeePlan, feeTerms, type PayOrder, type PublicEvent, refundWhy, untilWords } from "@orbit/contract";
+import { couponPrice, type EventCard, type EventFees, type FeePlan, feeTerms, type MyTickets, oldEnough, type PayOrder, type PublicEvent, refundLine, refundWhy, untilWords } from "@orbit/contract";
 import { timeUp } from "../../format.ts";
 import { closedAt, dayOf, endWords, nextDate, ticketOf, where, whenLine, wordFor } from "../_event/rules.ts";
-import { review } from "./fee.ts";
+import { feesOf, review } from "./fee.ts";
+import type { Asked } from "./names.ts";
+import { bookOf, heldOf, type Tier } from "./tiers.ts";
 import type { Says } from "./words.ts";
 
-// How the Book page reads an event, and its sums, pure so book.test.ts runs them on Node. Every day and hour is India's, and
+// How the Book page reads an event, and its sums, pure so booking.test.ts runs them on Node. Every day and hour is India's, and
 // `now` is always passed in.
 
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
@@ -22,8 +24,9 @@ export function whenOf(e: EventCard, now: number): string {
 export type Shut = Says & { see?: { slug: string; day: string }; explore?: true; dim?: true; when?: string };
 
 /** The page with nothing to book: too young for it, cancelled, over, sold out, closed or not open yet; null when it can be
- * booked. `host`: what else its host has coming, for their next date. `none`: no type of it can be picked after all. */
-export function shutOf(e: PublicEvent, host: readonly EventCard[], { young, none }: { young: boolean; none: boolean }, now: number): Shut | null {
+ * booked. `host`: what else its host has coming, for their next date. `none`: no type of it can be picked after all.
+ * `young`: for an 18+ or 21+ event, "unknown" when their account has no date of birth. */
+export function shutOf(e: PublicEvent, host: readonly EventCard[], { young, none }: { young: boolean | "unknown"; none: boolean }, now: number): Shut | null {
   const t = ticketOf(e, now);
   const next = nextDate(e, host, now);
   const then = next ? { line: `${next.lead} ${next.day.replaceAll(" ", "\u00a0")}.`, see: { slug: next.slug, day: next.day } } : { line: "" };
@@ -31,7 +34,7 @@ export function shutOf(e: PublicEvent, host: readonly EventCard[], { young, none
     const off = e.status === "cancelled";
     return { title: refundWhy(off ? "cancelled" : "ended").slice(0, -1), ...then, dim: true, when: off ? "Cancelled" : "Ended" };
   }
-  if (young) return { title: `For people ${e.minAge} and over`, line: `Your account says you’re under ${e.minAge}.`, explore: true };
+  if (young) return { title: `For people ${e.minAge} and over`, line: young === "unknown" ? "" : `Your account says you’re under ${e.minAge}.`, explore: true };
   const book = e.tiers.some((x) => x.pricePaise > 0) ? "Booking" : "Registration";
   switch (t.act.kind) {
     case "book":
@@ -50,8 +53,35 @@ export function shutOf(e: PublicEvent, host: readonly EventCard[], { young, none
   }
 }
 
-/** Where the ticket's place is said. */
-export const placeOf = (e: EventCard) => where(e.place);
+/** Everything the page shows of an event, as it stands for whoever is here. Read with the page, and again once an answer says
+ * it has changed. */
+export type Reading = {
+  e: { id: string; slug: string; title: string; when: string; where: string; photo: string | null; poster: string | null; tone: string | null };
+  tiers: Tier[];
+  fees: EventFees | null;
+  aged: 18 | 21 | null;
+  askNames: boolean;
+  questions: Asked[];
+  coupons: boolean;
+  host: string;
+  refunds: string | null;
+  shut: Shut | null;
+};
+/** Null when a paid ticket's fee isn't known: a total is never guessed. `mine`: their tickets, null when they can't be read.
+ * `hosts`: what else its host has coming, asked for only when there's nothing to book. */
+export async function readingOf(e: PublicEvent, dob: string | null, mine: MyTickets | null, hosts: () => Promise<readonly EventCard[]>, now: number): Promise<Reading | null> {
+  const fees = feesOf(e);
+  if (!fees && e.tiers.some((t) => t.pricePaise > 0)) return null;
+  const { open, tiers } = bookOf(e, now, mine ? heldOf(mine, e.id) : {});
+  const young = !!e.minAge && !oldEnough(dob, e.minAge, now) && (dob ? true : "unknown"); // as the API would refuse it
+  const none = tiers.every((t) => t.off && !t.held);
+  return {
+    e: { id: e.id, slug: e.slug, title: e.title, when: whenOf(e, now), where: where(e.place), photo: e.wide, poster: e.poster, tone: e.tone },
+    tiers, fees, aged: e.minAge, askNames: !!e.askNames, questions: e.questions ?? [], coupons: !!e.coupons, host: e.host.name,
+    refunds: refundLine(e, e.host.name, now),
+    shut: open && !young && !none ? null : shutOf(e, await hosts(), { young, none }, now),
+  };
+}
 
 // ---------- The sum ----------
 

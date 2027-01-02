@@ -27,18 +27,18 @@ export function Plain({ corner, name, main = "", foot = true, children }: { corn
       </header>
       <main className={`${s.main} ${main}`}>{children}</main>
       {foot && (
-      <footer className={s.footer}>
-        <p>
-          <Figures text={COPYRIGHT} />
-        </p>
-        <nav aria-label="Footer" className={s.links}>
-          {FOOTER_LINKS.slice(3).map(([name, href]) => (
-            <Link key={href} href={href}>
-              {name}
-            </Link>
-          ))}
-        </nav>
-      </footer>
+        <footer className={s.footer}>
+          <p>
+            <Figures text={COPYRIGHT} />
+          </p>
+          <nav aria-label="Footer" className={s.links}>
+            {FOOTER_LINKS.slice(3).map(([name, href]) => (
+              <Link key={href} href={href}>
+                {name}
+              </Link>
+            ))}
+          </nav>
+        </footer>
       )}
     </div>
   );

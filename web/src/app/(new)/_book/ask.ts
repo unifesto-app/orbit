@@ -7,7 +7,7 @@ import { because, checkAfter, checkFirst, codeAfterBook, dropsCode, firstNext, t
 import { BAD, linked, type On, refused, standing, type Turn, type Wait } from "./paying.ts";
 
 // What the Book page asks the API, and in what order. The Server Actions (actions.ts) hand in `call`, null when nobody's
-// signed in, so book.test.ts runs every case here on Node. An order is made only by a tap: Pay, Apply, or a code that no
+// signed in, so booking.test.ts runs every case here on Node. An order is made only by a tap: Pay, Apply, or a code that no
 // longer makes it free. What a browser sends is anyone's to make up, so every id is checked before it goes into a path, and
 // the API checks the rest (seats, prices, who owns the order).
 

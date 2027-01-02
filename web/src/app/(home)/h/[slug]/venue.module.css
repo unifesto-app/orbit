@@ -1,6 +1,6 @@
 /* A venue's page (WEB51; Venue boards Take 1 and states 1, 2, 3 and 5 at 1280 and 390, 17 Dec 2026). Tokens only. One
    breakpoint, 768, and a tablet step at 1024. Its round Share, badge and text are host.module.css's, the
-   steppers book.module.css's. Prices, dates and times are .num; anything carrying .num sets font longhands. */
+   steppers (flow)/old-book.module.css's. Prices, dates and times are .num; anything carrying .num sets font longhands. */
 
 .mute.mute {
   color: var(--orbit-text-2);

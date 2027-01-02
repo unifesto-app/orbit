@@ -1,11 +1,11 @@
 import type { ApiError, FreeByCoupon, PayOrder, Verified } from "@orbit/contract";
 import type { Result } from "../../../session.ts";
 import { curly } from "../../words.ts";
-import { afterClosed, afterPaid, type Next, type Opened, PAY_OPEN, refusal, SIGNED_OUT } from "./next.ts";
+import { afterClosed, afterPaid, type Next, type Opened, PAY_OPEN, refusal, type Said, SIGNED_OUT } from "./next.ts";
 
 // What the Book page does next, from the API's answers (ask.ts asks, book.tsx acts on it). What an answer means is next.ts's,
 // as on the Door and a held slot. This says which of the drawings shows it, and keeps the README's rule: while money may
-// still be moving there is no Pay, only Check again. Pure, so book.test.ts runs every case on Node.
+// still be moving there is no Pay, only Check again. Pure, so booking.test.ts runs every case on Node.
 
 /** An order whose money may still land. `paid`: checkout said it went, so only the API saying otherwise clears it. */
 export type On = { orderId: string; amountPaise?: number; paid: boolean };
@@ -18,7 +18,7 @@ export type News =
   | { at: "failed"; orderId: string; amountPaise?: number }
   | { at: "failedLate"; orderId: string }
   | { at: "refunded"; reason?: string; amountPaise?: number }
-  | { at: "few"; left: number }
+  | { at: "few"; left: number; message: string }
   | { at: "said"; message: string }; // the API's own words
 /** `reread`: the event is read again, as it isn't as it was drawn. `opened`: another order of theirs that may still be paid,
  * read before the next one is made. `clear`: what was waited on took nothing, and the page is as it was. */
@@ -41,6 +41,8 @@ export function standing(r: Result<Verified> | null, on: On, was?: Wait): Turn |
   if ("ticket" in s) return s;
   if ("wait" in s) return { wait: "confirming", ...on, paid: true };
   const elsewhere = was === "paying" || was === "lastOpen";
+  // No order of theirs by that number, so nothing to wait for. Once checkout said paid, that alone isn't taken for an answer.
+  if (!r.ok && r.status === 404 && !on.paid) return { clear: true };
   // Checkout said paid, and its signature didn't match: that says nothing about the money, so it's followed as one that
   // closed, until the API says where it is.
   if (!r.ok) return on.paid ? { wait: "signature", ...on, paid: false } : { wait: elsewhere || was === "signature" ? was : "unchecked", ...on };
@@ -74,10 +76,24 @@ export function refused(status: number, e: ApiError): Turn {
   if (e.error === "payOpen") return e.orderId ? { wait: "lastOpen", orderId: e.orderId, paid: false } : { news: { at: "said", message: PAY_OPEN.join(". ") } };
   if (e.error === "teamTaken") return { news: { at: "team" } };
   const left = (e as { left?: unknown }).left;
-  if (e.error === "fewLeft" && Number.isSafeInteger(left)) return { news: { at: "few", left: left as number }, reread: true };
+  if (e.error === "fewLeft" && Number.isSafeInteger(left)) return { news: { at: "few", left: left as number, message: e.message }, reread: true };
   if (e.error === "free" || e.error === "paidLater") return { news: { at: "changed" }, reread: true }; // free now, or not any more
   const again = "say" in r && (r.off || r.reread || r.restart);
   return { news: { at: "said", message: e.message }, ...(again && { reread: true as const }) };
+}
+
+/** Pay, from the tap to checkout. Nothing opens unless the order comes to `shown`, whoever it was drawn for is still here
+ * (`still`), and they haven't left the page (`here`). An order that doesn't is handed back, for the page to say what it does
+ * come to. */
+export async function payNow(d: { shown: number; here: () => boolean; order: () => Promise<Turn>; still: () => Promise<Turn | null>; open: (o: PayOrder) => Said | null }): Promise<Turn | "left" | "open"> {
+  const r = await d.order();
+  if (!d.here()) return "left";
+  if (!("order" in r) || !opensAt(r.order, d.shown)) return r;
+  const no = await d.still();
+  if (!d.here()) return "left";
+  if (no) return no;
+  const not = d.open(r.order);
+  return not ? { news: { at: "said", message: typeof not === "string" ? not : not.join(". ") } } : "open";
 }
 
 /** Whether checkout may open on this order: only ever at the total on the page. */
@@ -94,4 +110,17 @@ export function remember(was: Opened | undefined, r: Turn): Opened | undefined {
   if ("wait" in r) return of(r.orderId);
   if (!("news" in r)) return was;
   return r.opened ? of(r.opened) : isOver(r.news) ? undefined : was;
+}
+
+/** Which of its faces the page shows. Pay and Register are on "pick" alone, so never while an order is waited on. "back": money
+ * that came back, with their ticket or nothing to book instead. */
+export type Face = "done" | "wait" | "back" | "mine" | "shut" | "pick";
+export function faceOf(x: { done: boolean; wait: boolean; up: boolean; news: News | null; mine: boolean; shut: boolean }): Face {
+  if (x.done) return "done";
+  if (x.wait) return "wait";
+  if (x.up) return "pick";
+  const n = x.news;
+  if (n?.at === "refunded" && (n.reason === "booked" || n.reason === "cancelled")) return "back";
+  if (x.mine && !(n && isOver(n))) return "mine";
+  return x.shut ? "shut" : "pick";
 }

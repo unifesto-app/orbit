@@ -4,16 +4,16 @@ import type { Result } from "../../../session";
 // What a payment's answer means, for event Book (paying.ts), a held slot (h/[slug]/book/[claim]/slot.ts) and the Door
 // (door/[link]/door.ts): the last two show these words as they are. The app's rules (app/src/pay.ts,
 // orderNext and paidNext) in the web's words: once Razorpay has said paid, Pay is offered again only on a bad signature
-// or the API's word that the payment went back or didn't go through, and an order someone is already paying is never
-// opened a second time. Pure, so book.test.ts runs it. A null answer is a signed-out one.
+// (Book and a held slot follow that order first) or the API's word that the payment went back or didn't go through, and an
+// order someone is already paying is never opened a second time. Pure, so book.test.ts runs it. A null answer is a signed-out one.
 
-// What Book says (plan F51 W29; BookFailed, BookPending, BookConfirm boards): a bold line, then a quiet one under it.
+// What's said (plan F51 W29): a bold line, then a quiet one under it; on Book, the title and its line.
 // A plain string is a bold line alone, as the API's own refusals show.
 export type Said = string | readonly [bold: string, quiet: string];
 export type Next =
   | { link: string } // the ticket: go to heyorbit.in/t/<link>
-  | { order: PayOrder | FreeByCoupon; why?: string } // Review's lines, and what Pay opens, or Register books; `why`: the code sent with it was refused, so this is without it (EVENT19)
-  | { code: string } // a code just typed was refused, and nothing else: Review stays as it was
+  | { order: PayOrder | FreeByCoupon; why?: string } // what Pay opens, or Register books; `why`: the code sent with it was refused, so this is without it (EVENT19)
+  | { code: string } // a code just typed was refused, and nothing else
   | { say: Said; link?: string; restart?: true; done?: true; back?: true; reread?: true; off?: true; open?: string } // a line; `link`: a ticket they hold; `restart`: nothing was booked, pick again; `done`: as that order's own status says, so it's forgotten; `open`: another order of theirs that may still be paid; `back`: to Tickets, the pick and what's typed kept; `reread`: the event read again too; `off`: the event won't take this booking, so an order for it on Review isn't paid
   | { wait: Said; orderId?: string; amountPaise?: number } // paid, still being confirmed: never pay again, Check again (on `orderId` and its amount if Book doesn't hold that order)
   | { out: true } // signed out: sign in and come back
@@ -62,7 +62,7 @@ export function afterClosed(r: Result<Verified> | null, amountPaise?: number): S
   return settled(v, amountPaise);
 }
 
-/** Continue gave back an order already open (another tab, or this page before a reload): its status says whether
+/** /pay gave back an order already open (another tab, or this page before a reload): its status says whether
  * it's safe to pay. Only one with nothing taken on it opens. `trying`: a code was going on or off, so it may be this page's
  * own, its answer lost, and nobody is said to be paying it unless they are. One that may still be paid is named (`open`), so
  * another pick reads it first (API39). */
@@ -101,27 +101,27 @@ export const firstNext = (was: Opened, s: Result<Verified> | null): Step | "ask"
 /** Whether it's read after /pay instead, before the new order shows: another order came back and it wasn't found clear
  * first. /pay asks only about the last hour's, so its answer alone doesn't say an older one is done. */
 export const checkAfter = (was: Opened | undefined, clear: boolean, o: PayOrder | FreeByCoupon): was is Opened => !!was && !clear && ("free" in o || o.orderId !== was.orderId);
-/** The order's amount as the page sends it to actions.ts: only words, the refund line's. Nothing is paid or checked on
+/** The order's amount as the page sends it back: only words, the refund line's. Nothing is paid or checked on
  * it, and anything but a whole number of paise leaves the line without one. */
 export const paise = (n: unknown) => (Number.isSafeInteger(n) && (n as number) > 0 ? (n as number) : undefined);
 
 /** Whether /pay is asked again without the code it refused: one that was on already, never one just typed. */
 export const dropsCode = (r: object, coupon?: string, trying = false) => "code" in r && !!coupon && !trying;
 
-/** Review's answer after a refusal, with why. A later refusal's reason wins, as it's why Review shows what it does; and
+/** An order made after a refusal, with why. A later refusal's reason wins, as it's why the total is what it is; and
  * a code that makes it free after all needs none. */
 export const because = <T extends object>(why: string, r: T): T => ("order" in r && !("free" in (r.order as object)) ? { ...r, why: (r as { why?: string }).why ?? why } : r);
 
-/** What /book's refusal does to the code that made the tickets free. `ask`: Review's sums are asked for again, with `code`
+/** What /book's refusal does to the code that made the tickets free. `ask`: the order is asked for, with `code`
  * still on when it only leaves something to pay now, else at full price. Any other refusal isn't about the code. */
 export const codeAfterBook = (error: string, code?: string): { ask: false } | { ask: true; code?: string } =>
   !codeRefused(error) ? { ask: false } : { ask: true, code: error === "couponPays" ? code : undefined };
 
-/** Why the API won't book or price a pick, but "booked", whose ticket actions.ts looks up. Only an answer about the event
- * or the pick is `off`: a busy or unreachable API says nothing about the order on Review. */
+/** Why the API won't book or price a pick, but "booked", whose ticket ask.ts looks up. Only an answer about the event
+ * or the pick is `off`: a busy or unreachable API says nothing about either. */
 export function refusal(status: number, e: ApiError): Exclude<Next, { order: unknown }> {
   if (codeRefused(e.error)) return { code: e.message };
-  // Their last order for the event may still be paid (API39): the pick, Review's order and the code all stay.
+  // Their last order for the event may still be paid (API39): the pick and the code stay.
   if (e.error === "payOpen") return { say: PAY_OPEN, open: e.orderId };
   // A name it won't take is changed where it's typed.
   if (["teamTaken", "notAllowed"].includes(e.error)) return { say: e.message, back: true };

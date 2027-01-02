@@ -3,10 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { couponPrice, feeTerms, type FreeByCoupon, type MyTickets, type PayOrder, PAYMENT_STATUSES, type PublicEvent, REFUND_BANK, refundWhy, type Verified } from "@orbit/contract";
 import { check, order, register } from "./app/(new)/_book/ask.ts";
-import { keepOrder, keptOrder } from "./app/(new)/_book/kept.ts";
+import { keepAfter, keepOrder, keptOrder } from "./app/(new)/_book/kept.ts";
 import { PAY_OPEN, pickOf } from "./app/(new)/_book/next.ts";
-import { isOver, type On, opensAt, remember, refused, standing, type Turn } from "./app/(new)/_book/paying.ts";
-import { feeRate, offOf, shutOf, sumOf, sumsOf, whenOf } from "./app/(new)/_book/rules.ts";
+import { type Face, faceOf, isOver, type News, type On, opensAt, payNow, remember, refused, standing, type Turn } from "./app/(new)/_book/paying.ts";
+import { feeRate, offOf, readingOf, shutOf, sumOf, sumsOf, whenOf } from "./app/(new)/_book/rules.ts";
 import { bookOf, heldOf } from "./app/(new)/_book/tiers.ts";
 import { askAbout, asks, haveSays, newsSays, WAITS } from "./app/(new)/_book/words.ts";
 
@@ -57,6 +57,9 @@ test("while money may still be moving there is only Check again", () => {
   }
   assert.deepEqual(standing(bad(429, "tooMany"), on, "signature"), { wait: "signature", ...on });
   assert.deepEqual(standing(null, on), { out: true }); // nothing was said to be paid: sign in and come back
+  // No order of theirs by that number: nothing to wait for, unless checkout said it was paid
+  assert.deepEqual(standing(bad(404, "notFound"), on), { clear: true });
+  assert.deepEqual(standing(bad(404, "notFound"), paid), { wait: "confirming", ...paid });
 });
 
 test("only the API's word ends a wait, and says what came of it", () => {
@@ -114,6 +117,50 @@ test("Pay makes the order, once it's known who is here, and opens only at the to
   }
 });
 
+test("Pay opens checkout once, on that order, and only if nothing changed on the way", async () => {
+  const run = async (o: { order?: Turn; still?: Turn | null; left?: "order" | "still"; shown?: number; not?: string | readonly [string, string] }) => {
+    const did: string[] = [];
+    let here = true;
+    const r = await payNow({
+      shown: o.shown ?? 30797,
+      here: () => here,
+      order: async () => (did.push("order"), o.left === "order" && (here = false), o.order ?? { order: A }),
+      still: async () => (did.push("still"), o.left === "still" && (here = false), o.still ?? null),
+      open: (x) => (did.push(`open ${x.orderId} ${x.amountPaise}`), o.not ?? null),
+    });
+    return [r, did] as const;
+  };
+  assert.deepEqual(await run({}), ["open", ["order", "still", "open order_A 30797"]]);
+  // Any other total, or free: handed back, and nothing opens
+  assert.deepEqual(await run({ shown: 29900 }), [{ order: A }, ["order"]]);
+  const gift: Turn = { order: { free: true, breakdown: { ...breakdown, amountPaise: 0 } }, why: "x" };
+  assert.deepEqual(await run({ order: gift, shown: 0 }), [gift, ["order"]]);
+  // No order, or they've gone, or somebody else is here
+  for (const t of [{ wait: "pending", ...on }, { out: true }, { other: true }, { news: { at: "offline" } }] as Turn[]) assert.deepEqual(await run({ order: t }), [t, ["order"]]);
+  for (const t of [{ out: true }, { other: true }, { news: { at: "offline" } }] as Turn[]) assert.deepEqual(await run({ still: t }), [t, ["order", "still"]]);
+  assert.deepEqual(await run({ left: "order" }), ["left", ["order"]]);
+  assert.deepEqual(await run({ left: "still" }), ["left", ["order", "still"]]);
+  assert.deepEqual((await run({ not: ["It didn’t open", "Try again."] }))[0], { news: { at: "said", message: "It didn’t open. Try again." } });
+});
+
+test("Pay is on the page only when nothing is waited on, and money's news is never covered", () => {
+  const face = (x: Partial<Parameters<typeof faceOf>[0]> = {}): Face => faceOf({ done: false, wait: false, up: false, news: null, mine: false, shut: false, ...x });
+  const back = (reason?: string): News => ({ at: "refunded", reason });
+  for (const mine of [true, false]) for (const shut of [true, false]) for (const news of [null, back("booked"), back("fewLeft"), { at: "notCompleted" } as News]) {
+    assert.equal(face({ wait: true, mine, shut, news }), "wait");
+    assert.equal(face({ done: true, wait: true, mine, shut, news }), "done");
+    assert.equal(face({ up: true, mine, shut, news }), "pick"); // checkout is open over it, and its Pay is off
+    for (const r of ["booked", "cancelled"]) assert.equal(face({ mine, shut, news: back(r) }), "back");
+  }
+  assert.deepEqual([face(), face({ mine: true }), face({ shut: true }), face({ mine: true, shut: true })], ["pick", "mine", "shut", "mine"]);
+  assert.deepEqual([face({ mine: true, news: back("fewLeft") }), face({ mine: true, news: { at: "booked" } })], ["pick", "mine"]);
+  // The button is drawn in one place, on that face
+  const page = readFileSync(new URL("./app/(new)/_book/book.tsx", import.meta.url), "utf8");
+  assert.equal(page.match(/"Register" : "Pay"/g)?.length, 1);
+  assert.ok(page.indexOf('face === "pick") {') < page.indexOf('"Register" : "Pay"') && page.indexOf('"Register" : "Pay"') < page.indexOf("// Nothing to book. Off for good"));
+  assert.equal(page.match(/\bopenCheckout\(/g)?.length, 1);
+});
+
 test("an order that's open already opens only if nothing was taken on it", async () => {
   const open = { ...A, already: true };
   const ask = (...s: unknown[]) => order(api({ pay: [good(open)], "status order_A": s, ticket: [TICKET] }).call, ME, want);
@@ -159,7 +206,7 @@ test("why Pay was refused, as the page says it", async () => {
   const says = (error: string) => ({ ...said, message: `Said ${error}. Then this.` });
   assert.deepEqual(await no(409, "payOpen", { orderId: "order_X" }), { wait: "lastOpen", orderId: "order_X", paid: false });
   assert.deepEqual(await no(409, "payOpen"), { news: { at: "said", message: PAY_OPEN.join(". ") } });
-  assert.deepEqual(await no(409, "fewLeft", { left: 1 }), { news: { at: "few", left: 1 }, reread: true });
+  assert.deepEqual(await no(409, "fewLeft", { left: 1 }), { news: { at: "few", left: 1, message: "Said fewLeft. Then this." }, reread: true });
   for (const left of ["1", 1.5, undefined]) assert.deepEqual(await no(409, "fewLeft", { left }), { news: says("fewLeft"), reread: true });
   assert.deepEqual(await no(409, "teamTaken"), { news: { at: "team" } });
   assert.deepEqual(await no(400, "free"), { news: { at: "changed" }, reread: true });
@@ -236,7 +283,7 @@ test("a free ticket books at once; one a code no longer makes free comes back as
   const c = api({ book: [bad(409, "couponUsedUp")], pay: [good(A)] });
   await register(c.call, ME, { ...want, coupon: "FREEPASS" });
   assert.equal((c.bodies[2] as { coupon?: string }).coupon, undefined);
-  assert.deepEqual(await register(api({ book: [bad(409, "fewLeft", { left: 2 })] }).call, ME, want), { news: { at: "few", left: 2 }, reread: true });
+  assert.deepEqual(await register(api({ book: [bad(409, "fewLeft", { left: 2 })] }).call, ME, want), { news: { at: "few", left: 2, message: "Said fewLeft. Then this." }, reread: true });
   assert.deepEqual(await register(api({ book: [null] }).call, ME, want), { out: true });
 });
 
@@ -278,8 +325,16 @@ test("the order kept is the person's and the event's, and anything that isn't on
     keepOrder("asha", "e1", { on: paid, bill, was: "lastOpen" });
     assert.deepEqual(keptOrder("asha", "e1"), { on: paid, bill, was: "lastOpen" });
     assert.deepEqual([keptOrder("asha", "e2"), keptOrder("ravi", "e1")], [null, null]);
-    keepOrder("asha", "e1", null);
-    assert.deepEqual([keptOrder("asha", "e1"), all.size], [null, 0]);
+    // An answer keeps what's waited on, forgets what's settled, and leaves it for them when they're signed out or gone
+    keepAfter("asha", "e1", { wait: "pending", ...on }, bill);
+    assert.deepEqual(keptOrder("asha", "e1"), { on, bill, was: undefined });
+    for (const t of [{ out: true }, { other: true }, { code: "x" }, { order: A }] as Turn[]) assert.ok((keepAfter("asha", "e1", t), keptOrder("asha", "e1")), JSON.stringify(t));
+    for (const t of [{ go: "abc" }, { news: { at: "notCompleted" } }, { clear: true }] as Turn[]) {
+      keepAfter("asha", "e1", { wait: "paying", ...on });
+      assert.equal(keptOrder("asha", "e1")!.was, "paying");
+      keepAfter("asha", "e1", t);
+      assert.deepEqual([keptOrder("asha", "e1"), all.size], [null, 0], JSON.stringify(t));
+    }
     const from = (v: unknown) => (all.set("orbit.order.asha.e9", typeof v === "string" ? v : JSON.stringify(v)), keptOrder("asha", "e9"));
     for (const junk of ["{", "null", "[]", {}, { on: { orderId: "../me", paid: true } }, { on: { orderId: 5 } }]) assert.equal(from(junk), null, JSON.stringify(junk));
     assert.deepEqual(from({ on: { orderId: "order_A", amountPaise: "9", paid: "yes" }, was: "x" }), { on: { orderId: "order_A", amountPaise: undefined, paid: false }, bill: undefined, was: undefined });
@@ -322,8 +377,25 @@ test("nothing to book: why, and the ways on", () => {
   assert.deepEqual(shut({ pricePaise: 0, tiers: [type({ pricePaise: 0, salesEndAt: iso("2026-12-26T18:00") })] }), { title: "Registration closed on Sat 26 Dec at 6 PM", line, see });
   assert.deepEqual(shut({ tiers: [type({ salesStartAt: iso("2027-01-04T10:00") })], startsAt: iso("2027-01-16T20:00"), endsAt: iso("2027-01-16T22:00") }), { title: "Booking isn’t open yet", line: "It opens Mon 4 Jan, 10 AM. Save the event, and we’ll tell you." });
   assert.deepEqual(shut({ minAge: 21 }, { young: true }), { title: "For people 21 and over", line: "Your account says you’re under 21.", explore: true });
+  assert.equal(shutOf(night({ minAge: 18 }), [], { young: "unknown", none: false }, NOW)!.line, ""); // no date of birth on the account: it says nothing of the kind
   assert.deepEqual(shut({ status: "cancelled" }), { title: "This event was cancelled", line, see, dim: true, when: "Cancelled" });
   assert.deepEqual(shut({ startsAt: iso("2026-12-24T20:00"), endsAt: iso("2026-12-24T22:00") }), { title: "This event has ended", line, see, dim: true, when: "Ended" });
+});
+
+test("what the page shows of an event, and its host's dates asked for only with nothing to book", async () => {
+  let asked = 0;
+  const read = (x: object, dob: string | null = "1999-04-12", mine: MyTickets | null = null) => readingOf(night({ feePlan: "3+2", feeIncluded: false, wide: "w", poster: "p", tone: "#123456", ...x }), dob, mine, async () => (asked++, []), NOW);
+  const r = (await read({ coupons: true }))!;
+  assert.deepEqual([r.shut, r.coupons, r.aged, r.askNames, r.questions, r.e.when, r.e.where, r.e.photo, asked], [null, true, null, false, [], "Tomorrow, 8 to 10 PM", "The Courtyard, Jubilee Hills", "w", 0]);
+  assert.match(r.refunds!, /^Refunds: ask until it starts\./);
+  assert.equal(await read({ feePlan: undefined }), null); // no fee, no total: never guessed
+  assert.equal((await read({ feePlan: undefined, pricePaise: 0, tiers: [type({ pricePaise: 0 })] }))!.fees, null);
+  assert.equal((await read({ minAge: 21 }, "2007-05-01"))!.shut!.line, "Your account says you’re under 21.");
+  assert.equal((await read({ minAge: 21 }, null))!.shut!.line, "");
+  assert.equal((await read({ tiers: [type({ left: 0 })] }))!.shut!.title, "This event is sold out");
+  assert.equal(asked, 3);
+  const mine = { upcoming: [{ event: { id: EVENT }, status: "confirmed", link: "abc", quantity: 1, ticketType: { id: TIER } }], past: [] } as unknown as MyTickets;
+  assert.equal((await read({}, undefined, mine))!.tiers[0]!.held!.link, "abc");
 });
 
 test("each type says why it can't be picked, in the host's order, and how many it takes", () => {
@@ -383,5 +455,5 @@ test("asking about a payment is an email with its number, and nothing else can g
 test("a refusal without an order, a name that's taken and a code each have one place", () => {
   const t: Turn[] = [refused(409, { error: "couponEnded", message: "It's over." }), refused(409, { error: "teamTaken", message: "x" })];
   assert.deepEqual(t, [{ code: "It’s over." }, { news: { at: "team" } }]);
-  assert.equal(newsSays({ at: "few", left: 1 }), null);
+  assert.equal(newsSays({ at: "few", left: 1, message: "Only 1 left" }), null);
 });

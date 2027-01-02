@@ -4,10 +4,10 @@ import { couponMath, EventFees, FeePlan, feeTerms, type FreeByCoupon, type PayOr
  * doesn't know). Without it a paid ticket has no total to show, so Book says it can't load. */
 export const feesOf = (e: unknown): EventFees | null => EventFees.safeParse(e).data ?? null;
 
-/** The buyer fee % behind an order's fee on top, for Review's "3% of ₹598" (plan F51, question 1). The host's plan from
+/** The buyer fee % behind an order's fee on top, for "3% of ₹598" (plan F51, question 1). The host's plan from
  * the event (W32), when its fee is the order's. Else (no plan, or the host changed it since the page loaded) the fee is
  * matched against each plan's maths and the one that gives that exact fee is kept. Neither or both (only under about ₹1 a
- * ticket), or a fee included in the price (0 on top): null, and Review leaves the note out. */
+ * ticket), or a fee included in the price (0 on top): null, and the note is left out. */
 export function feePercent(unitPaise: number, quantity: number, feePaise: number, plan?: FeePlan): number | null {
   if (feePaise <= 0) return null;
   const on = (p: FeePlan) => feeTerms(unitPaise, quantity, p, false);
@@ -16,7 +16,7 @@ export function feePercent(unitPaise: number, quantity: number, feePaise: number
   return fits.length === 1 ? fits[0]!.buyerFeeBps / 100 : null;
 }
 
-/** Review's statement from the API's order: the tickets (`unit` × `n`), the fee on top (null when there is none or it is
+/** The sums of an order: the tickets (`unit` × `n`), the fee on top (null when there is none or it is
  * included) with its % when exact, and the total, which is the order's amount, the number Razorpay's checkout charges.
  * With a coupon on (EVENT19) the tickets are `full`, `coupon` is what comes off them, and `price`, which the fee is on, is
  * what's left. Free by coupon: no fee line, and 0. `plan`: the host's, from the event, when the API sent it. */

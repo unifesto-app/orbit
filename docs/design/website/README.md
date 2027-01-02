@@ -84,7 +84,8 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - Sold out, closed, not open yet and too young keep the event's ticket, with the ways on where Add a person was.
 - On a phone a bar carries the total until the sum is on screen. It leads down to the sum, never straight to paying.
 - **As built** (owner, 2 January 2027): it's one page, so the order is made when Pay is pressed, and Razorpay opens only when that order comes to the total on the page (`_book/ask.ts`, `paying.ts`). "Your seat was let go" is left out of `book-failed-late`, as events hold no seat while someone pays. A payment started on another phone or tab is said to be still open, without its ticket or amount, as the API gives only its number. The email's subject is "Payment order_…", and the phone's bar says "Check and register" on a free ticket.
-- The tab keeps an order whose money may still land (`_book/kept.ts`), and a page that comes back asks about it once, before Pay shows. After that Check again is a tap.
+- The tab keeps an order whose money may still land (`_book/kept.ts`), and a page that comes back asks about it once, before Pay can do anything. After that Check again is a tap.
+- When an answer says the event has changed, Book reads it again by itself (`fresh` in `_book/actions.ts`) and not by a page refresh, which would put "can't load" over a refund's news if that one read failed.
 - A code goes back in its field when the ticket type changes, as it may not be for that one. `book-coupon-on` draws a fee of ₹14.35, but each seat's fee is rounded, so it's ₹14.36.
 - The Door, the held slot and today's venue page still wear `(flow)/old-book.tsx` and `old-book.module.css`. Delete both when those are rebuilt.
 

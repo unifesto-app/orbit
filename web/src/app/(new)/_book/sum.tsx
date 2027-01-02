@@ -3,6 +3,7 @@ import Link from "next/link";
 import glass from "../_shell/glass.module.css";
 import { Box } from "./asks";
 import s from "./book.module.css";
+import { Fresh } from "./moves";
 import type { Sum } from "./rules";
 
 /** The sum's button: once it has scrolled by, a phone's bar leads back to it. */
@@ -39,18 +40,7 @@ export function Sums({ name, n, sum, free, rate, coupon, off, short, children }:
           <>
             {row(<>{name}{n > 1 && <small>{n} × {formatPrice(sum.unit)}</small>}</>, formatPrice(sum.full))}
             {sum.off ? (
-              <div className={s.row}>
-                <span>
-                  {sum.off.code}
-                  <small>{sum.off.note}</small>
-                  {coupon && (
-                    <button type="button" className={`${s.link} ${s.remove}`} aria-label={`Remove ${sum.off.code}`} disabled={off || coupon.busy} onClick={coupon.remove}>
-                      <span>Remove</span>
-                    </button>
-                  )}
-                </span>
-                <span className={s.amount}>− {formatPrice(sum.off.paise)}</span>
-              </div>
+              <Fresh key={sum.off.code}>{(on) => <Applied on={on} off={sum.off!} remove={coupon?.remove} busy={!!off || !!coupon?.busy} />}</Fresh>
             ) : (
               coupon && <Code c={coupon} off={!!off} />
             )}
@@ -66,6 +56,22 @@ export function Sums({ name, n, sum, free, rate, coupon, off, short, children }:
     </section>
   );
 }
+
+/** The code that's on, what it takes off, and the way to take it off. */
+const Applied = ({ on, off, remove, busy }: { on: "" | undefined; off: NonNullable<Sum["off"]>; remove?: () => void; busy: boolean }) => (
+  <div data-new={on} className={s.row}>
+    <span>
+      {off.code}
+      <small>{off.note}</small>
+      {remove && (
+        <button type="button" className={`${s.link} ${s.remove}`} aria-label={`Remove ${off.code}`} disabled={busy} onClick={remove}>
+          <span>Remove</span>
+        </button>
+      )}
+    </span>
+    <span className={s.amount}>− {formatPrice(off.paise)}</span>
+  </div>
+);
 
 function Code({ c, off }: { c: Coupon; off: boolean }) {
   if (!c.open)
@@ -111,7 +117,7 @@ function Code({ c, off }: { c: Coupon; off: boolean }) {
 export const Total = ({ words, label, children }: { words: string; label: string; children: React.ReactNode }) => (
   <>
     <div id={PAY} className={s.total}>
-      <span key={words}>{words}</span>
+      <Fresh key={words}>{(on) => <span data-new={on}>{words}</span>}</Fresh>
       {children}
     </div>
     <p className={s.label}>{label}</p>

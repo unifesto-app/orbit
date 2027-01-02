@@ -166,12 +166,14 @@
 .people li {
   flex: none;
   width: 6.375rem;
+}
+
+.people li[data-new] {
   animation: in 240ms var(--ease) backwards;
 }
 
 .people li:first-child {
   width: 8.5rem;
-  animation: none;
 }
 
 @keyframes in {

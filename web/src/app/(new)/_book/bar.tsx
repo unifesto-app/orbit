@@ -11,7 +11,7 @@ export function Bar({ price, line, label }: { price: string; line: string; label
   useEffect(() => {
     const row = document.getElementById(PAY);
     if (!row) return;
-    const look = new IntersectionObserver((all) => setAway(all.at(-1)!.intersectionRatio < 1 && matchMedia("(width < 700px)").matches), { threshold: [0, 0.5, 1] });
+    const look = new IntersectionObserver((all) => setAway(all.at(-1)!.boundingClientRect.bottom > window.innerHeight + 1 && matchMedia("(width < 700px)").matches), { threshold: [0, 0.25, 0.5, 0.75, 0.9, 1] });
     look.observe(row);
     return () => {
       look.disconnect();
@@ -32,7 +32,8 @@ export function Bar({ price, line, label }: { price: string; line: string; label
         onClick={() => {
           const row = document.getElementById(PAY);
           row?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-          row?.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+          // Pay, or why it's off
+          (row?.querySelector<HTMLElement>("button:enabled") ?? row?.parentElement?.querySelector<HTMLElement>("[data-why]"))?.focus({ preventScroll: true });
         }}
       >
         {label}

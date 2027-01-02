@@ -1,28 +1,29 @@
 "use client";
 
-import { type Answer, type EventFees, formatPrice, type Me as Person, type PayOrder, questionsFor } from "@orbit/contract";
+import { type Answer, formatPrice, type Me as Person, type PayOrder, questionsFor } from "@orbit/contract";
 import Link from "next/link";
 import { unstable_isUnrecognizedActionError, usePathname, useRouter } from "next/navigation";
 import Script from "next/script";
-import { useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
-import { CHECKOUT_JS, openCheckout, type Paid } from "../../(flow)/checkout";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { CHECKOUT_JS, loadCheckout, openCheckout, type Paid } from "../../(flow)/checkout";
+import { CHECKING } from "../../(flow)/door/[link]/door";
 import { initials } from "../../format";
 import { PAYING, payingNote, showPhone } from "../../words";
 import glass from "../_shell/glass.module.css";
-import { check, order, register, still } from "./actions";
+import { check, fresh, order, register, still } from "./actions";
 import type { Want } from "./ask";
 import { Asks, Names, Team } from "./asks";
 import { Bar } from "./bar";
 import s from "./book.module.css";
-import { type Bill, keepCode, keepOrder, keptCode, keptOrder } from "./kept";
-import { answersOf, type Asked, namesOf, others, teamNameOf, unanswered } from "./names";
+import { type Bill, keepAfter, keepCode, keepOrder, keptCode, keptOrder } from "./kept";
+import { cameOver, Fresh, Moves } from "./moves";
+import { answersOf, namesOf, others, teamNameOf, unanswered } from "./names";
 import { type Opened, openOn, pickOf, turnsTo } from "./next";
-import { isOver, type News, type On, opensAt, remember, type Turn, type Wait } from "./paying";
+import { faceOf, isOver, type News, type On, payNow, remember, type Turn, type Wait } from "./paying";
 import { Pick } from "./pick";
-import { feeRate, type Off, offOf, type Shut, sumOf, sumsOf } from "./rules";
+import { feeRate, type Off, offOf, type Reading, sumOf, sumsOf } from "./rules";
 import { Instead, Sums, Terms, Total } from "./sum";
-import { type Shown, Stepper, Ticket, Ways } from "./ticket";
-import type { Tier } from "./tiers";
+import { Stepper, Ticket, Ways } from "./ticket";
 import { askAbout, asks, haveSays, newsSays, WAITS } from "./words";
 
 // Booking an event, on one page (docs/design/website/book/): everyone who's coming is a number on the ticket, what it comes
@@ -30,27 +31,25 @@ import { askAbout, asks, haveSays, newsSays, WAITS } from "./words";
 // while money may still be moving there's no Pay, only Check again. What an answer means is paying.ts and next.ts.
 
 const BUSY = { title: "Finish in Razorpay’s window", line: "This page waits for it." };
+const OPENING = { title: "Opening your ticket", line: "" }; // the Door's words for it
 const ASKING = "Which ticket?";
 type Ordered = Extract<Turn, { order: unknown }>;
 /** An order on its way, as it's drawn. `bill`: what it was for, when this tab knows. */
 type Waiting = { kind: Wait; on: On; bill?: Bill };
-type Props = {
-  e: Shown & { id: string; slug: string };
-  tiers: Tier[];
-  me: Pick<Person, "id" | "name" | "email" | "phone">;
-  fees: EventFees | null; // null only on an event with nothing to pay
-  aged: 18 | 21 | null;
-  askNames: boolean;
-  questions: Asked[];
-  coupons: boolean;
-  host: string;
-  refunds: string | null;
-  shut: Shut | null; // why there's nothing to book
-  want?: string; // the type picked on the event's page
-};
+/** `reading`: the event as the page was drawn with it. `want`: the type picked on the event's page. */
+type Props = { reading: Reading; me: Pick<Person, "id" | "name" | "email" | "phone">; want?: string };
 
-export function Book(p: Props) {
-  const { e, me, tiers } = p;
+export function Book({ reading, me, want: wants }: Props) {
+  // Read again when an answer says it has changed: here, and not by the page, which would put "can't load" over what was
+  // just said about somebody's money if that one read failed.
+  const [late, setLate] = useState<Reading | null>(null);
+  const [drawn, setDrawn] = useState(reading);
+  if (drawn !== reading) {
+    setDrawn(reading);
+    setLate(null);
+  }
+  const p = { ...(late ?? reading), want: wants };
+  const { e, tiers } = p;
   const router = useRouter();
   const path = usePathname();
   const login = `/login?next=${encodeURIComponent(path)}`;
@@ -62,6 +61,7 @@ export function Book(p: Props) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ qr: string | null } | null>(null); // booked, on the way to their ticket
   const [moved, setMoved] = useState(false); // something has changed, so from now on what changes moves
+  const [over] = useState(cameOver); // from the event's page: its ticket comes over
   const [came, setCame] = useState(p.want); // the type they came for, or just tried: theirs first, if they have it
   const [typed, setTyped] = useState<string[]>([]); // names, kept through a new count
   const [team, setTeam] = useState("");
@@ -72,7 +72,6 @@ export function Book(p: Props) {
   const [field, setField] = useState(false);
   const [code, setCode] = useState("");
   const [codeSaid, setCodeSaid] = useState<string | null>(null);
-  const [, draw] = useTransition();
 
   // ---------- What's picked ----------
 
@@ -111,6 +110,7 @@ export function Book(p: Props) {
   const root = useRef<HTMLDivElement>(null);
   const going = useRef(false); // one thing at a time, from the tap itself
   const visit = useRef(0); // up by one each time the page goes off screen, even when Next keeps it
+  const shown = useRef(false); // on screen, and an order kept here has been asked about: nothing is made before that
   const opened = useRef<Opened>(undefined); // the last order checkout was opened on, or another of theirs that may still be paid: read before a new one is made
   const paidOn = useRef<string>(undefined); // the order checkout said was paid
   const onTop = useRef(false); // checkout is open, and says how it ends
@@ -121,16 +121,14 @@ export function Book(p: Props) {
     going.current = false;
     setBusy(false);
   };
-  const reread = () => draw(() => router.refresh());
-  const keep = ({ kind, on, bill }: Waiting) => keepOrder(me.id, e.id, { on, bill, was: kind === "paying" || kind === "lastOpen" ? kind : undefined });
-  const forget = () => keepOrder(me.id, e.id, null);
+  const reread = () => void fresh(e.slug, me.id).then((r) => r && setLate(r), () => {});
 
   /** `about`: the order it's about. */
   const take = (r: Turn, about = opened.current?.orderId) => {
     setMoved(true);
     opened.current = remember(opened.current, r);
+    keepAfter(me.id, e.id, r, "wait" in r ? bills.current.get(r.orderId) : undefined);
     if ("go" in r) {
-      forget();
       keepCode(me.id, e.id, undefined);
       setCame((about && bills.current.get(about)?.tierId) ?? pick?.id); // theirs now, if the browser brings this page back
       return leave(r.go, r.qr ?? null); // stays busy while it opens
@@ -140,20 +138,22 @@ export function Book(p: Props) {
     if ("out" in r) return router.push(login); // an order that may still be paid stays kept for them
     if ("wait" in r) {
       const on = { orderId: r.orderId, amountPaise: r.amountPaise, paid: r.paid };
-      const w = { kind: r.wait, on, bill: bills.current.get(r.orderId) };
-      keep(w);
       setNews(null);
-      return setWait(w);
+      return setWait({ kind: r.wait, on, bill: bills.current.get(r.orderId) });
     }
     if ("code" in r) return setCodeSaid(r.code);
-    forget(); // nothing is on its way
-    setWait(null);
+    setWait(null); // nothing is on its way
     if ("clear" in r) return setNews(null);
     if (!("news" in r)) return;
     const { news: x } = r;
     setNews(x);
     if (x.at === "team") setTaken(teamName ?? null);
-    if (x.at === "few" && tier) setPick({ id: tier.id, n: Math.max(tier.min, x.left) });
+    // Not even one, or a team's fewest: that type is gone
+    if (x.at === "few" && tier && x.left >= tier.min) setPick({ id: tier.id, n: x.left });
+    else if (x.at === "few") {
+      setNews({ at: "said", message: x.message });
+      if (tiers.length > 1) setPick(null);
+    }
     if (isOver(x)) {
       // Pick again, where there's more than one to pick
       const bill = about ? bills.current.get(about) : undefined;
@@ -192,9 +192,8 @@ export function Book(p: Props) {
   // ---------- Paying ----------
 
   const go = async () => {
-    if (going.current || wait || up || done) return;
+    if (going.current || !shown.current || wait || up || done) return;
     if (missing || !tier) return nudge(missing?.to ?? "pick");
-    if (!free && !gratis && !window.Razorpay) return tell({ at: "notLoaded" }); // before an order is made for it
     going.current = true;
     tapped.current = true;
     setBusy(true);
@@ -206,25 +205,24 @@ export function Book(p: Props) {
       if (left()) return;
       return "order" in r ? reprice(r) : take(r);
     }
-    const shown = sums!.amountPaise;
-    const r = await order(me.id, want(off?.code), { opened: opened.current }).catch(lost);
+    // Before an order is made for it
+    if (!(await loadCheckout())) return left() ? undefined : take({ news: { at: "notLoaded" } });
     if (left()) return;
-    if (!("order" in r)) return take(noted(r));
-    note(r.order);
-    if (!opensAt(r.order, shown)) return reprice(r);
-    const no = await still(me.id).catch(lost);
-    if (left()) return;
-    if (no) return take(no);
-    start(r.order);
+    const r = await payNow({
+      shown: sums!.amountPaise,
+      here: () => !left(),
+      order: () => order(me.id, want(off?.code), { opened: opened.current }).catch(lost).then(noted),
+      still: () => still(me.id).catch(lost),
+      open: start,
+    });
+    if (r === "left" || r === "open") return;
+    return "order" in r ? reprice(r) : take(r);
   };
-  /** An order, and what it's for: another one ends what was remembered of the last, as that was asked about first. */
-  const note = (o: Ordered["order"]) => {
-    opened.current = remember(opened.current, { order: o });
-    if ("free" in o) return;
-    bills.current.set(o.orderId, { tierId: tier!.id, n, breakdown: o.breakdown });
-  };
+  /** An order is for what's picked now. Another one ends what was remembered of the last, as that was asked about first. */
   const noted = (r: Turn): Turn => {
-    if ("wait" in r && r.of) bills.current.set(r.orderId, { tierId: tier!.id, n, breakdown: r.of.breakdown });
+    const o = "order" in r ? r.order : "wait" in r ? r.of : undefined;
+    if ("order" in r) opened.current = remember(opened.current, r);
+    if (o && !("free" in o)) bills.current.set(o.orderId, { tierId: tier!.id, n, breakdown: o.breakdown });
     return r;
   };
   /** It doesn't come to what the page says: nothing opens, and the page says what it does come to. */
@@ -233,9 +231,10 @@ export function Book(p: Props) {
     setMoved(true);
     const now = offOf(o.breakdown, n);
     setNews(null);
-    if (why) {
-      setCode(now ? "" : (off?.code ?? code));
-      setField(!now);
+    if (why && now) setNews({ at: "said", message: why }); // still on, but it takes less off: it isn't free any more
+    else if (why) {
+      setCode(off?.code ?? code);
+      setField(true);
       setCodeSaid(why);
     }
     setOff(now);
@@ -246,27 +245,27 @@ export function Book(p: Props) {
       reread();
     }
   };
+  /** Opens checkout, its order kept first. What to say when it doesn't open. */
   const start = (o: PayOrder) => {
     const bill = bills.current.get(o.orderId);
     keepOrder(me.id, e.id, { on: { orderId: o.orderId, amountPaise: o.amountPaise, paid: false }, bill });
     paidOn.current = undefined; // a new try at the same order, whose closing counts again
     const not = openCheckout(o, e.title, me, { paid: (x) => void finish(o, x), closed: () => paidOn.current !== o.orderId && void finish(o) });
     setBusy(false);
-    if (not) {
-      forget();
-      return take({ news: { at: "said", message: typeof not === "string" ? not : not.join(". ") } });
-    }
+    if (not) return not;
     opened.current = { orderId: o.orderId, amountPaise: o.amountPaise, pick: pickOf(tier!.id, n, off?.code) };
     onTop.current = true;
     setMoved(true);
     setNews(null);
     setUp(true);
+    return null;
   };
   // Checkout is done: said paid, or closed. Kept before it's asked about, as the page can go at any moment.
   const finish = async (o: PayOrder, paid?: Paid) => {
     onTop.current = false;
     const on: On = { orderId: o.orderId, amountPaise: o.amountPaise, paid: !!paid };
     if (paid) paidOn.current = o.orderId;
+    if (!shown.current && !paid) return; // they've left the page, and the order is kept: asked about when it's back
     tapped.current = true;
     await follow({ kind: paid ? "confirming" : "checking", on, bill: bills.current.get(o.orderId) }, paid ?? "closed");
   };
@@ -274,7 +273,7 @@ export function Book(p: Props) {
   const follow = async (w: Waiting, by?: Paid | "closed") => {
     going.current = true;
     setBusy(true);
-    keep(w);
+    keepAfter(me.id, e.id, { wait: w.kind, ...w.on }, w.bill);
     setUp(false);
     setNews(null);
     setWait(w);
@@ -301,13 +300,13 @@ export function Book(p: Props) {
     keepCode(me.id, e.id, undefined);
   };
   const apply = async () => {
-    if (going.current || wait || up) return;
+    if (going.current || !shown.current || wait || up) return;
     if (missing || !tier) return nudge(missing?.to ?? "pick");
     going.current = true;
     setBusy(true);
     setCodeSaid(null);
     const here = visit.current;
-    const r = await order(me.id, want(code), { trying: true, opened: opened.current }).catch(lost);
+    const r = noted(await order(me.id, want(code), { trying: true, opened: opened.current }).catch(lost));
     if (visit.current !== here) return;
     setMoved(true);
     if ("code" in r) {
@@ -315,9 +314,8 @@ export function Book(p: Props) {
       setCodeSaid(r.code);
       return root.current?.querySelector<HTMLElement>("[data-code]")?.focus();
     }
-    if (!("order" in r)) return take(noted(r));
+    if (!("order" in r)) return take(r);
     stop();
-    note(r.order);
     const on = offOf(r.order.breakdown, n);
     setOff(on);
     setTakes(true);
@@ -351,16 +349,13 @@ export function Book(p: Props) {
     change();
     setPick({ id: tier!.id, n: to });
   };
-  const tell = (x: News) => {
-    setMoved(true);
-    setNews(x);
-  };
   /** To the thing that's missing, with a nudge. */
   const nudge = (to: string) => {
     const at = root.current?.querySelector<HTMLElement>(`[data-ask="${CSS.escape(to)}"]`);
     if (!at) return;
     const fields = [...at.querySelectorAll<HTMLInputElement>("input:enabled")];
-    (fields.find((x) => x.type === "radio" || !x.value.trim()) ?? fields[0])?.focus();
+    // The first that's empty, or that the API wouldn't take as a name
+    (fields.find((x, i) => x.type === "radio" || !x.value.trim() || (to === "names" && !namesOf([typed[i]], 1))) ?? fields[0])?.focus();
     at.scrollIntoView({ block: "nearest" });
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
       at.animate([{}, { transform: "translateX(-7px)" }, { transform: "translateX(6px)" }, { transform: "translateX(-3px)" }, {}], { duration: 240, easing: "cubic-bezier(.2,.8,.2,1)" });
@@ -385,6 +380,7 @@ export function Book(p: Props) {
   // For the first time or again (the phone dropped it, or Next or the browser kept it): what was on its way is over, and an
   // order still open is asked about before anything else.
   const onShow = useEffectEvent(() => {
+    shown.current = true;
     onTop.current = false;
     stop();
     setDone(null);
@@ -414,21 +410,28 @@ export function Book(p: Props) {
       window.removeEventListener("pageshow", kept);
     };
   }, []);
-  useEffect(() => () => void visit.current++, []);
+  useEffect(
+    () => () => {
+      visit.current++;
+      shown.current = false;
+    },
+    [],
+  );
 
   // ---------- What it says ----------
 
   // A ticket of theirs: the one they came for or just tried, or any when there's nothing else to have
-  const mine = tier || wait || up ? undefined : (tiers.find((t) => t.held && t.id === came) ?? (p.shut || tiers.every((t) => t.off) ? tiers.find((t) => t.held) : undefined));
+  const mine = tier ? undefined : (tiers.find((t) => t.held && t.id === came) ?? (p.shut || tiers.every((t) => t.off) ? tiers.find((t) => t.held) : undefined));
   const money = !!news && isOver(news);
-  const said = wait ? WAITS[wait.kind] : up ? BUSY : done ? null : mine && !money ? null : p.shut && !money ? null : news && newsSays(news);
-  const back = news?.at === "refunded" && (news.reason === "booked" || news.reason === "cancelled") ? news.reason : null;
+  const face = faceOf({ done: !!done, wait: !!wait, up, news, mine: !!mine, shut: !!p.shut });
+  const said = done ? OPENING : wait ? WAITS[wait.kind] : up ? BUSY : (face === "mine" || face === "shut") && !money ? null : news && newsSays(news);
+  const back = face === "back" && news?.at === "refunded" ? news.reason : null;
   const says =
     said ??
-    (mine ? haveSays(mine.name, !!p.aged && !mine.team) : (p.shut ?? asks({ n, min: tier?.min ?? 1, most: tier?.team ? tier.most : most, team: !!tier?.team, one: !!tier?.one, aged: tier?.team ? null : p.aged, few })));
+    (mine && face === "mine" ? haveSays(mine.name, !!p.aged && !mine.team) : (p.shut ?? asks({ n, min: tier?.min ?? 1, most: tier?.team ? tier.most : most, team: !!tier?.team, one: !!tier?.one, aged: tier?.team ? null : p.aged, few })));
 
   // Said aloud: the title is the page's, so a screen reader only hears it change here.
-  const aloud = done ? "Booked" : said ? [said.title, said.line].filter(Boolean).join(". ") : "";
+  const aloud = done ? `Booked. ${OPENING.title}` : wait && busy ? CHECKING : said ? [said.title, said.line].filter(Boolean).join(". ") : few !== undefined ? says.line : "";
 
   // The button is off while it's asked, so a keyboard's focus can fall to the page: once answered, it goes to the button
   // there now, or to what was said when there's none.
@@ -441,33 +444,32 @@ export function Book(p: Props) {
     to?.focus();
   }, [busy, up, wait, news]);
 
-  const event = `/event/${e.slug}`;
+  const ways = [
+    ...(p.shut?.see ? [{ label: "See it", href: `/event/${p.shut.see.slug}`, spoken: `See it, ${p.shut.see.day}` }] : p.shut?.explore ? [{ label: "What else is on", href: "/explore" }] : []),
+    { label: "Back to the event", href: `/event/${e.slug}` },
+  ];
   const paid = tiers.some((t) => t.pricePaise > 0);
   const bill = wait?.bill ?? (back ? spent : undefined);
   const billed = bill && tiers.find((t) => t.id === bill.tierId);
   const contact = me.email ?? (me.phone && showPhone(me.phone));
-  const shutOff = up || !!done;
 
-  const ticket = wait ? (
+  const ticket = done ? (
+    <Ticket e={e} n={n} type={tier?.name} booked={done} />
+  ) : wait ? (
     <Ticket e={e} n={billed ? bill!.n : 0} type={billed?.name} />
   ) : back ? (
     <Ticket e={back === "cancelled" ? { ...e, when: "Cancelled" } : e} n={billed ? bill!.n : 0} type={billed?.name} dim={back === "cancelled"} />
-  ) : mine && !money ? (
+  ) : face === "mine" && mine ? (
     <Ticket e={e} n={mine.held!.n} type={mine.name}>
       <Ways ways={[{ label: "See your ticket", href: `/t/${mine.held!.link}`, whole: true }]} />
     </Ticket>
-  ) : p.shut ? (
+  ) : face === "shut" && p.shut ? (
     <Ticket e={p.shut.when ? { ...e, when: p.shut.when } : e} dim={p.shut.dim}>
-      <Ways
-        ways={[
-          ...(p.shut.see ? [{ label: "See it", href: `/event/${p.shut.see.slug}`, spoken: `See it, ${p.shut.see.day}` }] : p.shut.explore ? [{ label: "What else is on", href: "/explore" }] : []),
-          { label: "Back to the event", href: event },
-        ]}
-      />
+      {!p.shut.dim && <Ways ways={ways} />}
     </Ticket>
   ) : (
-    <Ticket e={e} n={n} type={tier?.name} names={count > 0 ? [me.name, ...typed.slice(0, count)] : undefined} dim={up} booked={done ?? undefined}>
-      {tier && !tier.one && !shutOff && <Stepper n={n} min={tier.min} most={most} what={tier.team ? "Add a teammate" : "Add a person"} onChange={step} />}
+    <Ticket e={e} n={n} type={tier?.name} names={count > 0 ? [me.name, ...typed.slice(0, count)] : undefined} dim={up}>
+      {tier && !tier.one && !up && <Stepper n={n} min={tier.min} most={most} what={tier.team ? "Add a teammate" : "Add a person"} onChange={step} />}
     </Ticket>
   );
 
@@ -507,7 +509,8 @@ export function Book(p: Props) {
   const bright = `${glass.btn} ${glass.bright} ${s.pay}`;
 
   let parts: React.ReactNode = null;
-  if (wait) {
+  if (done) parts = null; // nothing left to do here
+  else if (wait) {
     const x = WAITS[wait.kind];
     const button =
       wait.kind === "out" ? (
@@ -517,7 +520,7 @@ export function Book(p: Props) {
         </Link>
       ) : (
         <button type="button" data-go="" className={bright} aria-disabled={busy || undefined} onClick={again}>
-          Check again
+          {busy ? "Checking…" : "Check again"}
         </button>
       );
     parts = (
@@ -566,9 +569,9 @@ export function Book(p: Props) {
         )}
       </div>
     );
-  } else if (mine && !money) {
+  } else if (face === "mine") {
     if (!p.shut && tiers.some((t) => !t.off)) parts = <div className={s.parts}><div className={s.left}><Pick title="Another ticket?" tiers={tiers} off={false} onPick={choose} /></div></div>;
-  } else if (!p.shut) {
+  } else if (face === "pick") {
     const kinds = tiers.length > 1;
     const more = !!tier?.team || count > 0 || asked.length > 0;
     parts = (
@@ -576,14 +579,14 @@ export function Book(p: Props) {
         <div className={s.left} data-both={kinds && more ? "" : undefined}>
           {kinds && (
             <div className={s.kinds} data-dim={up ? "" : undefined}>
-              <Pick title={tier ? ASKING : money ? "Which one now?" : null} tiers={tiers} picked={tier?.id} off={shutOff} onPick={choose} />
+              <Pick title={tier ? ASKING : money ? "Which one now?" : null} tiers={tiers} picked={tier?.id} off={up} onPick={choose} />
             </div>
           )}
           {more && (
             <div className={s.more} data-dim={up ? "" : undefined}>
-              {tier?.team && <Team typed={team} off={busy || shutOff} onType={setTeam} />}
-              {count > 0 && <Names count={count} typed={typed} off={busy || shutOff} onType={setTyped} />}
-              {asked.length > 0 && <Asks host={p.host} asked={asked} told={told} off={busy || shutOff} onTell={setTold} />}
+              {tier?.team && <Team typed={team} off={busy || up} onType={setTeam} />}
+              {count > 0 && <Names count={count} typed={typed} off={busy || up} onType={setTyped} />}
+              {asked.length > 0 && <Asks host={p.host} asked={asked} told={told} off={busy || up} onTell={setTold} />}
             </div>
           )}
           {who(!up && !tier?.one)}
@@ -613,16 +616,16 @@ export function Book(p: Props) {
                 }
               : null
           }
-          off={shutOff}
+          off={up}
         >
           <Total words={total} label="Total">
-            <button type="button" data-go="" className={`${bright} ${s.wide}`} disabled={!!missing || shutOff} aria-disabled={busy || undefined} aria-label={free || gratis || !tier ? undefined : `Pay ${total}`} onClick={() => void go()}>
+            <button type="button" data-go="" className={`${bright} ${s.wide}`} disabled={!!missing || up} aria-disabled={busy || undefined} aria-label={free || gratis || !tier ? undefined : `Pay ${total}`} onClick={() => void go()}>
               {free || gratis ? "Register" : "Pay"}
             </button>
           </Total>
           {missing && !up && (
             <p className={s.after}>
-              <button type="button" className={s.link} onClick={() => nudge(missing.to)}>
+              <button type="button" data-why="" className={s.link} onClick={() => nudge(missing.to)}>
                 <span>{missing.words}</span>
               </button>
             </p>
@@ -632,29 +635,55 @@ export function Book(p: Props) {
         </Sums>
       </div>
     );
-  } else if (news?.at === "failedLate") parts = ask(news.orderId);
+  } else {
+    // Nothing to book. Off for good, its ticket is dim, so the ways on stand under it
+    parts = (
+      <>
+        {p.shut?.dim && (
+          <div className={s.ways}>
+            {ways.map((w, i) => (
+              <Link key={w.href} href={w.href} aria-label={w.spoken} className={`${glass.btn} ${i || ways.length === 1 ? glass.clear : glass.bright}`}>
+                {w.label}
+              </Link>
+            ))}
+          </div>
+        )}
+        {news?.at === "failedLate" && ask(news.orderId)}
+      </>
+    );
+  }
 
   return (
-    <div ref={root} className={s.book} data-moved={moved ? "" : undefined}>
-      {paid && !p.shut && <Script src={CHECKOUT_JS} strategy="afterInteractive" />}
-      <h1 key={says.title} tabIndex={-1} aria-label={p.shut || mine ? undefined : `${says.title.replace(/\?$/, "")}, ${e.title}`} className={s.title}>
-        {says.title}
-      </h1>
-      <p key={says.line} data-said={!said && (mine || p.shut) ? "" : undefined} className={s.line}>
-        {says.line}
-      </p>
-      <p role="status" className="sr-only">
-        {aloud}
-      </p>
-      <div className={s.at}>{ticket}</div>
-      {parts}
-      {parts && tier && !wait && !back && !mine && !shutOff && !p.shut && (
-        <Bar
-          price={total}
-          line={free || gratis ? `${n} ${n === 1 ? "ticket" : "tickets"}` : sums!.feeIncluded ? "Booking fee included" : `With ${formatPrice(sums!.feePaise)} booking fee`}
-          label={free || gratis ? "Check and register" : "Check and pay"}
-        />
-      )}
-    </div>
+    <Moves value={moved}>
+      <div ref={root} className={s.book} data-over={over ? "" : undefined}>
+        {paid && !p.shut && <Script src={CHECKOUT_JS} strategy="afterInteractive" />}
+        <Fresh key={says.title}>
+          {(on) => (
+            <h1 data-new={on} tabIndex={-1} aria-label={face === "shut" || face === "mine" ? undefined : `${says.title.replace(/\?$/, "")}, ${e.title}`} className={s.title}>
+              {says.title}
+            </h1>
+          )}
+        </Fresh>
+        <Fresh key={says.line}>
+          {(on) => (
+            <p data-new={on} data-said={!said && (face === "mine" || face === "shut") ? "" : undefined} className={s.line}>
+              {says.line}
+            </p>
+          )}
+        </Fresh>
+        <p role="status" className="sr-only">
+          {aloud}
+        </p>
+        <div className={s.at}>{ticket}</div>
+        {parts}
+        {face === "pick" && tier && !up && (
+          <Bar
+            price={total}
+            line={free || gratis ? `${n} ${n === 1 ? "ticket" : "tickets"}` : sums!.feeIncluded ? "Booking fee included" : `With ${formatPrice(sums!.feePaise)} booking fee`}
+            label={free || gratis ? "Check and register" : "Check and pay"}
+          />
+        )}
+      </div>
+    </Moves>
   );
 }

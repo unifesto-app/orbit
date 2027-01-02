@@ -3,6 +3,7 @@ import Link from "next/link";
 import { tall } from "../_home/rules";
 import glass from "../_shell/glass.module.css";
 import { MinusIcon, PlusIcon } from "../_shell/icons";
+import { Fresh } from "./moves";
 import s from "./ticket.module.css";
 
 /** The event as the ticket says it: each thing once, and never a price. */
@@ -57,10 +58,14 @@ export function Ticket({ e, n = 0, type, names, dim, booked, children }: { e: Sh
         <div className={s.people}>
           <ul role="list" aria-live="polite" aria-label="Who’s coming">
             {Array.from({ length: n }, (_, i) => (
-              <li key={i}>
-                <span className={s.one}>{i ? i + 1 : "You"}</span>
-                {names && <span className={s.whose}>{names[i] || "\u00a0"}</span>}
-              </li>
+              <Fresh key={i}>
+                {(on) => (
+                  <li data-new={on}>
+                    <span className={s.one}>{i ? i + 1 : "You"}</span>
+                    {names && <span className={s.whose}>{names[i] || "\u00a0"}</span>}
+                  </li>
+                )}
+              </Fresh>
             ))}
           </ul>
           {type && <p className={s.type}>{type}</p>}

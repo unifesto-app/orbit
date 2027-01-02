@@ -2,7 +2,7 @@ import { CODE_MAX, codeOf, MAX_PER_BOOKING, type PayOrder } from "@orbit/contrac
 import { isId } from "../../../session.ts";
 import { ORDER } from "../../(flow)/pay.ts";
 import { paise } from "./next.ts";
-import type { On } from "./paying.ts";
+import type { On, Turn } from "./paying.ts";
 
 // What this tab keeps of a booking, for its event and whoever is booking, and nowhere else: never in an address. Beside it
 // in memory, so where storage is blocked it still lasts until a reload. Only the browser ever writes it.
@@ -41,6 +41,13 @@ export type Kept = { on: On; bill?: Bill; was?: "paying" | "lastOpen" };
 const order = (me: string, eventId: string) => `orbit.order.${me}.${eventId}`;
 
 export const keepOrder = (me: string, eventId: string, kept: Kept | null) => put(order(me, eventId), kept ? JSON.stringify(kept) : undefined);
+
+/** After an answer: an order that's waited on is kept, and one that's settled forgotten. Signed out, or somebody else here,
+ * it stays for them. */
+export function keepAfter(me: string, eventId: string, r: Turn, bill?: Bill) {
+  if ("wait" in r) keepOrder(me, eventId, { on: { orderId: r.orderId, amountPaise: r.amountPaise, paid: r.paid }, bill, was: r.wait === "paying" || r.wait === "lastOpen" ? r.wait : undefined });
+  else if ("go" in r || "news" in r || "clear" in r) keepOrder(me, eventId, null);
+}
 
 const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 function billOf(b: Partial<Bill> | undefined): Bill | undefined {

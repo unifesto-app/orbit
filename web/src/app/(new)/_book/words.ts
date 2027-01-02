@@ -24,7 +24,7 @@ export const WAITS: Record<Wait, Says & { under: "Being confirmed" | "Not settle
   checking: { title: CHECKING, line: "", under: "Not settled yet" },
   confirming: { ...pair(CONFIRMING), under: "Being confirmed" },
   out: { ...pair(SIGNED_OUT), under: "Being confirmed" },
-  // The API's own words for a signature that doesn't match (api/src/payments/routes.ts), which book.test.ts reads
+  // The API's own words for a signature that doesn't match (api/src/payments/routes.ts), which booking.test.ts reads
   signature: { title: "We couldn’t confirm this payment here", line: "If money left your account, we’ll confirm or refund it on our own.", under: "Not settled yet", ask: true },
   pending: { ...pair(PENDING), under: "Not settled yet" },
   unchecked: { ...pair(UNCHECKED), under: "Not settled yet", ask: true },
