@@ -14,11 +14,12 @@ declare global {
 }
 
 let coming: Promise<boolean> | null = null;
-/** Whether checkout is here, fetching its script when it isn't. One at a time, and one that failed is asked for again the next
- * time, which next/script never does. */
-export function loadCheckout(): Promise<boolean> {
+/** Whether checkout is here, fetching its script when it isn't. One tag at a time: one that failed goes, and is asked for
+ * again the next time, which next/script never does. One that's only slow stays, as it still runs when it comes: past
+ * `limit` the answer is no, and the next time it's the same one that's waited for. */
+export function loadCheckout(limit = 10_000): Promise<boolean> {
   if (window.Razorpay) return Promise.resolve(true);
-  return (coming ??= new Promise<boolean>((done) => {
+  coming ??= new Promise<boolean>((done) => {
     const el = document.createElement("script");
     const end = () => {
       const here = !!window.Razorpay;
@@ -28,9 +29,11 @@ export function loadCheckout(): Promise<boolean> {
     };
     el.src = CHECKOUT_JS;
     el.onload = el.onerror = end;
-    setTimeout(end, 10_000);
     document.head.append(el);
-  }));
+  });
+  let timer: ReturnType<typeof setTimeout>;
+  const slow = new Promise<boolean>((done) => void (timer = setTimeout(() => done(!!window.Razorpay), limit)));
+  return Promise.race([coming, slow]).finally(() => clearTimeout(timer));
 }
 
 /** What checkout hands back when it says paid: checked by the API before anything's booked. */

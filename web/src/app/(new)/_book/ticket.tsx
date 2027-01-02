@@ -60,7 +60,7 @@ export function Ticket({ e, n = 0, type, names, dim, booked, children }: { e: Sh
             {Array.from({ length: n }, (_, i) => (
               <Fresh key={i}>
                 {(on) => (
-                  <li data-new={on}>
+                  <li data-fresh={on}>
                     <span className={s.one}>{i ? i + 1 : "You"}</span>
                     {names && <span className={s.whose}>{names[i] || "\u00a0"}</span>}
                   </li>

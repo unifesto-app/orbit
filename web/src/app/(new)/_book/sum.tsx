@@ -59,7 +59,7 @@ export function Sums({ name, n, sum, free, rate, coupon, off, short, children }:
 
 /** The code that's on, what it takes off, and the way to take it off. */
 const Applied = ({ on, off, remove, busy }: { on: "" | undefined; off: NonNullable<Sum["off"]>; remove?: () => void; busy: boolean }) => (
-  <div data-new={on} className={s.row}>
+  <div data-fresh={on} className={s.row}>
     <span>
       {off.code}
       <small>{off.note}</small>
@@ -117,7 +117,7 @@ function Code({ c, off }: { c: Coupon; off: boolean }) {
 export const Total = ({ words, label, children }: { words: string; label: string; children: React.ReactNode }) => (
   <>
     <div id={PAY} className={s.total}>
-      <Fresh key={words}>{(on) => <span data-new={on}>{words}</span>}</Fresh>
+      <Fresh key={words}>{(on) => <span data-fresh={on}>{words}</span>}</Fresh>
       {children}
     </div>
     <p className={s.label}>{label}</p>

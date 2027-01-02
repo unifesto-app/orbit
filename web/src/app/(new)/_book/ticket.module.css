@@ -168,7 +168,7 @@
   width: 6.375rem;
 }
 
-.people li[data-new] {
+.people li[data-fresh] {
   animation: in 240ms var(--ease) backwards;
 }
 

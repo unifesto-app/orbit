@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { couponPrice, feeTerms, type FreeByCoupon, type MyTickets, type PayOrder, PAYMENT_STATUSES, type PublicEvent, REFUND_BANK, refundWhy, type Verified } from "@orbit/contract";
+import { loadCheckout } from "./app/(flow)/checkout.ts";
 import { check, order, register } from "./app/(new)/_book/ask.ts";
 import { keepAfter, keepCode, keepOrder, keptCode, keptOrder, sweep } from "./app/(new)/_book/kept.ts";
 import { PAY_OPEN, pickOf } from "./app/(new)/_book/next.ts";
@@ -219,6 +220,39 @@ test("why Pay was refused, as the page says it", async () => {
   const have = { upcoming: [{ event: { id: EVENT }, status: "confirmed", link: "abc", ticketType: { id: TIER } }], past: [] };
   assert.deepEqual(await order(api({ pay: [bad(409, "booked")], tickets: [good(have)] }).call, ME, want), { news: { at: "booked" }, reread: true });
   assert.deepEqual(await no(409, "booked"), { news: says("booked"), reread: true });
+});
+
+test("checkout's script is asked for once at a time, and again after it failed", async () => {
+  type Tag = { src?: string; onload?: () => void; onerror?: () => void; remove: () => void };
+  const tags: Tag[] = [], here: { Razorpay?: unknown } = {};
+  const g = globalThis as { window?: unknown; document?: unknown };
+  const was = [g.window, g.document];
+  g.window = here;
+  g.document = { createElement: () => ({ remove() { tags.splice(tags.indexOf(this as Tag), 1); } }), head: { append: (t: Tag) => void tags.push(t) } };
+  try {
+    // Two at once share one tag; blocked, it goes, and the next tap asks again
+    const two = [loadCheckout(), loadCheckout()];
+    assert.equal(tags.length, 1);
+    assert.equal(tags[0]!.src, "https://checkout.razorpay.com/v1/checkout.js");
+    tags[0]!.onerror!();
+    assert.deepEqual([await Promise.all(two), tags.length], [[false, false], 0]);
+    // Slow: the answer is no, its tag stays, and the next tap waits for the same one
+    assert.deepEqual([await loadCheckout(5), tags.length], [false, 1]);
+    const next = loadCheckout();
+    assert.equal(tags.length, 1);
+    here.Razorpay = class {};
+    tags[0]!.onload!();
+    assert.deepEqual([await next, await loadCheckout(), tags.length], [true, true, 1]);
+  } finally {
+    [g.window, g.document] = was;
+  }
+  // The page has no other way to it, and takes out what others left only once it's known who is here
+  const page = readFileSync(new URL("./app/(new)/_book/book.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(page, /next\/script|CHECKOUT_JS/);
+  assert.match(page, /if \(!\(await loadCheckout\(\)\)\)/);
+  assert.equal(page.match(/\bsweep\(me\.id\)/g)?.length, 2);
+  const kept = page.slice(page.indexOf("const onKept = "), page.indexOf("useEffect(", page.indexOf("const onKept = ")));
+  assert.match(kept, /still\(me\.id\)\.then\(\s*\(r\) => \{\s*if \(!r\) sweep\(me\.id\);\s*else if \("other" in r \|\| \("out" in r && !keptOrder\(me\.id, e\.id\)\)\) location\.reload\(\);/);
 });
 
 // ---------- After checkout ----------

@@ -6,7 +6,7 @@ import { createContext, use, useState } from "react";
 /** Whether anything has changed yet. */
 export const Moves = createContext(false);
 
-/** Given a key that changes with what it holds, it marks what came in since (`data-new`), for the stylesheet to move. */
+/** Given a key that changes with what it holds, it marks what came in since (`data-fresh`), for the stylesheet to move. */
 export function Fresh({ children }: { children: (on: "" | undefined) => React.ReactNode }) {
   const [on] = useState(use(Moves));
   return children(on ? "" : undefined);

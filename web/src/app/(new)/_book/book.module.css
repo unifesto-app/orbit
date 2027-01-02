@@ -51,7 +51,7 @@
   animation: over 380ms var(--ease) backwards;
 }
 
-.book[data-over] :is(.title, .line):not([data-new]) {
+.book[data-over] :is(.title, .line):not([data-fresh]) {
   animation: fade 380ms var(--ease) backwards;
 }
 
@@ -62,11 +62,11 @@
 }
 
 /* News takes the title: the new words rise into its place */
-.title[data-new] {
+.title[data-fresh] {
   animation: rise 240ms var(--ease) backwards;
 }
 
-.line[data-new] {
+.line[data-fresh] {
   animation: fade 240ms var(--ease) backwards;
 }
 
@@ -504,7 +504,7 @@
 }
 
 /* A coupon's row takes its place */
-.row[data-new],
+.row[data-fresh],
 .code {
   animation: fade 240ms var(--ease) backwards;
 }
@@ -536,7 +536,7 @@
   line-height: 1.12;
 }
 
-.total > [data-new] {
+.total > [data-fresh] {
   animation: rise 240ms var(--ease) backwards;
 }
 

@@ -382,7 +382,6 @@ export function Book({ reading, me, want: wants }: Props) {
   const onShow = useEffectEvent(() => {
     shown.current = true;
     onTop.current = false;
-    sweep(me.id);
     if (paid && !p.shut) void loadCheckout(); // here before it's needed
     stop();
     setDone(null);
@@ -401,19 +400,31 @@ export function Book({ reading, me, want: wants }: Props) {
     visit.current++;
     onShow();
     reread(); // as old as when they left it
-    // Somebody else's now, or nobody's: drawn again, before their name or ticket is anyone's to see
-    void still(me.id).then((r) => r && ("other" in r || "out" in r) && location.reload(), () => {});
+    // Drawn for whoever was here then. Somebody else's now, or nobody's, it's drawn again before their name or ticket is
+    // anyone's to see; signed out with an order kept, that order's own answer says so. Only once it's known to be them is
+    // what others left here taken out.
+    void still(me.id).then(
+      (r) => {
+        if (!r) sweep(me.id);
+        else if ("other" in r || ("out" in r && !keptOrder(me.id, e.id))) location.reload();
+      },
+      () => {},
+    );
   });
   useEffect(() => {
     const first = visit.current;
-    const soon = setTimeout(() => (first ? onKept() : onShow())); // so development's mount, unmount, mount is one showing
+    const soon = setTimeout(() => {
+      if (first) return onKept();
+      sweep(me.id); // the page was just drawn, for whoever is signed in
+      onShow();
+    }); // so development's mount, unmount, mount is one showing
     const kept = (x: PageTransitionEvent) => x.persisted && !onTop.current && onKept(); // checkout came back with the page, and says how it ended
     window.addEventListener("pageshow", kept);
     return () => {
       clearTimeout(soon);
       window.removeEventListener("pageshow", kept);
     };
-  }, []);
+  }, [me.id]);
   useEffect(
     () => () => {
       visit.current++;
@@ -661,14 +672,14 @@ export function Book({ reading, me, want: wants }: Props) {
       <div ref={root} className={s.book} data-over={over ? "" : undefined}>
         <Fresh key={says.title}>
           {(on) => (
-            <h1 data-new={on} tabIndex={-1} aria-label={face === "shut" || face === "mine" ? undefined : `${says.title.replace(/\?$/, "")}, ${e.title}`} className={s.title}>
+            <h1 data-fresh={on} tabIndex={-1} aria-label={face === "shut" || face === "mine" ? undefined : `${says.title.replace(/\?$/, "")}, ${e.title}`} className={s.title}>
               {says.title}
             </h1>
           )}
         </Fresh>
         <Fresh key={says.line}>
           {(on) => (
-            <p data-new={on} data-said={!said && (face === "mine" || face === "shut") ? "" : undefined} className={s.line}>
+            <p data-fresh={on} data-said={!said && (face === "mine" || face === "shut") ? "" : undefined} className={s.line}>
               {says.line}
             </p>
           )}
