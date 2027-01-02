@@ -81,14 +81,21 @@ export const FREE_FOR = 5 * 60_000;
 /** Whether what was read `at` still says who's booked. Nothing read, as with the phone's own copy, never does. */
 export const isFresh = (at: Date | null, now: number) => at !== null && now - at.getTime() < FREE_FOR;
 
+/** What an hour costs at a place: "From", when another hour or station there costs more, the amount, and "an hour". Only a
+ * station can be free, never an off-peak hour, so a place with both has some of each. */
+export type PlacePrice = { from: boolean; amount: string; hour: boolean };
+const priceOf = (paise: number, vary: boolean): PlacePrice => ({ from: vary && paise > 0, amount: vary && paise === 0 ? 'Free and paid' : formatPrice(paise), hour: paise > 0 });
+/** The same, said aloud after the rest: "from ₹500 an hour". */
+export const priceAloud = (p: PlacePrice) => `${p.from ? 'from ' : ''}${p.hour ? p.amount : p.amount.toLowerCase()}${p.hour ? ' an hour' : ''}`;
+
 /** What a place says of itself: what's there and how far, when it's next free, and what an hour costs. The last two are left
- * out when the API doesn't say, and `fresh` is false for the phone's own copy, which can't know who's booked since. */
-export function placeSays(p: PlaceCard, part: 'tonight' | 'today', now: number, fresh: boolean, km: (v: number | null) => number | undefined): { what: string; free?: string; bookable: boolean; price?: string } {
+ * out when the API doesn't say (an older one doesn't say whether prices vary, and its price is said alone), and `fresh` is false for the phone's own copy, which can't know who's booked since. */
+export function placeSays(p: PlaceCard, part: 'tonight' | 'today', now: number, fresh: boolean, km: (v: number | null) => number | undefined): { what: string; free?: string; bookable: boolean; price?: PlacePrice } {
   const all = p.stations.split(', ').filter(Boolean);
   const what = [all.length > 1 ? `${all[0]} and ${all.length - 1} more` : all[0], kmWords(km(p.distanceKm))].filter(Boolean).join(', ');
   const from = p.freeFrom ? Date.parse(p.freeFrom) : undefined;
   const free = !fresh || p.freeFrom === undefined ? undefined : from === undefined ? `Full ${part}` : from >= now ? `Free from ${clock(from)}` : undefined;
-  return { what, ...(free && { free }), bookable: fresh && from !== undefined && from >= now, ...(p.fromPaise !== undefined && { price: formatPrice(p.fromPaise) }) };
+  return { what, ...(free && { free }), bookable: fresh && from !== undefined && from >= now, ...(p.fromPaise !== undefined && { price: priceOf(p.fromPaise, p.pricesVary === true) }) };
 }
 
 /** "Next: Founders’ Brunch, tomorrow 11 AM". Its time never breaks across lines. */

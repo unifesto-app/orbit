@@ -257,9 +257,10 @@ export type PublicSlots = z.infer<typeof PublicSlots>;
 // name). `tile`: gaming when every live station is gaming, else sports. `stations`: its live station names, A to Z,
 // comma-joined (what Search matches "turf" or "badminton" on). `banner`: the host's 4:3 banner, a /media link, null when
 // none. `distanceKm` only when a point was given. On the first PLACES_PRICED of them, and not from older APIs:
-// `fromPaise`, its cheapest hour (off-peak where that's cheaper, as the app's venueBar has it; 0 is free), and `freeFrom`,
-// the next start today with an hour free for one. Null: today is full. Absent: it's closed today or nearly closing.
-export type PlaceCard = HostCard & { tile: StationTile; area: string; stations: string; banner: string | null; distanceKm: number | null; fromPaise?: number; freeFrom?: string | null };
+// `fromPaise`, its cheapest hour (off-peak where that's cheaper, as the app's venueBar has it; 0 is free), `pricesVary`,
+// whether another hour or station there costs more than that (co-op's price, for sharing one, counts in neither), and
+// `freeFrom`, the next start today with an hour free for one. Null: today is full. Absent: it's closed today or nearly closing.
+export type PlaceCard = HostCard & { tile: StationTile; area: string; stations: string; banner: string | null; distanceKm: number | null; fromPaise?: number; pricesVary?: boolean; freeFrom?: string | null };
 export const PLACES_PRICED = 20;
 
 // Galaxy's Slot holds: live holds (staff can release one) and the freed-slot alerts of the last 7 days.

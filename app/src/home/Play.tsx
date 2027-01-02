@@ -12,7 +12,7 @@ import { T } from '../look/T';
 import { needsAccount } from '../session';
 import { useLargeText } from '../useLayout';
 import { Section } from './Section';
-import { placeSays } from './sections';
+import { type PlacePrice, placeSays, priceAloud } from './sections';
 
 export type PlayAs = 'large' | 'across' | 'list';
 const SHOWN = { large: 3, across: 3, list: 4 };
@@ -69,7 +69,7 @@ export function Play({ places, as, part, now, fresh, width }: { places: readonly
   );
 }
 type Says = ReturnType<typeof placeSays>;
-const spoken = (p: PlaceCard, s: Says) => [p.name, s.what, s.free, s.price && (s.price === 'Free' ? s.price : `${s.price} an hour`)].filter(Boolean).join(', ');
+const spoken = (p: PlaceCard, s: Says) => [p.name, s.what, s.free, s.price && priceAloud(s.price)].filter(Boolean).join(', ');
 
 function Lead({ place: p, says: s }: { place: PlaceCard; says: Says }) {
   const large = useLargeText();
@@ -83,7 +83,7 @@ function Lead({ place: p, says: s }: { place: PlaceCard; says: Says }) {
           <T size="big" line={1.1}>
             {p.name}
           </T>
-          <T quiet numberOfLines={large ? 3 : 1} style={styles.what}>
+          <T quiet numberOfLines={large ? 3 : 2} style={styles.what}>
             {[s.what, s.free && s.free[0]!.toLowerCase() + s.free.slice(1)].filter(Boolean).join(', ')}
           </T>
           <Price price={s.price} body />
@@ -123,15 +123,21 @@ function Words({ place: p, says: s }: { place: PlaceCard; says: Says }) {
   );
 }
 
-function Price({ price, body = false }: { price?: string; body?: boolean }) {
+function Price({ price, body = false }: { price?: PlacePrice; body?: boolean }) {
   if (price === undefined) return null;
+  const size = body ? 'body' : 'small';
   return (
     <View style={[styles.price, body && styles.what]}>
+      {price.from && (
+        <T size={size} line={1.5} quiet>
+          From
+        </T>
+      )}
       <T strong line={1.2}>
-        {price}
+        {price.amount}
       </T>
-      {price !== 'Free' && (
-        <T size={body ? 'body' : 'small'} line={1.5} quiet>
+      {price.hour && (
+        <T size={size} line={1.5} quiet>
           an hour
         </T>
       )}
@@ -151,7 +157,7 @@ const styles = StyleSheet.create({
   list: { gap: gap.wide },
   row: { flexDirection: 'row', alignItems: 'center', gap: gap.part },
   thumb: { width: 128 },
-  price: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
+  price: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 5 },
   all: { marginTop: gap.wide, alignItems: 'flex-start' },
   pressed: { opacity: 0.7 },
 });

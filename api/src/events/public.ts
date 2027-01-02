@@ -414,11 +414,13 @@ export function publicEventsRoutes({ db, secret, now = Date.now, festNames, phot
       : [];
     const claims = new Map<string, ReturnType<typeof toClaim>[]>(); // by station, so a place looks through its own alone
     for (const c of had.map(toClaim)) claims.set(c.stationId, [...(claims.get(c.stationId) ?? []), c]);
-    const open = (r: (typeof rows)[number]): Pick<PlaceCard, "fromPaise" | "freeFrom"> => {
+    const open = (r: (typeof rows)[number]): Pick<PlaceCard, "fromPaise" | "pricesVary" | "freeFrom"> => {
       const its = units.filter((s) => s.hostId === r.id);
       if (!its.length) return {};
       const free = nextFree(its.flatMap((s) => claims.get(s.id) ?? []), r.week, its.map((s): Station => ({ id: s.id, step: s.step as Station["step"], count: s.count })), t);
-      return { fromPaise: Math.min(...its.map((s) => Math.min(s.pricePaise, s.offPeakPaise ?? Infinity))), ...(free !== undefined && { freeFrom: free === null ? null : new Date(free).toISOString() }) };
+      const prices = its.flatMap((s) => [s.pricePaise, s.offPeakPaise ?? s.pricePaise]);
+      const fromPaise = Math.min(...prices);
+      return { fromPaise, pricesVary: prices.some((p) => p > fromPaise), ...(free !== undefined && { freeFrom: free === null ? null : new Date(free).toISOString() }) };
     };
     const places = rows.map((r, i): PlaceCard => ({
       ...(i < PLACES_PRICED && open(r)),

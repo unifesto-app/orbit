@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import type { PlaceCard } from '@orbit/contract';
 import { whereOf } from '../events.ts';
-import { dateOf, daysAfter, forYou, holdPlaces, hostsToMeet, isFresh, isQuiet, nextLine, nightsOf, partOfDay, placeSays, placesNear } from './sections.ts';
+import { dateOf, daysAfter, forYou, holdPlaces, hostsToMeet, isFresh, isQuiet, nextLine, nightsOf, partOfDay, placeSays, placesNear, priceAloud } from './sections.ts';
 
 const at = (s: string) => Date.parse(`${s}+05:30`);
 const NOW = at('2026-12-31T18:30');
@@ -75,11 +75,21 @@ const km = (v: number | null) => v ?? undefined;
 
 test('a place says only what’s known: no price, no free hour, no distance, no line', () => {
   const free = new Date(at('2026-12-31T20:00')).toISOString();
-  assert.deepEqual(placeSays(place({ fromPaise: 50000, freeFrom: free }), 'tonight', NOW, true, km), { what: 'Badminton, 3.6 km', free: 'Free from 8 PM', bookable: true, price: '₹500' });
-  assert.deepEqual(placeSays(place({ fromPaise: 0, freeFrom: null, stations: 'PC, Lounge, Booth' }), 'tonight', NOW, true, km), { what: 'PC and 2 more, 3.6 km', free: 'Full tonight', bookable: false, price: 'Free' });
+  assert.deepEqual(placeSays(place({ fromPaise: 50000, freeFrom: free }), 'tonight', NOW, true, km), { what: 'Badminton, 3.6 km', free: 'Free from 8 PM', bookable: true, price: { from: false, amount: '₹500', hour: true } });
+  assert.deepEqual(placeSays(place({ fromPaise: 0, freeFrom: null, stations: 'PC, Lounge, Booth' }), 'tonight', NOW, true, km), { what: 'PC and 2 more, 3.6 km', free: 'Full tonight', bookable: false, price: { from: false, amount: 'Free', hour: false } });
   assert.deepEqual(placeSays(place({ distanceKm: null }), 'tonight', NOW, true, km), { what: 'Badminton', bookable: false });
   assert.equal(placeSays(place({ freeFrom: free }), 'tonight', NOW, false, km).free, undefined); // the phone's own copy
   assert.equal(placeSays(place({ freeFrom: free }), 'tonight', at('2026-12-31T20:10'), true, km).free, undefined); // read before that hour went by
+});
+
+test('a place’s price says “from” only when another hour or station there costs more', () => {
+  const says = (o: Partial<PlaceCard>) => placeSays(place(o), 'tonight', NOW, true, km).price;
+  const aloud = (o: Partial<PlaceCard>) => priceAloud(says(o)!);
+  assert.deepEqual(says({ fromPaise: 50000, pricesVary: true }), { from: true, amount: '₹500', hour: true });
+  assert.deepEqual(says({ fromPaise: 50000, pricesVary: false }), { from: false, amount: '₹500', hour: true });
+  assert.deepEqual(says({ fromPaise: 0, pricesVary: true }), { from: false, amount: 'Free and paid', hour: false });
+  assert.equal(says({ pricesVary: true }), undefined);
+  assert.deepEqual([{ fromPaise: 50000, pricesVary: true }, { fromPaise: 50000 }, { fromPaise: 0, pricesVary: true }, { fromPaise: 0, pricesVary: false }].map(aloud), ['from ₹500 an hour', '₹500 an hour', 'free and paid', 'free']);
 });
 
 test('the places near: within 25 km, or in the city when there’s no distance, or all of them', () => {

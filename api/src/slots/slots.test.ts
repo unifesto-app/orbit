@@ -1302,7 +1302,7 @@ test("places to play: public, live venues with a live station, tiled and nearest
     await w.station(B, w.pc(2, "Lounge PC")); // gaming and sports together read as sports
     const all = await listed();
     assert.deepEqual(all.map((p) => [p.name, p.tile, p.area, p.distanceKm]), [["Pixel Lounge", "gaming", "Madhapur", null], ["Turf Park", "sports", "Gachibowli", null]]);
-    assert.deepEqual(Object.keys(all[0]).sort(), ["area", "banner", "city", "distanceKm", "freeFrom", "fromPaise", "id", "kind", "logo", "name", "slug", "stations", "tile", "verified"]);
+    assert.deepEqual(Object.keys(all[0]).sort(), ["area", "banner", "city", "distanceKm", "freeFrom", "fromPaise", "id", "kind", "logo", "name", "pricesVary", "slug", "stations", "tile", "verified"]);
     // banner: null until the host has one, then its link.
     assert.deepEqual(all.map((p) => p.banner), [null, null]);
     await t.db.update(hosts).set({ banner: "https://api.test/media/hosts/b.webp" }).where(eq(hosts.id, A));
@@ -1358,6 +1358,54 @@ test("places to play say their cheapest hour and the next free start today (S10)
     week[new Date(w.base + IST).getUTCDay()] = null;
     await t.db.update(venues).set({ week: week as any }).where(eq(venues.hostId, A));
     assert.deepEqual(await place(), [10000, undefined]);
+  } finally {
+    await t.close();
+  }
+});
+
+test("places to play: each says the next free start of its own stations (S10)", async () => {
+  const w = await world();
+  const { t, booker, A, B } = w;
+  try {
+    await w.setup(A, w.everyDay([11, 26]));
+    await w.setup(B, w.everyDay([11, 26]));
+    const a = await w.station(A, w.pc(1));
+    const b = await w.station(B, w.pc(1));
+    const free = async () => Object.fromEntries(((await t.call("GET", "/public/places")).body.places as any[]).map((p) => [p.id, p.freeFrom && ist(Date.parse(p.freeFrom))]));
+    assert.deepEqual(await free(), { [A]: "18:30", [B]: "18:30" });
+    // One taken till closing, the other for its next half hour.
+    await w.claim(a.id, booker.me.id, w.base - 20 * MIN, w.base + 7 * HOUR + 40 * MIN, 1);
+    await w.claim(b.id, booker.me.id, w.base - 20 * MIN, w.base + 40 * MIN, 1);
+    assert.deepEqual(await free(), { [A]: null, [B]: "19:00" });
+  } finally {
+    await t.close();
+  }
+});
+
+test("places to play say when another hour or station there costs more than the cheapest (S10)", async () => {
+  const w = await world();
+  const { t, as, admin, A } = w;
+  try {
+    const place = async () => { const p = (await t.call("GET", "/public/places")).body.places[0]; return [p.fromPaise, p.pricesVary]; };
+    const change = async (id: string, to: object) => assert.equal((await as(admin)("PATCH", `/venues/${A}/stations/${id}`, to)).status, 200);
+    await w.setup(A, w.everyDay([11, 26]));
+    const pcs = await w.station(A, w.pc(2));
+    assert.deepEqual(await place(), [10000, false]); // co-op costs something else, and is for two
+    // The same station, cheaper off-peak.
+    await change(pcs.id, { offPeak: { from: 11, to: 15, weekdays: true, pricePaise: 6000 } });
+    assert.deepEqual(await place(), [6000, true]);
+    await change(pcs.id, { offPeak: null });
+    assert.deepEqual(await place(), [10000, false]);
+    // Another station at the same price, then a dearer one, then that one taken off.
+    await w.station(A, { name: "Booth", unit: "booth", count: 1, pricePaise: 10000, tile: "gaming" });
+    assert.deepEqual(await place(), [10000, false]);
+    const ps5 = await w.station(A, { name: "PS5", unit: "PS5", count: 1, pricePaise: 15000, tile: "gaming" });
+    assert.deepEqual(await place(), [10000, true]);
+    await change(ps5.id, { archived: true });
+    assert.deepEqual(await place(), [10000, false]);
+    // A free one beside them.
+    await w.station(A, { name: "Lounge", unit: "seat", count: 1, pricePaise: 0, tile: "gaming" });
+    assert.deepEqual(await place(), [0, true]);
   } finally {
     await t.close();
   }
