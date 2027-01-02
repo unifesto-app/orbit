@@ -9,7 +9,7 @@ import { AccessibilityInfo, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { Pill, SignInNote } from '../../account/kit';
 import { FactCard, MoneyLine } from '../../fact';
 import { useLoad } from '../../load';
-import { showNote } from '../../note';
+import { sayIt } from '../../note';
 import { Failed, NotFound, Sheet, SheetSays, Waiting } from '../../rows';
 import { api, real, slotsChanged, useSession } from '../../session';
 import { afterCancel, cancelSum, cantCancel, slotCan, slotLabel, slotOn, slotsApi } from '../../slots';
@@ -63,7 +63,7 @@ function Ask({ s }: { s: SlotTicket }) {
     if ('slot' in next) {
       slotsChanged(next.slot);
       if (open.current) router.back();
-      showNote({ text: next.note });
+      sayIt(next.note);
       return;
     }
     setBusy(false);

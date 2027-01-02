@@ -10,7 +10,7 @@ import { Note, Pill, SignInNote } from '../../account/kit';
 import { AccountPage } from '../../account/page';
 import { columnWidth, foldersAcross } from '../../account/rules';
 import { PastFold, SavedRows } from '../../account/saved';
-import { MAX_LISTS, MAX_SAVED, TOO_MANY, byTouched, split } from '../../account/saves';
+import { MAX_LISTS, MAX_SAVED, byTouched, split } from '../../account/saves';
 import { drawn } from '../../account/savesApi';
 import { showNote } from '../../note';
 import { Columns, columnOf } from '../../columns';
@@ -48,7 +48,7 @@ export default function Saved() {
   const { upcoming, past } = split(session.saved.map((x) => x.id), events, now);
   const counted = session.saved.filter((x) => canOpen(x.id)).length; // hidden saves don't count
   const lists = byTouched(session.lists);
-  const newList = () => (lists.length >= MAX_LISTS ? showNote({ text: TOO_MANY }) : router.push('/list-name'));
+  const newList = () => (lists.length >= MAX_LISTS ? showNote({ text: `You have ${MAX_LISTS} lists`, small: 'Delete one first' }) : router.push('/list-name'));
 
   // Nothing at all: the star is how it starts, and its sheet makes the first list.
   if (lists.length + upcoming.length + past.length === 0)

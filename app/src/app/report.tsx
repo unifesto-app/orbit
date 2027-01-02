@@ -30,7 +30,7 @@ export default function Report() {
     setBusy(false);
     if (r.ok) {
       router.back();
-      showNote({ text: 'Thanks. We’ll look at it.' });
+      showNote({ text: 'Thanks, we’ll look at it' });
       return;
     }
     sent.current = false;

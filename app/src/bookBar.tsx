@@ -7,12 +7,13 @@
 // included. `place` is a tablet page's: where the bar sits (its left and width).
 // `pay`: at checkout the way you pay takes the left, as Unifesto's pay bar has it (owner, 19 Nov 2026: "move paywith to
 // cta, check unifesto app for ref"): its mark, the total and "Pay with … ⌄" under it (owner, 24 Dec 2026), a tap changing it; the button says Pay.
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DARK_TINT, Glass } from './glass';
 import { Icon } from './icons';
+import { useNoteOver } from './notes';
 import { barBottom } from './tabBar';
 import { color, figures, font, space } from './theme';
 import { useLayout } from './useLayout';
@@ -42,9 +43,14 @@ export function BookBar({
   const insets = useSafeAreaInsets();
   const { layout } = useLayout();
   const low = barBottom(insets.bottom, Platform.OS === 'ios');
+  const [tall, setTall] = useState(0);
+  useNoteOver(tall && tall + space.small); // a note stands over it
   const bottom = place && layout !== 'phone' ? Math.max(low, layout === 'portrait' ? 28 : 32) : low; // in a sheet, the phone's
   return (
-    <View style={[styles.ticketBar, { bottom }, place && { ...place, right: undefined }]} onLayout={(ev) => onHeight(ev.nativeEvent.layout.height + bottom + space.big)}>
+    <View style={[styles.ticketBar, { bottom }, place && { ...place, right: undefined }]} onLayout={(ev) => {
+        setTall(ev.nativeEvent.layout.height + bottom);
+        onHeight(ev.nativeEvent.layout.height + bottom + space.big);
+      }}>
       <Glass style={styles.ticketGlass} tint={DARK_TINT} />
       {pay ? (
         <Pressable

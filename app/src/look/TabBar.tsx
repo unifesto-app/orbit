@@ -1,20 +1,24 @@
 // The app's own tab bar (APP53 S13): Home and Search on one glass pill, the orb beside it, which opens the chat, and now and
 // then the orb's line between them. It folds to one disc while a page scrolls down. From 700 wide it stands on the left edge.
+// A note stands in the tabs' place while it's up (src/notes.ts), the open tab's disc beside it.
 // expo-router's headless tabs switch the screens. A tab's screen keeps clear of the bar through its safe area: under the tabs
 // the bottom one has the bar in it, and the left one the tabs on the left edge.
 import { alpha, palette } from '@orbit/tokens';
 import { type Href, router, useIsFocused } from 'expo-router';
 import { TabList, Tabs, TabSlot, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Image, Keyboard, LayoutAnimation, PanResponder, type PanResponderGestureState, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, Keyboard, LayoutAnimation, type LayoutChangeEvent, PanResponder, type PanResponderGestureState, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glass, useAccessibility } from '../glass';
+import { hideNote, noteNow, noteTapped, onNote, type Shown, useNoteInTabs, useNoteStays } from '../notes';
 import { BAR, barAfterScroll, barBottom, barSide, type BarTicket, BESIDE, GAP, lineRoom, PAIR, RAIL, RAIL_ORB, RAIL_TABS, SIDE, tabAgain, TabBarScroll, TabBarSmall, useBarTicket } from '../tabBar';
 import { color, font } from '../theme';
-import { useLayout, useLessMotion, useMove } from '../useLayout';
+import { useLargeText, useLayout, useLessMotion, useMove } from '../useLayout';
+import { discStays } from './beside';
+import { Button, Round } from './Button';
 import { Line, type LineName } from './icons';
-import { time } from './motion';
+import { EASE, time } from './motion';
 import { SOLID, useSeeThrough } from './Panel';
 import { fade, gap, text, tone } from './sizes';
 import { T } from './T';
@@ -42,15 +46,23 @@ export function TabBar({ tabs, orb }: { tabs: readonly Tab[]; orb: Orb }) {
   const { folded, onScroll, setFolded, ease } = useFold(rail);
   const held = useBarTicket();
   const ticket = held && !rail && tabs[open]!.name === 'index' ? held : null; // Home's
-  const aside = ticket?.beside ? BESIDE + GAP : 0;
-  const says = useLine(tabs[open]!.name, orb, lineRoom(width, Math.min(fontScale, text.body.large / text.body.size)), rail || folded || keys || aside > 0, ease);
+  // A note takes the tabs' place while this page is in view: the open tab's disc beside it, or nothing where there's no room.
+  const inView = useIsFocused();
+  const notes = inView && !rail && !keys;
+  useNoteInTabs(notes);
+  const note = useBarNote(notes, ease);
+  const noted = notes ? note.at : null;
+  const aside = ticket?.beside && !noted ? BESIDE + GAP : 0;
+  const says = useLine(tabs[open]!.name, orb, lineRoom(width, Math.min(fontScale, text.body.large / text.body.size)), rail || folded || keys || aside > 0 || noted !== null, ease);
   // A tab opens with the bar whole, and so does a turn to or from the left edge.
   useEffect(() => setFolded(false), [open, rail, setFolded]);
 
   const wide = width - 2 * side - aside - GAP - BAR;
   const words = says === null && (rail || wide >= LEAST); // the tabs' own, which the orb's line takes the place of
   const slot = rail ? RAIL_TAB.height + PAD : words ? (wide - 2 * PAD) / tabs.length : TAB + PAD;
-  const pill = usePill(tabs, slot, open, folded, rail);
+  const beside = width - 2 * side - 2 * (BAR + GAP); // between the disc and the orb
+  const disc = noted ? discStays(beside, noted.words, noted.acts) : folded;
+  const pill = usePill(tabs, slot, open, disc, rail);
   const face = clear ? alpha(palette.charcoal, 0.8) : SOLID;
   return (
     <Tabs style={styles.root}>
@@ -63,8 +75,8 @@ export function TabBar({ tabs, orb }: { tabs: readonly Tab[]; orb: Orb }) {
         <Glass
           {...pill.panHandlers}
           tint={rail && clear ? RAIL_GLASS : face}
-          style={StyleSheet.flatten([rail ? styles.rail : [styles.bar, { bottom, left: side }, folded ? styles.disc : words ? { right: side + aside + BAR + GAP } : styles.pair], keys && styles.hidden])}>
-          {!folded && (
+          style={StyleSheet.flatten([rail ? styles.rail : [styles.bar, { bottom, left: side }, disc ? styles.disc : words ? { right: side + aside + BAR + GAP } : styles.pair], (keys || (noted && !disc)) && styles.hidden])}>
+          {!disc && (
             <Animated.View
               style={[
                 styles.lit,
@@ -75,7 +87,7 @@ export function TabBar({ tabs, orb }: { tabs: readonly Tab[]; orb: Orb }) {
           )}
           {tabs.map((t, i) => (
             <TabTrigger key={t.name} name={t.name} href={t.href} asChild>
-              <TabButton tab={t} index={i} folded={folded} words={words} rail={rail} onUnfold={() => setFolded(false)} onOpen={setOpen} />
+              <TabButton tab={t} index={i} folded={disc} words={words} rail={rail} onUnfold={() => (hideNote(), setFolded(false))} onOpen={setOpen} />
             </TabTrigger>
           ))}
         </Glass>
@@ -94,7 +106,9 @@ export function TabBar({ tabs, orb }: { tabs: readonly Tab[]; orb: Orb }) {
           </Glass>
         </Pressable>
       )}
-      {ticket && !keys && (ticket.beside || (folded && !ticket.open)) && <InBar ticket={ticket} style={ticket.beside ? { bottom, right: side, width: BESIDE } : { bottom, left: side + BAR + GAP, right: side + BAR + GAP }} />}
+      {notes && note.measures}
+      {noted && <NoteInBar key={noted.note.id} note={noted.note} stays={note.stays} style={{ bottom, left: side + (disc ? BAR + GAP : 0), right: side + BAR + GAP }} />}
+      {ticket && !keys && !noted && (ticket.beside || (folded && !ticket.open)) && <InBar ticket={ticket} style={ticket.beside ? { bottom, right: side, width: BESIDE } : { bottom, left: side + BAR + GAP, right: side + BAR + GAP }} />}
       {!keys && (
         <Pressable
           onPress={orb.onPress}
@@ -132,6 +146,82 @@ function InBar({ ticket: t, style }: { ticket: BarTicket; style: { bottom: numbe
   );
 }
 
+// The note there is, once how wide its words and what's to tap are is known: that says whether the disc can stay.
+type Measured = { note: Shown; words: number; acts: number };
+function useBarNote(here: boolean, ease: (fades?: boolean) => void) {
+  const [note, setNote] = useState(noteNow);
+  const stays = useNoteStays();
+  const [sizes, setSizes] = useState<{ id: number; words?: number; acts?: number }>();
+  useEffect(
+    () =>
+      onNote(() => {
+        if (here && noteNow() === null) ease(); // the tabs open out again
+        setNote(noteNow());
+      }),
+    [ease, here],
+  );
+  const has = (what: 'words' | 'acts') => (e: LayoutChangeEvent) => {
+    const wide = Math.ceil(e.nativeEvent.layout.width);
+    if (!note || (sizes?.id === note.id && sizes[what] === wide)) return;
+    ease(false); // the note has its own way in
+    setSizes((s) => ({ ...(s?.id === note.id ? s : { id: note.id }), [what]: wide }));
+  };
+  const { words, acts } = sizes?.id === note?.id && sizes ? sizes : {};
+  const at: Measured | null = note && words !== undefined && acts !== undefined ? { note, words, acts } : null;
+  // Never seen: the words and the buttons once over, each as wide as it wants to be.
+  const measures = note && (
+    <View key={`${note.id} measured`} style={styles.measures} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View onLayout={has('words')}>
+        <T strong line={1.15} numberOfLines={1}>
+          {note.text}
+        </T>
+      </View>
+      <View onLayout={has('acts')}>
+        <NoteActs note={note} stays={stays} />
+      </View>
+    </View>
+  );
+  return { at, stays, measures };
+}
+
+function NoteActs({ note, stays }: { note: Shown; stays: boolean }) {
+  return (
+    <View style={styles.noteActs}>
+      {note.action && <Button steady label={note.action.label} onPress={() => noteTapped(note)} />}
+      {stays && <Round icon="close" label="Close" onPress={hideNote} />}
+    </View>
+  );
+}
+
+// The note beside the orb. It opens out from its middle as the tabs fold; with less motion it only fades in.
+function NoteInBar({ note, stays, style }: { note: Shown; stays: boolean; style: { bottom: number; left: number; right: number } }) {
+  const clear = useSeeThrough();
+  const large = useLargeText();
+  const still = useLessMotion();
+  const [there] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    Animated.timing(there, { toValue: 1, duration: time.step, easing: Easing.bezier(...EASE), useNativeDriver: true }).start();
+  }, [there]);
+  const acts = stays || note.action !== undefined;
+  return (
+    <Animated.View style={[styles.line, style, { opacity: there, transform: [{ scaleX: there.interpolate({ inputRange: [0, 1], outputRange: [still ? 1 : 0.5, 1] }) }] }]}>
+      <Glass tint={clear ? alpha('#1c1b22', 0.94) : SOLID} style={[styles.note, acts && styles.noteTapped]}>
+        <View style={styles.noteWords}>
+          <T strong line={1.15} ink={palette.pearl} numberOfLines={large ? 3 : note.small === undefined ? 2 : 1}>
+            {note.text}
+          </T>
+          {note.small !== undefined && (
+            <T size="small" line={1.2} ink={alpha(palette.pearl, 0.76)} numberOfLines={large ? 2 : 1}>
+              {note.small}
+            </T>
+          )}
+        </View>
+        {acts && <NoteActs note={note} stays={stays} />}
+      </Glass>
+    </Animated.View>
+  );
+}
+
 const RAIL_GLASS = alpha('#26252c', 0.9);
 
 // The open tab's screen, told the bar's room as part of its safe area, where to send its scroll, and whether the bar's folded.
@@ -160,9 +250,14 @@ function useFold(rail: boolean) {
   const [folded, set] = useState(false);
   const now = useRef(false);
   const last = useRef(0);
-  const ease = useCallback(() => {
-    if (!still) LayoutAnimation.configureNext(LayoutAnimation.create(time.change, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
-  }, [still]);
+  // `fades`: what's new fades in too, unless it does that by itself.
+  const ease = useCallback(
+    (fades = true) => {
+      const fade = { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity };
+      if (!still) LayoutAnimation.configureNext({ duration: time.change, ...(fades && { create: fade }), update: { type: fade.type }, delete: fade });
+    },
+    [still],
+  );
   const setFolded = useCallback(
     (next: boolean) => {
       if (now.current === next) return;
@@ -299,6 +394,11 @@ const styles = StyleSheet.create({
   ticket: { minHeight: BAR, borderRadius: BAR / 2, paddingHorizontal: gap.block, justifyContent: 'center' },
   lineFace: { minHeight: BAR, borderRadius: BAR / 2, paddingHorizontal: gap.row, paddingVertical: 5, alignItems: 'center', justifyContent: 'center' },
   says: { fontFamily: font.medium, textAlign: 'center' },
+  measures: { position: 'absolute', left: 0, top: 0, width: 2000, flexDirection: 'row', alignItems: 'flex-start', opacity: 0, pointerEvents: 'none' },
+  note: { minHeight: BAR, borderRadius: BAR / 2, paddingLeft: gap.block, paddingRight: gap.block, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: gap.small },
+  noteTapped: { paddingRight: PAD, paddingVertical: PAD },
+  noteWords: { flexShrink: 1 },
+  noteActs: { flexDirection: 'row', alignItems: 'center', gap: gap.small, flexShrink: 0 },
   orb: { position: 'absolute' },
   railOrb: { left: SIDE + (RAIL - RAIL_ORB) / 2, top: '50%', marginTop: railTop + RAIL_TABS + gap.part },
   ring: { borderRadius: RAIL_ORB / 2, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },

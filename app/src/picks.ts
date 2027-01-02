@@ -57,7 +57,7 @@ export function picksSync(d: {
   who: () => string | undefined; // this sign-in, or none
   api: ReturnType<typeof picksApi>;
   changed: () => void;
-  failed: (text: string) => void;
+  failed: (text: string, again: () => void) => void;
   wasOn: () => boolean; // what `heard` last said, a launch ago too
   heard: (on: boolean) => void;
   wait?: number;
@@ -159,7 +159,7 @@ export function picksSync(d: {
       sending--;
       if (!r.ok && lastTap.get(id) === tap) {
         turn(kind, id, !on);
-        d.failed(on ? 'Couldn’t hide that. Try again.' : 'Couldn’t bring that back. Try again.');
+        d.failed(on ? 'That didn’t hide' : 'That didn’t come back', () => void this.hide(kind, id, on));
       }
       if (!sending && where) void read(where);
       return r.ok;

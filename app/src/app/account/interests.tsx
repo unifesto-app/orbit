@@ -78,7 +78,7 @@ function ForYou() {
     void setPersonalise(!v).then((ok) => {
       if (ok || at !== flips.current) return; // a later flip says what's wanted now
       setFlipped(!v);
-      showNote({ text: 'Couldn’t save that. Try again.' });
+      showNote({ text: 'That didn’t save', action: { label: 'Try again', run: () => flip(v) } });
     });
   };
   const startOver = () =>

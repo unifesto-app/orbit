@@ -7,8 +7,8 @@ import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'rea
 import { AccessibilityInfo, Animated, BackHandler, Dimensions, Easing, Keyboard, type KeyboardEvent, Platform, StyleSheet, View } from 'react-native';
 
 import { useLargeText, useLessMotion, useMove } from '../useLayout';
-import { Button } from './Button';
-import { time } from './motion';
+import { Button, Round } from './Button';
+import { EASE, time } from './motion';
 import { usePage } from './Page';
 import { Panel } from './Panel';
 import { corner, fade, gap } from './sizes';
@@ -20,10 +20,15 @@ export type Ask = { title: string; line?: string; no: Act; yes: Act };
 const SOFT = alpha(palette.pearl, 0.76);
 const KEYS = 16; // over the keyboard
 
+/** `note`: it's up only to say something, so nothing under it goes dark, and its words may take more lines. `onClose`: it has a
+ * Close. `over`: what it stands over, if that's further up than its own place. Once `leaving` it goes down, then `onGone`. `still`:
+ * less motion is asked for, so it fades where it stands. */
+type AsNote = { note?: boolean; still?: boolean; onClose?: () => void; over?: number; leaving?: boolean; onGone?: () => void };
+
 /** `big` and `small` are what it says; `trouble` takes the small line's place. `busy`: on its way, with nothing to tap. `ask`:
  * the question it grows into, which Android's back button answers no. `place`: where it stands on a tablet, over its own column. `onHeight`: how tall it is, for the
  * page's `barRoom`. */
-export function Bar({ big, small, trouble, acts = [], busy = false, ask, place, onHeight }: {
+export function Bar({ big, small, trouble, acts = [], busy = false, ask, place, onHeight, note = false, still = false, onClose, over = 0, leaving = false, onGone }: {
   big: string;
   small?: string;
   trouble?: string;
@@ -32,7 +37,7 @@ export function Bar({ big, small, trouble, acts = [], busy = false, ask, place, 
   ask?: Ask;
   place?: { left: number; width: number };
   onHeight?: (height: number) => void;
-}) {
+} & AsNote) {
   const page = usePage();
   const large = useLargeText();
   const move = useMove();
@@ -43,7 +48,14 @@ export function Bar({ big, small, trouble, acts = [], busy = false, ask, place, 
   // It comes up from below when it first shows, and its words come in when it starts or stops asking.
   const [risen] = useState(() => new Animated.Value(0));
   const [said] = useState(() => new Animated.Value(1));
-  useEffect(() => move(risen, 1, time.step), [move, risen]);
+  const gone = useRef(onGone);
+  useEffect(() => {
+    gone.current = onGone;
+  });
+  useEffect(() => {
+    if (!note) return move(risen, 1, time.step);
+    Animated.timing(risen, { toValue: leaving ? 0 : 1, duration: time.step, easing: Easing.bezier(...EASE), useNativeDriver: true }).start(({ finished }) => finished && leaving && gone.current?.());
+  }, [leaving, move, note, risen]);
   const asking = ask !== undefined;
   const was = useRef(asking);
   useEffect(() => {
@@ -65,18 +77,20 @@ export function Bar({ big, small, trouble, acts = [], busy = false, ask, place, 
   useBackAsNo(ask && (busy ? () => {} : ask.no.onPress));
 
   const stacked = large && acts.length > 1;
+  const lines = note ? (large ? 3 : 2) : large ? 2 : 1;
   const tall = large ? 76 : 64;
   return (
     <View ref={host} onLayout={onLayout} style={styles.host}>
-      {!up && <View style={[styles.ground, { height: page.foot + 80 }]} />}
+      {!up && !note && <View style={[styles.ground, { height: page.foot + 80 }]} />}
       <Animated.View
+        pointerEvents={leaving ? 'none' : 'auto'}
         onLayout={(e) => onHeight?.(e.nativeEvent.layout.height)}
         style={[
           styles.place,
           place ?? { left: page.left, right: page.right },
-          { bottom: up ? lift + KEYS : page.foot, opacity: risen, transform: [{ translateY: risen.interpolate({ inputRange: [0, 1], outputRange: [gap.wide, 0] }) }] },
+          { bottom: up ? lift + KEYS : Math.max(page.foot, over), opacity: risen, transform: [{ translateY: risen.interpolate({ inputRange: [0, 1], outputRange: [still ? 0 : gap.wide, 0] }) }] },
         ]}>
-        <Panel round={asking ? corner.panel : tall / 2} style={[styles.face, !asking && styles.pill]} accessibilityRole={asking ? 'alert' : undefined} accessibilityLiveRegion="polite">
+        <Panel round={asking ? corner.panel : tall / 2} style={[styles.face, !asking && styles.pill]} accessibilityRole={asking ? 'alert' : undefined} accessibilityLiveRegion={note ? 'none' : 'polite'}>
           <Animated.View style={[asking ? styles.ask : [styles.bar, { minHeight: tall }, large && styles.barLarge, stacked && styles.stacked], { opacity: said }]}>
             {ask ? (
               <>
@@ -98,7 +112,7 @@ export function Bar({ big, small, trouble, acts = [], busy = false, ask, place, 
             ) : (
               <>
                 <View style={stacked ? undefined : styles.words}>
-                  <T size="name" numberOfLines={large ? 2 : 1}>
+                  <T size="name" numberOfLines={lines}>
                     {big}
                   </T>
                   {line !== undefined && (
@@ -114,6 +128,7 @@ export function Bar({ big, small, trouble, acts = [], busy = false, ask, place, 
                     ))}
                   </View>
                 )}
+                {onClose && <Round icon="close" label="Close" onPress={onClose} style={styles.close} />}
               </>
             )}
           </Animated.View>
@@ -188,6 +203,12 @@ export function useKeyboard() {
       keys.current = undefined;
       measure();
     };
+    // Up already, for what comes up over it.
+    const now = Keyboard.metrics();
+    if (now) {
+      keys.current = now.screenY;
+      measure();
+    }
     const subs = [Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', show), Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', hide)];
     return () => subs.forEach((s) => s.remove());
   }, [measure]);
@@ -207,6 +228,7 @@ const styles = StyleSheet.create({
   words: { flex: 1 },
   small: { marginTop: 1 },
   acts: { flexDirection: 'row', gap: gap.small, flexShrink: 0, maxWidth: '70%' },
+  close: { marginLeft: -gap.small }, // as near the button as the buttons are to each other
   ask: { padding: gap.block, paddingLeft: gap.wide, gap: gap.block },
   askLine: { marginTop: 4 },
   answers: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: gap.small, maxWidth: '100%' },

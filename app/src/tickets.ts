@@ -7,6 +7,7 @@ import { type Answer, type ChangeRefunded, type ClaimOffer, formatPrice, hostUnt
 import type { makeApi, Result } from './api.ts';
 import { type Asked, dayLabel, indiaMidnight, timeLabel } from './booking.ts';
 import { ageTag } from './events.ts';
+import type { Said } from './said.ts';
 import { unpack } from './ticketStore.ts';
 
 type Api = Pick<ReturnType<typeof makeApi>, 'authed' | 'call'>;
@@ -197,8 +198,8 @@ export const givenBack = (t: Ticket, now: number): Ticket => ({
 });
 /** What the full refund's sheet does once it has tried: `r` is the refund's answer, `read` the ticket read again after it,
  * so a refund whose answer was lost still counts. Done, the ticket as it now is and a note; else what to say. */
-export function afterFullRefund(t: Ticket, r: Result<ChangeRefunded>, read: Result<Ticket>, now: number): { ticket: Ticket; note: string } | { say: string } {
+export function afterFullRefund(t: Ticket, r: Result<ChangeRefunded>, read: Result<Ticket>, now: number): { ticket: Ticket; note: Said } | { say: string } {
   const gone = read.ok && read.data.status !== 'confirmed' ? read.data : null;
-  if (r.ok) return { ticket: gone ?? givenBack(t, now), note: `${formatPrice(r.data.amountPaise)} is on its way back to you.` };
-  return gone ? { ticket: gone, note: 'This ticket is cancelled. Account › Refunds shows the refund.' } : { say: r.error.message };
+  if (r.ok) return { ticket: gone ?? givenBack(t, now), note: { text: `${formatPrice(r.data.amountPaise)} is on its way`, small: 'Back the way you paid' } };
+  return gone ? { ticket: gone, note: { text: 'Already cancelled', refunds: true } } : { say: r.error.message };
 }
