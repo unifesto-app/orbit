@@ -121,6 +121,7 @@ export type TicketRefundAsk = {
 // POST /public/ticket {link}: a confirmed ticket by its link (heyorbit.in/t/<link>; P12.4), for whoever has the link,
 // signed in or not: anyone who has it can get in. The link goes in the body, never a path, so the API's logs and error
 // reports never hold it (the web's access log masks the page's own path: deploy/Caddyfile). A cancelled ticket has no link (it goes on a cancel), so it reads as an unknown one: a 404.
+// Asked for too often is a 429, tooMany, which says nothing about the ticket.
 export const TicketLink = z.object({ link: z.string().regex(/^[A-Za-z0-9_-]{32}$/) });
 export type LinkedTicket = Pick<Ticket, "quantity" | "admitted" | "event" | "onlineLink"> & {
   qr: string;
