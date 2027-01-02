@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import { startTransition, useActionState, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTurnstile } from "../../turnstile";
 import { viewId } from "../../visit";
 import { twoLines } from "../../words";
@@ -12,11 +12,14 @@ import { AWAY, type Blank, firstWrong, PHONE, SAYS, type Sent } from "./says";
 
 // You apply by finishing a letter: who you are, a PDF résumé, and anything else you'd like to send. Sent by hand
 // (onSubmit), so a refused send keeps everything typed and the file chosen: React empties a form after its own action.
-// `action` is still set: before the page's script has loaded, React's placeholder for it stops the browser sending the
-// form itself, which would put the name, email and phone in the address. Once loaded, a prevented submit never runs it.
+// So Send is off until the page's script has loaded, which stops Enter too: a send before that is kept and run as the
+// form's own action, and would empty it. `action` is set all the same, as React's placeholder for it stops the browser
+// sending the form itself, which would put the name, email and phone in the address.
 
 type Typed = Partial<Record<Exclude<Blank, "agree">, string>>;
 type State = Sent & { typed?: Typed };
+
+const never = () => () => {};
 
 export function Letter({ action, turnstile }: { action: (prev: Sent, data: FormData) => Promise<Sent>; turnstile?: string }) {
   const { take, widget, asking } = useTurnstile(turnstile, "dark");
@@ -24,6 +27,8 @@ export function Letter({ action, turnstile }: { action: (prev: Sent, data: FormD
   const over = useRef<HTMLHeadingElement>(null);
   const [file, setFile] = useState<string>(); // the résumé's name, for its blank
   const [mended, setMended] = useState<State>(); // the answer whose wrong blank has been typed in since
+  const handled = useRef<State>(null); // the answer the page has moved for: coming Back to it doesn't move it again
+  const loaded = useSyncExternalStore(never, () => true, () => false);
   const [said, act, pending] = useActionState(async (prev: State, data: FormData): Promise<State> => {
     if (prev.done || prev.closed) return prev; // a second tap after sending
     // What the browser can tell by itself is said at once, in the letter's order, and sends nothing
@@ -42,12 +47,17 @@ export function Letter({ action, turnstile }: { action: (prev: Sent, data: FormD
   }, {});
   const bad = said === mended ? undefined : said.bad;
 
+  // One chosen before the script loaded, or kept by the browser, is there without a change being heard
+  useEffect(() => setFile((form.current?.elements.namedItem("resume") as HTMLInputElement | null)?.files?.[0]?.name), []);
+
   // The page moves to what's wrong, or to what came of it
   useEffect(() => {
+    if (handled.current === said) return;
+    handled.current = said;
     if (said.bad) {
       const el = form.current?.elements.namedItem(said.bad.blank) as HTMLElement | null;
       el?.focus({ preventScroll: true });
-      el?.closest("label")?.scrollIntoView({ block: "center" });
+      (el?.closest("label") ?? el)?.scrollIntoView({ block: "center" });
     }
     if (said.done || said.closed) {
       over.current?.focus({ preventScroll: true });
@@ -196,7 +206,7 @@ export function Letter({ action, turnstile }: { action: (prev: Sent, data: FormD
               )}
             </div>
             <div className={s.go}>
-              <button type="submit" disabled={pending} className={`${glass.btn} ${pending ? glass.clear : glass.bright}`}>
+              <button type="submit" disabled={pending || !loaded} className={`${glass.btn} ${pending ? glass.clear : glass.bright}`}>
                 {pending ? "Sending…" : "Send application"}
               </button>
               <p>We read every one.</p>

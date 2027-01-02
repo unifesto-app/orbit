@@ -39,7 +39,7 @@ function send(hit: object) {
   } catch {}
 }
 
-// The view a job application is sent from, for the API to mark "applied" (careers/[slug]/apply.tsx).
+// The view a job application is sent from, for the API to mark "applied" ((new)/_careers/letter.tsx).
 export const viewId = () => view;
 
 // Kept for the leave hit; a stable function, so Next reports each metric once. Held inside the API's limits, so one odd

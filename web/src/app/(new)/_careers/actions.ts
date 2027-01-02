@@ -2,8 +2,7 @@
 
 import { Apply, applyFields, RESUME_MAX_BYTES } from "@orbit/contract";
 import { call } from "../../call";
-import { curly } from "../../words";
-import { AWAY, type Blank, BLANKS, type Sent, TOO_BIG, TYPED } from "./says";
+import { type Blank, BLANKS, refused, type Sent, TOO_BIG, TYPED } from "./says";
 
 // One application (API: POST /public/openings/:slug/apply), checked here first so a mistyped field is said at once
 // instead of after the upload; the API checks it all again, the PDF's own bytes too.
@@ -34,11 +33,5 @@ export async function apply(slug: string, _: Sent, data: FormData): Promise<Sent
   body.set("turnstile", String(data.get("turnstile") ?? ""));
   body.set("view", String(data.get("view") ?? "").slice(0, 36)); // the page view, for the visit log only
   const sent = await call(`/public/openings/${encodeURIComponent(slug)}/apply`, body);
-  if (sent.ok) return { done: { name: r.data.name.split(/\s+/)[0]!, email: r.data.email } };
-  if (sent.code === "notFound") return { closed: true };
-  if (sent.code === "notPdf") return { bad: { blank: "resume" } };
-  if (sent.code === "tooBig") return { bad: { blank: "resume", says: TOO_BIG } };
-  if (sent.code) return { why: curly(sent.error) };
-  // No answer, or none of ours
-  return { why: sent.error.startsWith("Can't reach") ? AWAY : `${curly(sent.error)} ${TYPED}` };
+  return sent.ok ? { done: { name: r.data.name.split(/\s+/)[0]!, email: r.data.email } } : refused(sent);
 }

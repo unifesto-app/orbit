@@ -96,24 +96,33 @@
     position: absolute; /* what's in it is fixed, and it takes no row of the page's */
   }
 
-  /* Open, it's over the navbar too */
-  .foot[data-open] {
-    z-index: 50; /* the navbar's is 40 */
+  /* The whole window, over the navbar too */
+  .over {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: rgb(var(--orbit-charcoal-rgb) / 0.8);
+    color: inherit;
   }
 
-  :global(html):has(.foot[data-open]) {
+  .over::backdrop {
+    background: none;
+  }
+
+  :global(html):has(.over[open]) {
     overflow: hidden;
   }
 
   .foot .here > :first-child {
     font-size: var(--s2);
     line-height: 1.15;
-  }
-
-  .shade {
-    position: fixed;
-    inset: 0;
-    background: rgb(var(--orbit-charcoal-rgb) / 0.8);
   }
 
   .sheet {

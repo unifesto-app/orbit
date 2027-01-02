@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Apply, type OpeningCard, RESUME_MAX_BYTES } from "@orbit/contract";
+import { Apply, applyFields, type OpeningCard, RESUME_MAX_BYTES } from "@orbit/contract";
 import { byCity, factsLine, jumps, long, paragraphs, roleLine, titleIn } from "./app/(new)/_careers/rules.ts";
-import { BLANKS, type Blank, firstWrong, MAX_BYTES, PHONE, SAYS, TOO_BIG } from "./app/(new)/_careers/says.ts";
+import { AWAY, BLANKS, type Blank, firstWrong, MAX_BYTES, PHONE, refused, SAYS, TOO_BIG } from "./app/(new)/_careers/says.ts";
 
 const role = (title: string, place: string, x: Partial<OpeningCard> = {}): OpeningCard => ({ slug: title, title, team: "Community", place, kind: "intern", ...x });
 
@@ -51,4 +51,24 @@ test("the browser's own checks are the API's", () => {
   const page = new RegExp(`^(?:${PHONE})$`, "v");
   for (const phone of ["+91 98765 43210", "9876543210", "98765-43210", "98765 ask Ishaan", "12345", "+", "1".repeat(20), "(040) 2345"])
     assert.equal(page.test(phone), Apply.safeParse({ name: "A", email: "a@b.co", phone }).success, phone);
+});
+
+// Each code is one that api/src/careers.ts answers with.
+test("each refusal of the API's is said where it belongs", () => {
+  assert.deepEqual(refused({ code: "notFound", error: "There's nothing here." }), { closed: true });
+  assert.deepEqual(refused({ code: "notPdf", error: "x" }), { bad: { blank: "resume" } });
+  assert.deepEqual(refused({ code: "tooBig", error: "x" }), { bad: { blank: "resume", says: TOO_BIG } });
+  assert.deepEqual(refused({ code: "tooMany", error: "Too many applications from here. Try again in an hour." }), { why: "Too many applications from here. Try again in an hour." });
+  assert.deepEqual(refused({ code: "unproven", error: "We couldn't check you’re a person. Try again." }), { why: "We couldn’t check you’re a person. Try again." });
+  // call.ts's own two: no answer, and one that isn't ours
+  assert.deepEqual(refused({ error: "Can't reach Orbit right now. Try again in a minute." }), { why: AWAY });
+  assert.equal(refused({ error: "Something went wrong on our side. Try again in a minute." }).why, "Something went wrong on our side. Try again in a minute. What you typed is still here.");
+});
+
+test("a line break in the note counts once, as on the page", () => {
+  const note = Array.from({ length: 20 }, () => "x".repeat(99)).join("\r\n"); // 1,980 letters and 19 breaks, each sent as two
+  const fields = applyFields((k) => ({ name: "A", email: "a@b.co", note })[k]);
+  assert.equal((fields.note as string).length, 1999);
+  assert.equal(Apply.safeParse({ ...fields, note: `${fields.note}\nx` }).success, false);
+  assert.equal(Apply.safeParse(fields).success, true);
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import b from "../_company/bar.module.css";
 import glass from "../_shell/glass.module.css";
 import s from "./contents.module.css";
@@ -20,8 +20,7 @@ export function Contents({ title, sections }: { title: string; sections: readonl
   const [open, setOpen] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLElement>(null);
-  const sheet = useRef<HTMLElement>(null);
-  const opener = useRef<HTMLElement>(null); // where the keyboard goes back to
+  const sheet = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const els = sections.map(({ id }) => document.getElementById(id)).filter((el) => el !== null);
     let frame = 0;
@@ -45,67 +44,85 @@ export function Contents({ title, sections }: { title: string; sections: readonl
       for (const type of ["scroll", "resize", "hashchange"]) removeEventListener(type, onScroll);
       cancelAnimationFrame(frame);
       setAway(false); // Next keeps a page that was left, and its bar would go on making room under the next one's footer
-      setOpen(false);
     };
   }, [sections]);
   // The list beside the words scrolls by itself, and keeps the lit one in sight (only the list moves, never the page)
   useEffect(() => keep(list.current), [current]);
-  // Shut by hand, the keyboard goes back to what opened it; a link leaves it where it went
-  const shut = useCallback(() => {
-    setOpen(false);
-    opener.current?.focus({ preventScroll: true });
-  }, []);
-  useEffect(() => {
-    if (!open) return;
-    keep(sheet.current);
-    sheet.current?.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
-    const close = (e: KeyboardEvent) => e.key === "Escape" && shut();
-    addEventListener("keydown", close);
-    return () => removeEventListener("keydown", close);
-  }, [open, shut]);
-  const toggle = (e: React.MouseEvent<HTMLElement>) => {
-    if (open) return shut();
-    opener.current = e.currentTarget;
+  // A modal <dialog> gives Esc, the focus trap, a page that's inert behind it, and the keyboard back to what opened it
+  const show = () => {
+    sheet.current?.showModal();
     setOpen(true);
+    keep(sheet.current!.querySelector("nav"));
+    sheet.current?.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
   };
-  const links = (go?: () => void) =>
-    sections.map(({ id, title }) => (
-      <li key={id}>
-        <a href={`#${id}`} aria-current={id === current ? "location" : undefined} onClick={go}>
-          {title}
-        </a>
-      </li>
-    ));
-  const on = away || open;
+  const shut = () => sheet.current?.close();
+  // Shut when the page is left with it open (the browser's Back), or Next would bring it back stuck; and on a laptop,
+  // where the list itself stands beside the words
+  useLayoutEffect(() => {
+    const el = sheet.current;
+    const wide = matchMedia("(width >= 1080px)");
+    const on = () => wide.matches && el?.close();
+    wide.addEventListener("change", on);
+    return () => {
+      wide.removeEventListener("change", on);
+      el?.close();
+    };
+  }, []);
+  const links = (
+    // role="list": Safari drops a list's semantics once its markers are styled away
+    <ul role="list">
+      {sections.map(({ id, title }) => (
+        <li key={id}>
+          <a href={`#${id}`} aria-current={id === current ? "location" : undefined}>
+            {title}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+  const here = (
+    <p className={s.here}>
+      <span className={b.name}>{sections.find(({ id }) => id === current)?.title}</span>
+      <span className={s.page}>{title}</span>
+    </p>
+  );
+  const bar = `${glass.paint} ${glass.blur} ${b.bar}`;
   return (
     <>
       <div ref={top} className={s.contents}>
-        <button type="button" aria-expanded={open} onClick={toggle} className={`${glass.btn} ${glass.clear} ${s.opens}`}>
+        <button type="button" aria-haspopup="dialog" onClick={show} className={`${glass.btn} ${glass.clear} ${s.opens}`}>
           Contents
         </button>
-        {/* role="list": Safari drops a list's semantics once its markers are styled away */}
         <nav ref={list} aria-label="Contents" className={s.list}>
-          <ul role="list">{links()}</ul>
+          {links}
         </nav>
       </div>
-      <div className={s.foot} data-open={open ? "" : undefined}>
-        {open && (
-          <>
-            <div className={s.shade} onClick={shut} />
-            <nav ref={sheet} aria-label="Contents" className={s.sheet}>
-              <ul role="list">{links(() => setOpen(false))}</ul>
-            </nav>
-          </>
-        )}
-        <div role="region" aria-label="Where you are" data-on={on ? "" : undefined} inert={!on} className={`${glass.paint} ${glass.blur} ${b.bar}`}>
-          <p className={s.here}>
-            <span className={b.name}>{sections.find(({ id }) => id === current)?.title}</span>
-            <span className={s.page}>{title}</span>
-          </p>
-          <button type="button" aria-expanded={open} onClick={toggle} className={`${glass.btn} ${open ? glass.bright : glass.clear}`}>
-            {open ? "Close" : "Contents"}
+      <div className={s.foot}>
+        <div role="region" aria-label="Where you are" data-on={away ? "" : undefined} inert={!away} className={bar}>
+          {here}
+          <button type="button" aria-haspopup="dialog" onClick={show} className={`${glass.btn} ${glass.clear}`}>
+            Contents
           </button>
         </div>
+        {/* A bar of its own, over the one it was opened from, which the keyboard goes back to. A tap beside the list shuts it,
+            and so does one of its links, on the way there. */}
+        <dialog
+          ref={sheet}
+          aria-label="Contents"
+          className={s.over}
+          onClose={() => setOpen(false)}
+          onClick={(e) => (e.target === e.currentTarget || (e.target as HTMLElement).closest("a")) && shut()}
+        >
+          <nav className={s.sheet}>
+            {links}
+          </nav>
+          <div data-on={open ? "" : undefined} className={bar}>
+            {here}
+            <button type="button" onClick={shut} className={`${glass.btn} ${glass.bright}`}>
+              Close
+            </button>
+          </div>
+        </dialog>
       </div>
     </>
   );

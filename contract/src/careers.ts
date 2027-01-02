@@ -64,12 +64,13 @@ export const Apply = z.object({
 export type Apply = z.infer<typeof Apply>;
 export const RESUME_MAX_BYTES = 5 * 1024 * 1024;
 
-/** The apply form's text fields as Apply reads them: trimmed, and an empty one left out. */
+/** The apply form's text fields as Apply reads them: an empty one left out, and a line break one character, as it was typed
+ * and as the page counts it: a form sends each as two. */
 export const applyFields = (get: (name: string) => unknown) =>
   Object.fromEntries(
     (["name", "email", "phone", "linkedin", "link", "note"] as const).flatMap((k) => {
       const v = get(k);
-      return typeof v === "string" && v.trim() ? [[k, v]] : [];
+      return typeof v === "string" && v.trim() ? [[k, v.replace(/\r\n/g, "\n")]] : [];
     }),
   );
 

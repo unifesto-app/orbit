@@ -1,6 +1,8 @@
 // The letter's blanks and what it says about them. No import from the contract, as the letter runs in the browser and
 // its schemas needn't.
 
+import { curly } from "../../words.ts";
+
 export const BLANKS = ["name", "email", "phone", "resume", "linkedin", "link", "note", "agree"] as const;
 export type Blank = (typeof BLANKS)[number];
 
@@ -27,6 +29,15 @@ export const AWAY = `Can’t reach Orbit right now. Try again in a minute. ${TYP
 
 /** What came of a send: a blank to fix, a refusal, a role that closed meanwhile, or it's in. */
 export type Sent = { bad?: { blank: Blank; says?: string }; why?: string; closed?: true; done?: { name: string; email: string } };
+
+/** What the API's refusal is to the letter (api/src/careers.ts). No code: no answer, or none of ours. */
+export function refused({ code, error }: { code?: string; error: string }): Sent {
+  if (code === "notFound") return { closed: true };
+  if (code === "notPdf") return { bad: { blank: "resume" } };
+  if (code === "tooBig") return { bad: { blank: "resume", says: TOO_BIG } };
+  if (code) return { why: curly(error) };
+  return { why: error.startsWith("Can't reach") ? AWAY : `${curly(error)} ${TYPED}` };
+}
 
 /** The first blank the browser can tell is wrong, in the letter's own order. `of` reads one from the form. */
 export function firstWrong(of: (blank: Blank) => { ok: boolean; size?: number }): Sent["bad"] {

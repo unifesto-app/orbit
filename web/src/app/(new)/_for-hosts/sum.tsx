@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import glass from "../_shell/glass.module.css";
-import { commas, MOST, type Plan, plans, typed } from "./rules";
+import { caretAt, commas, MOST, type Plan, plans, sells, typed } from "./rules";
 import s from "./sum.module.css";
 
 /** What you'd make: how many tickets, at what price, and what comes to you on each of the two fee plans, as you type. A
@@ -19,12 +19,12 @@ export function Sum() {
       <div className={s.say}>
         <p>
           I’ll sell
-          <Blank label="How many tickets" n={tickets} least={1} most={MOST.tickets} onChange={setTickets} />
+          <Blank label="How many tickets" n={tickets} ok={(x) => x >= 1} most={MOST.tickets} onChange={setTickets} />
           tickets
         </p>
         <p>
           at
-          <Blank label="Your ticket price in rupees" n={rupees} least={0} most={MOST.rupees} rupees onChange={setRupees} />
+          <Blank label="Your ticket price in rupees" n={rupees} ok={sells} most={MOST.rupees} rupees onChange={setRupees} />
           each
         </p>
       </div>
@@ -62,32 +62,41 @@ export function Sum() {
 }
 
 /** A number in the sentence. Its commas come and go as it's typed, and the caret stays by its digit. */
-function Blank({ label, n, least, most, rupees, onChange }: { label: string; n: number; least: number; most: number; rupees?: boolean; onChange: (n: number) => void }) {
+function Blank({ label, n, ok, most, rupees, onChange }: { label: string; n: number; ok: (n: number) => boolean; most: number; rupees?: boolean; onChange: (n: number) => void }) {
   const input = useRef<HTMLInputElement>(null);
-  const caret = useRef<number>(null); // how many digits stand before it
+  const caret = useRef<number>(null); // how many digits and points stand before it
   const [text, setText] = useState(commas(n));
+  const [, again] = useState(0);
   useLayoutEffect(() => {
     if (caret.current === null) return;
-    let at = 0;
-    for (let left = caret.current; left > 0 && at < text.length; at++) if (/\d/.test(text[at]!)) left--;
+    const at = caretAt(text, caret.current);
     caret.current = null;
     input.current?.setSelectionRange(at, at);
   });
+  const read = (raw: string) => {
+    const now = typed(raw, most, rupees);
+    setText(now.text);
+    again((x) => x + 1); // drawn even when it comes to the same text (a comma deleted), or the caret would go to the end
+    if (now.n !== null && ok(now.n)) onChange(now.n);
+  };
+  // Typed before the page's script loaded: it's in the field, and nobody heard
+  const first = useRef(read);
+  useEffect(() => {
+    if (input.current!.value !== input.current!.defaultValue) first.current(input.current!.value);
+  }, []);
   return (
     <label className={`${glass.paint} ${glass.blur} ${s.blank}`} style={{ "--n": text.length + (rupees ? 1 : 0) } as React.CSSProperties} data-rupees={rupees ? "" : undefined}>
       {rupees && <span aria-hidden="true">₹</span>}
       <input
         ref={input}
-        inputMode="numeric"
+        inputMode={rupees ? "decimal" : "numeric"}
         autoComplete="off"
         aria-label={label}
         value={text}
         onChange={(e) => {
           const el = e.target;
-          const now = typed(el.value, most);
-          caret.current = el.value.slice(0, el.selectionStart ?? el.value.length).replace(/\D/g, "").length;
-          setText(now === null ? "" : commas(now));
-          if (now !== null && now >= least) onChange(now);
+          caret.current = el.value.slice(0, el.selectionStart ?? el.value.length).replace(rupees ? /[^\d.]/g : /\D/g, "").length;
+          read(el.value);
         }}
         onBlur={() => setText(commas(n))}
       />
