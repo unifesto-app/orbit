@@ -14,7 +14,7 @@ import { refreshAccount } from '../session';
 import { sheet, SheetCard } from '../sheetCard';
 import { scrubBreadcrumb, scrubEvent, scrubSpan, scrubTransaction } from '../scrub';
 import { Splash } from '../splash/Splash';
-import { color } from '../theme';
+import { color, RESOLUTION } from '../theme';
 import { useNewVersion } from '../versions';
 import { WidgetHost } from '../widgets/host';
 import { layoutOf } from '../window';
@@ -43,7 +43,7 @@ export const unstable_settings = { anchor: '(tabs)' };
 // all"). The venue's is a short sheet, as tall as what's in it, with a grabber.
 // Android has no such glass, and there a modal is a plain push: the page under it stays drawn until the 450 ms
 // slide ends, so a see-through one showed both pages at once, then snapped (owner's tablet video, 24 Dec 2026).
-// In a window 600 or wider both are a card in the middle instead (src/sheetCard.tsx).
+// In a window 700 or wider both are a card in the middle instead (src/sheetCard.tsx).
 const BEHIND = { backgroundColor: Platform.OS === 'ios' ? 'transparent' : color.ground };
 const MODAL = sheet({ presentation: 'modal', contentStyle: BEHIND } as const);
 const SHEET = sheet({
@@ -66,6 +66,7 @@ function RootLayout() {
     DMSans_600SemiBold,
     Sacramento_400Regular,
     'Inverter-Bold': require('@orbit/tokens/fonts/Inverter-Bold.otf'), // titles and numbers: font.headline, font.title and `figures` in the theme
+    [RESOLUTION]: require('@orbit/tokens/fonts/Resolution.otf'), // big initials where a photo would be
   });
   // On a font load error, carry on with the system font rather than a stuck splash.
   const ready = loaded || !!error;

@@ -37,7 +37,7 @@ import { BROKEN, type Result } from '../api';
 import { openLink } from '../openLink';
 import { requestCode } from '../proof';
 import { Figures, Monogram } from '../rows';
-import { api, runPending, setAccount, setSuspended, signIn, thisDevice } from '../session';
+import { api, runPending, setAccount, setSuspended, signIn, signInClosed, thisDevice } from '../session';
 import { Choice, Frame, GoogleMark, Phone, styles as sheet } from '../sheet';
 import { ADULT, ageOn, type Contact, readContact, readDob, sentTo, toOf, typeDob, welcomeOf } from '../signin';
 import { around, color, figures, font, radius } from '../theme';
@@ -106,18 +106,15 @@ export default function Login() {
   // back from.
   const done = useRef(false);
   const open = useRef(true);
-  const signedInHere = useRef(false); // the questions after signing in may follow; closing at one still counts
-  useEffect(
-    () => () => {
+  // However it goes (X, a swipe, back, or close below): signed in by then, even at a question after it or from an earlier
+  // sheet whose answer came late, what was tapped is still done. If not, it's let go.
+  useEffect(() => {
+    open.current = true;
+    return () => {
       open.current = false;
-      // Closed (X, a swipe) at a question after signing in: still do what was tapped.
-      if (signedInHere.current && !done.current) {
-        done.current = true;
-        runPending();
-      }
-    },
-    [],
-  );
+      signInClosed();
+    };
+  }, []);
   const close = () => {
     if (done.current || !open.current) return;
     done.current = true;
@@ -136,7 +133,6 @@ export default function Login() {
   const next = (s: AuthStep) => {
     if (s.step === 'signedIn') {
       signIn(s, via.current);
-      signedInHere.current = true;
       setWelcome(welcomeOf(s.me.name, made.current));
       const phoneOnly = made.current && via.current === 'phone' && !s.me.email && passkeysHere() === 'ready';
       later.current = [

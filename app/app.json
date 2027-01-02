@@ -49,7 +49,9 @@
           "super",
           "lxme",
           "scapia",
-          "curieapp"
+          "curieapp",
+          "whatsapp",
+          "orbitlaunch"
         ]
       },
       "usesAppleSignIn": true,
@@ -87,6 +89,21 @@
               "scheme": "https",
               "host": "heyorbit.in",
               "pathPrefix": "/claim/"
+            },
+            {
+              "scheme": "https",
+              "host": "heyorbit.in",
+              "pathPrefix": "/event/"
+            },
+            {
+              "scheme": "https",
+              "host": "heyorbit.in",
+              "pathPrefix": "/h/"
+            },
+            {
+              "scheme": "https",
+              "host": "heyorbit.in",
+              "pathPrefix": "/t/"
             }
           ],
           "category": [
@@ -119,7 +136,12 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#121215"
+          "backgroundColor": "#121215",
+          "image": "./assets/splash/mark.png",
+          "imageWidth": 240,
+          "android": {
+            "imageWidth": 144
+          }
         }
       ],
       "./plugins/withAlwaysRunScripts",
