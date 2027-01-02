@@ -14,10 +14,11 @@ import { SHADE } from '../look/Pass';
 import { Photo, type Picture } from '../look/Photo';
 import { corner, gap, grownBy } from '../look/sizes';
 import { T } from '../look/T';
-import { needsAccount } from '../session';
+import { hidePick, needsAccount, tapSave, useSaved } from '../session';
 import { bookAction, eventStatus, isNews, seatsLine } from '../status';
 import { useLargeText, useMove } from '../useLayout';
 
+import { Aside, type RowAct } from './Aside';
 import { pictureOf, tappedOf } from './EventPass';
 import { Section } from './Section';
 import { dateOf } from './sections';
@@ -183,13 +184,14 @@ function Across({ nights, now, width }: { nights: readonly Row[]; now: number; w
   );
 }
 
-/** One event a day, as rows under a line each. `city`: the page is about everywhere, so each says its city. */
-export function Days({ title, days, now, city, all }: { title: string; days: readonly Row[]; now: number; city: boolean; all: { label: string; onPress: () => void } }) {
+/** One event a day, as rows under a line each. `city`: the page is about everywhere, so each says its city. `hides`: they can
+ * say one isn't for them, which is while For you this week is on for them. */
+export function Days({ title, days, now, city, hides, all }: { title: string; days: readonly Row[]; now: number; city: boolean; hides: boolean; all: { label: string; onPress: () => void } }) {
   return (
     <Section title={title}>
       <View style={styles.days}>
         {days.map((r) => (
-          <Day key={r.event.id} {...r} now={now} city={city} />
+          <Day key={r.event.id} {...r} now={now} city={city} hides={hides} />
         ))}
       </View>
       <View style={styles.all}>
@@ -199,7 +201,17 @@ export function Days({ title, days, now, city, all }: { title: string; days: rea
   );
 }
 
-function Day({ event: e, host, now, city }: Row & { now: number; city: boolean }) {
+function Day({ event: e, host, now, city, hides }: Row & { now: number; city: boolean; hides: boolean }) {
+  const saved = useSaved(e.id);
+  const acts: RowAct[] = [
+    { label: saved ? 'Saved' : 'Save', aside: saved ? 'Saved' : 'Save', onPress: () => tapSave(e.id, !saved, false, tappedOf(e)) },
+    ...(hides
+      ? [
+          { label: 'Not for me', aside: 'Not\nfor me', onPress: () => hidePick('events', e.id, 'You won’t see this one here') },
+          { label: `Hide ${host.name}`, onPress: () => hidePick('hosts', host.id, `${host.name} is hidden here`) },
+        ]
+      : []),
+  ];
   const large = useLargeText();
   const grown = grownBy(useWindowDimensions().fontScale);
   const at = Date.parse(e.startsAt);
@@ -224,15 +236,19 @@ function Day({ event: e, host, now, city }: Row & { now: number; city: boolean }
     </View>
   );
   return (
-    <Pressable onPress={() => open(e)} accessibilityRole="button" accessibilityLabel={`${date.whole}, ${e.title}, ${where}, ${what}`} style={({ pressed }) => [styles.day, pressed && styles.pressed]}>
-      <View style={styles.dayLine}>
-        {day}
-        {large && <View style={styles.grow} />}
-        {!large && <DayWords title={e.title} where={where} what={what} />}
-        {photo}
-      </View>
-      {large && <DayWords title={e.title} where={where} what={what} />}
-    </Pressable>
+    <Aside acts={acts}>
+      {({ onLongPress, a11y }) => (
+        <Pressable onPress={() => open(e)} onLongPress={onLongPress} {...a11y} accessibilityRole="button" accessibilityLabel={`${date.whole}, ${e.title}, ${where}, ${what}`} style={({ pressed }) => [styles.day, pressed && styles.pressed]}>
+          <View style={styles.dayLine}>
+            {day}
+            {large && <View style={styles.grow} />}
+            {!large && <DayWords title={e.title} where={where} what={what} />}
+            {photo}
+          </View>
+          {large && <DayWords title={e.title} where={where} what={what} />}
+        </Pressable>
+      )}
+    </Aside>
   );
 }
 const DayWords = ({ title, where, what }: { title: string; where: string; what: string }) => (

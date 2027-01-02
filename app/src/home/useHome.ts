@@ -110,6 +110,7 @@ export function useHome() {
   // Last night's, to say thanks for: with no signal the past isn't read, so there's none.
   const went = who ? afterOf(thanksOf(tickets, now), thanked.seen, loved, thanked.here, now) : undefined;
   const after = went && who ? { event: went, who, picture: cardPicture(went) } : undefined;
-  return { after, says, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, cardOf, promoted, freshPlaces: !placeList.offline };
+  const allowed = (c: EventCard) => shown([c]).length > 0;
+  return { after, allowed, says, plans, planPicture, planKm, places, now, place, page, picks, tickets, mine, events, everywhere: !anyNear, hostOf, cardOf, promoted, freshPlaces: !placeList.offline };
 }
 export type Home = ReturnType<typeof useHome>;
