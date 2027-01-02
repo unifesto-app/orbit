@@ -15,7 +15,7 @@ export function Walk({ all, dates, arrows, children }: { all: string | null; dat
   const open = turned && !!all; // a night that ends can leave too few for a list
   const [start, setStart] = useState(true);
   const [end, setEnd] = useState(true); // until it's been looked at, neither arrow goes anywhere
-  const look = useCallback(() => {
+  const measure = useCallback(() => {
     const el = scroller.current;
     if (!el) return; // they've left the page
     setStart(el.scrollLeft <= 1);
@@ -23,15 +23,15 @@ export function Walk({ all, dates, arrows, children }: { all: string | null; dat
   }, []);
   useEffect(() => {
     const el = scroller.current!;
-    const size = new ResizeObserver(look);
+    const size = new ResizeObserver(measure);
     size.observe(el);
     size.observe(el.firstElementChild!);
-    el.addEventListener("scroll", look, { passive: true });
+    el.addEventListener("scroll", measure, { passive: true });
     return () => {
       size.disconnect();
-      el.removeEventListener("scroll", look);
+      el.removeEventListener("scroll", measure);
     };
-  }, [look]);
+  }, [measure]);
 
   const step = (way: 1 | -1) => {
     const el = scroller.current!;
@@ -51,7 +51,7 @@ export function Walk({ all, dates, arrows, children }: { all: string | null; dat
     walk.current = going;
     going.onfinish = () => {
       el.style.scrollSnapType = "";
-      look(); // it seemed longer while it walked
+      measure(); // it seemed longer while it walked
     };
   };
   const turn = () => {
