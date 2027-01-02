@@ -27,6 +27,7 @@
 
 .pic {
   grid-area: pic;
+  position: relative;
   aspect-ratio: 4 / 3;
   border-radius: 6px;
   box-shadow:
@@ -40,10 +41,6 @@
   inset: 0;
   border-radius: inherit;
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3);
-}
-
-.pic {
-  position: relative;
 }
 
 .pic img {
@@ -377,7 +374,7 @@
 .when {
   color: var(--orbit-text-2);
   font-size: var(--s1);
-  line-height: 1.35;
+  line-height: 1.5rem;
 }
 
 /* ---------- What was booked, and what to know ---------- */

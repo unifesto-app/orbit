@@ -7,6 +7,7 @@ import { initials } from "../../format";
 import { useTurnstile } from "../../turnstile";
 import { DELETED, longDay, PAYING, payingAt, showPhone } from "../../words";
 import glass from "../_shell/glass.module.css";
+import { forgetTickets } from "../_ticket/forget";
 import { addEmail, confirm, keepAccount, type Next, type Outcome, type Question, resendCode, sendCode, signOut, signUp, verifyCode } from "./actions";
 import { Born, Line, Person, Still } from "./field";
 import { ASK, ASK_SHORT, atOf, backTo, bornSays, CARRY_ON, onwards, type Refusal, type Says, saysOf, type Shut, shutOf, sinceLine, welcome } from "./rules";
@@ -214,6 +215,7 @@ export function SignIn({ next, title, done, turnstile, scan, children }: Props) 
       sessionStorage.removeItem(PAYING);
     }
     if (o.questions) {
+      void forgetTickets(); // whoever was here before kept those (_ticket/keep.ts)
       drop(); // signed in by a scan while a code was being sent: its answer would take them back
       setOnTo(onwards(o.go));
       setWho(o.me);

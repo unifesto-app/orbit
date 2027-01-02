@@ -32,7 +32,8 @@ export function View({ t, now, just, signedIn, moved = {}, again }: { t: Shown; 
   const held = moved.dims ? { ...t, admitted: t.quantity - 1 } : t;
   const first = codeFirst(stateOf(held, now));
   const card = cardOf(held, now, saved);
-  const pic = saved ? "none" : t.photo ? "photo" : t.poster ? "poster" : "none";
+  const src = t.photo ?? t.poster ?? undefined;
+  const pic = saved || !src ? "none" : t.photo ? "photo" : "poster";
   const ends = till(t);
   const g = greet(t, now, just);
   const ways = saved ? [] : waysOf(held, now);
@@ -41,7 +42,7 @@ export function View({ t, now, just, signedIn, moved = {}, again }: { t: Shown; 
     // The API's /media links, already sized; next/image would fetch them again through this server.
     <div key="pic" className={s.pic}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={(t.photo ?? t.poster)!} alt={t.photo ? "" : "The event’s poster"} fetchPriority="high" />
+      <img src={src} alt={t.photo ? "" : "The event’s poster"} fetchPriority="high" />
     </div>
   );
   const middle = (
@@ -93,7 +94,7 @@ export function View({ t, now, just, signedIn, moved = {}, again }: { t: Shown; 
             </a>
           )}
           {ways.includes("event") && (
-            <Link href={`/event/${t.slug}`} className={`${glass.btn} ${glass.clear}`}>
+            <Link href={`/event/${t.slug}`} className={`${glass.btn} ${glass.bright}`}>
               See the event
             </Link>
           )}

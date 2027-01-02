@@ -1,7 +1,16 @@
+import { Stalled } from "./stalled";
 import s from "./waiting.module.css";
 
-/** While a ticket is read: where its parts will be. */
+/** While a ticket is read. */
 export const Waiting = () => (
+  <>
+    <Stalled />
+    <Blocks />
+  </>
+);
+
+/** Where its parts will be. */
+export const Blocks = () => (
   <div data-wait="" className={s.wait}>
     <p role="status" className="sr-only">
       Loading

@@ -24,3 +24,8 @@ export const signedIn = async () => !!(await cookies()).get(REFRESH)?.value; // 
 
 /** How they came, when it was just now. */
 export const readJust = async () => justOf((await cookies()).get(NOTE)?.value);
+
+/** Whether a ticket is kept on the device it's opened on, for when there's no signal (keep.ts): web.env's TICKET_SAVED=1. Off
+ * till the owner has tried it on a real iPhone and a real Android phone (2 January 2027). Read for each request, so turning
+ * it takes no build. */
+export const keepsTickets = () => process.env.TICKET_SAVED === "1";

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { apiFetch } from "../../../../session";
+import { now } from "../../../(home)/event/[slug]/event";
 import { Claim } from "../../../(new)/_claim/claim";
 import { isLink } from "../../../(new)/_claim/link";
 import { offerOf } from "../../../(new)/_claim/rules";
@@ -54,5 +55,5 @@ async function Read({ params }: Pick<PageProps<"/claim/[link]">, "params">) {
         </a>
       </Words>
     );
-  return <Claim link={link} offer={offerOf(offer, Date.now())} signedIn={mine} />;
+  return <Claim link={link} offer={offerOf(offer, now())} signedIn={mine} />;
 }

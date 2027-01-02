@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
+import { forgetTickets } from "../_ticket/forget";
 import { me } from "./me";
 import { heard, type Mine } from "./mine";
 
@@ -73,6 +74,7 @@ export function Who() {
       asked.at = at;
       me().then(
         (x) => {
+          if (!x) void forgetTickets("mine"); // signed out, here or from somewhere else
           if (!live) return;
           const now = heard(mine, x);
           asked.done = now.done;

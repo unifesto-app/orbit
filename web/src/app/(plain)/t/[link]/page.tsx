@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { now } from "../../../(home)/event/[slug]/event";
 import { Frame } from "../../../(new)/_ticket/frame";
 import { GetTheApp, TryAgain, Words } from "../../../(new)/_ticket/nothing";
-import { readJust, readTicket, signedIn } from "../../../(new)/_ticket/read";
-import { Ticket } from "../../../(new)/_ticket/ticket";
+import { keepsTickets, readJust, readTicket, signedIn } from "../../../(new)/_ticket/read";
+import { Forget, Ticket } from "../../../(new)/_ticket/ticket";
 import { Waiting } from "../../../(new)/_ticket/waiting";
 import { DOWN, GONE } from "../../../(new)/_ticket/words";
 
@@ -33,7 +34,8 @@ async function Read({ params }: Pick<PageProps<"/t/[link]">, "params">) {
     return (
       <Words {...GONE}>
         <GetTheApp />
+        <Forget link={link} />
       </Words>
     );
-  return <Ticket link={link} ticket={ticket} now={Date.now()} just={just} signedIn={mine} />;
+  return <Ticket link={link} ticket={ticket} now={now()} just={just} signedIn={mine} keeps={keepsTickets()} />;
 }

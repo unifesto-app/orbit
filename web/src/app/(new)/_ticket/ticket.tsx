@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { dropJust } from "./just";
+import { forget, keep, keepNothing, keptOf } from "./keep";
 import { GetTheApp, Words } from "./nothing";
 import { type Again, againIn, cardOf, codeFirst, greet, type Just, nextAt, type Shown, spoken, stale, stateOf } from "./rules";
 import { type Moved, View } from "./view";
@@ -19,7 +20,7 @@ const ask = (link: string): Promise<Again | null> =>
 
 /** A ticket's page, which moves on by itself: by the clock, and as people are let in. `now`: when the page was made. What's
  * counted is the time since then, so a phone whose clock is wrong is right all the same. */
-export function Ticket({ link, ticket, now: made, just, signedIn }: { link: string; ticket: Shown; now: number; just: Just | null; signedIn: boolean }) {
+export function Ticket({ link, ticket, now: made, just, signedIn, keeps }: { link: string; ticket: Shown; now: number; just: Just | null; signedIn: boolean; keeps: boolean }) {
   const [t, setT] = useState(ticket);
   const [now, setNow] = useState(made);
   const [moved, setMoved] = useState<Moved>({});
@@ -30,6 +31,18 @@ export function Ticket({ link, ticket, now: made, just, signedIn }: { link: stri
   const over = gone || nextAt(t, now) === null;
 
   useEffect(() => dropJust(link), [link]);
+
+  // Kept on this device for when there's no signal, as it is now, each time that changes
+  const opened = useRef(true);
+  const copy = JSON.stringify(keptOf(t));
+  const save = useEffectEvent(() => {
+    if (!keeps) return opened.current && void keepNothing();
+    void keep(link, t, { signedIn, first: opened.current }, now);
+  });
+  useEffect(() => {
+    save();
+    opened.current = false;
+  }, [copy]);
 
   useEffect(() => {
     if (over) return;
@@ -72,7 +85,10 @@ export function Ticket({ link, ticket, now: made, just, signedIn }: { link: stri
       const r = await ask(link);
       asking = false;
       if (!live) return;
-      if (r && "gone" in r) return setGone(true);
+      if (r && "gone" in r) {
+        void forget(link);
+        return setGone(true);
+      }
       if (r) {
         a.api = r.now;
         a.here = Date.now();
@@ -133,4 +149,10 @@ export function Ticket({ link, ticket, now: made, just, signedIn }: { link: stri
       </p>
     </>
   );
+}
+
+/** On the page of a link that has stopped working: a copy kept here goes with it. */
+export function Forget({ link }: { link: string }) {
+  useEffect(() => void forget(link), [link]);
+  return null;
 }
