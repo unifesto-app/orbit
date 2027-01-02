@@ -77,7 +77,8 @@ export const VerifyPayment = z.object({ paymentId: z.string().min(1).max(64), si
 export const PAYMENT_STATUSES = ["created", "paid", "refundPending", "refunded", "expired", "failed"] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 // "confirming": Razorpay hasn't captured it yet (or couldn't be asked); the webhook or the poller settles it.
-// `reason`, when it went back with no seat: seatCheck's code (fewLeft is sold out; cancelled, ended, closed, tooMany, booked…).
+// `reason`, when it went back with no seat: seatCheck's code (fewLeft is sold out; cancelled, ended, closed, tooMany, booked…),
+// doorLate, or otherTicket: it had failed or run out, and they've got another ticket for the event since.
 // "pending" (GET /payments/:orderId only): Razorpay has an attempt open, not paid, not failed (a UPI request unanswered).
 export type Verified = { status: PaymentStatus | "confirming" | "pending"; bookingId: string | null; reason?: string };
 
@@ -89,6 +90,8 @@ export function refundSays(reason?: string): string {
       return "That sold out while you were paying. We’ve refunded you in full.";
     case "booked":
       return "You already have this ticket. We’ve refunded this payment in full.";
+    case "otherTicket":
+      return "You already have another ticket for this event. We’ve refunded this payment in full.";
     case "cancelled":
       return "This event was cancelled. We’ve refunded you in full.";
     case "ended":
@@ -124,6 +127,8 @@ export function refundWhy(reason?: string): string {
       return "That sold out while you were paying.";
     case "booked":
       return "You already have this ticket.";
+    case "otherTicket":
+      return "You already have another ticket for this event.";
     case "cancelled":
       return "This event was cancelled.";
     case "ended":

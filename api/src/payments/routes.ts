@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, max, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, max, ne, or, sql, type SQL } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { couponPrice, feeTerms, type FreeByCoupon, type MyPayment, type MyRefund, type MySlot, type PayOrder, PayRequest, slotPrice, type Verified, VerifyPayment } from "@orbit/contract";
@@ -44,8 +44,8 @@ export const CLAIM = 10 * MIN; // a send in flight holds its refund this long
 type Pay = typeof payments.$inferSelect;
 type Settled = { status: Pay["status"]; bookingId: string | null; refundIds: string[]; reason?: string };
 
-// Why a payment that found no seat went back: seatCheck's code (fewLeft, cancelled, ended, closed, tooMany, booked, …) or doorLate,
-// kept in its automatic refund's reason by settle. Undefined for anything else.
+// Why a payment that found no seat went back: seatCheck's code (fewLeft, cancelled, ended, closed, tooMany, booked, …), doorLate
+// or otherTicket (bookedSince), kept in its automatic refund's reason by settle. Undefined for anything else.
 const COULDNT = "Couldn't confirm: ";
 export const reasonOf = async (q: Db | Tx, paymentId: string) => {
   const [r] = await q
@@ -108,15 +108,33 @@ export async function refundPaid(tx: Tx, where: SQL, reason: string, at: Date) {
   return ids;
 }
 
+// Whether this money is late on a payment that failed, or whose order ran out, and its payer has got another ticket at the
+// event since they tried it, and still holds it. They were told it didn't go through and picked again, so it would be a
+// second ticket nobody asked for. A try begun after the other was booked is one they meant, whatever failed before it on
+// the same order. Read under the person's lock, which every booking of theirs is made under.
+// ponytail: one still `created` can't be told from two types bought on purpose, so both stand; so they do when the late
+// money lands before the second order's does, and when a friend's seat claimed since was booked before (it keeps its date).
+const bookedSince = async (tx: Tx, p: Pay, paid: Pick<RzPayment, "created_at">) => {
+  if (p.status !== "failed" && p.status !== "expired") return false;
+  const tried = new Date(Math.max(p.createdAt.getTime(), (paid.created_at ?? 0) * 1000)); // never before its order
+  const [b] = await tx
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(and(eq(bookings.userId, p.userId), eq(bookings.eventId, p.eventId!), eq(bookings.status, "confirmed"), gt(bookings.createdAt, tried)))
+    .limit(1);
+  return !!b;
+};
+
 // Money landed on `orderId` (Razorpay payment `paid`): one transaction, the payment row locked first, then book()'s
 // locks (the person, the event, the ticket type) and its checks again. Null for an order that isn't ours.
 // It never looks at the coupon (EVENT19): money that lands late books at the price paid, even past the code's last use.
 // Paid on the Door's QR (EVENT15), it books until check-in closes, but not once the QR's 30 minutes are up: whoever was
 // paying has gone, and nobody could refund the ticket. It lets nobody in. The QR is the last lock.
+// Late money goes back whole when they've got another ticket since (bookedSince), but not a Door sale's or a team's.
 // Lock order: payment before person and event. Nothing holding a person or an event waits on an open payment: /pay
 // expires an old order holding it before the event, once its check's locks are gone; event cancel and account deletion lock only paid payments,
 // which settle never waits on the person or event for.
-export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick<RzPayment, "id" | "fee" | "tax">, now: number): Promise<Settled | null> {
+export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick<RzPayment, "id" | "fee" | "tax" | "created_at">, now: number): Promise<Settled | null> {
   const at = new Date(now);
   return db.transaction(async (tx): Promise<Settled | null> => {
     const [p] = await tx.select().from(payments).where(eq(payments.razorpayOrderId, orderId)).for("update");
@@ -167,7 +185,13 @@ export async function settle(db: Db, notify: Notify, orderId: string, paid: Pick
     const seat = u
       ? await seatCheck(tx, { userId: p.userId, eventId: p.eventId!, ticketTypeId: p.ticketTypeId!, quantity: p.quantity, paid: true, door: !!door }, now)
       : ({ error: "signedOut" } as const);
-    const ok = !("error" in seat) && door && doorLate(door, now) ? ({ error: "doorLate" } as const) : seat;
+    const ok = "error" in seat
+      ? seat
+      : door && doorLate(door, now)
+        ? ({ error: "doorLate" } as const)
+        : !door && !seat.team && (await bookedSince(tx, p, paid))
+          ? ({ error: "otherTicket" } as const)
+          : seat;
     if ("error" in ok) {
       await tx.update(payments).set({ status: "refundPending", razorpayPaymentId: paid.id, ...costs, updatedAt: at }).where(eq(payments.id, p.id));
       const id = await autoRefund(tx, p, paid.id, COULDNT + ok.error, at);
@@ -275,7 +299,7 @@ export async function sendRefund(db: Db, rz: Razorpay, notify: Notify, refundId:
   }
 }
 
-export const settleAndSend = async (db: Db, rz: Razorpay, notify: Notify, orderId: string, paid: Pick<RzPayment, "id" | "fee" | "tax">, now: number) => {
+export const settleAndSend = async (db: Db, rz: Razorpay, notify: Notify, orderId: string, paid: Pick<RzPayment, "id" | "fee" | "tax" | "created_at">, now: number) => {
   const s = await settle(db, notify, orderId, paid, now);
   for (const id of s?.refundIds ?? []) await sendRefund(db, rz, notify, id, now, true);
   return s;
@@ -344,7 +368,7 @@ export function paymentsRoutes({ db, store, secret, notify, razorpay: rz, now = 
   // POST /events/:id/pay {ticketTypeId, quantity}: every check book() makes, then an order on the host's fee plan with
   // the terms frozen. The person's open order for this ticket type comes back as it is ("You're already paying") when
   // it's for the same seats on the same terms; otherwise it's expired and a new one made (money landing on the old one
-  // later still settles: a seat if there is one, else it goes back). With a `coupon` (EVENT19) the terms are on the price
+  // later still settles: a seat if there is one and nothing else booked since, else it goes back). With a `coupon` (EVENT19) the terms are on the price
   // after it, and only an order on the same one, inside its ORDER_LIFE, comes back: as it is, even if the code has been
   // stopped or has ended since, as its price is frozen. A refusal leaves the open order as it was, and so does a code that
   // makes the tickets free: that answers FreeByCoupon and writes nothing, and /book books it.
