@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { type Answer, drawnOf, keeper, keptWords, LONGEST, MOST, offlineLine } from './keptRules.ts';
+import { type Answer, drawnOf, fromWords, keeper, keptWords, LONGEST, MOST, offlineLine } from './keptRules.ts';
 
 function phone() {
   const m = new Map<string, string>();
@@ -96,4 +96,6 @@ test('the line says when, in India, with the day when it isn’t today', () => {
   assert.equal(words('2026-12-26T18:40:00+05:30'), 'at 6:40 PM');
   assert.equal(words('2026-12-25T18:40:00+05:30'), 'yesterday at 6:40 PM');
   assert.equal(words('2026-12-23T09:05:00+05:30'), 'on Wed 23 Dec');
+  const from = ['2026-12-26T18:40:00+05:30', '2026-12-25T18:40:00+05:30', '2026-12-23T09:05:00+05:30'].map((at) => fromWords(new Date(at), now));
+  assert.deepEqual(from, ['6:40 PM', 'yesterday at 6:40 PM', 'Wed 23 Dec']);
 });

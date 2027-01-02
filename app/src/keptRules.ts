@@ -84,6 +84,9 @@ export function keptWords(at: Date, now = Date.now()) {
   return day === 'Today' ? `at ${timeLabel(iso)}` : day === 'Yesterday' ? `yesterday at ${timeLabel(iso)}` : `on ${day}`;
 }
 
+/** Over Home as it was last loaded: "No signal, so this is from 6:30 PM." */
+export const fromWords = (at: Date, now = Date.now()) => keptWords(at, now).replace(/^(at|on) /, '');
+
 /** Over a page as it was last loaded, in India time: "No signal · As of 6:40 PM", with the day when it isn't today. */
 export function offlineLine(at: Date, now = Date.now()) {
   const iso = at.toISOString();
