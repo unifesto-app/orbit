@@ -98,7 +98,7 @@ export function Pocket({ says, deck, top, left, right, rail, away, label }: { sa
             </T>
           )}
         </View>
-        {rail && <T line={1.2} ink={c.soft} numberOfLines={1}>{night ? [says.side, says.small.toLowerCase()].join(', ') : says.small}</T>}
+        {rail && <T line={1.2} ink={c.soft} numberOfLines={1}>{night ? `${says.side}, ${says.small[0]!.toLowerCase()}${says.small.slice(1)}` : says.small}</T>}
       </Pressable>
     </Animated.View>
   );
