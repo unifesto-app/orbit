@@ -168,7 +168,7 @@ export default function Home() {
             {beside.length > 0 && <View style={[styles.sections, styles.beside, { width }]}>{beside}</View>}
           </View>
         </Animated.ScrollView>
-        <Header place={place} signedIn={me.signedIn} initial={me.initial} top={room.row} left={room.start} right={room.margin} under={under} covered={deck.open} />
+        <Header signedIn={me.signedIn} initial={me.initial} top={room.row} left={room.start} right={room.margin} under={under} covered={deck.open} />
         {next && pocket && room.pocket && <Pocket says={pocket} deck={deck} label={label!} top={room.sill} left={room.side} right={room.rail ? room.margin : room.side} rail={room.rail} away={folded && !deck.there} />}
         {next && deck.there && (
           <DeckOver plans={plans} deck={deck} now={now} top={room.row + 2} left={room.start} width={Math.min(DECK, room.inner)} bottom={room.over} pictureOf={planPicture} placeOf={placeOf} />

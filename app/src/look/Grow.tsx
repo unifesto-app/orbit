@@ -5,10 +5,11 @@ import { alpha, palette } from '@orbit/tokens';
 import { type ComponentRef, type ReactNode, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View } from 'react-native';
 
+import { NoGlass } from '../glass';
 import { useLessMotion } from '../useLayout';
 import { type Box, overSpot, partWay, type Room, sameBox } from './growth';
 import { EASE, time } from './motion';
-import { Panel } from './Panel';
+import { SOLID } from './Panel';
 import { SHADE } from './Pass';
 import { corner } from './sizes';
 import { useBackCloses } from './useBackCloses';
@@ -76,7 +77,7 @@ export function Grow({ from, seed, width, height, edges, ms: lasts = time.move, 
     fade(shown, 1, ms);
     if (!seed) return;
     seeded.setValue(1);
-    fade(seeded, 0, time.change);
+    fade(seeded, 0, time.change, undefined, false);
   }, [box, dark, go, grows, lasts, open, seed, seeded, shown, spot, still, there]);
 
   // And back into it, where it is now: its words may be others, as the place button's are.
@@ -96,7 +97,7 @@ export function Grow({ from, seed, width, height, edges, ms: lasts = time.move, 
       setSpot(to);
       go(to, time.move, undefined, true);
       fade(shown, 0, time.tick);
-      if (hasSeed) fade(seeded, 1, time.move);
+      if (hasSeed) fade(seeded, 1, time.move, undefined, false);
       else fade(there, 0, time.move);
     });
     return () => {
@@ -109,30 +110,33 @@ export function Grow({ from, seed, width, height, edges, ms: lasts = time.move, 
     : { left: 0, top: 0, width, height: screen?.height ?? 0 };
   const wide = box?.width ?? width;
   return (
-    <View ref={host} style={styles.host} onLayout={({ nativeEvent: { layout: l } }) => setScreen((s) => (s?.width === l.width && s.height === l.height ? s : { width: l.width, height: l.height }))}>
-      <Animated.View style={[styles.dark, { opacity: dark }]}>
-        <Pressable style={styles.fill} onPress={onShut} accessible={false} importantForAccessibility="no" />
-      </Animated.View>
-      {/* The shadow is drawn once, where the panel ends up: redrawn as it grows, it would hold the growing up. */}
-      {box && open && <Animated.View style={[styles.shadow, box, { opacity: shown }]} />}
-      {/* Its edges and its fade are on two views: the phone plays the fade, and would take the edges over with it. */}
-      <Animated.View style={[styles.fade, { opacity: there }]}>
-        <Animated.View style={[styles.box, at]} pointerEvents={open ? 'auto' : 'none'} accessibilityViewIsModal onAccessibilityEscape={onShut}>
-          <Panel round={corner.pass} style={styles.fill} />
-          <View style={styles.clip}>
-            {seed && spot && (
-              <Animated.View style={[styles.seed, { backgroundColor: seed.fill, opacity: seeded }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                <View style={[styles.face, { width: spot.width, height: spot.height }]}>{seed.body}</View>
-              </Animated.View>
-            )}
-            <Animated.View style={[styles.content, { width: wide, minHeight: leg?.hold, opacity: shown, transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]}>
-              {children}
-              {foot !== undefined && <View style={styles.foot}>{foot(box !== undefined && height !== undefined && box.height < height)}</View>}
-            </Animated.View>
-          </View>
+    <NoGlass>
+      <View ref={host} style={styles.host} onLayout={({ nativeEvent: { layout: l } }) => setScreen((s) => (s?.width === l.width && s.height === l.height ? s : { width: l.width, height: l.height }))}>
+        <Animated.View style={[styles.dark, { opacity: dark }]}>
+          <Pressable style={styles.fill} onPress={onShut} accessible={false} importantForAccessibility="no" />
         </Animated.View>
-      </Animated.View>
-    </View>
+        {/* The shadow is drawn once, where the panel ends up: redrawn as it grows, it would hold the growing up. */}
+        {box && open && <Animated.View style={[styles.shadow, box, { opacity: shown }]} />}
+        {/* Its edges and its fade are on two views: the phone plays the fade, and would take the edges over with it. */}
+        <Animated.View style={[styles.fade, { opacity: there }]}>
+          <Animated.View style={[styles.box, at]} pointerEvents={open ? 'auto' : 'none'} accessibilityViewIsModal onAccessibilityEscape={onShut}>
+            <View style={styles.clip}>
+              {seed && spot && (
+                <Animated.View style={[styles.seed, { backgroundColor: seed.fill, opacity: seeded }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <View style={[styles.face, { width: spot.width, height: spot.height }]}>{seed.body}</View>
+                </Animated.View>
+              )}
+              <Animated.View style={[styles.content, { width: wide, minHeight: leg?.hold, opacity: shown, transform: [{ scale: shown.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }) }] }]}>
+                {children}
+                {foot !== undefined && <View style={styles.foot}>{foot(box !== undefined && height !== undefined && box.height < height)}</View>}
+              </Animated.View>
+            </View>
+            {/* Over what's in it, whose dark top and foot would break it. */}
+            <View style={styles.edge} />
+          </Animated.View>
+        </Animated.View>
+      </View>
+    </NoGlass>
   );
 }
 
@@ -156,9 +160,10 @@ function useLeg() {
 }
 const along = (l: Leg, edge: keyof Box) => l.t.interpolate({ inputRange: [0, 1], outputRange: [l.from[edge], l.to[edge]] });
 
-// The fades stay with less motion, as Home's deck has them: only the growing is left out.
-const fade = (v: Animated.Value, toValue: number, duration: number, done?: () => void) =>
-  Animated.timing(v, { toValue, duration, easing: Easing.bezier(...EASE), useNativeDriver: true }).start(({ finished }) => finished && done?.());
+// The fades stay with less motion, as Home's deck has them: only the growing is left out. The phone plays them, but for the
+// seed's (`native`: false), which keeps time with the edges: with those held up, it would fill the whole panel.
+const fade = (v: Animated.Value, toValue: number, duration: number, done?: () => void, native = true) =>
+  Animated.timing(v, { toValue, duration, easing: Easing.bezier(...EASE), useNativeDriver: native }).start(({ finished }) => finished && done?.());
 
 const SOON = 100;
 type Measured = ComponentRef<typeof View> | null;
@@ -181,7 +186,8 @@ const styles = StyleSheet.create({
   fade: { ...StyleSheet.absoluteFill, pointerEvents: 'box-none' },
   box: { position: 'absolute' },
   shadow: { position: 'absolute', borderRadius: corner.pass, borderCurve: 'continuous', pointerEvents: 'none', boxShadow: `0px 24px 70px ${alpha(SHADE, 0.6)}` },
-  clip: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderRadius: corner.pass, borderCurve: 'continuous' },
+  clip: { ...StyleSheet.absoluteFill, overflow: 'hidden', borderRadius: corner.pass, borderCurve: 'continuous', backgroundColor: SOLID },
+  edge: { ...StyleSheet.absoluteFill, borderRadius: corner.pass, borderCurve: 'continuous', borderWidth: StyleSheet.hairlineWidth, borderColor: alpha(palette.stone, 0.24), pointerEvents: 'none' },
   seed: { ...StyleSheet.absoluteFill, pointerEvents: 'none' },
   face: { justifyContent: 'center' },
   content: { position: 'absolute', left: 0, top: 0, bottom: 0, transformOrigin: 'left top' },

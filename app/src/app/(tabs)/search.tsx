@@ -31,7 +31,7 @@ import { useAds, useContent, usePromoted } from '../../content';
 import { type Event, eventsApi, type Host, hostsOf, toEvent, toHost, toPlace, whereKept, whereOf } from '../../events';
 import { markOf } from '../../hosts';
 import { useKept } from '../../kept';
-import { usePlace } from '../../place';
+import { useSettledPlace } from '../../place';
 import { OrbitAdStrip, STRIP } from '../../orbitAd';
 import { askOrbit, OrbitSays } from '../../orbitSays';
 import { ExploreRow } from '../../categories';
@@ -76,7 +76,7 @@ export default function Search() {
   const q0 = filters.q.trim();
   // Nothing typed or picked: the categories and languages to explore, then everything coming up. Otherwise the results.
   const browsing = !q0 && !when && !free && !category && !language;
-  const place = usePlace();
+  const place = useSettledPlace();
   const where = whereOf(place);
   const now = Date.now();
   // Browsing reads the same call as Home; anything typed or picked reads /public/search, the last results staying up

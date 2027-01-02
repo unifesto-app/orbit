@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { Platform, useWindowDimensions } from 'react-native';
 import { FullWindowOverlay } from 'react-native-screens';
 
+import { NoGlass } from './glass';
 import { Bar } from './look/Bar';
 import { hideNote, noteTapped, type Shown, useIsNoteInTabs, useNote, useNoteStays, useNoteUnder, useWatchAssisted } from './notes';
 import { useLessMotion } from './useLayout';
@@ -30,19 +31,21 @@ export function NoteHost() {
   if (!drawn) return null;
   const { action } = drawn;
   const body = (
-    <Bar
-      key={drawn.id}
-      note
-      still={still}
-      big={drawn.text}
-      small={drawn.small}
-      acts={action && [{ label: action.label, main: action.main, onPress: () => noteTapped(drawn) }]}
-      onClose={stays ? hideNote : undefined}
-      over={under}
-      place={layoutOf(width).rail ? { left: Math.max(START, (width - WIDE) / 2), width: WIDE } : undefined}
-      leaving={!now}
-      onGone={() => setDrawn((d) => (d === drawn ? null : d))}
-    />
+    <NoGlass>
+      <Bar
+        key={drawn.id}
+        note
+        still={still}
+        big={drawn.text}
+        small={drawn.small}
+        acts={action && [{ label: action.label, main: action.main, onPress: () => noteTapped(drawn) }]}
+        onClose={stays ? hideNote : undefined}
+        over={under}
+        place={layoutOf(width).rail ? { left: Math.max(START, (width - WIDE) / 2), width: WIDE } : undefined}
+        leaving={!now}
+        onGone={() => setDrawn((d) => (d === drawn ? null : d))}
+      />
+    </NoGlass>
   );
   return Platform.OS === 'ios' ? <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>{body}</FullWindowOverlay> : body;
 }

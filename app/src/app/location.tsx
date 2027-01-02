@@ -25,7 +25,7 @@ import { Grow } from '../look/Grow';
 import { time } from '../look/motion';
 import { fade, gap, TAP } from '../look/sizes';
 import { T } from '../look/T';
-import { setPlace, usePlace } from '../place';
+import { holdPlace, letPlaceGo, setPlace, usePlace } from '../place';
 import { useLessMotion, useMove } from '../useLayout';
 
 const FOUND_MS = 900;
@@ -39,6 +39,7 @@ export default function Location() {
   const navigation = useNavigation();
   const [from] = useState(openedFrom);
   useEffect(forgetOpener, []);
+  useEffect(() => letPlaceGo, []); // once the panel's gone
   const [open, setOpen] = useState(true);
   const [every, setEvery] = useState(() => opensWide(width));
   const [typing, setTyping] = useState(false);
@@ -58,6 +59,7 @@ export default function Location() {
   // the panel from under their finger.
   const onward = () => now !== 'ask' && now !== 'off' && finding.stop(); // those two keep their words
   const pick = (c: City) => {
+    holdPlace();
     setPlace(placeOf(c));
     shut();
   };

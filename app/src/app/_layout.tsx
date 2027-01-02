@@ -12,7 +12,7 @@ import { GateScreen, useGate } from '../gates';
 import { keptAt } from '../kept';
 import { useAnswered } from '../launch';
 import { NoteHost } from '../note';
-import { usePlace } from '../place';
+import { placeNow } from '../place';
 import { PushHost } from '../push';
 import { refreshAccount } from '../session';
 import { sheet, SheetCard } from '../sheetCard';
@@ -78,7 +78,6 @@ function RootLayout() {
   // On a font load error, carry on with the system font rather than a stuck launch.
   const ready = loaded || !!error;
   const answered = useAnswered(usePathname());
-  const where = whereOf(usePlace());
   const still = useLessMotion();
   const [opened] = useState(() => new Animated.Value(0)); // the launch's halves parting, which the app comes forward by
   const [splashLeaving, setSplashLeaving] = useState(false);
@@ -193,7 +192,7 @@ function RootLayout() {
       <NoteHost />
       {/* Push: a tapped push opens its screen, so only once the screens are there (src/push.tsx). */}
       {(ready || splashLeaving) && <PushHost />}
-      {!splashDone && <Splash ready={ready && answered} keptAt={() => keptAt(homeKept(where))} opened={opened} onLeave={() => setSplashLeaving(true)} onDone={() => setSplashDone(true)} />}
+      {!splashDone && <Splash ready={ready && answered} keptAt={() => keptAt(homeKept(whereOf(placeNow())))} opened={opened} onLeave={() => setSplashLeaving(true)} onDone={() => setSplashDone(true)} />}
     </>
   );
 }

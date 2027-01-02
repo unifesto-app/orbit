@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
   all: { paddingTop: 84, paddingHorizontal: PAD.side - OUT },
   none: { marginHorizontal: OUT },
   try: { marginTop: gap.small, marginHorizontal: OUT },
-  row: { minHeight: 52, paddingHorizontal: OUT, borderRadius: 26, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: gap.part },
+  row: { minHeight: 52, paddingHorizontal: OUT, borderRadius: 26, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', alignContent: 'center', justifyContent: 'space-between', columnGap: gap.part }, // alignContent: a phone stands a row that can wrap at its top
   first: { backgroundColor: alpha(palette.pearl, 0.1) },
   name: { flexShrink: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: gap.small },
   lit: { color: palette.pearl },
