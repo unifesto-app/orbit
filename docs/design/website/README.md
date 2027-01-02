@@ -14,7 +14,7 @@ Open `index.html` in a browser. Each file is one state of one page, at 1280 and 
 | Venues and held slots | `venue/` (78) | The drawings are final: `venue-*` is `/h/<slug>` for a venue, `hold-*` is `/h/<slug>/book/<id>`, the hour held and then booked. Build it after Home's frame and Booking, whose payment rules it shares. It needs a short plan and the owner's yes before any code |
 | Sign in | `login/` (60) | Built: this is `/login`, all but its notice step, which waits for the owner's words |
 | Account | `account/` (40) | The drawings are final: this is `/account`. Build it after Sign in, whose code field it uses, and after Tickets and Venues, which it opens. It needs a short plan and the owner's yes before any code |
-| Company pages | `company/` (49) | The drawings are final, for eleven small pages: `app`, `for-hosts`, `careers`, `opening` (`/careers/<slug>`), `delete-account`, `refunds`, `contact`, `ordering`, `terms`, `privacy`, `not-found`. Each can be built on its own, any time after Home's frame, **except `contact`**: it has blanks only the owner can fill. Each needs a short plan and the owner's yes before any code |
+| Company pages | `company/` (49) | Built: `careers`, `opening` (`/careers/<slug>`), `for-hosts`, `terms`, `privacy`, `delete-account`, and `not-found` for any address with no page. `app` (`/app`) is built in a pull request of its own, merged once the app in both stores does all it shows. `refunds`, `contact` and `ordering` wait for the owner's final words |
 
 **What to build next is in [build-order.md](build-order.md).** Home's frame, navbar, button, sizes and footer (`web/src/app/(new)/_shell`) are what every other page uses. Booking, Tickets and claims, the Door and the held slot have a plainer frame, with a control in the corner and a slim footer: `_shell/plain.tsx`, as Sign in has it.
 
@@ -242,6 +242,7 @@ Read exact sizes, colours and gaps from the HTML inside `data-new`, never from a
 - **Terms and Privacy:** the words are the ones in today's pages, and stay there. Only how they read changes. The contents list scrolls by itself on a laptop and in its sheet on a phone, and keeps the section you're in, in view.
 - **Not found:** what's on tonight, else tomorrow, else the days after, and never more than there is (`not-found-quiet-night`). When something broke on Orbit's side, it lists nothing.
 - The footer will need links to the new pages. It's on every page, so ask the owner first.
+- **As built** (2 January 2027): a wrong address is a real 404 on the not-found page, where it used to open Home; only `/coming-soon` and `/waitlist` still do. That page can't ask who's looking, so it lists nothing that's 21+. City buttons come from the fourth city on. A new page's own rules go in `_company/page.module.css`'s way, and `app/global-not-found.tsx` keeps its imports in the order every page has, or the build puts `globals.css` after every page's own sheet.
 
 ## Running it with made-up events
 
