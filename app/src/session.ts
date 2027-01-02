@@ -435,20 +435,22 @@ export function setHostOff(hostId: string, off: boolean) {
 }
 
 // Anything that needs an account: done at once when signed in; otherwise the sign-in sheet opens over the screen and
-// `action` runs once it closes signed in. A sheet closed without signing in drops it (dropPending), as the icon's own
+// `action` runs once it closes signed in. A sheet closed without signing in drops it (signInClosed), as the icon's own
 // Sign in opens the sheet without coming through here and must find nothing to run.
+// navigate, not push: a quick second tap finds the sheet already on top and stacks no second one over it, as both would
+// share the one thing that was tapped. Never a singular screen: that pulls a sheet from under another, which iOS can't do.
 // `tapped` is what it was, for the sign-in screen to show (APP53 S09); leave it out and sign-in has nothing to show.
 const pending = waiting();
 export function needsAccount(action?: () => void, tapped?: Tapped) {
   if (current) return action?.();
   pending.hold(action, tapped);
-  router.push('/login');
+  router.navigate('/login');
 }
 
 /** What they were about to do when sign-in opened. */
 export const tappedNow = () => pending.tapped();
-/** Sign-in was closed without signing in: what was tapped is let go. */
-export const dropPending = () => pending.drop();
+/** The sign-in sheet has gone: what was tapped is done if they're signed in by now, and let go if not. */
+export const signInClosed = () => pending.closed(!!current, !!current?.me.deletionDue);
 
 // Signed in from the sheet: do what was tapped. On an account set to be deleted it waits for Keep my account (keepAccount
 // runs it), and goes with a sign-out, so nothing is booked before that's answered.

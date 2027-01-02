@@ -144,9 +144,7 @@ function RootLayout() {
           {/* Legal, from Account: every legal page in one sheet. */}
           <Stack.Screen name="legal" options={MODAL} />
           {/* The sign-in sheet (User flow), over whatever needed an account, so closing it lands back there. */}
-          {/* Singular: a quick second tap must not stack a second sheet, as both would share the one thing that was tapped, and
-              closing either lets it go (dropPending in src/session.ts). */}
-          <Stack.Screen name="login" dangerouslySingular options={MODAL} />
+          <Stack.Screen name="login" options={MODAL} />
           {/* Orbit's word before the phone's location prompt, and when location or push is blocked (src/app/allow.tsx). */}
           <Stack.Screen name="allow" options={MODAL} />
           {/* Sign-in and security's sheets: Confirm it's you before a change (and Change number or email), and Rename

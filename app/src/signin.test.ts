@@ -90,6 +90,27 @@ test('closing sign-in or signing out drops it, so a later sign-in does nothing, 
   assert.deepEqual(done, []);
 });
 
+test('the sheet going does it if they’re signed in by then, once, and lets it go if not', () => {
+  const w = waiting();
+  const done: string[] = [];
+  const follow = () => done.push('follow');
+  w.hold(follow, host);
+  w.closed(false, false); // closed without signing in
+  w.closed(true, false); // later, from the icon's Sign in
+  assert.deepEqual(done, []);
+  w.hold(follow, host);
+  w.closed(true, false); // closed at a question after signing in
+  assert.deepEqual(done, ['follow']);
+  w.hold(follow, host);
+  w.run(false); // Done, and then the sheet goes
+  w.closed(true, false);
+  assert.deepEqual(done, ['follow', 'follow']);
+  w.hold(follow, host);
+  w.closed(true, true); // an account waiting to be deleted: kept for Keep my account
+  assert.deepEqual(w.tapped(), host);
+  assert.equal(done.length, 2);
+});
+
 test('what’s done can ask for an account again without being undone', () => {
   const w = waiting();
   const done: string[] = [];

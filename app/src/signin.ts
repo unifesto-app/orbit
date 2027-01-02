@@ -31,5 +31,11 @@ export function waiting() {
     drop() {
       held = undefined;
     },
+    /** The sign-in sheet has gone, however it went. Signed in by then, it's still done, unless it was already; not signed
+     * in, it's let go, so a later sign-in never does it. */
+    closed(signedIn: boolean, leaving: boolean) {
+      if (signedIn) this.run(leaving);
+      else this.drop();
+    },
   };
 }
